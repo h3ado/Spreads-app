@@ -1,0 +1,702 @@
+/**
+ * The glue between charts and the spreadsheet engine.
+ *
+ * A chart is a Univer floating DOM drawing whose `data` holds the chart spec.
+ * That choice gives persistence (drawings are part of the workbook snapshot),
+ * undo/redo and unsaved-changes tracking (every change is one drawing mutation)
+ * and move/resize for free. This controller adds what Univer does not know
+ * about: reading the source range, refreshing charts when cells change, moving
+ * source ranges when rows and columns are inserted or deleted, and the
+ * commands behind the menus and the editor.
+ */
+import type { FUniver, ICommandInfo, IDisposable, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import { CommandType, ICommandService, IUniverInstanceService } from '@univerjs/presets'
+import type { ISheetFloatDom } from '@univerjs/preset-sheets-drawing'
+import {
+  DrawingApplyType, IDrawingManagerService, InsertSheetDrawingCommand, ISheetDrawingService, RemoveSheetDrawingCommand,
+  SetDrawingApplyMutation, SetSheetDrawingCommand,
+} from '@univerjs/preset-sheets-drawing'
+import { buildTable, type CellValue, type ChartTable, emptyTable } from './data'
+import {
+  CHART_COMPONENT_KEY, type CellRange, type ChartSpec, type ChartType, changeType, createSpec, migrateSpec, tableOptionsOf,
+} from './model'
+import { guessTotals } from './options/waterfall'
+import {
+  insertColumns, insertRows, moveColumns, moveRows, rangesIntersect, removeColumns, removeRows, sameRange,
+} from './ranges'
+import { recommendChart } from './recommend'
+
+/** What a rendered chart needs besides its spec. */
+export interface ChartData {
+  table: ChartTable
+  /** Set when the source cannot be read, e.g. its sheet was deleted. */
+  error: string | null
+}
+
+export interface ChartRef {
+  id: string
+  unitId: string
+  /** Sheet the chart floats on. */
+  sheetId: string
+  spec: ChartSpec
+}
+
+export interface EditorState {
+  open: boolean
+  chartId: string | null
+}
+
+/** The part of an ECharts instance the controller uses (kept loose so this file needs no chart library). */
+export interface ChartInstance {
+  getDataURL(options: { type: 'png'; pixelRatio: number; backgroundColor: string }): string
+  getOption(): unknown
+}
+
+interface CachedData extends ChartData {
+  signature: string
+}
+
+interface RangeMemory {
+  chartId: string
+  sheetId: string
+  axis: 'row' | 'column'
+  at: number
+  count: number
+  before: CellRange
+  after: CellRange
+}
+
+const EDITOR_SIDEBAR_ID = 'sheet-chart-editor'
+export const EDITOR_COMPONENT_KEY = 'sheet-chart-editor'
+const DRAWING_TYPE_DOM = 8
+const DEFAULT_SIZE = { width: 480, height: 300 }
+
+const emptyData: ChartData = { table: emptyTable(), error: null }
+
+/** Mutations that change what a chart on that sheet should show, besides plain cell edits. */
+const STRUCTURE_MUTATIONS = new Set([
+  'sheet.mutation.insert-row',
+  'sheet.mutation.insert-col',
+  'sheet.mutation.remove-rows',
+  'sheet.mutation.remove-col',
+  'sheet.mutation.move-rows',
+  'sheet.mutation.move-columns',
+])
+
+function isChartDrawing(drawing: unknown): drawing is ISheetFloatDom {
+  return !!drawing && (drawing as ISheetFloatDom).componentKey === CHART_COMPONENT_KEY
+}
+
+/** A spec is plain JSON, which is what a drawing's `data` must be; the types just cannot see that. */
+function payload(spec: ChartSpec): ISheetFloatDom['data'] {
+  return { spec } as unknown as ISheetFloatDom['data']
+}
+
+function specOf(drawing: ISheetFloatDom): ChartSpec | null {
+  const data = drawing.data as { spec?: unknown } | undefined
+  const spec = migrateSpec(data?.spec)
+  // The drawing id is the chart id; a copied or hand-edited file must not break that link.
+  return spec && { ...spec, id: drawing.drawingId }
+}
+
+function newId(): string {
+  return `chart-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+}
+
+export class ChartController {
+  private readonly disposables: IDisposable[] = []
+  private readonly commandService: ICommandService
+  private readonly instanceService: IUniverInstanceService
+  private readonly drawingService: ISheetDrawingService
+  private readonly drawingManager: IDrawingManagerService
+
+  /** Table cache per chart, dropped when its source cells change. */
+  private readonly cache = new Map<string, CachedData>()
+  private readonly dataListeners = new Map<string, Set<() => void>>()
+  private readonly stateListeners = new Set<() => void>()
+  private readonly instances = new Map<string, ChartInstance>()
+  /** Charts per workbook, rebuilt lazily after any drawing change. */
+  private readonly index = new Map<string, ChartRef[]>()
+  private readonly dirty = new Set<string>()
+  private frame = 0
+  private version = 0
+  private selectedId: string | null = null
+  private editor: EditorState = { open: false, chartId: null }
+  private sidebar: IDisposable | null = null
+  /** Recent range shrinkages, so undoing a row or column delete restores the exact source range. */
+  private memory: RangeMemory[] = []
+  /** True while this controller applies its own drawing mutation. */
+  private applying = false
+
+  constructor(private readonly univer: Univer, private readonly api: FUniver) {
+    const injector = univer.__getInjector()
+    this.commandService = injector.get(ICommandService)
+    this.instanceService = injector.get(IUniverInstanceService)
+    this.drawingService = injector.get(ISheetDrawingService)
+    this.drawingManager = injector.get(IDrawingManagerService)
+
+    this.disposables.push(
+      api.addEvent(api.Event.CommandExecuted, (command) => this.onCommand(command as ICommandInfo & { options?: { onlyLocal?: boolean } })),
+      api.addEvent(api.Event.WorkbookDisposed, ({ unitId }) => this.dropWorkbook(unitId)),
+      api.addEvent(api.Event.ActiveSheetChanged, () => this.bump()),
+    )
+    const focus = this.drawingManager.focus$.subscribe((focused) => {
+      const chart = focused.length === 1 ? this.find(focused[0].drawingId) : null
+      this.setSelected(chart ? chart.id : null)
+    })
+    this.disposables.push({ dispose: () => focus.unsubscribe() })
+    window.addEventListener('keydown', this.onKeyDown, true)
+    this.disposables.push({ dispose: () => window.removeEventListener('keydown', this.onKeyDown, true) })
+  }
+
+  dispose(): void {
+    if (this.frame) cancelAnimationFrame(this.frame)
+    this.frame = 0
+    this.closeEditor()
+    this.disposables.forEach((d) => d.dispose())
+    this.disposables.length = 0
+    this.cache.clear()
+    this.index.clear()
+    this.dataListeners.clear()
+    this.stateListeners.clear()
+    this.instances.clear()
+    this.memory = []
+  }
+
+  // ---------------------------------------------------------------- lookups
+
+  private workbook(unitId?: string): Workbook | null {
+    const fWorkbook = unitId ? this.api.getWorkbook(unitId) : this.api.getActiveWorkbook()
+    return fWorkbook ? fWorkbook.getWorkbook() : null
+  }
+
+  /** Every chart in a workbook, including those on sheets that are not showing. */
+  charts(unitId: string): ChartRef[] {
+    const cached = this.index.get(unitId)
+    if (cached) return cached
+    const workbook = this.workbook(unitId)
+    const refs: ChartRef[] = []
+    for (const sheet of workbook?.getSheets() ?? []) {
+      const sheetId = sheet.getSheetId()
+      const drawings = this.drawingService.getDrawingData(unitId, sheetId) ?? {}
+      for (const drawing of Object.values(drawings)) {
+        if (!isChartDrawing(drawing)) continue
+        const spec = specOf(drawing)
+        if (spec) refs.push({ id: drawing.drawingId, unitId, sheetId, spec })
+      }
+    }
+    this.index.set(unitId, refs)
+    return refs
+  }
+
+  find(chartId: string | null, unitId?: string): ChartRef | null {
+    if (!chartId) return null
+    const id = unitId ?? this.workbook()?.getUnitId()
+    return id ? this.charts(id).find((chart) => chart.id === chartId) ?? null : null
+  }
+
+  private drawing(chart: ChartRef): ISheetFloatDom | null {
+    const drawing = this.drawingService.getDrawingByParam({ unitId: chart.unitId, subUnitId: chart.sheetId, drawingId: chart.id })
+    return isChartDrawing(drawing) ? drawing : null
+  }
+
+  sheetName(unitId: string, sheetId: string): string | null {
+    return this.workbook(unitId)?.getSheetBySheetId(sheetId)?.getName() ?? null
+  }
+
+  sheetIdByName(unitId: string, name: string): string | null {
+    const sheets = this.workbook(unitId)?.getSheets() ?? []
+    return sheets.find((sheet) => sheet.getName().toLowerCase() === name.toLowerCase())?.getSheetId() ?? null
+  }
+
+  /** The current selection of the active sheet, as a chart source. */
+  activeSelection(): { sheetId: string; range: CellRange } | null {
+    const fWorkbook = this.api.getActiveWorkbook()
+    const active = fWorkbook?.getActiveRange()
+    if (!fWorkbook || !active) return null
+    const { startRow, endRow, startColumn, endColumn } = active.getRange()
+    return { sheetId: active.getSheetId(), range: { startRow, endRow, startColumn, endColumn } }
+  }
+
+  // ------------------------------------------------------------------ data
+
+  /** Reads the source range into a tidy table. Hidden rows and columns are left out, as in Excel. */
+  private read(unitId: string, spec: ChartSpec): ChartData {
+    const workbook = this.workbook(unitId)
+    const sheet = workbook?.getSheetBySheetId(spec.source.sheetId)
+    if (!workbook || !sheet) return { table: emptyTable(), error: 'The sheet this chart reads from was deleted.' }
+
+    const range = clampRange(spec.source.range, sheet)
+    if (!range) return { table: emptyTable(), error: 'The source range is outside the sheet.' }
+    const styles = workbook.getStyles()
+    const rows = range.endRow - range.startRow + 1
+    const columns = range.endColumn - range.startColumn + 1
+    const values: CellValue[][] = new Array(rows)
+    const hiddenRows = new Set<number>()
+    const hiddenColumns = new Set<number>()
+    for (let c = 0; c < columns; c++) if (!sheet.getColVisible(range.startColumn + c)) hiddenColumns.add(c)
+    for (let r = 0; r < rows; r++) {
+      const row = range.startRow + r
+      // Covers rows hidden by hand and rows hidden by a filter.
+      if (!sheet.getRowVisible(row)) hiddenRows.add(r)
+      const line: CellValue[] = new Array(columns)
+      for (let c = 0; c < columns; c++) {
+        const cell = sheet.getCellRaw(row, range.startColumn + c)
+        // Type 3 is a boolean stored as 0/1; it is not a number to plot.
+        line[c] = !cell ? null : cell.t === 3 ? Boolean(cell.v) : (cell.v as CellValue) ?? null
+      }
+      values[r] = line
+    }
+    const table = buildTable({
+      values,
+      hiddenRows,
+      hiddenColumns,
+      formatAt: (r, c) => styles.getStyleByCell(sheet.getCellRaw(range.startRow + r, range.startColumn + c))?.n?.pattern ?? null,
+    }, tableOptionsOf(spec))
+    return { table, error: null }
+  }
+
+  /**
+   * The table for a chart. The result is cached and the same object is returned
+   * until the source cells or the parts of the spec that shape the table change,
+   * so it is safe to use as a React external-store snapshot.
+   */
+  getData(unitId: string, spec: ChartSpec | null): ChartData {
+    if (!spec) return emptyData
+    const signature = JSON.stringify([unitId, spec.source, tableOptionsOf(spec)])
+    const cached = this.cache.get(spec.id)
+    if (cached && cached.signature === signature) return cached
+    const fresh: CachedData = { ...this.read(unitId, spec), signature }
+    this.cache.set(spec.id, fresh)
+    return fresh
+  }
+
+  subscribeData(chartId: string, listener: () => void): () => void {
+    let listeners = this.dataListeners.get(chartId)
+    if (!listeners) this.dataListeners.set(chartId, listeners = new Set())
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) this.dataListeners.delete(chartId)
+    }
+  }
+
+  /** Selection, editor and chart-list changes. */
+  subscribeState = (listener: () => void): (() => void) => {
+    this.stateListeners.add(listener)
+    return () => this.stateListeners.delete(listener)
+  }
+
+  getVersion = (): number => this.version
+
+  private bump(): void {
+    this.version += 1
+    this.stateListeners.forEach((listener) => listener())
+  }
+
+  /** Marks charts stale. Many mutations in one tick (a recalculation) cost one refresh per chart. */
+  private invalidate(chartIds: Iterable<string>): void {
+    for (const id of chartIds) this.dirty.add(id)
+    if (!this.dirty.size || this.frame) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      const ids = [...this.dirty]
+      this.dirty.clear()
+      for (const id of ids) {
+        this.cache.delete(id)
+        this.dataListeners.get(id)?.forEach((listener) => listener())
+      }
+      // The editor shows detected headers and series names, which depend on the data too.
+      if (this.editor.open && this.editor.chartId && ids.includes(this.editor.chartId)) this.bump()
+    })
+  }
+
+  // ------------------------------------------------------------ mutations
+
+  private onCommand(command: ICommandInfo): void {
+    if (command.type !== CommandType.MUTATION) return
+    const params = command.params as { unitId?: string; subUnitId?: string } | undefined
+    const unitId = params?.unitId
+    if (!unitId) return
+
+    if (command.id === SetDrawingApplyMutation.id) {
+      this.index.delete(unitId)
+      const selected = this.selectedId
+      // A chart deleted (or brought back by undo) changes what the editor and toolbar point at.
+      if (selected && !this.find(selected, unitId)) this.setSelected(null)
+      if (this.editor.open && this.editor.chartId && !this.find(this.editor.chartId, unitId)) this.closeEditor()
+      this.bump()
+      return
+    }
+    if (!command.id.startsWith('sheet.mutation.')) return
+
+    if (command.id === 'sheet.mutation.remove-sheet' || command.id === 'sheet.mutation.insert-sheet') {
+      this.index.delete(unitId)
+      this.invalidate(this.charts(unitId).map((chart) => chart.id))
+      this.bump()
+      return
+    }
+    if (command.id === 'sheet.mutation.set-worksheet-name') {
+      this.bump()
+      return
+    }
+
+    const charts = this.charts(unitId)
+    if (!charts.length) return
+
+    if (command.id === 'sheet.mutation.move-range') {
+      const move = command.params as { from?: { subUnitId: string }; to?: { subUnitId: string } }
+      const sheets = new Set([move.from?.subUnitId, move.to?.subUnitId])
+      this.invalidate(charts.filter((chart) => sheets.has(chart.spec.source.sheetId)).map((chart) => chart.id))
+      return
+    }
+
+    const sheetId = params.subUnitId
+    if (!sheetId) return
+    const sourced = charts.filter((chart) => chart.spec.source.sheetId === sheetId)
+    if (!sourced.length) return
+
+    if (command.id === 'sheet.mutation.set-range-values') {
+      const bounds = matrixBounds((command.params as { cellValue?: Record<string, Record<string, unknown>> }).cellValue)
+      // Only charts whose source touches the edited cells are redrawn.
+      if (bounds) this.invalidate(sourced.filter((chart) => rangesIntersect(chart.spec.source.range, bounds)).map((chart) => chart.id))
+      return
+    }
+    if (STRUCTURE_MUTATIONS.has(command.id)) this.followStructure(command, unitId, sheetId, sourced)
+    // Hiding, filtering, sorting and the like: anything else on the sheet may change what is visible.
+    this.invalidate(sourced.map((chart) => chart.id))
+  }
+
+  /**
+   * Keeps source ranges pointing at the same cells when rows or columns are
+   * inserted, removed or moved. The update is applied as a plain mutation, not
+   * a command, so it adds nothing to the undo stack: undoing the row insert
+   * fires the inverse mutation and this runs again in the other direction.
+   */
+  private followStructure(command: ICommandInfo, unitId: string, sheetId: string, charts: ChartRef[]): void {
+    const params = command.params as { range?: CellRange; sourceRange?: CellRange; targetRange?: CellRange }
+    const updates: Array<{ chart: ChartRef; range: CellRange }> = []
+    for (const chart of charts) {
+      const current = chart.spec.source.range
+      let next: CellRange | null = current
+      const { range, sourceRange, targetRange } = params
+      if (command.id === 'sheet.mutation.insert-row' && range) {
+        const count = range.endRow - range.startRow + 1
+        next = this.recall(chart.id, sheetId, 'row', range.startRow, count, current) ?? insertRows(current, range.startRow, count)
+      } else if (command.id === 'sheet.mutation.insert-col' && range) {
+        const count = range.endColumn - range.startColumn + 1
+        next = this.recall(chart.id, sheetId, 'column', range.startColumn, count, current) ?? insertColumns(current, range.startColumn, count)
+      } else if (command.id === 'sheet.mutation.remove-rows' && range) {
+        const count = range.endRow - range.startRow + 1
+        // With every source row gone the chart keeps a one-row range at the spot, so undo can find it again.
+        next = removeRows(current, range.startRow, count) ?? { ...current, startRow: range.startRow, endRow: range.startRow }
+        this.remember({ chartId: chart.id, sheetId, axis: 'row', at: range.startRow, count, before: current, after: next })
+      } else if (command.id === 'sheet.mutation.remove-col' && range) {
+        const count = range.endColumn - range.startColumn + 1
+        next = removeColumns(current, range.startColumn, count) ?? { ...current, startColumn: range.startColumn, endColumn: range.startColumn }
+        this.remember({ chartId: chart.id, sheetId, axis: 'column', at: range.startColumn, count, before: current, after: next })
+      } else if (command.id === 'sheet.mutation.move-rows' && sourceRange && targetRange) {
+        next = moveRows(current, sourceRange.startRow, sourceRange.endRow - sourceRange.startRow + 1, targetRange.startRow)
+      } else if (command.id === 'sheet.mutation.move-columns' && sourceRange && targetRange) {
+        next = moveColumns(current, sourceRange.startColumn, sourceRange.endColumn - sourceRange.startColumn + 1, targetRange.startColumn)
+      }
+      if (next && !sameRange(next, current)) updates.push({ chart, range: next })
+    }
+    for (const { chart, range } of updates) {
+      this.applySilently(chart, { ...chart.spec, source: { ...chart.spec.source, range } })
+    }
+  }
+
+  private remember(entry: RangeMemory): void {
+    if (sameRange(entry.before, entry.after)) return
+    this.memory.push(entry)
+    if (this.memory.length > 200) this.memory.shift()
+  }
+
+  /** If this insert exactly reverses a remembered removal, returns the range from before the removal. */
+  private recall(chartId: string, sheetId: string, axis: 'row' | 'column', at: number, count: number, current: CellRange): CellRange | null {
+    for (let i = this.memory.length - 1; i >= 0; i--) {
+      const entry = this.memory[i]
+      if (entry.chartId !== chartId || entry.sheetId !== sheetId || entry.axis !== axis) continue
+      if (entry.at !== at || entry.count !== count || !sameRange(entry.after, current)) return null
+      this.memory.splice(i, 1)
+      return entry.before
+    }
+    return null
+  }
+
+  /** Writes a spec without an undo step (used for changes that follow another command). */
+  private applySilently(chart: ChartRef, spec: ChartSpec): void {
+    const drawing = this.drawing(chart)
+    if (!drawing) return
+    const next: ISheetFloatDom = { ...drawing, data: payload(spec) }
+    const { redo, objects, unitId, subUnitId } = this.drawingService.getBatchUpdateOp([next])
+    if (!redo) return
+    this.applying = true
+    try {
+      this.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, { unitId, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE })
+    } finally {
+      this.applying = false
+    }
+  }
+
+  private dropWorkbook(unitId: string): void {
+    for (const chart of this.index.get(unitId) ?? []) {
+      this.cache.delete(chart.id)
+      this.instances.delete(chart.id)
+    }
+    this.index.delete(unitId)
+    this.memory = []
+    this.selectedId = null
+    this.closeEditor()
+    this.bump()
+  }
+
+  // -------------------------------------------------------------- commands
+
+  /**
+   * Inserts a chart for the current selection. Without a type, one is picked
+   * from the shape of the data. A single selected cell grows to the block of
+   * data around it, as in Excel.
+   */
+  insertChart(choice?: { type: ChartType; subtype?: string }): string | null {
+    const fWorkbook = this.api.getActiveWorkbook()
+    const fSheet = fWorkbook?.getActiveSheet()
+    const active = fWorkbook?.getActiveRange()
+    if (!fWorkbook || !fSheet || !active) return null
+
+    let { startRow, endRow, startColumn, endColumn } = active.getRange()
+    if (startRow === endRow && startColumn === endColumn) {
+      const region = active.getDataRegion().getRange()
+      ;({ startRow, endRow, startColumn, endColumn } = region)
+    }
+    const unitId = fWorkbook.getId()
+    const sheetId = fSheet.getSheetId()
+    const id = newId()
+    let spec = createSpec({ id, type: 'column', source: { sheetId, range: { startRow, endRow, startColumn, endColumn } } })
+    const { table } = this.read(unitId, spec)
+    const picked = choice ?? recommendChart(table)
+    spec = changeType(spec, picked.type, picked.subtype)
+    if (spec.type === 'waterfall') spec.options.totals = guessTotals(table.categories)
+
+    const position = this.placement(fSheet.getSheet(), { startRow, endRow, startColumn, endColumn })
+    const result = fSheet.addFloatDomToPosition({
+      componentKey: CHART_COMPONENT_KEY,
+      initPosition: position,
+      data: payload(spec),
+      allowTransform: true,
+    }, id)
+    if (!result) return null
+    this.index.delete(unitId)
+    this.select(id)
+    this.openEditor(id)
+    return id
+  }
+
+  /** Where a new chart goes: beside the data when that is on screen, otherwise at the top left of the view. */
+  private placement(sheet: Worksheet, range: CellRange): { startX: number; endX: number; startY: number; endY: number } {
+    const fSheet = this.api.getActiveWorkbook()?.getActiveSheet()
+    const skeleton = fSheet?.getSkeleton()
+    let x = 120
+    let y = 60
+    const visible = fSheet?.getVisibleRange()
+    if (skeleton && visible) {
+      const column = range.endColumn + 2 <= visible.endColumn - 3 ? range.endColumn + 2 : Math.min(sheet.getColumnCount() - 1, visible.startColumn + 1)
+      const row = range.startRow >= visible.startRow && range.startRow <= visible.endRow - 6 ? range.startRow : Math.min(sheet.getRowCount() - 1, visible.startRow + 1)
+      // Accumulated sizes give the far edge of each row and column; a cell starts where the previous one ends.
+      x = (column > 0 ? skeleton.columnWidthAccumulation[column - 1] : 0) + skeleton.rowHeaderWidth + 8
+      y = (row > 0 ? skeleton.rowHeightAccumulation[row - 1] : 0) + skeleton.columnHeaderHeight + 8
+    }
+    // Stagger charts that would land exactly on top of an existing one.
+    const unitId = this.workbook()?.getUnitId()
+    const taken = unitId ? this.charts(unitId).map((chart) => this.drawing(chart)?.transform) : []
+    while (taken.some((t) => t && Math.abs((t.left ?? 0) - x) < 4 && Math.abs((t.top ?? 0) - y) < 4)) {
+      x += 24
+      y += 24
+    }
+    return { startX: x, endX: x + DEFAULT_SIZE.width, startY: y, endY: y + DEFAULT_SIZE.height }
+  }
+
+  /** Changes a chart. One command, one mutation: undoable and marks the document unsaved. */
+  updateChart(chartId: string, change: Partial<ChartSpec> | ((spec: ChartSpec) => ChartSpec)): boolean {
+    const chart = this.find(chartId)
+    const drawing = chart && this.drawing(chart)
+    if (!chart || !drawing) return false
+    const next = typeof change === 'function' ? change(chart.spec) : { ...chart.spec, ...change }
+    if (JSON.stringify(next) === JSON.stringify(chart.spec)) return false
+    return this.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+      unitId: chart.unitId,
+      drawings: [{ ...drawing, data: payload({ ...next, id: chart.id }) }],
+    })
+  }
+
+  deleteChart(chartId: string): boolean {
+    const chart = this.find(chartId)
+    if (!chart) return false
+    return this.commandService.syncExecuteCommand(RemoveSheetDrawingCommand.id, {
+      unitId: chart.unitId,
+      drawings: [{ unitId: chart.unitId, subUnitId: chart.sheetId, drawingId: chart.id, drawingType: DRAWING_TYPE_DOM }],
+    })
+  }
+
+  duplicateChart(chartId: string): string | null {
+    const chart = this.find(chartId)
+    const drawing = chart && this.drawing(chart)
+    if (!chart || !drawing) return null
+    const id = newId()
+    const { left = 0, top = 0, width = DEFAULT_SIZE.width, height = DEFAULT_SIZE.height } = drawing.transform ?? {}
+    const fSheet = this.api.getWorkbook(chart.unitId)?.getSheetBySheetId(chart.sheetId)
+    const copy = fSheet?.addFloatDomToPosition({
+      componentKey: CHART_COMPONENT_KEY,
+      initPosition: { startX: left + 24, endX: left + 24 + width, startY: top + 24, endY: top + 24 + height },
+      data: payload({ ...chart.spec, id }),
+      allowTransform: true,
+    }, id)
+    if (!copy) return null
+    this.index.delete(chart.unitId)
+    this.select(id)
+    return id
+  }
+
+  downloadPng(chartId: string): boolean {
+    const instance = this.instances.get(chartId)
+    const chart = this.find(chartId)
+    if (!instance) return false
+    const link = document.createElement('a')
+    link.href = instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })
+    const name = (chart?.spec.title || 'chart').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'chart'
+    link.download = `${name}.png`
+    link.click()
+    return true
+  }
+
+  attachInstance(chartId: string, instance: ChartInstance): void {
+    this.instances.set(chartId, instance)
+  }
+
+  detachInstance(chartId: string, instance: ChartInstance): void {
+    if (this.instances.get(chartId) === instance) this.instances.delete(chartId)
+  }
+
+  /** Number of live chart renderers; used to check that deleted charts are released. */
+  instanceCount(): number {
+    return this.instances.size
+  }
+
+  /** What a chart is currently drawing, for tests and console probes. `null` when it is not on screen. */
+  renderedOption(chartId: string): unknown {
+    return this.instances.get(chartId)?.getOption() ?? null
+  }
+
+  // ---------------------------------------------------- selection & editor
+
+  getSelectedId = (): string | null => this.selectedId
+
+  private setSelected(chartId: string | null): void {
+    if (this.selectedId === chartId) return
+    this.selectedId = chartId
+    // The editor follows the selection while it is open.
+    if (chartId && this.editor.open) this.editor = { open: true, chartId }
+    this.bump()
+  }
+
+  select(chartId: string): void {
+    const chart = this.find(chartId)
+    if (!chart) return
+    this.drawingManager.focusDrawing([{ unitId: chart.unitId, subUnitId: chart.sheetId, drawingId: chart.id }])
+    this.setSelected(chartId)
+  }
+
+  getEditor = (): EditorState => this.editor
+
+  openEditor(chartId: string): void {
+    if (!this.find(chartId)) return
+    this.editor = { open: true, chartId }
+    if (!this.sidebar) {
+      this.sidebar = this.api.openSidebar({
+        id: EDITOR_SIDEBAR_ID,
+        header: { title: 'Chart' },
+        children: { label: EDITOR_COMPONENT_KEY },
+        width: 340,
+        onClose: () => {
+          this.sidebar = null
+          this.editor = { open: false, chartId: null }
+          this.bump()
+        },
+      })
+    }
+    this.bump()
+  }
+
+  closeEditor(): void {
+    const sidebar = this.sidebar
+    this.sidebar = null
+    this.editor = { open: false, chartId: null }
+    sidebar?.dispose()
+  }
+
+  undo(): void {
+    void this.api.undo()
+  }
+
+  redo(): void {
+    void this.api.redo()
+  }
+
+  /**
+   * Delete and Backspace remove the selected chart, but only when the keys are
+   * meant for the grid: never while the user is typing in a cell, a text field
+   * or the editor panel.
+   */
+  private onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return
+    if (!this.selectedId || event.metaKey || event.ctrlKey || event.altKey) return
+    if (!this.keysBelongToGrid(event.target as HTMLElement | null) || !this.find(this.selectedId)) return
+    event.preventDefault()
+    // Stop here so the grid does not also clear the cells under the selection.
+    event.stopPropagation()
+    this.deleteChart(this.selectedId)
+  }
+
+  private keysBelongToGrid(target: HTMLElement | null): boolean {
+    if (!target || target === document.body || target.tagName === 'CANVAS') return true
+    if (target.closest('.sc-chart')) return true
+    // Univer keeps keyboard focus on a hidden cell editor while the grid is in use;
+    // keys typed there are for the grid unless a cell is actually being edited.
+    if (target.dataset.uComp === 'editor') return !this.api.getActiveWorkbook()?.isCellEditing()
+    return false
+  }
+}
+
+function clampRange(range: CellRange, sheet: Worksheet): CellRange | null {
+  const lastRow = sheet.getRowCount() - 1
+  const lastColumn = sheet.getColumnCount() - 1
+  if (range.startRow > lastRow || range.startColumn > lastColumn) return null
+  return {
+    startRow: range.startRow,
+    endRow: Math.min(range.endRow, lastRow),
+    startColumn: range.startColumn,
+    endColumn: Math.min(range.endColumn, lastColumn),
+  }
+}
+
+/** Bounding box of the cells in a `set-range-values` payload (`{ row: { column: cell } }`). */
+function matrixBounds(matrix: Record<string, Record<string, unknown>> | undefined): CellRange | null {
+  if (!matrix) return null
+  let startRow = Infinity
+  let endRow = -Infinity
+  let startColumn = Infinity
+  let endColumn = -Infinity
+  for (const rowKey in matrix) {
+    const row = Number(rowKey)
+    if (row < startRow) startRow = row
+    if (row > endRow) endRow = row
+    const cells = matrix[rowKey]
+    for (const columnKey in cells) {
+      const column = Number(columnKey)
+      if (column < startColumn) startColumn = column
+      if (column > endColumn) endColumn = column
+    }
+  }
+  return Number.isFinite(startRow) && Number.isFinite(startColumn) ? { startRow, endRow, startColumn, endColumn } : null
+}

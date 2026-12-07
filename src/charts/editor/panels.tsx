@@ -1,0 +1,497 @@
+/** The four tabs of the chart editor: Type, Data, Elements and Style. */
+import type { ChartController, ChartRef } from '../controller'
+import type { ChartTable } from '../data'
+import {
+  type AxisSpec, CHART_LABELS, type ChartOptions, type ChartSpec, type ChartType, changeType, type LegendPosition,
+  type PaletteId, type SeriesKind, type SeriesOverride, subtypeLabel,
+} from '../model'
+import { comboKind } from '../options/cartesian'
+import { PALETTE_LABELS, PALETTES, seriesColor, visibleSeries } from '../options/common'
+import { guessTotals } from '../options/waterfall'
+import { formatSourceRef, parseSourceRef } from '../ranges'
+import { Checkbox, ColorField, NUMBER_FORMATS, NumberField, Section, Select, Slider, TextField } from './fields'
+import { Thumbnail } from './thumbnails'
+
+export interface PanelProps {
+  controller: ChartController
+  chart: ChartRef
+  table: ChartTable
+  update(change: Partial<ChartSpec> | ((spec: ChartSpec) => ChartSpec)): void
+}
+
+const GALLERY: Array<{ label: string; items: Array<[ChartType, string]> }> = [
+  { label: 'Column', items: [['column', 'clustered'], ['column', 'stacked'], ['column', 'percent']] },
+  { label: 'Bar', items: [['bar', 'clustered'], ['bar', 'stacked'], ['bar', 'percent']] },
+  { label: 'Line', items: [['line', 'plain'], ['line', 'markers'], ['line', 'smooth'], ['line', 'stacked'], ['line', 'step']] },
+  { label: 'Area', items: [['area', 'plain'], ['area', 'stacked'], ['area', 'percent']] },
+  { label: 'Pie', items: [['pie', 'pie'], ['pie', 'doughnut']] },
+  { label: 'Scatter', items: [['scatter', 'markers'], ['scatter', 'lines'], ['bubble', 'default']] },
+  { label: 'Radar', items: [['radar', 'line'], ['radar', 'filled']] },
+  { label: 'Stock', items: [['stock', 'ohlc'], ['stock', 'hlc']] },
+  { label: 'Statistical', items: [['histogram', 'histogram'], ['histogram', 'pareto'], ['boxplot', 'default']] },
+  { label: 'Other', items: [['combo', 'default'], ['waterfall', 'default'], ['funnel', 'default'], ['treemap', 'default'], ['sunburst', 'default'], ['heatmap', 'default'], ['gauge', 'default']] },
+]
+
+const withOptions = (change: Partial<ChartOptions>) => (spec: ChartSpec): ChartSpec => ({ ...spec, options: { ...spec.options, ...change } })
+
+function withSeries(index: number, change: Partial<SeriesOverride>) {
+  return (spec: ChartSpec): ChartSpec => {
+    const next: SeriesOverride = { ...spec.series[String(index)], ...change }
+    // An emptied setting goes back to "automatic" rather than being stored as blank.
+    for (const key of Object.keys(next) as Array<keyof SeriesOverride>) {
+      if (next[key] === undefined || next[key] === '') delete next[key]
+    }
+    const series = { ...spec.series }
+    if (Object.keys(next).length) series[String(index)] = next
+    else delete series[String(index)]
+    return { ...spec, series }
+  }
+}
+
+function withAxis(key: 'x' | 'y' | 'y2', change: Partial<AxisSpec>) {
+  return (spec: ChartSpec): ChartSpec => ({ ...spec, axes: { ...spec.axes, [key]: { ...spec.axes[key], ...change } } })
+}
+
+// ------------------------------------------------------------------- Type
+
+export function TypePanel({ chart, table, update }: PanelProps) {
+  const { spec } = chart
+  const choose = (type: ChartType, subtype: string) => update((current) => {
+    const next = changeType(current, type, subtype)
+    // A waterfall with rows named "Total" starts with them drawn as totals.
+    if (type === 'waterfall' && current.type !== 'waterfall' && !next.options.totals.length) {
+      return { ...next, options: { ...next.options, totals: guessTotals(table.categories) } }
+    }
+    return next
+  })
+
+  return (
+    <>
+      {GALLERY.map((group) => (
+        <Section key={group.label} title={group.label}>
+          <div className="sc-gallery" role="group" aria-label={`${group.label} charts`}>
+            {group.items.map(([type, subtype]) => {
+              const selected = spec.type === type && spec.subtype === subtype
+              const label = subtypeLabel(type, subtype)
+              return (
+                <button
+                  key={`${type}/${subtype}`}
+                  type="button"
+                  className={`sc-gallery__item${selected ? ' sc-gallery__item--selected' : ''}`}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={selected}
+                  onClick={() => choose(type, subtype)}
+                >
+                  <Thumbnail type={type} subtype={subtype} />
+                </button>
+              )
+            })}
+          </div>
+        </Section>
+      ))}
+      <TypeOptions chart={chart} table={table} update={update} />
+    </>
+  )
+}
+
+/** Settings that only one chart type has. */
+function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
+  const { spec } = chart
+  const { options } = spec
+  const title = `${CHART_LABELS[spec.type]} options`
+
+  if (spec.type === 'pie' && spec.subtype === 'doughnut') {
+    return (
+      <Section title={title}>
+        <Slider label="Hole size" value={options.holeSize} min={10} max={90} step={5} suffix="%" onChange={(holeSize) => update(withOptions({ holeSize }))} />
+      </Section>
+    )
+  }
+  if (spec.type === 'scatter') {
+    return (
+      <Section title={title}>
+        <Checkbox label="Linear trendline with equation and R²" checked={options.trendline} onChange={(trendline) => update(withOptions({ trendline }))} />
+      </Section>
+    )
+  }
+  if (spec.type === 'stock') {
+    return (
+      <Section title={title}>
+        <Checkbox label="Volume bars (when the data has a volume column)" checked={options.volume} onChange={(volume) => update(withOptions({ volume }))} />
+      </Section>
+    )
+  }
+  if (spec.type === 'histogram') {
+    return (
+      <Section title={title}>
+        <Select
+          label="Bins"
+          value={options.binRule}
+          options={[
+            { value: 'auto', label: 'Automatic (Freedman–Diaconis)' },
+            { value: 'scott', label: 'Automatic (Scott)' },
+            { value: 'count', label: 'Number of bins' },
+            { value: 'width', label: 'Bin width' },
+          ]}
+          onChange={(binRule) => update(withOptions({ binRule }))}
+        />
+        {options.binRule === 'count' && (
+          <NumberField label="Number of bins" value={options.binCount} min={1} max={500} placeholder="10" onCommit={(value) => update(withOptions({ binCount: Math.round(value ?? 10) }))} />
+        )}
+        {options.binRule === 'width' && (
+          <NumberField label="Bin width" value={options.binWidth} min={1e-9} placeholder="1" onCommit={(value) => update(withOptions({ binWidth: value ?? 1 }))} />
+        )}
+      </Section>
+    )
+  }
+  if (spec.type === 'boxplot') {
+    return (
+      <Section title={title}>
+        <Select
+          label="Quartile calculation"
+          value={options.quartiles}
+          options={[{ value: 'exclusive', label: 'Exclusive median' }, { value: 'inclusive', label: 'Inclusive median' }]}
+          onChange={(quartiles) => update(withOptions({ quartiles }))}
+        />
+        <Checkbox label="Show outliers as points" checked={options.outliers} onChange={(outliers) => update(withOptions({ outliers }))} />
+      </Section>
+    )
+  }
+  if (spec.type === 'gauge') {
+    return (
+      <Section title={title}>
+        <div className="sc-row">
+          <NumberField label="Minimum" value={options.gaugeMin} placeholder="0" onCommit={(value) => update(withOptions({ gaugeMin: value ?? 0 }))} />
+          <NumberField label="Maximum" value={options.gaugeMax} onCommit={(gaugeMax) => update(withOptions({ gaugeMax }))} />
+        </div>
+      </Section>
+    )
+  }
+  if (spec.type === 'waterfall') {
+    const shown = table.categories.slice(0, 60)
+    return (
+      <Section title="Totals">
+        <p className="sc-editor__note">Ticked columns are drawn from zero as totals instead of as a change.</p>
+        <div className="sc-checklist">
+          {shown.map((label, i) => (
+            <Checkbox
+              key={i}
+              label={label || `Row ${i + 1}`}
+              checked={options.totals.includes(i)}
+              onChange={(checked) => update(withOptions({
+                totals: checked ? [...options.totals, i].sort((a, b) => a - b) : options.totals.filter((n) => n !== i),
+              }))}
+            />
+          ))}
+        </div>
+      </Section>
+    )
+  }
+  return null
+}
+
+// ------------------------------------------------------------------- Data
+
+export function DataPanel({ controller, chart, table, update }: PanelProps) {
+  const { spec } = chart
+  const ownSheet = spec.source.sheetId === chart.sheetId
+  const sheetName = controller.sheetName(chart.unitId, spec.source.sheetId)
+  const reference = sheetName === null ? '#REF!' : formatSourceRef(ownSheet ? null : sheetName, spec.source.range)
+  const byColumns = table.orientation === 'columns'
+  const combo = spec.type === 'combo'
+  const shown = visibleSeries(spec, table)
+
+  const setSource = (text: string): boolean => {
+    const parsed = parseSourceRef(text)
+    if (!parsed) return false
+    const sheetId = parsed.sheet === null ? (sheetName === null ? chart.sheetId : spec.source.sheetId) : controller.sheetIdByName(chart.unitId, parsed.sheet)
+    if (!sheetId) return false
+    update({ source: { sheetId, range: parsed.range } })
+    return true
+  }
+
+  return (
+    <>
+      <Section title="Source">
+        <TextField
+          label="Data range"
+          value={reference}
+          placeholder="A1:D10 or Sheet2!A1:D10"
+          hint="Type a range, or select cells and use the button."
+          error={sheetName === null ? 'The sheet this chart reads from was deleted.' : null}
+          lazy
+          onCommit={setSource}
+        />
+        <button
+          type="button"
+          className="sc-button"
+          onClick={() => {
+            const selection = controller.activeSelection()
+            if (selection) update({ source: selection })
+          }}
+        >
+          Use current selection
+        </button>
+      </Section>
+
+      <Section title="Layout">
+        <div className="sc-row sc-row--end">
+          <Select
+            label="Series are in"
+            value={spec.orientation}
+            options={[
+              { value: 'auto', label: `Automatic (${byColumns ? 'columns' : 'rows'})` },
+              { value: 'columns', label: 'Columns' },
+              { value: 'rows', label: 'Rows' },
+            ]}
+            onChange={(orientation) => update({ orientation })}
+          />
+          <button type="button" className="sc-button" onClick={() => update({ orientation: byColumns ? 'rows' : 'columns' })}>
+            Switch rows / columns
+          </button>
+        </div>
+        <Checkbox
+          label={byColumns ? 'First row is headers' : 'First column is headers'}
+          checked={table.hasHeaders}
+          onChange={(headers) => update({ headers })}
+        />
+        <Checkbox
+          label={byColumns ? 'First column is categories' : 'First row is categories'}
+          checked={table.hasCategories}
+          onChange={(categories) => update({ categories })}
+        />
+      </Section>
+
+      <Section title="Series">
+        {table.series.length === 0 && <p className="sc-editor__note">No numbers were found in this range.</p>}
+        <ul className="sc-series">
+          {table.series.map((series) => {
+            const override = spec.series[String(series.index)] ?? {}
+            const position = shown.indexOf(series)
+            const kind = combo && position >= 0 ? comboKind(spec, series, position, shown.length) : 'column'
+            return (
+              <li key={series.index} className="sc-series__item">
+                <div className="sc-series__main">
+                  <ColorField
+                    label={`Colour of ${override.name || series.name}`}
+                    value={seriesColor(spec, series.index)}
+                    onCommit={(color) => update(withSeries(series.index, { color }))}
+                  />
+                  <TextField
+                    label={`Name of series ${series.index + 1}`}
+                    value={override.name ?? ''}
+                    placeholder={series.name}
+                    onCommit={(name) => update(withSeries(series.index, { name: name.trim() || undefined }))}
+                  />
+                  <Checkbox label="Show" checked={!override.hidden} onChange={(show) => update(withSeries(series.index, { hidden: show ? undefined : true }))} />
+                </div>
+                {combo && (
+                  <div className="sc-series__extra">
+                    <Select<SeriesKind>
+                      label={`Type of ${override.name || series.name}`}
+                      compact
+                      value={kind}
+                      options={[{ value: 'column', label: 'Column' }, { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' }]}
+                      onChange={(next) => update(withSeries(series.index, { kind: next }))}
+                    />
+                    <Checkbox
+                      label="Secondary axis"
+                      checked={override.secondary === true}
+                      onChange={(secondary) => update(withSeries(series.index, { secondary: secondary || undefined }))}
+                    />
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </Section>
+    </>
+  )
+}
+
+// --------------------------------------------------------------- Elements
+
+/** Which axes a chart type has, and what they are called in the editor. */
+function axesOf(type: ChartType): { x?: string; y?: string; xIsValue?: boolean } {
+  switch (type) {
+    case 'pie': case 'funnel': case 'treemap': case 'sunburst': case 'gauge':
+      return {}
+    case 'radar':
+      return { y: 'Scale' }
+    case 'scatter': case 'bubble':
+      return { x: 'X axis', y: 'Y axis', xIsValue: true }
+    case 'heatmap':
+      return { x: 'Column axis', y: 'Row axis' }
+    case 'bar':
+      return { x: 'Category axis (vertical)', y: 'Value axis (horizontal)' }
+    default:
+      return { x: 'Category axis', y: 'Value axis' }
+  }
+}
+
+/** Whether the legend shows when it is left on automatic; mirrors the option builders. */
+function legendByDefault(spec: ChartSpec, table: ChartTable): boolean {
+  switch (spec.type) {
+    case 'pie': case 'waterfall': case 'heatmap':
+      return true
+    case 'funnel': case 'treemap': case 'sunburst': case 'gauge': case 'stock':
+      return false
+    case 'histogram':
+      return spec.subtype === 'pareto'
+    default:
+      return visibleSeries(spec, table).length > 1
+  }
+}
+
+interface AxisSectionProps {
+  axisKey: 'x' | 'y' | 'y2'
+  title: string
+  axis: AxisSpec
+  /** The axis is a number scale: bounds, format and log apply. */
+  numeric: boolean
+  /** The axis can carry a title. */
+  titled?: boolean
+  gridlines?: boolean
+  update: PanelProps['update']
+}
+
+function AxisSection({ axisKey, title, axis, numeric, titled = true, gridlines = true, update }: AxisSectionProps) {
+  return (
+    <Section title={title}>
+      {titled && <TextField label="Title" value={axis.title} onCommit={(text) => update(withAxis(axisKey, { title: text }))} />}
+      {numeric && (
+        <>
+          <div className="sc-row">
+            <NumberField label="Minimum" value={axis.min} onCommit={(min) => update(withAxis(axisKey, { min }))} />
+            <NumberField label="Maximum" value={axis.max} onCommit={(max) => update(withAxis(axisKey, { max }))} />
+          </div>
+          {titled && (
+            <>
+              <TextField
+                label="Number format"
+                value={axis.format ?? ''}
+                placeholder="Same as the cells"
+                options={NUMBER_FORMATS}
+                onCommit={(format) => update(withAxis(axisKey, { format: format.trim() || null }))}
+              />
+              <Checkbox label="Logarithmic scale" checked={axis.log} onChange={(log) => update(withAxis(axisKey, { log }))} />
+            </>
+          )}
+        </>
+      )}
+      {gridlines && <Checkbox label="Gridlines" checked={axis.gridlines} onChange={(show) => update(withAxis(axisKey, { gridlines: show }))} />}
+    </Section>
+  )
+}
+
+export function ElementsPanel({ chart, table, update }: PanelProps) {
+  const { spec } = chart
+  const names = axesOf(spec.type)
+  const legendShown = spec.legend.show === 'auto' ? legendByDefault(spec, table) : spec.legend.show
+  const shown = visibleSeries(spec, table)
+  const autoTitle = shown.length === 1 && table.hasHeaders ? shown[0].name : ''
+  const heatmap = spec.type === 'heatmap'
+  const hasSecondary = spec.type === 'combo' && Object.values(spec.series).some((series) => series.secondary)
+
+  return (
+    <>
+      <Section title="Titles">
+        <TextField
+          label="Chart title"
+          value={spec.title ?? ''}
+          placeholder={autoTitle || 'None'}
+          onCommit={(text) => update({ title: text === '' ? null : text })}
+        />
+        <TextField label="Subtitle" value={spec.subtitle} placeholder="None" onCommit={(subtitle) => update({ subtitle })} />
+      </Section>
+
+      <Section title="Legend">
+        <Checkbox label="Show legend" checked={legendShown} onChange={(show) => update({ legend: { ...spec.legend, show } })} />
+        {spec.type !== 'heatmap' && (
+          <Select<LegendPosition>
+            label="Position"
+            value={spec.legend.position}
+            options={[{ value: 'bottom', label: 'Bottom' }, { value: 'top', label: 'Top' }, { value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]}
+            onChange={(position) => update({ legend: { ...spec.legend, position } })}
+          />
+        )}
+      </Section>
+
+      <Section title="Data labels">
+        <Checkbox label="Show values on the chart" checked={spec.dataLabels} onChange={(dataLabels) => update({ dataLabels })} />
+        <TextField
+          label="Number format for labels and tooltips"
+          value={spec.labelFormat ?? ''}
+          placeholder="Same as the axis"
+          options={NUMBER_FORMATS}
+          onCommit={(format) => update({ labelFormat: format.trim() || null })}
+        />
+      </Section>
+
+      {names.x && <AxisSection axisKey="x" title={names.x} axis={spec.axes.x} numeric={names.xIsValue === true} gridlines={!heatmap} update={update} />}
+      {names.y && <AxisSection axisKey="y" title={names.y} axis={spec.axes.y} numeric={!heatmap} titled={spec.type !== 'radar'} gridlines={!heatmap} update={update} />}
+      {hasSecondary && <AxisSection axisKey="y2" title="Secondary value axis" axis={spec.axes.y2} numeric update={update} />}
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ Style
+
+export function StylePanel({ chart, table, update }: PanelProps) {
+  const { spec } = chart
+  const palettes = Object.keys(PALETTES) as PaletteId[]
+  return (
+    <>
+      <Section title="Palette">
+        <div className="sc-palettes" role="radiogroup" aria-label="Colour palette">
+          {palettes.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={spec.palette === id}
+              className={`sc-palette${spec.palette === id ? ' sc-palette--selected' : ''}`}
+              onClick={() => update({ palette: id })}
+            >
+              <span className="sc-palette__name">{PALETTE_LABELS[id]}</span>
+              <span className="sc-palette__colors" aria-hidden="true">
+                {PALETTES[id].map((color) => <span key={color} style={{ background: color }} />)}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="sc-editor__note">Every palette keeps neighbouring colours distinguishable for colour-blind readers.</p>
+      </Section>
+
+      <Section title="Series colours">
+        {table.series.length === 0 && <p className="sc-editor__note">No series to colour.</p>}
+        <ul className="sc-series">
+          {table.series.map((series) => {
+            const override = spec.series[String(series.index)] ?? {}
+            const name = override.name || series.name
+            return (
+              <li key={series.index} className="sc-series__item sc-series__item--color">
+                <ColorField label={`Colour of ${name}`} value={seriesColor(spec, series.index)} onCommit={(color) => update(withSeries(series.index, { color }))} />
+                <span className="sc-series__name">{name}</span>
+                {override.color && (
+                  <button type="button" className="sc-link" onClick={() => update(withSeries(series.index, { color: undefined }))}>
+                    Reset
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        {(spec.type === 'line' || spec.type === 'area' || spec.type === 'combo') && table.series.length > 0 && (
+          <Checkbox
+            label="Smooth lines"
+            checked={table.series.every((series) => spec.series[String(series.index)]?.smooth === true)}
+            onChange={(smooth) => update((current) => table.series.reduce((next, series) => withSeries(series.index, { smooth: smooth || undefined })(next), current))}
+          />
+        )}
+      </Section>
+    </>
+  )
+}
