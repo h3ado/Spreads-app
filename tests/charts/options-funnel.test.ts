@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildOption } from '../../src/charts/options'
 import { SEQUENTIAL } from '../../src/charts/options/common'
-import { funnelColors } from '../../src/charts/options/funnel'
+import { funnelColors, funnelStages, labelsFit } from '../../src/charts/options/funnel'
 import { emptyMessage, specOf, tableOf } from './helpers'
 
 const pipeline = tableOf([['Stage', 'Deals'], ['Qualified', 420], ['Leads', 1200], ['Won', 60], ['Proposal', 180], ['Lost', 0]])
 
-interface Stage { name: string; value: number; itemStyle: { color: string }; label: { color: string } }
+interface Stage { name: string; value: number; itemStyle: { color: string }; label: { color: string; position: string } }
 
 describe('funnel charts', () => {
   it('orders stages from widest to narrowest and drops empty ones', () => {
@@ -23,8 +23,20 @@ describe('funnel charts', () => {
     expect(indexes.every((index) => index >= 0)).toBe(true)
     expect([...indexes].sort((a, b) => b - a)).toEqual(indexes)
     expect(new Set(indexes).size).toBe(stages.length)
-    expect(stages[0].label.color).toBe('#ffffff')
-    expect(stages[stages.length - 1].label.color).toBe('#0b0b0b')
+    // White ink on the dark top stage.
+    expect(stages[0].label).toEqual({ position: 'inside', color: '#ffffff' })
+  })
+
+  it('writes a label beside its stage when it would not fit inside', () => {
+    const stages = funnelStages(specOf('funnel'), pipeline)
+    expect(stages.map((stage) => stage.text)).toEqual(['Leads  1,200', 'Qualified  420', 'Proposal  180', 'Won  60'])
+    // 300px wide at the top: the top stage holds its label, the narrow tail does not.
+    expect(labelsFit(stages, 300)).toEqual([true, false, false, false])
+    expect(labelsFit(stages, 3000)).toEqual([true, true, true, true])
+    const narrow = buildOption(specOf('funnel'), pipeline, { width: 300, height: 240 }).series[0].data as Stage[]
+    const last = narrow[narrow.length - 1].label
+    // Beside the funnel the label wears ordinary text ink, not the ink chosen for a fill.
+    expect(last).toEqual({ position: 'right', color: '#191919' })
   })
 
   it('never uses the faintest steps of the ramp', () => {

@@ -6,7 +6,7 @@ import type { ChartTable, TableSeries } from '../data'
 import { formatValue } from '../format'
 import type { ChartSpec, SeriesKind } from '../model'
 import {
-  baseOption, categoryAxis, type ChartOption, dataLabel, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
+  axisRoom, baseOption, categoryAxis, type ChartOption, dataLabel, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
   isLarge, maxAbsOf, seriesColor, seriesName, seriesOverride, type SeriesOption, THEME, tooltipBase, tooltipRow,
   tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
@@ -114,11 +114,14 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
   const primary = shown.filter((_, i) => !secondary[i])
   const primaryMax = stacked || lineStacked ? stackedMax(primary, table.rowCount) : maxAbsOf(primary)
   const fit = kinds.every((kind) => kind === 'line') && !lineStacked
+  const names = series.map((s) => s.name as string)
+  const { title, legend, box } = frame(spec, table, names, shown.length > 1, env)
   const category = categoryAxis({
     labels: table.categories,
     axis: spec.axes.x,
     vertical: horizontal,
     boundaryGap: !(type === 'line' || type === 'area'),
+    room: axisRoom(env, box),
   })
   const value = valueAxis({ axis: spec.axes.y, format: primary[0]?.format ?? shown[0].format, maxAbs: primaryMax, horizontal, percent, fit })
   const valueAxes: Dict[] = [value]
@@ -127,8 +130,6 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
     valueAxes.push(valueAxis({ axis: spec.axes.y2, format: onSecondary[0].format, maxAbs: maxAbsOf(onSecondary), secondary: true, fit }))
   }
 
-  const names = series.map((s) => s.name as string)
-  const { title, legend, box } = frame(spec, table, names, shown.length > 1, env)
 
   return {
     ...baseOption(table),

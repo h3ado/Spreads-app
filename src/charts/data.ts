@@ -90,7 +90,7 @@ export function emptyTable(): ChartTable {
 }
 
 /** Years in a first column are labels, not a series to plot next to the others. */
-function looksLikeYears(values: Array<number | null>): boolean {
+export function looksLikeYears(values: Array<number | null>): boolean {
   let previous = -Infinity
   let count = 0
   for (const value of values) {
@@ -193,7 +193,8 @@ export function buildTable(input: RangeInput, options: TableOptions = {}): Chart
   let categoryColumns: number
   if (options.categories === false) categoryColumns = 0
   else if (leadingText > 0) categoryColumns = leadingText
-  else if (options.categories === true) categoryColumns = 1
+  // A lone column is the data itself; it cannot also be the labels.
+  else if (options.categories === true) categoryColumns = width >= 2 ? 1 : 0
   else if (width < 2) categoryColumns = 0
   else if (profiles[0].kind === 'date') categoryColumns = 1
   else if (hasHeaders && isBlank(at(0, 0))) categoryColumns = 1

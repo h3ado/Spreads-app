@@ -42,10 +42,12 @@ export function buildGauge(spec: ChartSpec, table: ChartTable, env: Env = DEFAUL
   const { title, box } = frame({ ...spec, title: spec.title ?? reading.name }, table, [], false, env)
   const plotWidth = env.width - box.left - box.right
   const plotHeight = env.height - box.top - box.bottom
-  // The dial is a 230° arc: about 1.25 radii tall and 2 wide.
-  const radius = Math.max(30, Math.min(plotWidth / 2, plotHeight / 1.3))
+  // The dial is a 230° arc: it reaches one radius above its centre and 0.42 below,
+  // with the two end labels under the ends of the arc.
+  const labelBand = 18
+  const radius = Math.max(30, Math.min(plotWidth / 2 - 8, (plotHeight - labelBand) / 1.42))
   const thickness = Math.max(8, Math.min(18, Math.round(radius / 7)))
-  const centerY = box.top + (plotHeight - radius * 1.3) / 2 + radius
+  const centerY = box.top + (plotHeight - labelBand - radius * 1.42) / 2 + radius
 
   return {
     ...baseOption(table),

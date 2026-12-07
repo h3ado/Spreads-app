@@ -114,6 +114,20 @@ export interface ChartSpec {
   options: ChartOptions
 }
 
+/**
+ * How a chart reads its source range. Scatter and bubble charts take their X
+ * values from the first column unless told otherwise, so that column is read
+ * as the category column rather than as a series of its own.
+ */
+export function tableOptionsOf(spec: ChartSpec): Pick<ChartSpec, 'orientation' | 'headers' | 'categories'> {
+  const xy = spec.type === 'scatter' || spec.type === 'bubble'
+  return {
+    orientation: spec.orientation,
+    headers: spec.headers,
+    categories: spec.categories === 'auto' && xy ? true : spec.categories,
+  }
+}
+
 export function defaultAxis(): AxisSpec {
   return { title: '', min: null, max: null, log: false, format: null, gridlines: true }
 }

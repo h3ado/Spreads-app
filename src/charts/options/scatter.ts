@@ -1,5 +1,5 @@
 /** Scatter (XY) and bubble charts, with an optional least-squares trendline. */
-import type { ChartTable, TableSeries } from '../data'
+import { type ChartTable, looksLikeYears, type TableSeries } from '../data'
 import { formatGeneral, formatValue } from '../format'
 import type { ChartSpec } from '../model'
 import { linearRegression, type Regression } from '../stats'
@@ -178,10 +178,14 @@ export function buildScatter(spec: ChartSpec, table: ChartTable, env: Env = DEFA
       if (Math.abs(py) > yMax) yMax = Math.abs(py)
     }
   }
-  const { title, legend, box } = frame(spec, table, legendNames, data.series.length > 1, env)
-  // Years and other plain integers on X read as written, not as "2,024".
-  const plainX = !xFormat && table.categoryValues !== null && table.categoryKind === 'number'
-  const xAxis = valueAxis({ axis: spec.axes.x, format: xFormat, maxAbs: xMax, horizontal: true, fit: true })
+  // One cloud of points is named by its axes, so it needs neither a legend nor an automatic title.
+  const single = data.series.length === 1
+  const { title, legend, box } = frame(single ? { ...spec, title: spec.title ?? '' } : spec, table, legendNames, !single, env)
+  const xName = spec.axes.x.title || data.xName
+  const yName = spec.axes.y.title || (single ? seriesName(spec, data.series[0].source) : '')
+  // Years on X read as written, not as "2,024".
+  const plainX = !xFormat && table.categoryValues !== null && looksLikeYears(table.categoryValues)
+  const xAxis = valueAxis({ axis: { ...spec.axes.x, title: xName }, format: xFormat, maxAbs: xMax, horizontal: true, fit: true })
   if (plainX) (xAxis.axisLabel as Dict).formatter = (value: number) => String(value)
   if (xIsDate) (xAxis.axisLabel as Dict).formatter = (value: number) => formatValue(value, xFormat)
   const formatX = (value: number) => (plainX ? String(value) : formatValue(value, xFormat))
@@ -205,7 +209,7 @@ export function buildScatter(spec: ChartSpec, table: ChartTable, env: Env = DEFA
       },
     },
     xAxis: { ...xAxis, splitLine: { show: spec.axes.x.gridlines, lineStyle: { color: THEME.grid } } },
-    yAxis: valueAxis({ axis: spec.axes.y, format: data.series[0].source.format, maxAbs: yMax, fit: true }),
+    yAxis: valueAxis({ axis: { ...spec.axes.y, title: yName }, format: data.series[0].source.format, maxAbs: yMax, fit: true }),
     series,
   }
 }

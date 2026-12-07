@@ -4,7 +4,7 @@ import { formatValue } from '../format'
 import type { ChartSpec } from '../model'
 import { waterfall, type WaterfallStep } from '../stats'
 import {
-  baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
+  axisRoom, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
   seriesName, type SeriesOption, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
 
@@ -116,7 +116,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
           + (step.kind === 'total' ? '' : tooltipRow(null, 'Running total', formatValue(step.end, format)))
       },
     },
-    xAxis: categoryAxis({ labels: table.categories, axis: spec.axes.x }),
+    xAxis: categoryAxis({ labels: table.categories, axis: spec.axes.x, room: axisRoom(env, box) }),
     yAxis: valueAxis({ axis: spec.axes.y, format: source.format, maxAbs }),
     series: [bars, ...keys],
   }

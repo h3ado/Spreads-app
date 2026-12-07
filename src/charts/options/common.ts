@@ -220,6 +220,11 @@ export function tooltipBase(trigger: 'axis' | 'item'): Dict {
   }
 }
 
+/** Width left for a horizontal category axis once the value-axis labels have taken their share. */
+export function axisRoom(env: Env, box: Frame['box']): number {
+  return env.width - box.left - box.right - 44
+}
+
 export function gridOf(box: Frame['box']): Dict {
   // Axis labels and names are measured into the box, so long labels never fall off the edge.
   return { ...box, outerBoundsMode: 'same', outerBoundsContain: 'all' }
@@ -234,9 +239,27 @@ export interface CategoryAxisInit {
   /** Horizontal bars list categories top to bottom. */
   vertical?: boolean
   boundaryGap?: boolean
+  /** Pixels available along the axis. With it, labels too long for their slot are slanted instead of dropped. */
+  room?: number
 }
 
-export function categoryAxis({ labels, axis, vertical = false, boundaryGap = true }: CategoryAxisInit): Dict {
+/** Rough width of axis label text at 11px. */
+const CHAR_WIDTH = 6.2
+
+/**
+ * Long labels on a short axis: slant them so every category keeps its name.
+ * When even slanted labels would collide (too many categories) the axis thins
+ * them instead, which it does on its own.
+ */
+export function shouldSlant(labels: ReadonlyArray<string>, room: number | undefined): boolean {
+  if (!room || labels.length < 2 || labels.length > 60) return false
+  const slot = room / labels.length
+  const longest = labels.reduce((max, label) => Math.max(max, label.length), 0)
+  return longest * CHAR_WIDTH > slot - 6 && slot >= 18
+}
+
+export function categoryAxis({ labels, axis, vertical = false, boundaryGap = true, room }: CategoryAxisInit): Dict {
+  const slant = !vertical && shouldSlant(labels, room)
   return {
     type: 'category',
     data: labels,
@@ -244,12 +267,19 @@ export function categoryAxis({ labels, axis, vertical = false, boundaryGap = tru
     inverse: vertical,
     name: axis.title || undefined,
     nameLocation: 'middle',
-    nameGap: vertical ? 12 : 30,
+    nameGap: vertical ? 12 : slant ? 12 : 30,
     nameTextStyle: axisNameStyle,
     axisLine: { lineStyle: { color: THEME.axis } },
     axisTick: { show: false },
     // Labels that would collide are thinned by the axis rather than drawn on top of each other.
-    axisLabel: { ...axisLabelStyle, hideOverlap: true, interval: 'auto', width: vertical ? 120 : undefined, overflow: 'truncate' },
+    axisLabel: {
+      ...axisLabelStyle,
+      hideOverlap: true,
+      interval: slant ? 0 : 'auto',
+      rotate: slant ? 35 : 0,
+      width: vertical ? 120 : slant ? 96 : undefined,
+      overflow: 'truncate',
+    },
     splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
   }
 }

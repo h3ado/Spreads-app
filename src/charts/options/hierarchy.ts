@@ -128,9 +128,10 @@ export function buildHierarchy(spec: ChartSpec, table: ChartTable, env: Env = DE
       itemStyle: { borderColor: THEME.surface, borderWidth: 0, gapWidth: 2 },
       label: { show: true, fontSize: 12, fontFamily: THEME.font, overflow: 'truncate', formatter: labelText },
       upperLabel: { show: nested, height: 20, fontSize: 11, fontWeight: 600, fontFamily: THEME.font, color: THEME.ink, overflow: 'truncate' },
+      // The first level is the invisible root: it gets no caption of its own.
       levels: nested
         ? [
-            { itemStyle: { gapWidth: 4, borderWidth: 0 } },
+            { itemStyle: { gapWidth: 4, borderWidth: 0 }, upperLabel: { show: false } },
             { itemStyle: { gapWidth: 2, borderWidth: 2, borderColor: 'transparent' } },
             { itemStyle: { gapWidth: 1 } },
           ]

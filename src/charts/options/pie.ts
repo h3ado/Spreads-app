@@ -49,7 +49,7 @@ export function buildPie(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_
   const share = (value: number) => `${formatValue((value / total) * 100, '0.#')}%`
   const { title, legend, box } = frame(spec, table, slices.map((slice) => slice.name), true, env)
   const doughnut = spec.subtype === 'doughnut'
-  const outer = 70
+  const outer = 76
   const inner = doughnut ? Math.round((outer * spec.options.holeSize) / 100) : 0
 
   return {

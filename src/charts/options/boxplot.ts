@@ -4,7 +4,7 @@ import { formatValue } from '../format'
 import type { ChartSpec } from '../model'
 import { boxStats, type BoxStats } from '../stats'
 import {
-  baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, emptyOption, type Env, frame, gridOf, mix, seriesColor,
+  axisRoom, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, emptyOption, type Env, frame, gridOf, mix, seriesColor,
   seriesName, type SeriesOption, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
 
@@ -141,7 +141,7 @@ export function buildBoxplot(spec: ChartSpec, table: ChartTable, env: Env = DEFA
           + tooltipRow(null, 'Values', String(stats.n))
       },
     },
-    xAxis: categoryAxis({ labels: data.labels, axis: spec.axes.x }),
+    xAxis: categoryAxis({ labels: data.labels, axis: spec.axes.x, room: axisRoom(env, box) }),
     yAxis: valueAxis({ axis: spec.axes.y, format: data.groups[0]?.format ?? null, maxAbs, fit: true }),
     series,
   }

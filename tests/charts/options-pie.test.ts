@@ -23,9 +23,9 @@ describe('pie and doughnut charts', () => {
 
   it('cuts a hole sized by the option for doughnuts', () => {
     const half = buildOption(specOf('pie', 'doughnut', { options: { holeSize: 50 } as never }), browsers).series[0] as unknown as PieSeries
-    expect(half.radius).toEqual(['35%', '70%'])
+    expect(half.radius).toEqual(['38%', '76%'])
     const wide = buildOption(specOf('pie', 'doughnut', { options: { holeSize: 80 } as never }), browsers).series[0] as unknown as PieSeries
-    expect(wide.radius).toEqual(['56%', '70%'])
+    expect(wide.radius).toEqual(['61%', '76%'])
   })
 
   it('leaves out zero, negative and blank values', () => {

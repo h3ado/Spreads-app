@@ -18,18 +18,60 @@ export function funnelColors(count: number): string[] {
   return Array.from({ length: count }, (_, i) => SEQUENTIAL[Math.round(darkest - (i * (darkest - lightest)) / (count - 1))])
 }
 
-export function buildFunnel(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_ENV): ChartOption {
+/** Rough width of label text at 12px. */
+const CHAR_WIDTH = 6.8
+
+export interface FunnelStage {
+  name: string
+  value: number
+  /** The label: name and formatted value. */
+  text: string
+}
+
+/** Stages with a positive value, widest first. */
+export function funnelStages(spec: ChartSpec, table: ChartTable): FunnelStage[] {
   const source = visibleSeries(spec, table)[0]
-  const stages = (source?.values ?? [])
+  if (!source) return []
+  const format = valueFormat(spec, source)
+  return source.values
     .map((value, i) => ({ name: table.categories[i] || `Stage ${i + 1}`, value: value ?? 0 }))
     .filter((stage) => stage.value > 0)
     .sort((a, b) => b.value - a.value)
+    .map((stage) => ({ ...stage, text: `${stage.name}  ${formatValue(stage.value, format)}` }))
+}
+
+/**
+ * Whether each stage's label fits inside it when the funnel is `width` pixels
+ * wide at the top. A label that would spill out of its stage is written beside
+ * it instead of being cut off.
+ */
+export function labelsFit(stages: ReadonlyArray<FunnelStage>, width: number): boolean[] {
+  const top = stages[0]?.value ?? 1
+  return stages.map((stage, i) => {
+    // A stage tapers from its own width to the next stage's; the label sits across its middle.
+    const next = stages[i + 1]?.value ?? stage.value * 0.6
+    const middle = width * ((stage.value + next) / 2 / top)
+    return stage.text.length * CHAR_WIDTH + 16 <= middle
+  })
+}
+
+export function buildFunnel(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_ENV): ChartOption {
+  const source = visibleSeries(spec, table)[0]
+  const stages = funnelStages(spec, table)
   if (!source || !stages.length) return emptyOption('A funnel chart needs one column of positive numbers.')
 
   const format = valueFormat(spec, source)
   const colors = funnelColors(stages.length)
   const first = stages[0].value
   const { title, legend, box } = frame(spec, table, stages.map((stage) => stage.name), false, env)
+
+  // Centre the funnel when every label fits inside; otherwise shift it left to make room beside it.
+  const plot = env.width - box.left - box.right
+  const margin = Math.round(plot * 0.12)
+  const beside = Math.min(180, Math.round(plot * 0.4))
+  let inside = labelsFit(stages, plot - margin * 2)
+  const centred = inside.every(Boolean)
+  if (!centred) inside = labelsFit(stages, plot - margin - beside)
 
   return {
     ...baseOption(table),
@@ -47,25 +89,26 @@ export function buildFunnel(spec: ChartSpec, table: ChartTable, env: Env = DEFAU
       name: seriesName(spec, source),
       top: box.top,
       bottom: box.bottom,
-      left: Math.max(box.left, Math.round(env.width * 0.12)),
-      right: Math.max(box.right, Math.round(env.width * 0.12)),
+      left: box.left + margin,
+      right: box.right + (centred ? margin : beside),
       sort: 'descending',
       minSize: '6%',
       gap: 2,
       itemStyle: { borderWidth: 0 },
       label: {
         show: true,
-        position: 'inside',
         fontSize: 12,
         fontFamily: THEME.font,
-        formatter: (item: { name: string; value: number }) => `${item.name}  ${formatValue(item.value, format)}`,
+        formatter: (item: { dataIndex: number }) => stages[item.dataIndex]?.text ?? '',
       },
+      labelLine: { length: 10, lineStyle: { color: THEME.axis } },
       emphasis: { label: { fontWeight: 600 } },
       data: stages.map((stage, i) => ({
         name: stage.name,
         value: stage.value,
         itemStyle: { color: colors[i] },
-        label: { color: inkOn(colors[i]) },
+        // Inside a fill the ink is black or white by the fill; beside it, ordinary text ink.
+        label: inside[i] ? { position: 'inside', color: inkOn(colors[i]) } : { position: 'right', color: THEME.ink },
       })),
     }],
   }

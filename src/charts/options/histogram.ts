@@ -4,7 +4,7 @@ import { formatGeneral, formatValue } from '../format'
 import type { ChartSpec } from '../model'
 import { histogram, pareto, type ParetoItem } from '../stats'
 import {
-  baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
+  axisRoom, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
   paletteColor, seriesColor, seriesName, type SeriesOption, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis,
   valueFormat, visibleSeries,
 } from './common'
@@ -120,7 +120,7 @@ export function buildHistogram(spec: ChartSpec, table: ChartTable, env: Env = DE
           + (isPareto ? tooltipRow(lineColor, 'Cumulative', `${formatValue(cumulative[i], '0.0')}%`) : '')
       },
     },
-    xAxis: categoryAxis({ labels, axis: spec.axes.x }),
+    xAxis: categoryAxis({ labels, axis: spec.axes.x, room: axisRoom(env, box) - (isPareto ? 40 : 0) }),
     yAxis: yAxis.length > 1 ? yAxis : yAxis[0],
     series,
   }
