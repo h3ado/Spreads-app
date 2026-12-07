@@ -1,7 +1,7 @@
 /**
  * Fuzzes the formula engine for inputs that stop recalculation.
  *
- *   node scripts/formula-fuzz.mjs                 every declared function, 0-3 arguments
+ *   node scripts/formula-fuzz.mjs                 every function Univer declares or this repo adds, 0-3 arguments
  *   node scripts/formula-fuzz.mjs --names SWITCH,LET
  *   node scripts/formula-fuzz.mjs --stock         first list what halts the unguarded engine, and confirm it
  *   node scripts/formula-fuzz.mjs --heavy         also probe formulas that may exhaust time or memory
@@ -163,12 +163,21 @@ async function runJobs(jobs, mode) {
   return results
 }
 
+/** Functions this repo registers, some of which Univer does not declare at all. */
+async function customFunctionNames() {
+  const { createTsLoader } = await import('./lib/load-ts.mjs')
+  const loader = await createTsLoader()
+  const { customFunctions } = await loader.load('src/functions/index.ts')
+  await loader.close()
+  return customFunctions.map(([, name]) => String(name))
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const option = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
   const stock = args.includes('--stock')
   const only = option('--names')?.split(',')
-  const names = only ?? declaredUniverFunctions().map((f) => f.name)
+  const names = only ?? [...new Set([...declaredUniverFunctions().map((f) => f.name), ...(await customFunctionNames())])]
   const started = Date.now()
 
   const jobs = names.map((name) => ({ id: name, formulas: formulasFor(name) }))

@@ -1,6 +1,15 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
 import { installEngineGuard } from './engine-guard'
+import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
+import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
+import { Info, infoDescription } from './info'
+import { IsOmitted, isOmittedDescription } from './isomitted'
+import { Jis, jisDescription } from './jis'
+import { Phonetic, phoneticDescription } from './phonetic'
+import { TrimRange, trimRangeDescription } from './trimrange'
+import { UsDollar, usDollarDescription } from './usdollar'
+import { WebService, webServiceDescription } from './webservice'
 
 /**
  * Extension point for spreadsheet functions that the Univer core lacks or gets wrong.
@@ -12,13 +21,45 @@ import { installEngineGuard } from './engine-guard'
  * Runtime imports come from `@univerjs/engine-formula` directly, not from the
  * `@univerjs/preset-sheets-core` barrel: the barrel also re-exports the UI
  * packages, which must not be pulled into the worker bundle.
+ *
+ * This file is the registry. Each function (or small family) lives in its own
+ * file and exports its class and its autocomplete help; a name registered here
+ * that Univer also implements replaces Univer's version.
+ * `node scripts/function-audit.mjs` reports what this adds against Excel's list.
  */
 
 /** Function classes to register with the formula engine, on both threads. */
-export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = []
+export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
+  // Excel functions Univer declares but does not implement.
+  [ForecastEts, 'FORECAST.ETS'],
+  [ForecastEtsConfint, 'FORECAST.ETS.CONFINT'],
+  [ForecastEtsSeasonality, 'FORECAST.ETS.SEASONALITY'],
+  [ForecastEtsStat, 'FORECAST.ETS.STAT'],
+  [Info, 'INFO'],
+  [IsOmitted, 'ISOMITTED'],
+  [Phonetic, 'PHONETIC'],
+  [WebService, 'WEBSERVICE'],
+  // Excel functions Univer does not know at all.
+  [Jis, 'JIS'],
+  [PivotBy, 'PIVOTBY'],
+  [TrimRange, 'TRIMRANGE'],
+  [UsDollar, 'USDOLLAR'],
+  // Replacements for Univer functions whose results differ from Excel's (each file says how).
+  [GroupBy, 'GROUPBY'],
+]
 
 /** Help text shown in formula autocomplete and the function picker (UI thread only). */
-export const customFunctionDescriptions: IFunctionInfo[] = []
+export const customFunctionDescriptions: IFunctionInfo[] = [
+  ...forecastEtsDescriptions,
+  infoDescription,
+  isOmittedDescription,
+  phoneticDescription,
+  webServiceDescription,
+  jisDescription,
+  ...groupPivotDescriptions,
+  trimRangeDescription,
+  usDollarDescription,
+]
 
 export interface FormulaExtensionContext {
   univerAPI: FUniver

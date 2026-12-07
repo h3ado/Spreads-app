@@ -38,7 +38,9 @@ async function declaredNames() {
 }
 
 async function batches() {
-  const names = await declaredNames()
+  // Univer's declared names plus the functions this repo registers.
+  const { customFunctions } = await import('/src/functions/index.ts')
+  const names = [...new Set([...(await declaredNames()), ...customFunctions.map(([, name]) => String(name))])]
   const jobs = names.map((name) => ({ id: name, formulas: formulasFor(name) }))
   for (let i = 0; i < MALFORMED.length; i += 50) jobs.push({ id: `(malformed ${i / 50 + 1})`, formulas: MALFORMED.slice(i, i + 50) })
   return jobs
