@@ -21,6 +21,8 @@ import tableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
 import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment'
 import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+import { installCharts } from '../charts'
+import { customFunctionDescriptions, customFunctions, installFormulaExtensions } from '../functions'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -63,7 +65,11 @@ export function createSpreadsheet(container: HTMLElement) {
       ),
     },
     presets: [
-      UniverSheetsCorePreset({ container, workerURL: formulaWorker }),
+      UniverSheetsCorePreset({
+        container,
+        workerURL: formulaWorker,
+        formula: { function: customFunctions, description: customFunctionDescriptions },
+      }),
       UniverSheetsConditionalFormattingPreset(),
       UniverSheetsDataValidationPreset(),
       UniverSheetsDrawingPreset(),
@@ -77,10 +83,14 @@ export function createSpreadsheet(container: HTMLElement) {
     ],
   })
 
+  installFormulaExtensions({ univerAPI, thread: 'main' })
+  const disposeCharts = installCharts({ univer, univerAPI })
+
   return {
     univer,
     univerAPI,
     dispose() {
+      disposeCharts()
       univerAPI.dispose()
       formulaWorker.terminate()
     },

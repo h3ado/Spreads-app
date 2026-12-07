@@ -46,11 +46,11 @@ export function App() {
 
     const workbook = api.createWorkbook({ ...data, id: `workbook-${Date.now()}`, name: next.name })
     const workbookId = workbook.getId()
-    dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ id, type, params, options }) => {
+    dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
       // Mutations are the actual data changes; local-only ones are formula results, not user edits.
       if (type !== CommandType.MUTATION || options?.onlyLocal) return
+      // Any change to this workbook counts: cells, formatting, drawings, charts, validation rules.
       if ((params as { unitId?: string } | undefined)?.unitId !== workbookId) return
-      if (!id.startsWith('sheet.mutation.') && !id.startsWith('data-validation.') && !id.includes('conditional-format')) return
       if (!docRef.current.dirty) setDoc((d) => ({ ...d, dirty: true }))
     })
     setDoc({ ...next, dirty: false })
