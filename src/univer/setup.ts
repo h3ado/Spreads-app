@@ -1,0 +1,88 @@
+import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
+import conditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
+import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
+import coreEnUS from '@univerjs/preset-sheets-core/locales/en-US'
+import { UniverSheetsDataValidationPreset } from '@univerjs/preset-sheets-data-validation'
+import dataValidationEnUS from '@univerjs/preset-sheets-data-validation/locales/en-US'
+import { UniverSheetsDrawingPreset } from '@univerjs/preset-sheets-drawing'
+import drawingEnUS from '@univerjs/preset-sheets-drawing/locales/en-US'
+import { UniverSheetsFilterPreset } from '@univerjs/preset-sheets-filter'
+import filterEnUS from '@univerjs/preset-sheets-filter/locales/en-US'
+import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace'
+import findReplaceEnUS from '@univerjs/preset-sheets-find-replace/locales/en-US'
+import { UniverSheetsHyperLinkPreset } from '@univerjs/preset-sheets-hyper-link'
+import hyperLinkEnUS from '@univerjs/preset-sheets-hyper-link/locales/en-US'
+import { UniverSheetsNotePreset } from '@univerjs/preset-sheets-note'
+import noteEnUS from '@univerjs/preset-sheets-note/locales/en-US'
+import { UniverSheetsSortPreset } from '@univerjs/preset-sheets-sort'
+import sortEnUS from '@univerjs/preset-sheets-sort/locales/en-US'
+import { UniverSheetsTablePreset } from '@univerjs/preset-sheets-table'
+import tableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
+import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment'
+import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
+import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+
+import '@univerjs/preset-sheets-core/lib/index.css'
+import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
+import '@univerjs/preset-sheets-data-validation/lib/index.css'
+import '@univerjs/preset-sheets-drawing/lib/index.css'
+import '@univerjs/preset-sheets-filter/lib/index.css'
+import '@univerjs/preset-sheets-find-replace/lib/index.css'
+import '@univerjs/preset-sheets-hyper-link/lib/index.css'
+import '@univerjs/preset-sheets-note/lib/index.css'
+import '@univerjs/preset-sheets-sort/lib/index.css'
+import '@univerjs/preset-sheets-table/lib/index.css'
+import '@univerjs/preset-sheets-thread-comment/lib/index.css'
+
+export type SpreadsheetEngine = ReturnType<typeof createSpreadsheet>
+
+/**
+ * Boots the spreadsheet grid inside `container`.
+ * Only Apache-2.0 Univer packages are used here; charts, pivots, xlsx and
+ * collaboration are built in this repo rather than taken from Univer Pro.
+ */
+export function createSpreadsheet(container: HTMLElement) {
+  // Formulas calculate off the main thread so large recalculations never freeze the grid.
+  const formulaWorker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+
+  const { univer, univerAPI } = createUniver({
+    locale: LocaleType.EN_US,
+    locales: {
+      [LocaleType.EN_US]: mergeLocales(
+        coreEnUS,
+        conditionalFormattingEnUS,
+        dataValidationEnUS,
+        drawingEnUS,
+        filterEnUS,
+        findReplaceEnUS,
+        hyperLinkEnUS,
+        noteEnUS,
+        sortEnUS,
+        tableEnUS,
+        threadCommentEnUS,
+      ),
+    },
+    presets: [
+      UniverSheetsCorePreset({ container, workerURL: formulaWorker }),
+      UniverSheetsConditionalFormattingPreset(),
+      UniverSheetsDataValidationPreset(),
+      UniverSheetsDrawingPreset(),
+      UniverSheetsFilterPreset(),
+      UniverSheetsFindReplacePreset(),
+      UniverSheetsHyperLinkPreset(),
+      UniverSheetsNotePreset(),
+      UniverSheetsSortPreset(),
+      UniverSheetsTablePreset(),
+      UniverSheetsThreadCommentPreset(),
+    ],
+  })
+
+  return {
+    univer,
+    univerAPI,
+    dispose() {
+      univerAPI.dispose()
+      formulaWorker.terminate()
+    },
+  }
+}

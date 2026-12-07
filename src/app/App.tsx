@@ -1,0 +1,229 @@
+import type { IWorkbookData } from '@univerjs/presets'
+import { CommandType } from '@univerjs/presets'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { baseName, decodeFile, encodeFile, formatOf, type FileFormat } from '../io'
+import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
+import { desktop, openFile, saveFile, saveFileAs, type FileRef } from './files'
+
+interface DocumentState {
+  name: string
+  /** Set once the document has a native file on disk that Save can write back to. */
+  ref: FileRef | null
+  dirty: boolean
+}
+
+type Status = { kind: 'info' | 'error'; text: string } | null
+
+const UNTITLED = 'Untitled'
+
+function blankWorkbook(): Partial<IWorkbookData> {
+  return {
+    name: UNTITLED,
+    sheetOrder: ['sheet-1'],
+    sheets: { 'sheet-1': { id: 'sheet-1', name: 'Sheet1', rowCount: 1000, columnCount: 26 } },
+  }
+}
+
+export function App() {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const engineRef = useRef<SpreadsheetEngine | null>(null)
+  const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
+  const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
+  const [status, setStatus] = useState<Status>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const docRef = useRef(doc)
+  docRef.current = doc
+
+  const report = useCallback((kind: 'info' | 'error', text: string) => setStatus({ kind, text }), [])
+
+  /** Replaces the open workbook with new data. */
+  const loadWorkbook = useCallback((data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>) => {
+    const api = engineRef.current?.univerAPI
+    if (!api) return
+    dirtyListenerRef.current?.dispose()
+    const current = api.getActiveWorkbook()
+    if (current) api.disposeUnit(current.getId())
+
+    const workbook = api.createWorkbook({ ...data, id: `workbook-${Date.now()}`, name: next.name })
+    const workbookId = workbook.getId()
+    dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ id, type, params, options }) => {
+      // Mutations are the actual data changes; local-only ones are formula results, not user edits.
+      if (type !== CommandType.MUTATION || options?.onlyLocal) return
+      if ((params as { unitId?: string } | undefined)?.unitId !== workbookId) return
+      if (!id.startsWith('sheet.mutation.') && !id.startsWith('data-validation.') && !id.includes('conditional-format')) return
+      if (!docRef.current.dirty) setDoc((d) => ({ ...d, dirty: true }))
+    })
+    setDoc({ ...next, dirty: false })
+  }, [])
+
+  // Boot the grid once.
+  useEffect(() => {
+    if (!containerRef.current) return
+    const engine = createSpreadsheet(containerRef.current)
+    engineRef.current = engine
+    // Handle for automated tests and console debugging in development builds only.
+    if (import.meta.env.DEV) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
+    loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+    return () => {
+      dirtyListenerRef.current?.dispose()
+      engine.dispose()
+      engineRef.current = null
+    }
+  }, [loadWorkbook])
+
+  const confirmDiscard = useCallback(() => {
+    return !docRef.current.dirty || window.confirm('You have unsaved changes. Discard them?')
+  }, [])
+
+  /** Snapshot of the open workbook in the requested file format. */
+  const snapshot = useCallback(async (format: FileFormat): Promise<Uint8Array> => {
+    const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
+    if (!workbook) throw new Error('No workbook is open.')
+    await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
+    return encodeFile(format, workbook.save(), {
+      activeSheetId: workbook.getActiveSheet()?.getSheetId(),
+      resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
+    })
+  }, [])
+
+  const handleNew = useCallback(() => {
+    if (!confirmDiscard()) return
+    loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+    setStatus(null)
+  }, [confirmDiscard, loadWorkbook])
+
+  const handleOpen = useCallback(async () => {
+    if (!confirmDiscard()) return
+    try {
+      const file = await openFile()
+      if (!file) return
+      const data = await decodeFile(file.name, file.bytes)
+      // Imported Excel and CSV files are never written back to: Save creates a native
+      // file instead, so the original keeps anything this app cannot round-trip yet.
+      const native = formatOf(file.name) === 'sheet'
+      loadWorkbook(data, { name: baseName(file.name), ref: native ? file.ref : null })
+      report('info', native ? `Opened ${file.name}` : `Imported ${file.name}`)
+    } catch (error) {
+      report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }, [confirmDiscard, loadWorkbook, report])
+
+  const handleSaveAs = useCallback(async () => {
+    try {
+      const bytes = await snapshot('sheet')
+      const saved = await saveFileAs(docRef.current.name, bytes, 'sheet')
+      if (!saved) return
+      setDoc({ name: baseName(saved.name), ref: saved.ref, dirty: false })
+      report('info', `Saved ${saved.name}`)
+    } catch (error) {
+      report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }, [report, snapshot])
+
+  const handleSave = useCallback(async () => {
+    const ref = docRef.current.ref
+    if (!ref) return handleSaveAs()
+    try {
+      await saveFile(ref, await snapshot('sheet'))
+      setDoc((d) => ({ ...d, dirty: false }))
+      report('info', 'Saved')
+    } catch (error) {
+      report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }, [handleSaveAs, report, snapshot])
+
+  const handleExport = useCallback(async (format: 'xlsx' | 'csv') => {
+    setExportOpen(false)
+    try {
+      const bytes = await snapshot(format)
+      const saved = await saveFileAs(docRef.current.name, bytes, format)
+      if (saved) report('info', `Exported ${saved.name}`)
+    } catch (error) {
+      report('error', `Could not export: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }, [report, snapshot])
+
+  // Keyboard shortcuts on the web. The desktop app uses its native menu instead.
+  useEffect(() => {
+    if (desktop) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === 's') {
+        event.preventDefault()
+        event.stopPropagation()
+        void (event.shiftKey ? handleSaveAs() : handleSave())
+      } else if (key === 'o' && !event.shiftKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        void handleOpen()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [handleOpen, handleSave, handleSaveAs])
+
+  // Native menu commands from the desktop shell.
+  useEffect(() => {
+    if (!desktop) return
+    return desktop.onMenu((action) => {
+      if (action === 'new') handleNew()
+      else if (action === 'open') void handleOpen()
+      else if (action === 'save') void handleSave()
+      else if (action === 'save-as') void handleSaveAs()
+      else if (action === 'export-xlsx') void handleExport('xlsx')
+      else if (action === 'export-csv') void handleExport('csv')
+      else if (action === 'undo') void engineRef.current?.univerAPI.undo()
+      else if (action === 'redo') void engineRef.current?.univerAPI.redo()
+    })
+  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs])
+
+  // Window title and unsaved-changes warning.
+  useEffect(() => {
+    document.title = `${doc.dirty ? '• ' : ''}${doc.name} – Spreadsheet`
+    desktop?.setDocumentState({ title: doc.name, dirty: doc.dirty })
+    if (!doc.dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [doc.name, doc.dirty])
+
+  // Status messages fade after a few seconds; errors stay until the next action.
+  useEffect(() => {
+    if (status?.kind !== 'info') return
+    const timer = setTimeout(() => setStatus(null), 4000)
+    return () => clearTimeout(timer)
+  }, [status])
+
+  return (
+    <div className="app">
+      <header className="app-bar">
+        <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
+          <span className="app-bar__name">{doc.name}</span>
+          {doc.dirty && <span className="app-bar__dirty" aria-label="Unsaved changes" />}
+        </div>
+        <nav className="app-bar__actions">
+          <button type="button" onClick={handleNew}>New</button>
+          <button type="button" onClick={() => void handleOpen()}>Open</button>
+          <button type="button" onClick={() => void handleSave()}>Save</button>
+          <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
+          <div className="app-bar__menu">
+            <button type="button" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
+              Export ▾
+            </button>
+            {exportOpen && (
+              <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
+                <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
+                <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
+              </div>
+            )}
+          </div>
+        </nav>
+        <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
+          {status?.text}
+        </div>
+      </header>
+      <main ref={containerRef} className="app-grid" />
+    </div>
+  )
+}

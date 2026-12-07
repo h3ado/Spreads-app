@@ -1,0 +1,123 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: #1f2329;
+  background: #fff;
+  overflow: hidden;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid #e3e5e8;
+  background: #f7f8fa;
+  flex: none;
+  font-size: 13px;
+  user-select: none;
+}
+
+.app-bar__doc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 32%;
+}
+
+.app-bar__name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-bar__dirty {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8a8f99;
+  flex: none;
+}
+
+.app-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.app-bar button {
+  font: inherit;
+  color: inherit;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-bar button:hover {
+  background: #e6e8eb;
+}
+
+.app-bar button:focus-visible {
+  outline: 2px solid #3370ff;
+  outline-offset: -2px;
+}
+
+.app-bar__menu {
+  position: relative;
+}
+
+.app-bar__popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid #e3e5e8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.app-bar__popup button {
+  text-align: left;
+}
+
+.app-bar__status {
+  margin-left: auto;
+  min-width: 0;
+  color: #646a73;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-bar__status--error {
+  color: #c02a2a;
+}
+
+.app-grid {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
