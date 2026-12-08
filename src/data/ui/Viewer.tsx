@@ -405,11 +405,11 @@ function ColumnMenu({ column, left, session, spec, sortBy, setFilter, close }: M
   useEffect(() => {
     let live = true
     setStats(null)
-    session.stats(column.name).then((result) => live && setStats(result), (reason: unknown) => live && setFailed(cleanDbMessage(reason)))
+    session.stats(column.name, spec).then((result) => live && setStats(result), (reason: unknown) => live && setFailed(cleanDbMessage(reason)))
     return () => {
       live = false
     }
-  }, [session, column.name, spec.filters, spec.search])
+  }, [session, column.name, spec])
   const loadDistinct = useCallback(() => session.distinct(column.name), [session, column.name])
   const number = (value: number | null) => (value === null ? '–' : Number(value.toPrecision(10)).toLocaleString('en-US', { maximumFractionDigits: 6 }))
 

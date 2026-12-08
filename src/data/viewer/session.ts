@@ -101,8 +101,9 @@ export class ViewSession {
     })
   }
 
-  async stats(column: string): Promise<ColumnStats> {
-    const result = await this.engine.query(statsSql(this.source.relation, this.source.columns, column, this.spec, this.source.baseFilters), this.connection)
+  /** Statistics of one column over the rows a view shows (the current view unless another is given). */
+  async stats(column: string, spec: ViewSpec = this.spec): Promise<ColumnStats> {
+    const result = await this.engine.query(statsSql(this.source.relation, this.source.columns, column, spec, this.source.baseFilters), this.connection)
     return readStats(result.rows[0] ?? [])
   }
 

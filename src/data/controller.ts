@@ -855,6 +855,13 @@ export class DataController {
     const bound = bindArguments(lexical.statement, args)
     if (!bound.ok) throw new GuardError(bound.reason)
     const engine = await this.db()
+    // DuckDB's statement serialiser is part of its json extension. Without it the structural
+    // check cannot run, and then the query does not run either.
+    try {
+      await this.extension('json')
+    } catch (error) {
+      throw new GuardError(`The query could not be checked, so it was not run (${cleanDbMessage(error)}).`)
+    }
     const tree = await engine.query(sql`SELECT json_serialize_sql(CAST(${bound.sql.text} AS VARCHAR)) AS tree`, unit.connection)
     const allowed = [...this.readableTables(unit), ...args.filter((arg) => arg.kind === 'table').map((arg) => (arg as { name: string }).name)]
     const problem = checkAst(String(tree.rows[0]?.[0] ?? ''), allowed)

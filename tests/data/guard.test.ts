@@ -1,13 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { bindArguments, checkAst, guardSelect, tokenize } from '../../src/data/db/guard'
 import { openTestDb, SALES_FIXTURE, type TestDb } from './helpers'
 
-let db: TestDb
-
-beforeAll(async () => {
-  db = await openTestDb()
-  db.script(SALES_FIXTURE)
-})
+const db: TestDb = await openTestDb()
+db.script(SALES_FIXTURE)
 
 afterAll(() => db.close())
 
@@ -110,7 +106,8 @@ describe('argument binding', () => {
   })
 })
 
-describe('statement guard (parse tree)', () => {
+// Needs DuckDB's json extension (downloaded by the database on first use); skipped when offline.
+describe.skipIf(!db.canSerialize)('statement guard (parse tree)', () => {
   const check = (query: string, allowed: string[] = ['sales']) => checkAst(db.serialize(query), allowed)
 
   it('accepts queries over the allowed tables', () => {

@@ -13,6 +13,11 @@ export interface TestDb {
   /** Runs text as is. For fixtures only. */
   script(text: string): void
   registerText(name: string, text: string): void
+  /**
+   * Whether `json_serialize_sql` works. It lives in DuckDB's json extension, which the
+   * database downloads on first use; offline, the tests that need it are skipped.
+   */
+  canSerialize: boolean
   /** `json_serialize_sql` of a statement, as the SQL guard's structural check reads it. */
   serialize(text: string): string
   close(): void
@@ -61,8 +66,15 @@ export async function openTestDb(): Promise<TestDb> {
       prepared.close()
     }
   }
+  let canSerialize = true
+  try {
+    run(sql`SELECT json_serialize_sql(CAST(${'select 1'} AS VARCHAR))`)
+  } catch {
+    canSerialize = false
+  }
   return {
     run,
+    canSerialize,
     script: (text) => {
       // One statement per call; fixtures never contain a semicolon inside a value.
       for (const statement of text.split(';')) if (statement.trim()) connection.query(statement)
