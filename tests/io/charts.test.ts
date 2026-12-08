@@ -69,7 +69,7 @@ describe('chart export', () => {
   it('writes live charts that read back to the same specs', async () => {
     for (const name of ['charts.xlsx', 'chartex.xlsx']) {
       const first = await importFixture(name)
-      const second = await roundTrip(first)
+      const second = await roundTrip(first, { chartEx: 'force' })
       expect(comparable(specs(second))).toEqual(comparable(specs(first)))
     }
   })
@@ -82,7 +82,7 @@ describe('chart export', () => {
     expect(chart1).toContain('<c:f>Model!$B$2:$B$7</c:f>')
     expect(chart1).toContain('<c:f>Model!$A$2:$A$7</c:f>')
     expect(chart1).toContain('<c:f>Model!$B$1</c:f>')
-    const ex = await roundTrip(await importFixture('chartex.xlsx'))
+    const ex = await roundTrip(await importFixture('chartex.xlsx'), { chartEx: 'force' })
     const exParts = await readParts(ex.bytes)
     const waterfall = await exParts.text('xl/charts/chartEx1.xml')
     expect(waterfall).toContain('layoutId="waterfall"')
@@ -111,7 +111,7 @@ describe('chart export', () => {
     const workbook = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Data', cellData } }, resources: [{ name: RESOURCE, data: JSON.stringify({ s: { data, order } }) }] } as unknown as IWorkbookData
     const { FileReport } = await import('../../src/io/index')
     const report = new FileReport()
-    const bytes = await exportWorkbook(workbook, report)
+    const bytes = await exportWorkbook(workbook, report, { chartEx: 'force' })
     const parts = await readParts(bytes)
     expect(parts.paths.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))).toHaveLength(10)
     expect(parts.paths.filter((p) => /^xl\/charts\/chartEx\d+\.xml$/.test(p))).toHaveLength(6)
@@ -124,6 +124,63 @@ describe('chart export', () => {
     if (hasOpenpyxl) {
       const result = openpyxl<string[]>(bytes, 'ws = openpyxl.load_workbook(path)["Data"]\nprint(json.dumps([type(c).__name__ for c in ws._charts]))')
       expect(result).toEqual(['BarChart', 'BarChart', 'LineChart', 'AreaChart', 'DoughnutChart', 'ScatterChart', 'BubbleChart', 'RadarChart', 'StockChart', 'BarChart'])
+    }
+  })
+
+  // Found in real Excel 16.115: chartEx parts without the style/colour parts (and with the
+  // fallback shape repeating the frame's id) made Excel repair the file and drop every chart.
+  // This is the packaging of the variant Excel opened cleanly (v11 in scripts/xlsx-chartex-variants.mjs).
+  it('packages chartEx charts as Excel needs them: style and colour parts, unique shape ids, print settings', async () => {
+    const second = await roundTrip(await importFixture('chartex.xlsx'))
+    const parts = await readParts(second.bytes)
+    const charts = parts.paths.filter((p) => /^xl\/charts\/chartEx\d+\.xml$/.test(p))
+    expect(charts).toHaveLength(6)
+    const types = await parts.text('[Content_Types].xml')
+    for (const chart of charts) {
+      const rels = await parts.text(chart.replace('charts/', 'charts/_rels/') + '.rels')
+      expect(rels).toContain('Type="http://schemas.microsoft.com/office/2011/relationships/chartStyle"')
+      expect(rels).toContain('Type="http://schemas.microsoft.com/office/2011/relationships/chartColorStyle"')
+      const body = await parts.text(chart)
+      expect(body).toMatch(/<\/cx:chart><cx:spPr>.*<\/cx:spPr><cx:printSettings>/)
+    }
+    expect(types.match(/ContentType="application\/vnd\.ms-office\.chartstyle\+xml"/g)).toHaveLength(6)
+    expect(types.match(/ContentType="application\/vnd\.ms-office\.chartcolorstyle\+xml"/g)).toHaveLength(6)
+    const drawing = await parts.text('xl/drawings/drawing1.xml')
+    const ids = [...drawing.matchAll(/<xdr:cNvPr id="(\d+)"/g)].map((m) => m[1])
+    expect(ids).toHaveLength(12)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(drawing).toContain('<xdr:cNvPr id="3" name=""/>')
+    expect(drawing).toContain('a16:creationId')
+    expect(drawing).toMatch(/^<\?xml[^>]*>\s*<xdr:wsDr [^>]*xmlns:mc=/)
+    // Waterfall bars coloured by kind, the other single-colour types by their series colour.
+    const waterfall = await parts.text('xl/charts/chartEx1.xml')
+    expect(waterfall).toContain('<cx:dataPt idx="0"><cx:spPr><a:solidFill><a:srgbClr val=')
+    expect(await parts.text('xl/charts/chartEx2.xml')).toMatch(/<\/cx:tx><cx:spPr><a:solidFill><a:srgbClr val="[0-9A-F]{6}"\/>/)
+    const style = await parts.text('xl/charts/style1.xml')
+    expect(style).toContain('<cs:dataPoint><cs:lnRef idx="0"/><cs:fillRef idx="0"><cs:styleClr val="auto"/></cs:fillRef>')
+  })
+
+  it('exports Office 2016 chart types as classic stand-ins when asked, never as chartEx parts', async () => {
+    const first = await importFixture('chartex.xlsx')
+    const second = await roundTrip(first, { chartEx: 'classic' })
+    const parts = await readParts(second.bytes)
+    expect(parts.paths.some((p) => p.includes('chartEx'))).toBe(false)
+    expect(parts.paths.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))).toHaveLength(6)
+    const drawing = await parts.text('xl/drawings/drawing1.xml')
+    expect(drawing).not.toContain('AlternateContent')
+    // Funnel and treemap come back as live bar charts; the stand-ins with computed values
+    // (waterfall, histogram, Pareto, box) hold literals, which the importer reports and leaves out.
+    expect(specs(second).map((s) => `${s.type}/${s.subtype}`)).toEqual(['bar/clustered', 'bar/clustered'])
+    expect(second.report.items.filter((item) => item.severity === 'dropped' && item.part === 'Charts')).toHaveLength(4)
+    const waterfall = await parts.text('xl/charts/chart1.xml')
+    expect(waterfall).toContain('<c:grouping val="stacked"/>')
+    expect(waterfall).toContain('<c:tx><c:v>Base</c:v></c:tx><c:spPr><a:noFill/>')
+    // Funnel keeps live references.
+    expect(await parts.text('xl/charts/chart2.xml')).toContain('<c:f>Data!$C$2:$C$7</c:f>')
+    expect(second.exportReport.items.filter((item) => item.part === 'Charts').map((item) => item.message).join('\n')).toMatch(/exported as a classic chart|exported as a bar chart/)
+    if (hasOpenpyxl) {
+      const result = openpyxl<string[]>(second.bytes, 'ws = openpyxl.load_workbook(path)["Data"]\nprint(json.dumps([type(c).__name__ for c in ws._charts]))')
+      expect(result).toEqual(['BarChart', 'BarChart', 'BarChart', 'BarChart', 'StockChart', 'BarChart'])
     }
   })
 })

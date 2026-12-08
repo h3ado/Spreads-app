@@ -405,8 +405,9 @@ export async function exportDrawings(ctx: ExportContext): Promise<void> {
     if (!anchors.length) continue
     const drawingPath = ctx.pkg.freePath((n) => `xl/drawings/drawing${n}.xml`)
     const body: string[] = []
-    for (const [i, anchor] of anchors.entries()) body.push(anchorOut(anchor.placement, await anchor.build(drawingPath, i + 2)))
-    ctx.pkg.setText(drawingPath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${NS.xdr}" xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:c="${NS.c}">${body.join('')}</xdr:wsDr>`)
+    // Two shape ids per object (a chartEx chart's fallback shape uses the second), so ids are unique in the drawing.
+    for (const [i, anchor] of anchors.entries()) body.push(anchorOut(anchor.placement, await anchor.build(drawingPath, 2 + i * 2)))
+    ctx.pkg.setText(drawingPath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${NS.xdr}" xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:c="${NS.c}" xmlns:mc="${NS.mc}">${body.join('')}</xdr:wsDr>`)
     await ctx.pkg.addOverride(drawingPath, CONTENT_TYPE.drawing)
     const rid = await ctx.pkg.addRel(sheet.path, REL.drawing, drawingPath)
     const [el] = fragment(sheet.doc, `<drawing r:id="${rid}"/>`, { r: NS.r })

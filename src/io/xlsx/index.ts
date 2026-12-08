@@ -1,7 +1,7 @@
 import type { IWorkbookData, IWorksheetData } from '@univerjs/presets'
 import ExcelJS from 'exceljs'
 import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type XlsxSheetSpills } from './cells'
-import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
+import { type ChartExMode, type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportConditionalFormatting, importConditionalFormatting } from './conditional-formatting'
 import { exportDataValidation, importDataValidation } from './validation'
 import { exportComments, importComments } from './comments'
@@ -16,7 +16,7 @@ import { exportOutline, importOutline } from './outline'
 import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
 import { exportPrint, importPrint } from './print'
 import { exportView, importView, readDefaultFont } from './view'
-import { exportWhatIf, importWhatIf, sqlFilter } from './whatif'
+import { exportWhatIf, formulaFilter, importWhatIf } from './whatif'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -60,6 +60,8 @@ export interface XlsxExportOptions {
   report?: FileReport
   /** The sheet active in the app; Excel opens on it. */
   activeSheetId?: string
+  /** How Office 2016 chart types are written (diagnostics and tests force one way). */
+  chartEx?: ChartExMode
 }
 
 setChartImporter(importChart)
@@ -199,7 +201,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       styles: data.styles,
       spills: options.spills?.[sheetId],
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
-      filterFormula: sqlFilter(report),
+      filterFormula: formulaFilter(report),
     }))
     const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))
     applyCellProtection(ws, sheetId, resources, used)
@@ -222,7 +224,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
     sheets.push({ id: entry.id, name: entry.name, index, path: rel.target, doc, data: entry.data })
   }
 
-  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources }
+  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources, chartEx: options.chartEx ?? 'auto' }
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
   await exportView(ctx, options.activeSheetId)

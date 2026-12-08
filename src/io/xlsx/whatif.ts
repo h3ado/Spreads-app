@@ -180,12 +180,30 @@ export function exportWhatIf(ctx: ExportContext): void {
   if (data?.tables?.length) ctx.report.dropped('Data', 'Imported data tables (the DuckDB tables behind the Data panel) are not part of an Excel file; only values in cells are exported')
 }
 
-/** =SQL() is this app's own function: such formulas are written as their current values. */
-export function sqlFilter(report: ExportContext['report']): (formula: string) => string | null {
+/** True when a formula refers to another workbook: [1]Sheet!A1, '[Book.xlsx]Sheet'!A1, 'C:\path\[Book.xlsx]Sheet'!A1. */
+export function hasExternalReference(formula: string): boolean {
+  // Quoted text cannot hold a reference; structured references (Table[Column]) have no "!" after the bracket.
+  const unquoted = formula.replace(/"(?:[^"]|"")*"/g, '""')
+  return /(^|[^A-Za-z0-9_.\]])\[[^\]]+\][^!'"(),]*!/.test(unquoted) || /'[^']*\[[^\]]+\][^']*'!/.test(unquoted)
+}
+
+/**
+ * Formulas Excel could not take as they are, written as their current values instead:
+ * =SQL() (this app's own function) and references to other workbooks (the links to
+ * those files are not part of the export, and a formula pointing at a missing link
+ * makes Excel repair the file).
+ */
+export function formulaFilter(report: ExportContext['report']): (formula: string) => string | null {
   return (formula) => {
-    if (!/(^|[^A-Za-z0-9_.])SQL\s*\(/i.test(formula)) return formula
-    report.approximated('Formulas', '=SQL() formulas were exported as their current values (Excel has no SQL function)')
-    return null
+    if (/(^|[^A-Za-z0-9_.])SQL\s*\(/i.test(formula)) {
+      report.approximated('Formulas', '=SQL() formulas were exported as their current values (Excel has no SQL function)')
+      return null
+    }
+    if (hasExternalReference(formula)) {
+      report.approximated('External links', 'Formulas that refer to other workbooks were exported as their last values (the links are not exported)')
+      return null
+    }
+    return formula
   }
 }
 

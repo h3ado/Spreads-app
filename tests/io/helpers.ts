@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { decodeFile, encodeFile, FileReport } from '../../src/io/index'
+import { decodeFile, encodeFile, type EncodeOptions, FileReport } from '../../src/io/index'
 import { ensureDom, parseXml } from '../../src/io/xlsx/xml'
 
 export const FIXTURES = join(__dirname, '..', 'fixtures', 'xlsx')
@@ -47,15 +47,15 @@ export async function importFixture(name: string): Promise<Imported> {
 }
 
 /** Exports workbook data (a partial import result is completed with the fields export needs). */
-export async function exportWorkbook(workbook: Partial<IWorkbookData>, report = new FileReport()): Promise<Uint8Array> {
+export async function exportWorkbook(workbook: Partial<IWorkbookData>, report = new FileReport(), options: Omit<EncodeOptions, 'report'> = {}): Promise<Uint8Array> {
   const full = { id: 'wb', appVersion: '1', locale: 'enUS', styles: {}, ...workbook } as IWorkbookData
-  return encodeFile('xlsx', full, { report })
+  return encodeFile('xlsx', full, { ...options, report })
 }
 
 /** Import -> export -> import. */
-export async function roundTrip(imported: Imported): Promise<Imported & { bytes: Uint8Array; exportReport: FileReport }> {
+export async function roundTrip(imported: Imported, options: Omit<EncodeOptions, 'report'> = {}): Promise<Imported & { bytes: Uint8Array; exportReport: FileReport }> {
   const exportReport = new FileReport()
-  const bytes = await exportWorkbook(imported.workbook, exportReport)
+  const bytes = await exportWorkbook(imported.workbook, exportReport, options)
   return { ...(await importBytes('again.xlsx', bytes)), bytes, exportReport }
 }
 

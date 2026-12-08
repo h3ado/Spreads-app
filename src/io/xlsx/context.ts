@@ -36,6 +36,13 @@ export interface ImportContext {
   workbook: Partial<IWorkbookData>
 }
 
+/**
+ * 'auto' (default) and 'force': chartEx parts packaged as Excel writes them; 'classic': the
+ * closest classic chart instead; 'minimal': chartEx parts without the style/colour parts and
+ * other packaging Excel needs (only for scripts/xlsx-chartex-variants.mjs, which rebuilds them).
+ */
+export type ChartExMode = 'auto' | 'force' | 'classic' | 'minimal'
+
 export interface ExportSheet {
   id: string
   name: string
@@ -54,6 +61,11 @@ export interface ExportContext {
   sheets: ExportSheet[]
   /** Parsed plugin resources of the snapshot, by name. */
   resources: Record<string, unknown>
+  /**
+   * How Office 2016 chart types (waterfall, funnel, ...) are written: 'chartEx' parts,
+   * or the closest classic chart. See charts-export.ts.
+   */
+  chartEx: ChartExMode
 }
 
 export function sheetById<T extends { id: string }>(sheets: T[], id: string | null | undefined): T | undefined {
