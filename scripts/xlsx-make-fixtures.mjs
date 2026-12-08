@@ -116,5 +116,34 @@ async function chartEx() {
   await save(zip, 'chartex.xlsx')
 }
 
+/**
+ * What-if and leftovers as Excel writes them: a one-variable data table ({=TABLE(,B1)}),
+ * two scenarios, a watched cell, a sparkline group and a link to another workbook.
+ */
+async function whatIfExcel() {
+  const zip = await load('what-if.xlsx')
+  const t = (text) => `<is><t>${text}</t></is>`
+  const sheetData = '<sheetData>'
+    + `<row r="1"><c r="A1" t="inlineStr">${t('Price')}</c><c r="B1"><v>10</v></c><c r="E1"><f>B3</f><v>1000</v></c></row>`
+    + `<row r="2"><c r="A2" t="inlineStr">${t('Units')}</c><c r="B2"><v>100</v></c><c r="D2"><v>8</v></c><c r="E2"><f t="dataTable" ref="E2:E4" dt2D="0" dtr="0" r1="B1"/><v>800</v></c></row>`
+    + `<row r="3"><c r="A3" t="inlineStr">${t('Revenue')}</c><c r="B3"><f>B1*B2</f><v>1000</v></c><c r="D3"><v>10</v></c><c r="E3"><v>1000</v></c></row>`
+    + '<row r="4"><c r="D4"><v>12</v></c><c r="E4"><v>1200</v></c><c r="F4"><f>[1]Rates!$A$1</f><v>0.05</v></c></row>'
+    + '</sheetData>'
+  const scenarios = '<scenarios current="0" show="0" sqref="B1"><scenario name="High price" count="1" user="Ana" comment="Optimistic"><inputCells r="B1" val="12"/></scenario><scenario name="Low price" count="1"><inputCells r="B1" val="8"/></scenario></scenarios>'
+  const watches = '<cellWatches><cellWatch r="B3"/></cellWatches>'
+  const sparklines = '<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:sparklineGroup displayEmptyCellsAs="gap"><x14:colorSeries rgb="FF376092"/><x14:sparklines><x14:sparkline><xm:f>Plan!D2:D4</xm:f><xm:sqref>G2</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>'
+  await edit(zip, 'xl/worksheets/sheet1.xml', (xml) => xml
+    .replace(/<sheetData>[\s\S]*<\/sheetData>/, `${sheetData}${scenarios}`)
+    .replace('</worksheet>', `${watches}${sparklines}</worksheet>`))
+  zip.file('xl/externalLinks/externalLink1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<externalLink xmlns="${MAIN}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><externalBook r:id="rId1"><sheetNames><sheetName val="Rates"/></sheetNames><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1"><v>0.05</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>`)
+  zip.file('xl/externalLinks/_rels/externalLink1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" Target="rates.xlsx" TargetMode="External"/></Relationships>')
+  await addOverride(zip, '/xl/externalLinks/externalLink1.xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml')
+  const rid = await addRel(zip, 'xl/_rels/workbook.xml.rels', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink', 'externalLinks/externalLink1.xml')
+  await edit(zip, 'xl/workbook.xml', (xml) => xml.replace('</sheets>', `</sheets><externalReferences><externalReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid}"/></externalReferences>`))
+  await save(zip, 'what-if-excel.xlsx')
+}
+
 await threadedComments()
 await chartEx()
+await whatIfExcel()

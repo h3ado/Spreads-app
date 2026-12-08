@@ -68,7 +68,9 @@ export function importProtection(ctx: ImportContext, cells: CellProtection): voi
     }
   }
   const workbookProtection = child(ctx.workbookDoc?.documentElement, 'workbookProtection')
-  if (workbookProtection) {
+  // Some writers emit an empty <workbookProtection/>: that protects nothing.
+  const locks = attributesOf(workbookProtection)
+  if (workbookProtection && (locks.lockStructure === '1' || locks.lockStructure === 'true' || locks.lockWindows === '1' || locks.lockWindows === 'true' || locks.lockRevision === '1')) {
     importExtras(ctx).workbook.protection = attributesOf(workbookProtection)
     ctx.report.info(PART, 'Workbook structure protection is kept for export but not enforced in this app')
   }

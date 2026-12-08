@@ -1,5 +1,5 @@
 import { REL, type XlsxPackage } from './package'
-import { attrNS, children, NS, parseXml, path, serializeXml } from './xml'
+import { attrNS, children, descendants, NS, parseXml, path, serializeXml } from './xml'
 
 /**
  * A copy of the package trimmed to what ExcelJS is used for on import: cells,
@@ -46,6 +46,8 @@ export async function packageForExcelJS(pkg: XlsxPackage, workbookPath: string):
       if (!doc) continue
       const root = doc.documentElement
       for (const el of children(root)) if (SHEET_ELEMENTS_TO_DROP.has(el.localName)) root.removeChild(el)
+      // Data-table formulas ({=TABLE()}) are read by whatif.ts; ExcelJS should see their cached values only.
+      for (const f of descendants(root, 'f')) if (f.getAttribute('t') === 'dataTable') f.parentNode?.removeChild(f)
       // Hyperlinks were dropped above; ExcelJS would otherwise look their ids up in the removed relationships.
       out.file(partPath, serializeXml(doc))
       continue

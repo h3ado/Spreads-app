@@ -16,6 +16,7 @@ import { exportOutline, importOutline } from './outline'
 import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
 import { exportPrint, importPrint } from './print'
 import { exportView, importView, readDefaultFont } from './view'
+import { exportWhatIf, importWhatIf, sqlFilter } from './whatif'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -80,6 +81,7 @@ const importSteps: ImportStep[] = [
   importDrawings,
   importOutline,
   importPrint,
+  importWhatIf,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -94,6 +96,7 @@ const exportSteps: ExportStep[] = [
   exportOutline,
   exportProtection,
   exportPrint,
+  exportWhatIf,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -196,6 +199,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       styles: data.styles,
       spills: options.spills?.[sheetId],
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
+      filterFormula: sqlFilter(report),
     }))
     const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))
     applyCellProtection(ws, sheetId, resources, used)
