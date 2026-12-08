@@ -4,7 +4,11 @@
  * a chartEx export without offering to repair it.
  *
  * Usage: node scripts/xlsx-chartex-variants.mjs <output-folder>
+ *        node scripts/xlsx-chartex-variants.mjs --funnel <output-folder>
  * VARIANTS.txt in the folder lists what each file changes.
+ *
+ * --funnel: single-funnel files in the current (verified) packaging, one per candidate
+ * namespace for the mc:Choice Requires prefix, to find the one Excel 16 draws.
  *
  * The base file is this app's own export (one waterfall over Data!A1:B7); every
  * variant patches that export. This is a diagnostic script: the narrow string
@@ -18,9 +22,10 @@ import JSZip from 'jszip'
 import { createServer } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const out = process.argv[2]
+const funnelMode = process.argv[2] === '--funnel'
+const out = funnelMode ? process.argv[3] : process.argv[2]
 if (!out) {
-  console.error('Usage: node scripts/xlsx-chartex-variants.mjs <output-folder>')
+  console.error('Usage: node scripts/xlsx-chartex-variants.mjs [--funnel] <output-folder>')
   process.exit(1)
 }
 mkdirSync(out, { recursive: true })
@@ -30,6 +35,46 @@ const io = await server.ssrLoadModule('/src/io/index.ts')
 const { createSpec } = await server.ssrLoadModule('/src/charts/model.ts')
 // The style and colour parts Excel writes next to chart parts (exported for the variants).
 const parts = await server.ssrLoadModule('/src/io/xlsx/chart-style.ts')
+
+if (funnelMode) {
+  const stages = [['Stage', 'Deals'], ['Leads', 500], ['Qualified', 320], ['Proposal', 180], ['Negotiation', 90], ['Won', 45]]
+  const cells = {}
+  stages.forEach((row, r) => { cells[r] = Object.fromEntries(row.map((v, c) => [c, { v, t: typeof v === 'number' ? 2 : 1 }])) })
+  const funnel = createSpec({ id: 'f', type: 'funnel', subtype: 'default', source: { sheetId: 's1', range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 1 } } })
+  funnel.title = 'Pipeline'
+  const book = {
+    id: 'wb', appVersion: '1', locale: 'enUS', styles: {}, sheetOrder: ['s1'],
+    sheets: { s1: { id: 's1', name: 'Data', cellData: cells } },
+    resources: [{ name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ s1: { data: { f: { subUnitId: 's1', drawingId: 'f', drawingType: 8, componentKey: 'sheet-chart', data: { spec: funnel }, transform: { left: 300, top: 40, width: 480, height: 300 } } }, order: ['f'] } }) }],
+  }
+  const bytes = await io.encodeFile('xlsx', book)
+  await server.close()
+  const candidates = [
+    ['cx', 'http://schemas.microsoft.com/office/drawing/2014/chartex'],
+    ['cx1', 'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'],
+    ['cx2', 'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex'],
+    ['cx3', 'http://schemas.microsoft.com/office/drawing/2016/5/9/chartex'],
+    ['cx4', 'http://schemas.microsoft.com/office/drawing/2016/5/10/chartex'],
+    ['cx5', 'http://schemas.microsoft.com/office/drawing/2016/5/11/chartex'],
+    ['cx6', 'http://schemas.microsoft.com/office/drawing/2016/5/12/chartex'],
+  ]
+  const lines = []
+  for (const [prefix, ns] of candidates) {
+    const zip = await JSZip.loadAsync(bytes)
+    const path = 'xl/drawings/drawing1.xml'
+    const drawing = await zip.file(path).async('string')
+    const patched = drawing.replace(/<mc:Choice xmlns:(\w+)="[^"]*" Requires="\1">/, `<mc:Choice xmlns:${prefix}="${ns}" Requires="${prefix}">`)
+    if (patched === drawing && prefix !== 'cx2') throw new Error('The Choice element was not found.')
+    zip.file(path, patched)
+    const file = `funnel-${prefix}.xlsx`
+    writeFileSync(join(out, file), await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }))
+    lines.push(`${file}\n  mc:Choice Requires="${prefix}" with xmlns:${prefix}="${ns}"\n`)
+    console.log(file)
+  }
+  writeFileSync(join(out, 'VARIANTS.txt'), `Each file holds one funnel chart "Pipeline" over Data!A1:B6 (Leads 500 down to Won 45), in the packaging that opened cleanly (v11).\nOnly the namespace of the mc:Choice Requires prefix differs. Note which one Excel draws as a funnel instead of the fallback text.\n\n${lines.join('\n')}`)
+  console.log(`Wrote ${lines.length} funnel variants and VARIANTS.txt to ${out}`)
+  process.exit(0)
+}
 
 const rows = [['Step', 'Amount'], ['Start', 100], ['Sales', 40], ['Costs', -25], ['Tax', -10], ['Other', 5], ['End', 110]]
 const cellData = {}
