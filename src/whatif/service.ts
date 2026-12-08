@@ -703,8 +703,9 @@ export class WhatIfService {
     const scenario = this.store.scenarios(unitId, sheetId).find((item) => item.id === id)
     if (!scenario) return false
     const value: Record<number, Record<number, ICellData>> = {}
-    for (const cell of scenario.cells) (value[cell.row] ??= {})[cell.column] = { ...cellOfValue(cell.value), f: null, si: null }
-    return this.commands.syncExecuteCommand(SetRangeValuesCommand.id, { unitId, subUnitId: sheetId, value })
+    for (const cell of scenario.cells) (value[cell.row] ??= {})[cell.column] = cellOfValue(cell.value)
+    // The range is only what the command needs to run without a selection; the matrix says which cells change.
+    return this.commands.syncExecuteCommand(SetRangeValuesCommand.id, { unitId, subUnitId: sheetId, range: bounds(value) ?? undefined, value })
   }
 
   /** Copies the scenarios of another sheet onto this one. Returns how many were added. */

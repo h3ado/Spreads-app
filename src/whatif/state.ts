@@ -156,6 +156,7 @@ export function shiftRange(range: CellRange, sheetId: string, change: StructureC
     from = a
     to = b
   }
+  if (from === start && to === end) return range
   return change.axis === 'row' ? { ...range, startRow: from, endRow: to } : { ...range, startColumn: from, endColumn: to }
 }
 

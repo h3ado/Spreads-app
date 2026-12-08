@@ -117,12 +117,20 @@ export function detectTimeline(times: number[], isDate: boolean): TimelineStep |
   const duplicates = times.length - unique.length
   const gaps = unique.slice(1).map((time, i) => time - unique[i])
   const smallest = Math.min(...gaps)
+  // Dates a month or more apart are read as calendar steps first: three Junes in a row are
+  // "yearly" even when no leap day happens to fall between them and the gaps are all 365 days.
+  const calendar = isDate && smallest >= 28 ? calendarStep(unique, duplicates) : null
+  if (calendar) return calendar
   if (gaps.every((gap) => isWhole(gap / smallest))) {
     const points = Math.round((unique[unique.length - 1] - unique[0]) / smallest) + 1
     const unit: TimelineUnit = !isDate ? 'number' : Number.isInteger(smallest) && smallest % 7 === 0 ? 'week' : 'day'
     return { kind: 'fixed', step: smallest, unit, monthEnd: false, missing: points - unique.length, duplicates }
   }
-  if (!isDate || unique.some((time) => !Number.isInteger(time) || time < 61)) return null
+  return null
+}
+
+function calendarStep(unique: number[], duplicates: number): TimelineStep | null {
+  if (unique.some((time) => !Number.isInteger(time) || time < 61)) return null
   const dates = unique.map(ymd)
   const sameDay = dates.every((date) => date.day === dates[0].day)
   const monthEnd = dates.every((date) => date.day === date.daysInMonth)
@@ -193,6 +201,9 @@ export const defaultForecastOptions = (points: number): ForecastOptions => ({
 /** The message to show instead of creating the sheet, or null. */
 export function forecastProblem(series: Series, step: TimelineStep | null, options: ForecastOptions): string | null {
   if (!step) return 'The timeline has no consistent step. Dates must be evenly spaced: every day, week, month, quarter or year.'
+  // FORECAST.ETS gives up (#NUM!) when more than 30% of the timeline has no data.
+  const points = series.timeline.length - step.duplicates + step.missing
+  if (options.method === 'ets' && step.missing / points > 0.3) return 'Too much of the timeline is missing: more than 30% of its points have no data.'
   if (!Number.isInteger(options.periods) || options.periods < 1) return 'Forecast end must be after the last point of the timeline.'
   if (options.periods > 5000) return 'Forecast end is too far away: at most 5,000 points can be forecast.'
   if (!(options.confidence > 0 && options.confidence < 1)) return 'Confidence interval must be between 0% and 100%.'
