@@ -75,6 +75,11 @@ export function serializeXml(doc: Document): string {
   return text.startsWith('<?xml') ? text : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${text}`
 }
 
+/** One element as XML text, without a declaration and without the default-namespace declaration. */
+export function serializeNode(el: Element): string {
+  return dom().serialize(el).replace(/ xmlns="[^"]*"/, '')
+}
+
 export function isElement(node: Node | null | undefined): node is Element {
   return !!node && node.nodeType === 1
 }

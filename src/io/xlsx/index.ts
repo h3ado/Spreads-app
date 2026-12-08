@@ -7,6 +7,7 @@ import { exportDataValidation, importDataValidation } from './validation'
 import { exportComments, importComments } from './comments'
 import { exportHyperlinks, importHyperlinks } from './hyperlinks'
 import { exportTables, importTables, prepareTables } from './tables'
+import { exportFilters, importFilters } from './filters'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -61,6 +62,7 @@ const importSteps: ImportStep[] = [
   importComments,
   importHyperlinks,
   importTables,
+  importFilters,
 ]
 const exportSteps: ExportStep[] = [
   exportDefinedNames,
@@ -69,6 +71,7 @@ const exportSteps: ExportStep[] = [
   exportComments,
   exportHyperlinks,
   exportTables,
+  exportFilters,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
