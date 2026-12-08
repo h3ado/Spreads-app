@@ -69,7 +69,8 @@ export function importPrint(ctx: ImportContext): void {
     const setup = child(root, 'pageSetup')
     if (setup) {
       const orientation = attr(setup, 'orientation')
-      if (orientation === 'landscape' || orientation === 'portrait') settings.orientation = orientation
+      // Portrait is the default (and what writers such as ExcelJS always state).
+      if (orientation === 'landscape') settings.orientation = orientation
       const paper = numAttr(setup, 'paperSize')
       if (paper) settings.paperSize = paper
       const scale = numAttr(setup, 'scale')

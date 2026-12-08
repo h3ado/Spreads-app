@@ -392,7 +392,8 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
     if (type === 'scatter') spec.options.trendline = true
     else ctx.report.approximated(PART, `Chart "${name}": trendlines are only drawn on scatter charts`)
   }
-  if (descendants(plotArea, 'dPt').length) ctx.report.approximated(PART, `Chart "${name}": individually coloured points use the series colour`)
+  // Pies colour each slice anyway; elsewhere per-point colours are lost.
+  if (type !== 'pie' && descendants(plotArea, 'dPt').length) ctx.report.approximated(PART, `Chart "${name}": individually coloured points use the series colour`)
   if (descendants(plotArea, 'errBars').length) ctx.report.approximated(PART, `Chart "${name}": error bars are not drawn`)
   if (type === 'stock' && descendants(plotArea, 'upDownBars').length === 0 && subtype === 'ohlc') {
     ctx.report.approximated(PART, `Chart "${name}": drawn as candlesticks`)

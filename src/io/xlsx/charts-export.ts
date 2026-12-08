@@ -468,7 +468,7 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
   }
   if (spec.palette !== 'default' && chartEx) ctx.report.approximated(PART, `Chart "${name}": Excel's own colours are used for this chart type`)
   const placement = placementForExport(drawing, geometry)
-  const frameName = spec.title || `Chart ${drawing.drawingId}`
+  const frameName = spec.title || `${spec.type[0].toUpperCase()}${spec.type.slice(1)} chart`
   return {
     placement,
     build: async (drawingPath, shapeId) => {

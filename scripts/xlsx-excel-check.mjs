@@ -11,6 +11,7 @@
  * A CHECKLIST.txt in the folder says what each file should show.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -23,8 +24,9 @@ if (!out) {
 }
 mkdirSync(out, { recursive: true })
 
-// Vite loads the TypeScript sources exactly as the app bundles them.
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
+// Vite loads the TypeScript sources exactly as the app bundles them. Its own cache folder keeps
+// a running dev server's optimised dependencies untouched.
+const server = await createServer({ root, cacheDir: join(tmpdir(), 'spreadsheet-xlsx-excel-check-vite'), logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
 const io = await server.ssrLoadModule('/src/io/index.ts')
 const { createSpec } = await server.ssrLoadModule('/src/charts/model.ts')
 
