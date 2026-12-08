@@ -1,5 +1,6 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
+import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
 import { Dollar } from './dollar'
@@ -8,10 +9,12 @@ import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
 import { Gamma, TDist } from './gamma'
 import { Linest } from './linest'
 import { Power } from './power'
+import { installFormulaRewrites } from './rewrite-install'
 import { ValueToText } from './valuetotext'
 import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
 import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
+import { installIfTextCondition } from './if-text'
 import { Info, infoDescription } from './info'
 import { IsOmitted, isOmittedDescription } from './isomitted'
 import { Jis, jisDescription } from './jis'
@@ -50,6 +53,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [Phonetic, 'PHONETIC'],
   [WebService, 'WEBSERVICE'],
   // Excel functions Univer does not know at all.
+  // ANCHORARRAY is what the spill operator (A1#) is rewritten to; see rewrite.ts.
+  [AnchorArray, 'ANCHORARRAY'],
   [Jis, 'JIS'],
   [PivotBy, 'PIVOTBY'],
   [Sql, 'SQL'],
@@ -82,6 +87,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   phoneticDescription,
   webServiceDescription,
   jisDescription,
+  anchorArrayDescription,
   ...groupPivotDescriptions,
   sqlDescription,
   trimRangeDescription,
@@ -97,6 +103,10 @@ export interface FormulaExtensionContext {
 export function installFormulaExtensions({ univerAPI, thread }: FormulaExtensionContext): void {
   // On both threads: the worker calculates cell formulas, but either side may evaluate one.
   installEngineGuard(univerAPI)
+  // Constructs Excel accepts and Univer's parser does not (A1#, a LAMBDA named by LET…) are rewritten on the way in.
+  installFormulaRewrites(univerAPI)
+  // IF("FALSE",…) and IF("",…): text conditions as Excel reads them.
+  installIfTextCondition(univerAPI)
   // =SQL() in the worker reaches the database (owned by the UI thread) over a port it is handed.
   if (thread === 'worker') installSqlWorkerBridge()
 }

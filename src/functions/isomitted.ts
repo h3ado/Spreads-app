@@ -9,9 +9,11 @@ import { describe, FunctionType, logical, omitted } from './helpers'
  * A reference to an empty cell is a value that was passed, so it is FALSE, which
  * is why this asks the engine for references instead of their values.
  *
- * Limit that lives in Univer, not here: a call that drops trailing arguments
- * altogether, `LAMBDA(x,y,ISOMITTED(y))(1)`, is rejected by Univer's LAMBDA with
- * #VALUE! before the body (and so this function) runs. Excel returns TRUE.
+ * A call that drops trailing arguments altogether, `LAMBDA(x,y,ISOMITTED(y))(1)`,
+ * is rejected by Univer's LAMBDA before the body (and so this function) runs.
+ * rewrite.ts writes the missing arguments out as empty ones before the engine
+ * sees the formula, so that call is TRUE here as in Excel. The one case left is
+ * a LAMBDA stored as a defined name, whose calls are not rewritten.
  */
 export class IsOmitted extends BaseFunction {
   override minParams = 1

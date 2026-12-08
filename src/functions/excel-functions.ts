@@ -198,7 +198,7 @@ export const CAVEATS: Record<string, string> = {
   GROUPBY: 'Layout for the common cases follows Excel. Not checked against Excel: the text of generated headers ("Row Field 1", "Value 1"), subtotal row labels, and field_relationship (accepted, ignored).',
   PIVOTBY: 'As GROUPBY, plus: subtotals (total depth 2) give grand totals only, and the position of shown field headers is this app\'s choice.',
   WEBSERVICE: 'Returns #VALUE! until the app calls configureWebService({ enabled: true }): a formula that fetches a URL built from cell contents would leak data from any workbook as soon as it is opened. When enabled, browsers still block most cross-origin addresses (CORS).',
-  ISOMITTED: 'TRUE for an argument passed empty, f(1,). A call that leaves the argument off entirely, f(1), fails in Univer\'s LAMBDA before ISOMITTED runs (see known differences).',
+  ISOMITTED: 'TRUE for an argument passed empty, f(1,), and for one left off entirely, f(1), when the LAMBDA is written in the formula or named by LET (the call is rewritten for the engine, see src/functions/rewrite.ts). A LAMBDA stored as a defined name still needs the empty argument written out.',
   INFO: '"directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel\'s.',
   PHONETIC: 'Returns the text unchanged; cells here store no furigana.',
   TRIMRANGE: 'A range that is entirely blank returns #REF!; Excel\'s result for that case was not checked.',

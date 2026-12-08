@@ -22,7 +22,7 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
 | Excel functions added by this repo | 12 |
-| Univer functions replaced by this repo (corrected behaviour) | 15 |
+| Univer functions replaced by this repo (corrected behaviour) | 16 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
 Of those, 1 are implemented here.
@@ -105,7 +105,7 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 Implemented here because Univer lacks them (12): `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
-Registered over Univer's own implementation to correct its results (15): `AVERAGE`, `BYCOL`, `BYROW`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `LINEST`, `MAP`, `POWER`, `REDUCE`, `SCAN`, `T.DIST`, `VALUETOTEXT`, `YEARFRAC`.
+Registered over Univer's own implementation to correct its results (16): `ANCHORARRAY`, `AVERAGE`, `BYCOL`, `BYROW`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `LINEST`, `MAP`, `POWER`, `REDUCE`, `SCAN`, `T.DIST`, `VALUETOTEXT`, `YEARFRAC`.
 
 Not Excel functions, added for this app (1): `SQL`.
 
@@ -157,19 +157,9 @@ Found by the parity suite (`tests/parity/`), which keeps each of these as an exp
 
 | Formula | Excel | This app | Note |
 |---|---|---|---|
-| `=LET(f,LAMBDA(a,a*2),f(5))` | 10 | #NAME? | Univer's parser does not let a name defined by LET be called as a function. Common pattern; needs a change in Univer's parser, which this repo cannot patch from outside. |
-| `=LET(f,LAMBDA(a,b,a+b),f(1,2)+f(3,4))` | 10 | #NAME? | Same cause: a LET name bound to a LAMBDA cannot be called. |
-| `=LET(x,2,LAMBDA(y,x*y)(3))` | 6 | #NAME? | A LAMBDA called on the spot inside LET cannot see the LET's names. (LAMBDAs passed to MAP, REDUCE, BYROW etc. inside LET do see them.) |
-| `=LET(x,1,y,LET(x,10,x+1),x+y)` | 12 | #NAME? | An inner LET that reuses an outer LET's name fails in Univer's parser. |
-| `=LAMBDA(a,LAMBDA(b,a+b))(1)(2)` | 3 | #VALUE! | A LAMBDA that returns a LAMBDA (currying) cannot be called twice in a row. |
-| `=SUM(LAMBDA(x,x*{1,2,3})(2))` | 12 | #VALUE! | A LAMBDA called on the spot that returns an array does not pass the array on to an enclosing function. |
-| `=LAMBDA(x,y,IF(ISOMITTED(y),x,x+y))(5)` | 5 | #VALUE! | Univer's LAMBDA rejects a call with fewer arguments than parameters before the body runs. Passing the argument empty, (5,), works and ISOMITTED is TRUE for it. |
-| `=SUM(AE2#)` | 6 | #VALUE! | The spill-range operator (AE2# meaning everything AE2 spills) is not supported inside a function by Univer's parser. Files keep it on import and export (as _xlfn.ANCHORARRAY). |
-| `=ROWS(AE2#)` | 3 | #VALUE! | Same cause: the spill-range operator. |
-| `=SUM(C2:C4 D5:D6)` | #NULL! | #REF! | The intersection (space) operator on ranges that do not intersect gives #REF! instead of #NULL!. Still an error, of a different kind. |
-| `=IF("",1,2)` | #VALUE! | 2 | IF treats text that is not TRUE or FALSE as false instead of raising #VALUE!. IF is evaluated by the interpreter itself, not by a replaceable function. |
+| `=SUM(C2:C4 D5:D6)` | #NULL! | #REF! | The intersection (space) operator on ranges that do not intersect gives #REF! instead of #NULL!. Still an error, of a different kind. Could be fixed like the spill operator (rewrite to a registered function), which was judged not worth the risk to intersections that work. |
 
-The parity suite has 903 cases with Excel's documented or closed-form results; 892 match
+The parity suite has 903 cases with Excel's documented or closed-form results; 902 match
 (relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows
 what stock Univer gets wrong without the corrections in `src/functions`.
 
@@ -186,7 +176,7 @@ These work, but could not be compared with Excel itself, or deliberately behave 
 | `GROUPBY` | Layout for the common cases follows Excel. Not checked against Excel: the text of generated headers ("Row Field 1", "Value 1"), subtotal row labels, and field_relationship (accepted, ignored). |
 | `PIVOTBY` | As GROUPBY, plus: subtotals (total depth 2) give grand totals only, and the position of shown field headers is this app's choice. |
 | `WEBSERVICE` | Returns #VALUE! until the app calls configureWebService({ enabled: true }): a formula that fetches a URL built from cell contents would leak data from any workbook as soon as it is opened. When enabled, browsers still block most cross-origin addresses (CORS). |
-| `ISOMITTED` | TRUE for an argument passed empty, f(1,). A call that leaves the argument off entirely, f(1), fails in Univer's LAMBDA before ISOMITTED runs (see known differences). |
+| `ISOMITTED` | TRUE for an argument passed empty, f(1,), and for one left off entirely, f(1), when the LAMBDA is written in the formula or named by LET (the call is rewritten for the engine, see src/functions/rewrite.ts). A LAMBDA stored as a defined name still needs the empty argument written out. |
 | `INFO` | "directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel's. |
 | `PHONETIC` | Returns the text unchanged; cells here store no furigana. |
 | `TRIMRANGE` | A range that is entirely blank returns #REF!; Excel's result for that case was not checked. |
