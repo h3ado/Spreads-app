@@ -75,6 +75,10 @@ export class TraceController implements Painter {
   private refreshing: Promise<void> = Promise.resolve()
   /** Counts requests so a slow answer never overwrites a newer one. */
   private request = 0
+  /** Traced cells written to during the command that is running, and whether that command reshaped the sheet. */
+  private readonly edited = new Set<string>()
+  private reshaped = false
+  private editTimer = 0
 
   constructor(
     private readonly engine: Engine,
@@ -95,15 +99,21 @@ export class TraceController implements Painter {
         if (command.id === 'sheet.mutation.set-range-values') {
           // Results arriving from the calculation are local-only; anything else is an edit.
           if ((options as { onlyLocal?: boolean } | undefined)?.onlyLocal) return
-          // Editing a traced formula removes its arrows, as in Excel.
+          // Editing a traced formula removes its arrows, as in Excel. But inserting or deleting rows
+          // also rewrites the formulas that refer to the moved cells, and that is not an edit of them:
+          // which of the two this is shows only once the whole command has run.
           for (const [key, trace] of this.traces) {
-            if (trace.origin.sheetId === params.subUnitId && params.cellValue?.[trace.origin.row]?.[trace.origin.column] !== undefined) this.traces.delete(key)
+            if (trace.origin.sheetId === params.subUnitId && params.cellValue?.[trace.origin.row]?.[trace.origin.column] !== undefined) this.edited.add(key)
           }
+          this.settleEdits()
           this.scheduleRefresh()
           return
         }
         const move = addressMapper(command.id, params as Record<string, unknown>)
         if (move) {
+          this.reshaped = true
+          this.edited.clear()
+          this.settleEdits()
           // Traced cells move with inserted and deleted rows and columns.
           for (const [key, trace] of [...this.traces]) {
             if (trace.origin.sheetId !== params.subUnitId) continue
@@ -127,7 +137,22 @@ export class TraceController implements Painter {
     )
   }
 
+  /** After the running command: a traced cell that was written to, without the sheet changing shape, was edited. */
+  private settleEdits(): void {
+    if (this.editTimer) return
+    this.editTimer = window.setTimeout(() => {
+      this.editTimer = 0
+      if (!this.reshaped && this.edited.size) {
+        for (const key of this.edited) this.traces.delete(key)
+        void this.refresh()
+      }
+      this.edited.clear()
+      this.reshaped = false
+    }, 0)
+  }
+
   dispose(): void {
+    clearTimeout(this.editTimer)
     clearTimeout(this.refreshTimer)
     this.disposables.forEach((d) => d.dispose())
     this.disposables.length = 0

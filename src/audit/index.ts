@@ -186,8 +186,23 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
     allDependents: register({ id: `${P}.select-all-dependents`, title: 'Select all dependents', run: (c) => c.trace.select('dependents', true) }),
   }
 
-  injector.get(IMenuManagerService).mergeMenu({
+  // The tab's function-library dropdowns already fill the ribbon, and anything after them lands in
+  // the overflow menu. The auditing group goes first so its tools are in view; names and calculation
+  // follow the library, in Excel's order.
+  const menus = injector.get(IMenuManagerService)
+  menus.mergeMenu({
     'ribbon.formulas': {
+      'ribbon.formulas.auditing': {
+        order: -1,
+        ...button(precedents, 0),
+        ...button(dependents, 1),
+        ...dropdown(`${P}.menu.remove-arrows`, 'Remove Arrows', 'sheet-audit-icon-remove', 'Remove tracer arrows', 2, removeArrows),
+        ...button(showFormulas, 3),
+        ...dropdown(`${P}.menu.error-checking`, 'Error Checking', 'sheet-audit-icon-errors', 'Check the sheet for common formula problems', 4, errorChecking),
+        ...button(evaluate, 5),
+        ...button(watch, 6),
+        ...button(goToSpecial, 7),
+      },
       'ribbon.formulas.names': {
         order: 40,
         ...button(nameManager, 0),
@@ -201,22 +216,24 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
         },
         ...button({ ...applyNames, icon: 'sheet-audit-icon-names', title: 'Apply Names' }, 3),
       },
-      'ribbon.formulas.auditing': {
-        order: 41,
-        ...button(precedents, 0),
-        ...button(dependents, 1),
-        ...dropdown(`${P}.menu.remove-arrows`, 'Remove Arrows', 'sheet-audit-icon-remove', 'Remove tracer arrows', 2, removeArrows),
-        ...button(showFormulas, 3),
-        ...dropdown(`${P}.menu.error-checking`, 'Error Checking', 'sheet-audit-icon-errors', 'Check the sheet for common formula problems', 4, errorChecking),
-        ...button(evaluate, 5),
-        ...button(watch, 6),
-        ...button(goToSpecial, 7),
-      },
       'ribbon.formulas.calculation': {
-        order: 42,
-        ...dropdown(`${P}.menu.calculation`, 'Calculation Options', 'sheet-audit-icon-calc', 'Choose when formulas calculate', 0, calcOptions),
+        order: 41,
+        ...dropdown(`${P}.menu.calculation`, 'Calculation Mode', 'sheet-audit-icon-calc', 'Choose when formulas calculate', 0, calcOptions),
         ...button(calcNow, 1),
         ...button(calcSheet, 2),
+      },
+    },
+  })
+  // The tools people reach for from a cell, in its context menu.
+  const addWatch = register({ id: `${P}.add-watch`, title: 'Add Watch', run: (c) => { c.watch.add(); c.watch.open() } })
+  menus.mergeMenu({
+    'contextMenu.mainArea': {
+      'contextMenu.data': {
+        ...button({ ...precedents, icon: undefined }, 40),
+        ...button({ ...dependents, icon: undefined }, 41),
+        ...button({ ...removeArrows[0], icon: undefined }, 42),
+        ...button({ ...evaluate, icon: undefined, title: 'Evaluate Formula…' }, 43),
+        ...button(addWatch, 44),
       },
     },
   })

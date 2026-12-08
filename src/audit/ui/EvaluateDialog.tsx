@@ -21,7 +21,6 @@ export function EvaluateDialog() {
   const evaluate = controller.evaluate
   const close = () => evaluate.close()
   const finished = evaluate.finished()
-  const busy = evaluate.isBusy()
   return (
     <DialogForm label="Evaluate Formula" onSubmit={() => void evaluate.evaluate()} onCancel={close} className="au-evaluate">
       <div className="au-evaluate__row">
@@ -46,7 +45,8 @@ export function EvaluateDialog() {
       </div>
       <div ref={primary}>
         <Buttons>
-          <Button primary submit disabled={busy}>{finished ? 'Restart' : 'Evaluate'}</Button>
+          {/* Never disabled: a disabled button drops the keyboard focus, and Enter must keep stepping. A press during a step is ignored. */}
+          <Button primary submit>{finished ? 'Restart' : 'Evaluate'}</Button>
           <Button onClick={() => void evaluate.stepIn()} disabled={!evaluate.canStepIn()} title="Open the formula of the underlined cell">Step In</Button>
           <Button onClick={() => void evaluate.stepOut()} disabled={!evaluate.canStepOut()} title="Return to the previous formula">Step Out</Button>
           <Button onClick={close}>Close</Button>

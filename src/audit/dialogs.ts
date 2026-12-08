@@ -13,7 +13,7 @@ export type DialogName =
 export const DIALOGS: Record<DialogName, { key: string; title: string; width: number }> = {
   'go-to': { key: 'sheet-audit-go-to', title: 'Go To', width: 320 },
   evaluate: { key: 'sheet-audit-evaluate', title: 'Evaluate Formula', width: 520 },
-  'error-checking': { key: 'sheet-audit-error-checking', title: 'Error Checking', width: 460 },
+  'error-checking': { key: 'sheet-audit-error-checking', title: 'Error Checking', width: 500 },
   'error-options': { key: 'sheet-audit-error-options', title: 'Error Checking Options', width: 420 },
   'name-manager': { key: 'sheet-audit-name-manager', title: 'Name Manager', width: 640 },
   'name-edit': { key: 'sheet-audit-name-edit', title: 'Name', width: 400 },
@@ -39,7 +39,8 @@ export class DialogHost {
     // reopened dialog must start from the current cell, not from where it was left.
     const id = `${key}-${++this.count}`
     this.opened.set(name, id)
-    this.injector.get(IDialogService).open({
+    const service = this.injector.get(IDialogService)
+    service.open({
       id,
       title: { title: title ?? defaultTitle },
       children: { label: key },
@@ -48,6 +49,10 @@ export class DialogHost {
       mask: false,
       onClose: () => this.close(name),
     })
+    // Univer 1.6.3 adds a dialog to the list it already published, so a second dialog opened while
+    // another is showing (New from the Name Manager) is never rendered. Closing nothing publishes a
+    // fresh copy of the list, which is.
+    service.close('')
   }
 
   close(name: DialogName): void {

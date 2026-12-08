@@ -117,7 +117,7 @@ export class SheetOverlay {
 
   /** How often and how long the layer has painted; for the performance check. */
   metrics(): { paints: number; lastMs: number; elements: number } {
-    return { ...this.stats, elements: this.svg.childElementCount }
+    return { ...this.stats, elements: this.svg.querySelectorAll('line, polygon, rect, circle, path').length }
   }
 
   frame(): Frame | null {
@@ -180,6 +180,7 @@ export class SheetOverlay {
     this.lastFrame = frame
     if (!surface || !frame) {
       this.svg.remove()
+      this.svg.innerHTML = ''
       this.host = null
       return
     }

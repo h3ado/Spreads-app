@@ -25,7 +25,6 @@ import { type Engine, injectorOf } from './sheet'
 /** Tells Univer's renderer to lay the sheet out again. An operation: view state, never an edit. */
 const REFRESH_VIEW_OPERATION = 'sheet-audit.operation.refresh-view'
 const WRAPPED = Symbol.for('spreadsheet-app.show-formulas')
-const TEXT_CELL = 1
 const ALIGN_LEFT = 1
 
 interface InterceptLocation {
@@ -73,8 +72,9 @@ export class ShowFormulasController {
           const formula = typeof raw.f === 'string' && raw.f ? raw.f : model.getFormulaStringByCell(location.row, location.col, location.subUnitId, location.unitId)
           if (!formula) return shown
           const style = location.workbook.getStyles().getStyleByCell(shown ?? raw) ?? {}
-          // Formula text reads as text: left-aligned and without the result's number format.
-          return { ...shown, v: formula, t: TEXT_CELL, p: null, s: { ...style, n: null, ht: ALIGN_LEFT }, interceptorStyle: null }
+          // Formula text reads as text: left-aligned and without the result's number format. The cell's
+          // type is left alone: calling a numeric result "text" makes Univer mark it as a number stored as text.
+          return { ...shown, v: formula, p: null, s: { ...style, n: null, ht: ALIGN_LEFT }, interceptorStyle: null }
         },
       } as never),
       // Each sheet has its own layout object, made when the sheet is first shown.

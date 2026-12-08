@@ -312,6 +312,7 @@ export class ErrorCheckController implements Painter {
   open(): void {
     this.current = null
     this.complete = false
+    this.progress = 0
     const start = activeCell(this.engine)
     this.step(1, start ? { row: start.row, column: start.column - 1 } : undefined)
     if (!this.dialogs.isOpen('error-checking')) this.dialogs.open('error-checking')
@@ -339,7 +340,11 @@ export class ErrorCheckController implements Painter {
     this.step(-1)
   }
 
-  /** Moves to the nearest issue after (before) `from` in reading order, wrapping round the sheet once. */
+  /**
+   * Moves to the nearest issue after (before) `from` in reading order. The walk starts at the
+   * active cell, runs to the end of the sheet, continues from the top and is complete when it
+   * is back where it started, as in Excel.
+   */
   private step(direction: 1 | -1, from?: { row: number; column: number }): void {
     const unitId = this.unitId()
     const sheetId = this.engine.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
@@ -355,7 +360,8 @@ export class ErrorCheckController implements Painter {
     const origin = from ?? this.current ?? { row: 0, column: direction === 1 ? -1 : 0 }
     let index = Math.min(total, Math.max(-1, origin.row * columns + Math.min(origin.column, columns)))
     let found: Issue | null = null
-    for (let scanned = 0; scanned < Math.min(total, SCAN_LIMIT); scanned++) {
+    let distance = 0
+    for (let scanned = 1; scanned <= Math.min(total, SCAN_LIMIT); scanned++) {
       index = (index + direction + total) % total
       const row = Math.floor(index / columns)
       const column = index % columns
@@ -363,15 +369,28 @@ export class ErrorCheckController implements Painter {
       const issue = this.issueOf(cache, row, column)
       if (issue) {
         found = issue
+        distance = scanned
         break
       }
     }
-    // Coming back to the cell we started on means it is the only one.
-    this.complete = !found
-    this.current = found ? this.view(found, sheetId) : null
-    if (this.current) goTo(this.engine, { sheetId, row: this.current.row, column: this.current.column })
+    if (direction === -1) {
+      // Nothing earlier in this walk: stay on the first issue.
+      if (!found || this.progress - distance < 1) return
+      this.progress -= distance
+    } else if (!found || this.progress + distance > total) {
+      this.current = null
+      this.complete = true
+      this.changed.emit()
+      return
+    } else this.progress += distance
+    this.complete = false
+    this.current = this.view(found, sheetId)
+    goTo(this.engine, { sheetId, row: this.current.row, column: this.current.column })
     this.changed.emit()
   }
+
+  /** How many cells the walk has covered since it started; the whole sheet means it is complete. */
+  private progress = 0
 
   /** Dismisses the issue in the dialog and moves on. */
   ignoreCurrent(): void {
@@ -513,6 +532,7 @@ export class ErrorCheckController implements Painter {
       // The dialog is where the explanation lives; open it on this cell.
       goTo(this.engine, cell)
       this.current = null
+      this.progress = 0
       this.step(1, { row: cell.row, column: cell.column - 1 })
       this.helpRequested = true
       if (!this.dialogs.isOpen('error-checking')) this.dialogs.open('error-checking')

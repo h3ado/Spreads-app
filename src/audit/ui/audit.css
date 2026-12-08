@@ -4,7 +4,9 @@
 
 .au-overlay {
   position: absolute;
-  z-index: 5;
+  /* Univer's sheet canvas sits at z-index 8 in the same stacking context and is transparent between
+     cells: anything lower shows through the grid but disappears behind a filled cell. */
+  z-index: 9;
   overflow: hidden;
   /* The grid underneath must behave as if the layer were not there. */
   pointer-events: none;
@@ -47,7 +49,7 @@
 /* The button that appears beside a flagged cell, and its menu. */
 .au-flag-button {
   position: absolute;
-  z-index: 6;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -69,7 +71,7 @@
 
 .au-menu {
   position: absolute;
-  z-index: 7;
+  z-index: 11;
   min-width: 220px;
   padding: 4px 0;
   font-size: 13px;
@@ -109,7 +111,7 @@
   position: absolute;
   left: 12px;
   bottom: 44px;
-  z-index: 6;
+  z-index: 10;
   display: flex;
   gap: 8px;
   pointer-events: none;
@@ -413,7 +415,7 @@
 
 .au-issue {
   display: grid;
-  grid-template-columns: 1fr 150px;
+  grid-template-columns: 1fr 176px;
   gap: 12px;
 }
 
