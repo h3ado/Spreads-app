@@ -203,10 +203,247 @@ export function addFormulaPrefixes(formula: string): string {
     .join('')
 }
 
-/** True when a formula should be stored as a dynamic-array formula even without a known spill range. */
-function usesSpillingFunction(formula: string): boolean {
-  const tokens = tokenize(formula)
-  return tokens.some((token, i) => token.kind === 'name' && tokens[i + 1]?.kind === 'open' && SPILLING_FUNCTIONS.has(token.text.toUpperCase()))
+// ---------------------------------------------------------------------------
+// Which formulas need array evaluation
+// ---------------------------------------------------------------------------
+
+/**
+ * Functions that take a whole range (or array) in some argument positions even when a
+ * formula is evaluated the old, one-cell way. `true` means every argument; otherwise
+ * a test on the argument's position and the number of arguments.
+ */
+type RangePositions = true | ((index: number, count: number) => boolean)
+const RANGE_ARGUMENTS = new Map<string, RangePositions>()
+const allow = (names: string, positions: RangePositions) => {
+  for (const name of names.split(/\s+/)) RANGE_ARGUMENTS.set(name, positions)
+}
+allow(
+  `SUM SUMSQ PRODUCT AVERAGE AVERAGEA COUNT COUNTA COUNTBLANK MIN MAX MINA MAXA MEDIAN MODE MODE.SNGL STDEV STDEV.S
+  STDEV.P STDEVP STDEVA STDEVPA VAR VAR.S VAR.P VARP VARA VARPA AND OR XOR SUMPRODUCT ROWS COLUMNS AREAS CONCAT GEOMEAN
+  HARMEAN AVEDEV DEVSQ KURT SKEW SKEW.P SUMX2MY2 SUMX2PY2 SUMXMY2 CORREL PEARSON RSQ SLOPE INTERCEPT STEYX COVAR
+  COVARIANCE.P COVARIANCE.S`,
+  true,
+)
+allow(
+  `LARGE SMALL PERCENTILE PERCENTILE.INC PERCENTILE.EXC QUARTILE QUARTILE.INC QUARTILE.EXC TRIMMEAN COUNTIF INDEX IRR
+  MIRR OFFSET PERCENTRANK PERCENTRANK.INC PERCENTRANK.EXC`,
+  (i) => i === 0,
+)
+allow('NPV SUBTOTAL', (i) => i >= 1)
+allow('TEXTJOIN AGGREGATE', (i) => i >= 2)
+allow('RANK RANK.EQ RANK.AVG MATCH XMATCH VLOOKUP HLOOKUP', (i) => i === 1)
+allow('LOOKUP XLOOKUP FORECAST FORECAST.LINEAR XNPV', (i) => i === 1 || i === 2)
+allow('XIRR', (i) => i === 0 || i === 1)
+allow('NETWORKDAYS WORKDAY', (i) => i === 2)
+allow('NETWORKDAYS.INTL WORKDAY.INTL', (i) => i === 3)
+allow('SUMIF AVERAGEIF DSUM DAVERAGE DCOUNT DCOUNTA DGET DMAX DMIN DPRODUCT DSTDEV DSTDEVP DVAR DVARP', (i) => i === 0 || i === 2)
+allow('SUMIFS AVERAGEIFS MAXIFS MINIFS', (i) => i === 0 || i % 2 === 1)
+allow('COUNTIFS', (i) => i % 2 === 0)
+
+/** Functions whose result is an array (beyond the spilling ones), or whose parameters may hold one. */
+const ARRAY_RESULT_FUNCTIONS = new Set(
+  `LAMBDA TRANSPOSE MMULT MINVERSE FREQUENCY LINEST LOGEST TREND GROWTH MUNIT MODE.MULT REDUCE`.split(/\s+/),
+)
+
+const SHEET_PREFIX = String.raw`(?:(?:'(?:[^']|'')+'|[A-Za-z0-9_.]+)!)?`
+const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`
+const AT = {
+  string: /"(?:[^"]|"")*"/y,
+  error: /#(?:N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!|SPILL!|CALC!)/y,
+  call: /([A-Za-z_][A-Za-z0-9_.]*)\s*\(/y,
+  cells: new RegExp(String.raw`${SHEET_PREFIX}(${CELL})(?::(${CELL}))?(#)?(?![A-Za-z0-9_.(])`, 'y'),
+  columnsOrRows: new RegExp(String.raw`${SHEET_PREFIX}(?:\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)(?![A-Za-z0-9_.(])`, 'y'),
+  number: /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y,
+  name: new RegExp(String.raw`${SHEET_PREFIX}[A-Za-z_\\][A-Za-z0-9_.\\?]*`, 'y'),
+  bareName: /[A-Za-z_\\][A-Za-z0-9_.\\?]*/y,
+  binary: /<>|<=|>=|[-+*/^&=<>]/y,
+}
+
+type OperandKind = 'scalar' | 'range'
+
+/**
+ * True when a formula gives a different answer under Excel's old one-cell evaluation
+ * than under array evaluation, which is how this app always calculates.
+ *
+ * Excel decides per cell: a formula stored without the dynamic-array mark is evaluated
+ * the old way, where a range used where one value is expected is silently cut down to
+ * the cell in the formula's own row or column. `=SUM(A1:A5*B1:B5)` then returns one
+ * product instead of the sum of five. Such formulas must be stored as dynamic-array
+ * formulas even though they fill a single cell.
+ *
+ * The check is conservative: anything it cannot prove safe is reported as needing array
+ * evaluation, which is always correct in Excel (it only costs the mark on that cell).
+ */
+export function needsArrayEvaluation(formula: string): boolean {
+  let pos = 0
+  let needed = false
+  /** Names defined by enclosing LET calls, innermost last, with what each one holds. */
+  const scopes: Array<Map<string, OperandKind>> = []
+
+  const match = (pattern: RegExp): RegExpExecArray | null => {
+    pattern.lastIndex = pos
+    const found = pattern.exec(formula)
+    if (found) pos = pattern.lastIndex
+    return found
+  }
+  const skipSpaces = () => {
+    while (formula[pos] === ' ' || formula[pos] === '\n' || formula[pos] === '\t' || formula[pos] === '\r') pos++
+  }
+
+  /** One argument or parenthesised expression: operands joined by operators. */
+  const expression = (arrayContext: boolean): OperandKind => {
+    const kinds: OperandKind[] = []
+    let operators = false
+    for (;;) {
+      skipSpaces()
+      while (formula[pos] === '-' || formula[pos] === '+') {
+        operators = true
+        pos++
+        skipSpaces()
+      }
+      kinds.push(operand(arrayContext))
+      skipSpaces()
+      while (formula[pos] === '%') {
+        operators = true
+        pos++
+        skipSpaces()
+      }
+      if (!match(AT.binary)) break
+      operators = true
+    }
+    const anyRange = kinds.includes('range')
+    // Arithmetic on a whole range is exactly what one-cell evaluation gets wrong.
+    if (operators && anyRange && !arrayContext) needed = true
+    return anyRange ? 'range' : 'scalar'
+  }
+
+  /** LET(name, value, ..., result): each name stands for its value in what follows. */
+  const letCall = (arrayContext: boolean): OperandKind => {
+    const scope = new Map<string, OperandKind>()
+    scopes.push(scope)
+    let result: OperandKind = 'scalar'
+    for (;;) {
+      skipSpaces()
+      const start = pos
+      const name = match(AT.bareName)
+      skipSpaces()
+      if (name && formula[pos] === ',') {
+        pos++
+        scope.set(name[0].toUpperCase(), expression(arrayContext))
+        skipSpaces()
+        if (formula[pos] === ',') {
+          pos++
+          continue
+        }
+        needed = true // a name without a result after it
+        break
+      }
+      pos = start
+      result = expression(arrayContext)
+      skipSpaces()
+      if (formula[pos] === ')') pos++
+      else needed = true
+      break
+    }
+    scopes.pop()
+    return result
+  }
+
+  const call = (name: string, arrayContext: boolean): OperandKind => {
+    const fn = name.toUpperCase()
+    if (fn === 'LET') return letCall(arrayContext)
+    // SUMPRODUCT evaluates the arithmetic inside it over whole ranges in every version of Excel.
+    const inner = arrayContext || fn === 'SUMPRODUCT'
+    const kinds: OperandKind[] = []
+    const texts: string[] = []
+    skipSpaces()
+    if (formula[pos] === ')') pos++
+    else {
+      for (;;) {
+        skipSpaces()
+        const start = pos
+        kinds.push(formula[pos] === ',' || formula[pos] === ')' ? 'scalar' : expression(inner))
+        texts.push(formula.slice(start, pos).trim())
+        skipSpaces()
+        if (formula[pos] === ',') {
+          pos++
+          continue
+        }
+        if (formula[pos] === ')') pos++
+        else needed = true // unbalanced or something this scanner does not understand
+        break
+      }
+    }
+    if (SPILLING_FUNCTIONS.has(fn) || ARRAY_RESULT_FUNCTIONS.has(fn)) {
+      needed = true
+      return 'range'
+    }
+    // ROW and COLUMN of a range give one number per row or column.
+    if ((fn === 'ROW' || fn === 'COLUMN') && kinds[0] === 'range') needed = true
+    const positions = RANGE_ARGUMENTS.get(fn)
+    kinds.forEach((kind, i) => {
+      if (kind === 'range' && !(positions === true || positions?.(i, kinds.length))) needed = true
+    })
+    if (fn === 'INDIRECT') return 'range'
+    if (fn === 'OFFSET') return kinds.length >= 4 && !(texts[3] === '1' && (texts[4] ?? '1') === '1') ? 'range' : kinds[0] ?? 'scalar'
+    // INDEX returns a whole row or column when an index is 0 or left out.
+    if (fn === 'INDEX') return kinds.length < 3 || texts.slice(1, 3).some((text) => text === '' || text === '0') ? 'range' : 'scalar'
+    return 'scalar'
+  }
+
+  const operand = (arrayContext: boolean): OperandKind => {
+    // "@" is Excel's explicit "this row only": whatever follows is cut down to a single value.
+    const single = formula[pos] === '@'
+    while (formula[pos] === '@') pos++
+    let kind: OperandKind = 'scalar'
+    let found: RegExpExecArray | null
+    if (match(AT.string) || match(AT.error)) kind = 'scalar'
+    else if (formula[pos] === '{') {
+      const close = formula.indexOf('}', pos)
+      if (close < 0) needed = true
+      pos = close < 0 ? formula.length : close + 1
+      kind = 'range'
+    } else if (formula[pos] === '(') {
+      pos++
+      kind = expression(arrayContext)
+      skipSpaces()
+      if (formula[pos] === ')') pos++
+      else needed = true
+    } else if ((found = match(AT.call))) kind = call(found[1], arrayContext)
+    else if ((found = match(AT.cells))) {
+      if (found[3]) needed = true // A1# refers to a whole spilled array
+      kind = found[3] || (found[2] && found[2].replace(/\$/g, '').toUpperCase() !== found[1].replace(/\$/g, '').toUpperCase()) ? 'range' : 'scalar'
+    } else if (match(AT.columnsOrRows)) kind = 'range'
+    else if (match(AT.number)) kind = 'scalar'
+    else if ((found = match(AT.name))) {
+      // A LET name holds whatever it was given. Any other name is a defined name or table
+      // column whose size is unknown here, so it is treated as a range.
+      const bound = scopes.map((scope) => scope.get(found![0].toUpperCase())).filter(Boolean).pop()
+      kind = bound ?? (/^(?:TRUE|FALSE)$/i.test(found[0]) ? 'scalar' : 'range')
+      while (formula[pos] === '[') {
+        const close = formula.indexOf(']', pos)
+        pos = close < 0 ? formula.length : close + 1
+        while (formula[pos] === ']') pos++
+      }
+    } else {
+      needed = true
+      pos++
+    }
+    // A result called straight away, as in LAMBDA(x,x+1)(41).
+    if (formula[pos] === '(') needed = true
+    // A range built from computed ends, as in A1:INDEX(B:B,5).
+    if (formula[pos] === ':') {
+      pos++
+      operand(arrayContext)
+      kind = 'range'
+    }
+    return single ? 'scalar' : kind
+  }
+
+  expression(false)
+  skipSpaces()
+  // Anything left over (a space-separated intersection, a union, unknown syntax) is not provably safe.
+  return needed || pos < formula.length
 }
 
 // ---------------------------------------------------------------------------
@@ -631,8 +868,9 @@ export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOpt
         if (formula && formula.startsWith('=')) {
           const body = formula.slice(1)
           const spill = spills?.ranges[r]?.[c]
-          if (spill || usesSpillingFunction(body)) {
-            // Written as an array formula over its spill range; the cm="1" that makes it dynamic is added below.
+          if (spill || needsArrayEvaluation(body)) {
+            // Written as an array formula over its spill range (or its own cell when it does array
+            // maths but returns one value); the cm="1" that makes it dynamic is added below.
             const ref = rangeName(spill ?? { startRow: r, endRow: r, startColumn: c, endColumn: c })
             out.value = { formula: addFormulaPrefixes(body), result: scalar, shareType: 'array', ref } as ArrayFormulaValue
             dynamic.add(out.address)

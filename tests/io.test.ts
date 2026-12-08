@@ -10,7 +10,7 @@ import { readSpills } from '../src/functions/spills'
 import { columnIndex, columnName, parseRange, rangeName } from '../src/io/a1'
 import { csvToWorkbook, formatCsv, parseCsv, sheetToCsv } from '../src/io/csv'
 import { decodeFile, encodeFile, formatOf } from '../src/io/index'
-import { addFormulaPrefixes, stripFormulaPrefixes } from '../src/io/xlsx'
+import { addFormulaPrefixes, needsArrayEvaluation, stripFormulaPrefixes } from '../src/io/xlsx'
 import { createHeadlessEngine } from './parity/engine'
 
 function sampleWorkbook(): IWorkbookData {
@@ -406,5 +406,99 @@ describe('dynamic-array formulas in xlsx', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('formulas that need array evaluation in Excel', () => {
+  // Found by opening an export in real Excel: =SUM(A1:A5*B1:B5) showed 90 instead of 550,
+  // because a formula without the dynamic-array mark is evaluated one cell at a time.
+  const safe = [
+    '1+2',
+    'A1*B1',
+    'SUM(A1:A5)',
+    'SUM(A1:A5)/COUNT(B1:B5)',
+    'SUM($A$1:$A$5,Sheet2!B:B,\'My Sheet\'!3:4)',
+    'AVERAGE(A:A)-MIN(1:1)',
+    'IF(A1>0,B1,"none")',
+    'IF(SUM(A1:A5)>10,MAX(B1:B5),0)',
+    'VLOOKUP(A1,D1:F20,3,FALSE)',
+    'INDEX(A1:C9,MATCH(E1,A1:A9,0),2)',
+    'SUMIFS(C:C,A:A,"x",B:B,">"&E1)',
+    'COUNTIFS(A1:A9,">5",B1:B9,E1)',
+    'XLOOKUP(E1,A1:A9,B1:B9,"missing")',
+    'SUMPRODUCT(A1:A5*B1:B5)',
+    'SUMPRODUCT((A1:A5>2)*(B1:B5="x"),C1:C5)',
+    'NPV(0.1,B2:B6)+B1',
+    'IRR(A1:A6)',
+    'XNPV(E1,B1:B6,A1:A6)',
+    'TEXTJOIN(",",TRUE,A1:A5)',
+    'SUM(OFFSET(A1,0,0,5,1))',
+    'OFFSET(A1,2,1)*2',
+    'ROUND(SUM(A1:A5)*1.2,2)',
+    'A1&" - "&TEXT(B1,"0.0%")',
+    'IFERROR(A1/B1,#N/A)',
+    'LOG10(A1)+ABS(-B1)',
+    'SUM(A1:A1)*2',
+    '@A1:A5*2',
+    'LET(x,A1,x*2)',
+    'LET(t,SUM(B2:B6),t*2)',
+    'LET(r,A1:A5,n,COUNT(r),SUM(r)/n)',
+  ]
+  const array = [
+    'SUM(A1:A5*B1:B5)',
+    'SUM(IF(A1:A5>3,B1:B5))',
+    'SUM(-A1:A5)',
+    'A1:A5*2',
+    'MAX(ABS(A1:A5))',
+    'SUM(LEN(A1:A5))',
+    'SUM(A1:A5%)',
+    'A1:A5&"x"',
+    'SUM((A1:A5>2)*B1:B5)',
+    'VLOOKUP(A1:A5,D1:F20,2,FALSE)',
+    'SUMIF(A1:A9,B1:B3,C1:C9)',
+    'SUM(ROW(A1:A5))',
+    'INDEX(A1:C9,0,2)*2',
+    'SUM(INDEX(A1:C9,,2)*D1:D9)',
+    'OFFSET(A1,0,0,5,1)*2',
+    'INDIRECT("A1:A5")*2',
+    'SUM({1,2,3}*A1)',
+    'TRANSPOSE(A1:A3)',
+    'SUM(MMULT(A1:B2,D1:E2))',
+    'FILTER(A1:A5,A1:A5>2)',
+    'LET(r,A1:A5,SUM(r*2))',
+    'LET(a,A1:A5,b,a,MAX(b)-b)',
+    'LAMBDA(x,x+1)(41)',
+    'SUM(D1#)',
+    'SUM(Sales*Qty)',
+    'Rate*2',
+    'SUM(Table1[Amount]*Table1[Price])',
+    'SUM(A1:INDEX(B:B,5)*2)',
+    'SUM(A1:B5 B2:C9)',
+    'SUM(A1:A5',
+  ]
+  it.each(safe)('leaves %s as an ordinary formula', (formula) => {
+    expect(needsArrayEvaluation(formula)).toBe(false)
+  })
+  it.each(array)('marks %s for array evaluation', (formula) => {
+    expect(needsArrayEvaluation(formula)).toBe(true)
+  })
+
+  it('writes a one-cell array calculation as a dynamic-array formula over its own cell', async () => {
+    const workbook = {
+      id: 'w', name: 'w', sheetOrder: ['s'], styles: {},
+      sheets: { s: { id: 's', name: 'S', cellData: {
+        0: { 0: { v: 10, t: 2 }, 1: { v: 1, t: 2 }, 3: { f: '=SUM(A1:A2*B1:B2)', v: 50, t: 2 }, 4: { f: '=SUM(A1:A2)', v: 30, t: 2 } },
+        1: { 0: { v: 20, t: 2 }, 1: { v: 2, t: 2 } },
+      } } },
+    }
+    const bytes = await encodeFile('xlsx', workbook as never)
+    const sheet = await (await JSZip.loadAsync(bytes)).file('xl/worksheets/sheet1.xml')!.async('string')
+    expect(sheet).toMatch(/<c r="D1" cm="1"[^>]*><f t="array" ref="D1">SUM\(A1:A2\*B1:B2\)<\/f><v>50<\/v>/)
+    expect(sheet).toMatch(/<c r="E1"><f>SUM\(A1:A2\)<\/f><v>30<\/v>/)
+
+    const back = await decodeFile('x.xlsx', bytes)
+    const cells = back.sheets![back.sheetOrder![0]]!.cellData!
+    expect(cells[0][3].f).toBe('=SUM(A1:A2*B1:B2)')
+    expect(cells[0][4]).toMatchObject({ f: '=SUM(A1:A2)', v: 30 })
   })
 })
