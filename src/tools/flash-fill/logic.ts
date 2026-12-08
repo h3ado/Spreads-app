@@ -539,10 +539,11 @@ function describePosition(position: End): string {
   return `the ${position.side === 0 ? 'start' : 'end'} of the ${ordinal(position.k)} ${CLASSES[position.cls].name}`
 }
 
-export function describeProgram(program: Program): string {
+/** @param names what to call each source column, e.g. "column B"; numbered when omitted */
+export function describeProgram(program: Program, names?: string[]): string {
   return program.map((atom) => {
     if (atom.kind === 'const') return JSON.stringify(atom.text)
-    const column = `column ${atom.column + 1}`
+    const column = names?.[atom.column] ?? `column ${atom.column + 1}`
     if (atom.kind === 'date') return `${atom.part} of the date in ${column}`
     if (atom.kind === 'number') return `${column} as a number with ${atom.decimals} decimals${atom.grouping ? ' and thousands separators' : ''}`
     const { start, end } = atom

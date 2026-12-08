@@ -1,0 +1,366 @@
+/* Dialogs of the data tools. Sizes and colours follow Univer's own dialogs: 13px text, neutral greys, one accent blue. */
+.st-dialog {
+  --st-text: #1e222b;
+  --st-muted: #5f6574;
+  --st-border: #d9dce1;
+  --st-fill: #f5f6f8;
+  --st-accent: #2c53f1;
+  --st-danger: #c9302c;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--st-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.st-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 62vh;
+  overflow: auto;
+  /* Room for focus rings, which would otherwise be clipped by the scroll box. */
+  padding: 2px;
+}
+
+.st-dialog__message {
+  min-height: 18px;
+  color: var(--st-danger);
+}
+
+.st-dialog__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-dialog__extra {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+
+.st-button {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--st-border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--st-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.st-button:hover:not(:disabled) {
+  background: var(--st-fill);
+}
+
+.st-button--primary {
+  border-color: var(--st-accent);
+  background: var(--st-accent);
+  color: #fff;
+}
+
+.st-button--primary:hover:not(:disabled) {
+  background: #2446d0;
+}
+
+.st-button--small {
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.st-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.st-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--st-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.st-dialog button:focus-visible,
+.st-dialog input:focus-visible,
+.st-dialog select:focus-visible,
+.st-dialog textarea:focus-visible {
+  outline: 2px solid var(--st-accent);
+  outline-offset: 1px;
+}
+
+.st-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.st-field__label,
+.st-fieldset legend {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.st-field__hint {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.st-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--st-border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--st-text);
+  font: inherit;
+}
+
+textarea.st-input {
+  height: auto;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+.st-range {
+  display: flex;
+  gap: 6px;
+}
+
+.st-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.st-check input {
+  margin: 0;
+  accent-color: var(--st-accent);
+}
+
+.st-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--st-border);
+  border-radius: 6px;
+}
+
+.st-fieldset legend {
+  padding: 0 4px;
+}
+
+.st-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.st-checklist__actions,
+.st-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.st-row > .st-field {
+  flex: 1;
+  min-width: 110px;
+}
+
+.st-note {
+  color: var(--st-muted);
+}
+
+/* Text to Columns preview */
+.st-preview {
+  overflow: auto;
+  max-height: 150px;
+  border: 1px solid var(--st-border);
+  border-radius: 6px;
+}
+
+.st-preview table {
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: pre;
+}
+
+.st-preview th,
+.st-preview td {
+  padding: 2px 8px;
+  border-right: 1px solid var(--st-border);
+  border-bottom: 1px solid var(--st-border);
+  text-align: left;
+  font-weight: normal;
+}
+
+.st-preview th {
+  position: sticky;
+  top: 0;
+  background: var(--st-fill);
+}
+
+.st-preview th select {
+  height: 22px;
+  border: 1px solid var(--st-border);
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+}
+
+.st-ruler {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--st-border);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: crosshair;
+}
+
+.st-ruler__inner {
+  position: relative;
+  padding: 0 4px;
+  white-space: pre;
+}
+
+.st-ruler__scale {
+  color: var(--st-muted);
+  background: var(--st-fill);
+  border-bottom: 1px solid var(--st-border);
+  user-select: none;
+}
+
+.st-ruler__break {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px solid var(--st-accent);
+  pointer-events: none;
+}
+
+/* Sort levels */
+.st-level {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.3fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.st-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid var(--st-border);
+  vertical-align: -2px;
+}
+
+/* Outline gutter beside the row and column headers */
+.st-gutter {
+  position: absolute;
+  z-index: 9;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #f5f6f8;
+  font-size: 10px;
+  user-select: none;
+}
+
+.st-gutter--rows {
+  border-right: 1px solid #d9dce1;
+}
+
+.st-gutter--columns {
+  border-bottom: 1px solid #d9dce1;
+}
+
+.st-gutter--corner {
+  z-index: 10;
+  background: transparent;
+  pointer-events: none;
+}
+
+.st-gutter__pad {
+  position: absolute;
+  background: #f5f6f8;
+  pointer-events: auto;
+}
+
+.st-gutter__line {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.st-gutter--rows .st-gutter__line {
+  width: 5px;
+  border-left: 1px solid #5f6574;
+}
+
+.st-gutter--rows .st-gutter__line--capped.st-gutter__line--after {
+  border-top: 1px solid #5f6574;
+}
+
+.st-gutter--rows .st-gutter__line--capped.st-gutter__line--before {
+  border-bottom: 1px solid #5f6574;
+}
+
+.st-gutter--columns .st-gutter__line {
+  height: 5px;
+  border-top: 1px solid #5f6574;
+}
+
+.st-gutter--columns .st-gutter__line--capped.st-gutter__line--after {
+  border-left: 1px solid #5f6574;
+}
+
+.st-gutter--columns .st-gutter__line--capped.st-gutter__line--before {
+  border-right: 1px solid #5f6574;
+}
+
+.st-gutter__toggle,
+.st-gutter__level {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid #5f6574;
+  border-radius: 2px;
+  background: #fff;
+  color: #1e222b;
+  font: 10px/12px system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.st-gutter__toggle:hover,
+.st-gutter__level:hover {
+  border-color: #2c53f1;
+  color: #2c53f1;
+}
+
+.st-gutter__toggle:focus-visible,
+.st-gutter__level:focus-visible {
+  outline: 2px solid #2c53f1;
+  outline-offset: 1px;
+}
