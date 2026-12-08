@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs'
 import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type XlsxSheetSpills } from './cells'
 import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportDynamicArrays } from './dynamic-arrays'
+import { packageForExcelJS } from './exceljs-input'
 import { REL, workbookPartOf, XlsxPackage } from './package'
 import { FileReport } from './report'
 import { StyleTable } from './styles'
@@ -54,10 +55,10 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
   await ensureDom()
   const report = options.report ?? new FileReport()
   const pkg = await XlsxPackage.load(bytes)
-  const source = new ExcelJS.Workbook()
-  await source.xlsx.load(bytes.slice().buffer)
-
   const workbookPath = await workbookPartOf(pkg)
+  const source = new ExcelJS.Workbook()
+  await source.xlsx.load((await packageForExcelJS(pkg, workbookPath)).buffer as ArrayBuffer)
+
   const workbookDoc = await pkg.xml(workbookPath)
   const theme = await readTheme(pkg, workbookPath)
   const date1904 = Boolean(source.properties?.date1904)

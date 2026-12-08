@@ -1,11 +1,19 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { csvToWorkbook, sheetToCsv } from './csv'
+import { FileReport } from './xlsx/report'
 import type { XlsxExportOptions } from './xlsx'
 
-// The Excel converter is large, so it is loaded only when an .xlsx file is actually read or written.
+// The Excel converters are large, so they are loaded only when such a file is actually read or written.
 const loadXlsx = () => import('./xlsx')
+const loadLegacy = () => import('./legacy')
+const loadCrypto = () => import('./crypto')
+
+export { FileReport, formatReportItem, type ReportItem } from './xlsx/report'
+export { PasswordRequiredError, WrongPasswordError } from './errors'
 
 export type FileFormat = 'sheet' | 'xlsx' | 'csv'
+/** Formats that can be opened but not written: read through the legacy reader. */
+export type ImportOnlyFormat = 'xls' | 'ods' | 'xlsb'
 
 /** Native file extension. The file is JSON holding the complete workbook, including features xlsx cannot carry yet. */
 export const NATIVE_EXTENSION = 'sheet'
@@ -26,15 +34,55 @@ export function formatOf(fileName: string): FileFormat | null {
   return null
 }
 
+/** Excel 97-2003, OpenDocument and Excel binary workbooks: opened, never written. */
+export function importOnlyFormatOf(fileName: string): ImportOnlyFormat | null {
+  const ext = fileName.toLowerCase().split('.').pop()
+  if (ext === 'xls' || ext === 'ods' || ext === 'xlsb') return ext
+  return null
+}
+
 export function baseName(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '')
 }
 
+const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b
+/** Compound File Binary (OLE2): legacy .xls, and also every password-protected .xlsx. */
+const isCompoundFile = (bytes: Uint8Array) => bytes.length > 8 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+
+export interface DecodeOptions {
+  /** Filled with what the import dropped or approximated. */
+  report?: FileReport
+  /**
+   * Password for an encrypted workbook. Used in memory for this call only; never
+   * stored or logged. Without it an encrypted file throws PasswordRequiredError.
+   */
+  password?: string
+}
+
 /** Reads a file of any supported format into workbook data. */
-export async function decodeFile(fileName: string, bytes: Uint8Array): Promise<Partial<IWorkbookData>> {
+export async function decodeFile(fileName: string, bytes: Uint8Array, options: DecodeOptions = {}): Promise<Partial<IWorkbookData>> {
+  const report = options.report ?? new FileReport()
   const format = formatOf(fileName)
-  if (format === 'xlsx') return (await loadXlsx()).xlsxToWorkbook(bytes, baseName(fileName))
-  if (format === 'csv') return csvToWorkbook(bytes, baseName(fileName))
+  const legacy = importOnlyFormatOf(fileName)
+  const name = baseName(fileName)
+
+  if ((format === 'xlsx' || legacy) && isCompoundFile(bytes)) {
+    const crypto = await loadCrypto()
+    if (crypto.isEncryptedPackage(bytes)) {
+      const plain = await crypto.decryptPackage(bytes, options.password)
+      report.info('Security', 'The file was password-protected; it was decrypted in memory. The password is not kept, and exports are not encrypted.')
+      return decodeFile(`${name}.xlsx`, plain, { ...options, report, password: undefined })
+    }
+    // An .xls renamed to .xlsx: read it as what it is.
+    return (await loadLegacy()).legacyToWorkbook(bytes, name, 'xls', report)
+  }
+  if (format === 'xlsx') return (await loadXlsx()).xlsxToWorkbook(bytes, name, { report })
+  if (legacy) {
+    // A real .xlsx saved with an .xls name opens as .xlsx: Excel does the same.
+    if (legacy === 'xls' && isZip(bytes)) return (await loadXlsx()).xlsxToWorkbook(bytes, name, { report })
+    return (await loadLegacy()).legacyToWorkbook(bytes, name, legacy, report)
+  }
+  if (format === 'csv') return csvToWorkbook(bytes, name)
   if (format === 'sheet') {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<NativeFile>
     if (parsed.app !== NATIVE_APP_ID || !parsed.workbook) throw new Error('This file is not a valid spreadsheet file.')
