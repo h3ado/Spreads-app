@@ -39,6 +39,20 @@ describe('what-if, watch window and things Excel holds differently', () => {
     expect(strip(second.resource<WhatIf>('SHEET_WHATIF_PLUGIN'))).toBe(strip((await importFixture('what-if-excel.xlsx')).resource<WhatIf>('SHEET_WHATIF_PLUGIN')))
   })
 
+  it('writes formulas that refer to other workbooks as their values (Excel repairs a file whose link part is missing)', async () => {
+    const { hasExternalReference } = await import('../../src/io/xlsx/whatif')
+    expect(hasExternalReference('[1]Rates!$A$1')).toBe(true)
+    expect(hasExternalReference("'[Book.xlsx]Sheet'!A1:B2")).toBe(true)
+    expect(hasExternalReference("SUM('C:\\path\\[Book.xlsx]Sheet'!A1)")).toBe(true)
+    expect(hasExternalReference('SUM(Sales[Total])+Sales[[#This Row],[Units]]')).toBe(false)
+    expect(hasExternalReference('"[1]x!A1"&A1')).toBe(false)
+    const second = await roundTrip(await importFixture('what-if-excel.xlsx'))
+    const sheetXml = await (await readParts(second.bytes)).text('xl/worksheets/sheet1.xml')
+    expect(sheetXml).toMatch(/<c r="F4"><v>0\.05<\/v><\/c>/)
+    expect(sheetXml).not.toContain('[1]')
+    expect(second.exportReport.items.map((item) => item.message)).toContain('Formulas that refer to other workbooks were exported as their last values (the links are not exported)')
+  })
+
   it('writes =SQL() formulas as values and reports it', async () => {
     const workbook = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'S', cellData: { 0: { 0: { f: '=SQL("select 1")', v: 1, t: 2 }, 1: { f: '=SUM(A1)', v: 1, t: 2 } } } } } } as unknown as IWorkbookData
     const { FileReport } = await import('../../src/io/index')

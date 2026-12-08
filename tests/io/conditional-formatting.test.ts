@@ -67,6 +67,12 @@ describe('conditional formatting export', () => {
     expect(second.exportReport.problems).toEqual([])
   })
 
+  it('writes "show icon only" as showValue="0" (checked after Excel showed numbers)', async () => {
+    const second = await roundTrip(await importFixture('conditional-formatting.xlsx'))
+    const sheet = await (await readParts(second.bytes)).text('xl/worksheets/sheet1.xml')
+    expect(sheet).toMatch(/<iconSet iconSet="5Rating" showValue="0" reverse="1">/)
+  })
+
   it('writes data bars with their Excel 2010 extension and custom icon sets as x14 rules', async () => {
     const workbook = {
       sheetOrder: ['s'],

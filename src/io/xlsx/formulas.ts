@@ -206,7 +206,8 @@ const ARRAY_RESULT_FUNCTIONS = new Set(
   `LAMBDA TRANSPOSE MMULT MINVERSE FREQUENCY LINEST LOGEST TREND GROWTH MUNIT MODE.MULT REDUCE`.split(/\s+/),
 )
 
-const SHEET_PREFIX = String.raw`(?:(?:'(?:[^']|'')+'|[A-Za-z0-9_.]+)!)?`
+// A sheet name, optionally behind an external workbook index ([1]Sheet!) or quoted with a path.
+const SHEET_PREFIX = String.raw`(?:(?:'(?:[^']|'')+'|(?:\[[^\]]+\])?[A-Za-z0-9_.]+)!)?`
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`
 const AT = {
   string: /"(?:[^"]|"")*"/y,

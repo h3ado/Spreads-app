@@ -443,6 +443,11 @@ describe('formulas that need array evaluation in Excel', () => {
     'LET(x,A1,x*2)',
     'LET(t,SUM(B2:B6),t*2)',
     'LET(r,A1:A5,n,COUNT(r),SUM(r)/n)',
+    // References into other workbooks: a single cell is a single value (found by opening an export in Excel).
+    '[1]Rates!$A$1',
+    "'[Book.xlsx]Sheet'!A1*2",
+    "SUM('[Book.xlsx]Sheet'!A1:B2)",
+    "'C:\\path\\[Book.xlsx]Sheet'!A1",
   ]
   const array = [
     'SUM(A1:A5*B1:B5)',

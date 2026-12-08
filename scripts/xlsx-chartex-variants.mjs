@@ -44,6 +44,23 @@ const workbook = {
 }
 // Exported with the chartEx path forced (the exporter may otherwise choose a fallback).
 const base = await io.encodeFile('xlsx', workbook, { chartEx: 'force' })
+
+// Also: "show icon only" icon sets, alone and with other rules on the same cells (MINOR 3).
+const iconRule = (cfId, column) => ({
+  cfId, stopIfTrue: false, ranges: [{ startRow: 0, endRow: 9, startColumn: column, endColumn: column }],
+  rule: { type: 'iconSet', isShowValue: false, config: [4, 3, 2, 1, 0].map((k, i) => ({ operator: i < 4 ? 'greaterThanOrEqual' : 'lessThan', value: { type: 'num', value: i < 4 ? 8 - 2 * i : 2 }, iconType: '5Rating', iconId: String(k) })) },
+})
+const averageRule = (cfId, column) => ({ cfId, stopIfTrue: false, ranges: [{ startRow: 0, endRow: 9, startColumn: column, endColumn: column }], rule: { type: 'highlightCell', subType: 'average', operator: 'greaterThan', style: { bg: { rgb: '#C6EFCE' } } } })
+const numbers = {}
+for (let r = 0; r < 10; r++) numbers[r] = { 0: { v: r, t: 2 }, 1: { v: r, t: 2 } }
+const iconBook = (rules) => ({
+  id: 'wb', appVersion: '1', locale: 'enUS', styles: {}, sheetOrder: ['s1'],
+  sheets: { s1: { id: 's1', name: 'Icons', cellData: numbers } },
+  resources: [{ name: 'SHEET_CONDITIONAL_FORMATTING_PLUGIN', data: JSON.stringify({ s1: rules }) }],
+})
+const iconAlone = await io.encodeFile('xlsx', iconBook([iconRule('a', 0)]))
+const iconWithAverage = await io.encodeFile('xlsx', iconBook([iconRule('a', 0), averageRule('b', 1), iconRule('c', 1)]))
+const iconAfterAverage = await io.encodeFile('xlsx', iconBook([averageRule('b', 0), iconRule('c', 0)]))
 await server.close()
 
 const CHART = 'xl/charts/chartEx1.xml'
@@ -92,5 +109,12 @@ await variant('v11-everything.xlsx', 'v01 + v02 + v05 + v07 + v08 + v09 together
 await variant('v12-everything-no-ac.xlsx', 'v11 without mc:AlternateContent.', styleParts, fallbackId0, printSettings, mcOnRoot, spPr, creationId, noAlternateContent)
 await variant('v13-everything-requires-cx.xlsx', 'v11 with Requires="cx" (2014 namespace).', styleParts, fallbackId0, printSettings, mcOnRoot, spPr, creationId, requiresCx)
 
-writeFileSync(join(out, 'VARIANTS.txt'), `Each file holds one waterfall chart "Bridge" over Data!A1:B7 (End is a total).\nOpen each in Excel and note which open without the repair prompt and draw the chart.\n\n${list.join('\n')}`)
+writeFileSync(join(out, 'icons-a-alone.xlsx'), iconAlone)
+writeFileSync(join(out, 'icons-b-icon-rule-first.xlsx'), iconWithAverage)
+writeFileSync(join(out, 'icons-c-average-rule-first.xlsx'), iconAfterAverage)
+list.push('icons-a-alone.xlsx\n  Icons!A1:A10 (0-9): one 5-rating icon set with "show icon only" (showValue="0"). Expected: bars only, no numbers.\n')
+list.push('icons-b-icon-rule-first.xlsx\n  Column A as in icons-a; column B: the icon set at higher priority than an "above average" fill on the same cells.\n')
+list.push('icons-c-average-rule-first.xlsx\n  Column A: an "above average" fill first, then the icon-only icon set (the order of 02-conditional-formatting.xlsx column D). If only this one shows numbers, Excel drops "icon only" behind an earlier rule.\n')
+
+writeFileSync(join(out, 'VARIANTS.txt'), `Files v00-v13 hold one waterfall chart "Bridge" over Data!A1:B7 (End is a total).\nOpen each in Excel and note which open without the repair prompt and draw the chart.\nThe icons-* files check "show icon only" (MINOR 3).\n\n${list.join('\n')}`)
 console.log(`Wrote ${list.length} variants and VARIANTS.txt to ${out}`)
