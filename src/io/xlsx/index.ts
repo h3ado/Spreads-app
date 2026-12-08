@@ -12,6 +12,7 @@ import { chartAnchor } from './charts-export'
 import { importChart } from './charts-import'
 import { exportDrawings, importDrawings, setChartExporter, setChartImporter } from './drawings'
 import { exportSheetFormat, importSheetFormat } from './layout'
+import { exportOutline, importOutline } from './outline'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -72,6 +73,7 @@ const importSteps: ImportStep[] = [
   importTables,
   importFilters,
   importDrawings,
+  importOutline,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -83,6 +85,7 @@ const exportSteps: ExportStep[] = [
   exportTables,
   exportFilters,
   exportDrawings,
+  exportOutline,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
