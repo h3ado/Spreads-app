@@ -169,10 +169,8 @@ export function histogram(values: ReadonlyArray<number>, options: BinOptions = {
     width = wanted > 0 && Number.isFinite(wanted) ? wanted : 1
     if (span / width > MAX_BINS) width = niceStep(span / MAX_BINS)
     start = Math.floor(min / width) * width
+    // A maximum sitting exactly on an edge belongs to the last bin, not to a new empty one.
     bins = Math.max(1, Math.ceil((max - start) / width))
-    // A maximum sitting exactly on an edge belongs to the last bin, not a new empty one,
-    // unless every value is the same and there is only that edge.
-    if (start + bins * width === max && span === 0) bins = 1
   }
 
   const counts = new Array<number>(bins).fill(0)

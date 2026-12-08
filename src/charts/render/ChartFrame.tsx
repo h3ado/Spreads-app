@@ -49,10 +49,12 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   }, [raw, floatDomId])
   const chartId = spec?.id ?? ''
 
+  const frameRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<HTMLDivElement>(null)
-  const chartRef = useRef<EChart | null>(null)
+  const [chart, setChart] = useState<EChart | null>(null)
   const [size, setSize] = useState<Env | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const laidOut = useRef<{ chart: EChart | null; width: number; height: number }>({ chart: null, width: 0, height: 0 })
 
   const subscribeData = useCallback(
     (listener: () => void) => (controller && chartId ? controller.subscribeData(chartId, listener) : noop()),
@@ -60,44 +62,66 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   )
   const chartData = useSyncExternalStore(subscribeData, () => (controller && unitId ? controller.getData(unitId, spec) : NO_DATA))
   const selected = useSyncExternalStore(controller?.subscribeState ?? noop, () => controller?.getSelectedId() === chartId)
+  // Univer sizes the chart's box by the sheet zoom. The chart is laid out at its 100% size and
+  // scaled to fit, so text and marks zoom with the cells instead of being squeezed into a small box.
+  const zoom = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && unitId ? controller.zoomOf(unitId, chartId) : 1))
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  // Draw at the zoomed resolution so a chart at 200% is as sharp as one at 100%.
+  const pixelRatio = Math.min(4, Math.max(1, Math.round((window.devicePixelRatio || 1) * zoom * 4) / 4))
 
-  // One ECharts instance for the life of the component.
+  // One ECharts instance for the life of the component (a new one only when the drawing resolution changes).
   useEffect(() => {
     const element = plotRef.current
     if (!element) return
-    const chart = echarts.init(element, null, { renderer: 'canvas' })
-    chartRef.current = chart
+    const instance = echarts.init(element, null, { renderer: 'canvas', devicePixelRatio: pixelRatio })
+    setChart(instance)
+    return () => {
+      setChart(null)
+      instance.dispose()
+    }
+  }, [pixelRatio])
+
+  // Follow the size of the box: the user drags its handles, or the sheet is zoomed.
+  useEffect(() => {
+    const element = frameRef.current
+    if (!element) return
     let frame = 0
-    const observer = new ResizeObserver((entries) => {
-      const { width, height } = entries[0].contentRect
+    const measure = () => {
+      const scale = zoomRef.current || 1
+      const width = Math.round(element.clientWidth / scale)
+      const height = Math.round(element.clientHeight / scale)
       if (width < 1 || height < 1) return
+      setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }))
+    }
+    const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
       // Resizing by dragging fires many times per frame; one layout per frame is enough.
-      frame = requestAnimationFrame(() => {
-        chart.resize({ width, height })
-        setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }))
-      })
+      frame = requestAnimationFrame(measure)
     })
     observer.observe(element)
+    measure()
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      chartRef.current = null
-      chart.dispose()
     }
-  }, [])
+  }, [zoom])
 
   // The controller needs the instance for "Download PNG".
   useEffect(() => {
-    const chart = chartRef.current
     if (!controller || !chartId || !chart) return
     controller.attachInstance(chartId, chart)
     return () => controller.detachInstance(chartId, chart)
-  }, [controller, chartId])
+  }, [controller, chartId, chart])
 
   useEffect(() => {
-    const chart = chartRef.current
     if (!chart || !size) return
+    // Resizing redraws everything, so do it only when the size (or the instance) really changed.
+    const laid = laidOut.current
+    if (laid.chart !== chart || laid.width !== size.width || laid.height !== size.height) {
+      chart.resize({ width: size.width, height: size.height })
+      laidOut.current = { chart, width: size.width, height: size.height }
+    }
     const option = !spec
       ? emptyOption('This chart could not be read.')
       : chartData.error
@@ -105,7 +129,7 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
         : buildOption(spec, chartData.table, size)
     // Replace the previous option on the same instance: no re-creation, no stale series left behind.
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
-  }, [spec, chartData, size])
+  }, [chart, spec, chartData, size])
 
   const openEditor = useCallback(() => {
     if (controller && chartId) {
@@ -118,6 +142,7 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
 
   return (
     <div
+      ref={frameRef}
       className={`sc-chart${selected ? ' sc-chart--selected' : ''}`}
       onDoubleClick={openEditor}
       // Univer forwards pointer events on the chart to the grid, where a right press opens the
@@ -132,7 +157,13 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
         setMenu({ x: event.clientX, y: event.clientY })
       }}
     >
-      <div ref={plotRef} className="sc-chart__plot" role="img" aria-label={spec?.title || 'Chart'} />
+      <div
+        ref={plotRef}
+        className="sc-chart__plot"
+        role="img"
+        aria-label={spec?.title || 'Chart'}
+        style={size ? { width: size.width, height: size.height, transform: zoom === 1 ? undefined : `scale(${zoom})` } : undefined}
+      />
       {selected && (
         <div className="sc-chart__toolbar" onDoubleClick={stop} {...KEEP_FROM_GRID}>
           <button type="button" title="Edit chart" aria-label="Edit chart" onClick={openEditor}>

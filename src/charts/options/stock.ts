@@ -123,7 +123,7 @@ export function buildStock(spec: ChartSpec, table: ChartTable, env: Env = DEFAUL
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: {
       ...tooltipBase('axis'),
-      axisPointer: { type: 'line', lineStyle: { color: THEME.axis } },
+      axisPointer: { type: 'line', lineStyle: { color: THEME.axis, type: 'solid' } },
       formatter: (input: Array<{ dataIndex: number }> | { dataIndex: number }) => {
         const r = (Array.isArray(input) ? input[0] : input)?.dataIndex
         if (r === undefined) return ''

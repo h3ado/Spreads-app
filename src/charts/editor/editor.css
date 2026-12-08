@@ -237,12 +237,13 @@
   gap: 8px;
 }
 
-.sc-row--end {
-  align-items: flex-end;
+/* A field with its action button underneath. */
+.sc-stack .sc-button {
+  margin: 0 0 10px;
 }
 
-.sc-row--end .sc-button {
-  margin: 0 0 10px;
+.sc-editor__section > .sc-button {
+  margin: 0 0 4px;
 }
 
 .sc-button {

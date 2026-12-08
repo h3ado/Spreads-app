@@ -125,8 +125,8 @@ export class ChartController {
   private sidebar: IDisposable | null = null
   /** Recent range shrinkages, so undoing a row or column delete restores the exact source range. */
   private memory: RangeMemory[] = []
-  /** True while this controller applies its own drawing mutation. */
-  private applying = false
+  /** Outline drawn around the selected chart's source range, and what it was drawn for. */
+  private highlight: { key: string; handle: IDisposable } | null = null
 
   constructor(private readonly univer: Univer, private readonly api: FUniver) {
     const injector = univer.__getInjector()
@@ -139,6 +139,7 @@ export class ChartController {
       api.addEvent(api.Event.CommandExecuted, (command) => this.onCommand(command as ICommandInfo & { options?: { onlyLocal?: boolean } })),
       api.addEvent(api.Event.WorkbookDisposed, ({ unitId }) => this.dropWorkbook(unitId)),
       api.addEvent(api.Event.ActiveSheetChanged, () => this.bump()),
+      api.addEvent(api.Event.SheetZoomChanged, () => this.bump()),
     )
     const focus = this.drawingManager.focus$.subscribe((focused) => {
       const chart = focused.length === 1 ? this.find(focused[0].drawingId) : null
@@ -153,6 +154,8 @@ export class ChartController {
     if (this.frame) cancelAnimationFrame(this.frame)
     this.frame = 0
     this.closeEditor()
+    this.highlight?.handle.dispose()
+    this.highlight = null
     this.disposables.forEach((d) => d.dispose())
     this.disposables.length = 0
     this.cache.clear()
@@ -198,6 +201,13 @@ export class ChartController {
   private drawing(chart: ChartRef): ISheetFloatDom | null {
     const drawing = this.drawingService.getDrawingByParam({ unitId: chart.unitId, subUnitId: chart.sheetId, drawingId: chart.id })
     return isChartDrawing(drawing) ? drawing : null
+  }
+
+  /** Zoom of the sheet a chart floats on (1 is 100%). */
+  zoomOf(unitId: string, chartId: string): number {
+    const chart = this.find(chartId, unitId)
+    const sheet = chart && this.api.getWorkbook(unitId)?.getSheetBySheetId(chart.sheetId)
+    return sheet?.getZoom() || 1
   }
 
   sheetName(unitId: string, sheetId: string): string | null {
@@ -291,7 +301,40 @@ export class ChartController {
 
   private bump(): void {
     this.version += 1
+    this.syncHighlight()
     this.stateListeners.forEach((listener) => listener())
+  }
+
+  /**
+   * Outlines the source range of the selected chart on the grid, like Excel does,
+   * when that range is on the sheet in view. Redrawn only when the chart, its
+   * range or the sheet in view changes.
+   */
+  private syncHighlight(): void {
+    const fWorkbook = this.api.getActiveWorkbook()
+    const fSheet = fWorkbook?.getActiveSheet()
+    const chart = this.selectedId ? this.find(this.selectedId) : null
+    const shown = chart && fSheet && chart.spec.source.sheetId === fSheet.getSheetId() ? chart : null
+    const key = shown ? JSON.stringify([shown.unitId, shown.spec.source]) : ''
+    if (key === (this.highlight?.key ?? '')) return
+    this.highlight?.handle.dispose()
+    this.highlight = null
+    if (!shown || !fSheet) return
+    const { startRow, endRow, startColumn, endColumn } = shown.spec.source.range
+    const rows = Math.min(endRow, fSheet.getSheet().getRowCount() - 1) - startRow + 1
+    const columns = Math.min(endColumn, fSheet.getSheet().getColumnCount() - 1) - startColumn + 1
+    if (rows < 1 || columns < 1) return
+    try {
+      const handle = fSheet.getRange(startRow, startColumn, rows, columns).highlight({
+        stroke: '#2c53f1',
+        fill: 'rgba(44, 83, 241, 0.06)',
+        strokeWidth: 1.5,
+        widgets: {},
+      })
+      this.highlight = { key, handle }
+    } catch {
+      // The outline is a nicety; a sheet that is not rendered yet simply goes without it.
+    }
   }
 
   /** Marks charts stale. Many mutations in one tick (a recalculation) cost one refresh per chart. */
@@ -432,12 +475,7 @@ export class ChartController {
     const next: ISheetFloatDom = { ...drawing, data: payload(spec) }
     const { redo, objects, unitId, subUnitId } = this.drawingService.getBatchUpdateOp([next])
     if (!redo) return
-    this.applying = true
-    try {
-      this.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, { unitId, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE })
-    } finally {
-      this.applying = false
-    }
+    this.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, { unitId, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE })
   }
 
   private dropWorkbook(unitId: string): void {
@@ -448,6 +486,8 @@ export class ChartController {
     this.index.delete(unitId)
     this.memory = []
     this.selectedId = null
+    // The outline belonged to the grid that is going away; there is nothing left to remove it from.
+    this.highlight = null
     this.closeEditor()
     this.bump()
   }
@@ -501,7 +541,8 @@ export class ChartController {
     let y = 60
     const visible = fSheet?.getVisibleRange()
     if (skeleton && visible) {
-      const column = range.endColumn + 2 <= visible.endColumn - 3 ? range.endColumn + 2 : Math.min(sheet.getColumnCount() - 1, visible.startColumn + 1)
+      const beside = Math.min(range.endColumn + 2, sheet.getColumnCount() - 1)
+      const column = beside > range.endColumn && beside <= visible.endColumn ? beside : Math.min(sheet.getColumnCount() - 1, visible.startColumn + 1)
       const row = range.startRow >= visible.startRow && range.startRow <= visible.endRow - 6 ? range.startRow : Math.min(sheet.getRowCount() - 1, visible.startRow + 1)
       // Accumulated sizes give the far edge of each row and column; a cell starts where the previous one ends.
       x = (column > 0 ? skeleton.columnWidthAccumulation[column - 1] : 0) + skeleton.rowHeaderWidth + 8

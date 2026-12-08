@@ -236,7 +236,7 @@ export function DataPanel({ controller, chart, table, update }: PanelProps) {
       </Section>
 
       <Section title="Layout">
-        <div className="sc-row sc-row--end">
+        <div className="sc-stack">
           <Select
             label="Series are in"
             value={spec.orientation}
