@@ -23,7 +23,7 @@ import { REL, workbookPartOf, XlsxPackage } from './package'
 import { FileReport } from './report'
 import { StyleTable } from './styles'
 import { readTheme } from './theme'
-import { attr, attrNS, children, ensureDom, NS, path } from './xml'
+import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
  * Excel (.xlsx) import and export.
@@ -152,6 +152,10 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
   }
   for (const step of importSteps) await step(ctx)
   importProtection(ctx, cellProtection)
+  // Phonetic guides (furigana) over East Asian text: no equivalent in Univer.
+  const sharedStrings = (await pkg.relsOfType(workbookPath, REL.sharedStrings))[0]
+  const strings = sharedStrings ? await pkg.xml(sharedStrings.target) : null
+  if (descendants(strings, 'rPh').length) report.dropped('Rich text', 'Phonetic guides (furigana) were ignored; the base text is kept')
   await importView(ctx, theme.xml, await readDefaultFont(ctx))
 
   const workbook: Partial<IWorkbookData> = {
