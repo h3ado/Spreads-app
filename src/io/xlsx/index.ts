@@ -8,6 +8,8 @@ import { exportComments, importComments } from './comments'
 import { exportHyperlinks, importHyperlinks } from './hyperlinks'
 import { exportTables, importTables, prepareTables } from './tables'
 import { exportFilters, importFilters } from './filters'
+import { exportDrawings, importDrawings } from './drawings'
+import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -56,6 +58,7 @@ type ImportStep = (ctx: ImportContext) => Promise<void> | void
 type ExportStep = (ctx: ExportContext) => Promise<void> | void
 
 const importSteps: ImportStep[] = [
+  importSheetFormat,
   importDefinedNames,
   importConditionalFormatting,
   importDataValidation,
@@ -63,8 +66,10 @@ const importSteps: ImportStep[] = [
   importHyperlinks,
   importTables,
   importFilters,
+  importDrawings,
 ]
 const exportSteps: ExportStep[] = [
+  exportSheetFormat,
   exportDefinedNames,
   exportConditionalFormatting,
   exportDataValidation,
@@ -72,6 +77,7 @@ const exportSteps: ExportStep[] = [
   exportHyperlinks,
   exportTables,
   exportFilters,
+  exportDrawings,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
