@@ -28,6 +28,7 @@ const ICONS: Record<string, string[]> = {
   'sheet-audit-icon-watch': ['M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4z', 'M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z'],
   'sheet-audit-icon-names': ['M2 3.5h7.5l4.5 4.5-4.5 4.5H2z', 'M4.5 8h4'],
   'sheet-audit-icon-create-names': ['M2 2.5h12v11H2z', 'M2 6h12M6 2.5v11', 'M9 9.8h3M10.5 8.3v3'],
+  'sheet-audit-icon-apply-names': ['M2 3.5h7.5l4.5 4.5-4.5 4.5H2z', 'M4.2 8.2l1.6 1.6 3-3.4'],
   'sheet-audit-icon-use-name': ['M2 3.5h7.5l4.5 4.5-4.5 4.5H2z', 'M4.5 10l1.6-4 1.6 4M5 8.8h2.2'],
   'sheet-audit-icon-calc': ['M3 1.5h10v13H3z', 'M5 4h6v2H5z', 'M5.5 8.5h.01M8 8.5h.01M10.5 8.5h.01M5.5 11.5h.01M8 11.5h.01M10.5 11.5h.01'],
   'sheet-audit-icon-calc-now': ['M3 1.5h10v13H3z', 'M5 4h6v2H5z', 'M6 8.5l4 2-4 2z'],
@@ -186,25 +187,15 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
     allDependents: register({ id: `${P}.select-all-dependents`, title: 'Select all dependents', run: (c) => c.trace.select('dependents', true) }),
   }
 
-  // The tab's function-library dropdowns already fill the ribbon, and anything after them lands in
-  // the overflow menu. The auditing group goes first so its tools are in view; names and calculation
-  // follow the library, in Excel's order.
+  // Univer's function-library dropdowns fill the ribbon on their own (about 1500 px), and whatever
+  // comes after them lands in the overflow menu at any normal window width. These three groups go
+  // before the library, in Excel's order (Defined Names, Formula Auditing, Calculation), so that
+  // they are in view; the library keeps the rest of the row and overflows as it already did.
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
     'ribbon.formulas': {
-      'ribbon.formulas.auditing': {
-        order: -1,
-        ...button(precedents, 0),
-        ...button(dependents, 1),
-        ...dropdown(`${P}.menu.remove-arrows`, 'Remove Arrows', 'sheet-audit-icon-remove', 'Remove tracer arrows', 2, removeArrows),
-        ...button(showFormulas, 3),
-        ...dropdown(`${P}.menu.error-checking`, 'Error Checking', 'sheet-audit-icon-errors', 'Check the sheet for common formula problems', 4, errorChecking),
-        ...button(evaluate, 5),
-        ...button(watch, 6),
-        ...button(goToSpecial, 7),
-      },
       'ribbon.formulas.names': {
-        order: 40,
+        order: -3,
         ...button(nameManager, 0),
         ...button(createNames, 1),
         [useName.id]: {
@@ -214,11 +205,22 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
             selections: flags.names.asObservable(),
           }),
         },
-        ...button({ ...applyNames, icon: 'sheet-audit-icon-names', title: 'Apply Names' }, 3),
+        ...button({ ...applyNames, icon: 'sheet-audit-icon-apply-names', title: 'Apply Names', tooltip: 'Replace references in the selected formulas with the names that refer to the same cells' }, 3),
+      },
+      'ribbon.formulas.auditing': {
+        order: -2,
+        ...button(precedents, 0),
+        ...button(dependents, 1),
+        ...dropdown(`${P}.menu.remove-arrows`, 'Remove Arrows', 'sheet-audit-icon-remove', 'Remove tracer arrows', 2, removeArrows),
+        ...button(showFormulas, 3),
+        ...dropdown(`${P}.menu.error-checking`, 'Error Checking', 'sheet-audit-icon-errors', 'Check the sheet for common formula problems', 4, errorChecking),
+        ...button(evaluate, 5),
+        ...button(watch, 6),
+        ...button(goToSpecial, 7),
       },
       'ribbon.formulas.calculation': {
-        order: 41,
-        ...dropdown(`${P}.menu.calculation`, 'Calculation Mode', 'sheet-audit-icon-calc', 'Choose when formulas calculate', 0, calcOptions),
+        order: -1,
+        ...dropdown(`${P}.menu.calculation`, 'Calculation Options', 'sheet-audit-icon-calc', 'Choose when formulas calculate', 0, calcOptions),
         ...button(calcNow, 1),
         ...button(calcSheet, 2),
       },
