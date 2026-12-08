@@ -27,6 +27,7 @@
     "@univerjs/preset-sheets-table": "^1.6.3",
     "@univerjs/preset-sheets-thread-comment": "^1.6.3",
     "@univerjs/presets": "^1.6.3",
+    "echarts": "^6.1.0",
     "exceljs": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

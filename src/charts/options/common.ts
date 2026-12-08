@@ -1,0 +1,384 @@
+/**
+ * Shared pieces of every chart option: the colour system, chrome (title,
+ * legend, tooltip, axes) and layout arithmetic. Builders are pure functions
+ * from a spec and a table to a plain ECharts option object.
+ */
+import type { ChartTable, TableSeries } from '../data'
+import { pointCount } from '../data'
+import { axisFormatter, formatValue } from '../format'
+import type { AxisSpec, ChartSpec, PaletteId, SeriesOverride } from '../model'
+
+export type Dict = Record<string, unknown>
+
+export interface SeriesOption extends Dict {
+  type: string
+  name?: string
+  data?: unknown[]
+}
+
+export interface ChartOption extends Dict {
+  series: SeriesOption[]
+}
+
+/**
+ * Categorical palettes. Every one is the same eight hues in an order that was
+ * checked with the palette validator: adjacent slots stay apart under protan and
+ * deutan simulation (worst pair ΔE ≥ 11.8) and in normal vision (ΔE ≥ 20).
+ * The order is the colour-blind safety mechanism, so slots are assigned in
+ * sequence and never shuffled.
+ */
+export const PALETTES: Record<PaletteId, readonly string[]> = {
+  default: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  aqua: ['#00b894', '#008a17', '#ee7fac', '#f2a600', '#257de0', '#f47230', '#6a4ce2', '#ec4647'],
+  sunset: ['#f47230', '#257de0', '#f2a600', '#ee7fac', '#008a17', '#00b894', '#6a4ce2', '#ec4647'],
+  violet: ['#6a4ce2', '#f47230', '#257de0', '#00b894', '#008a17', '#ee7fac', '#f2a600', '#ec4647'],
+  forest: ['#008a17', '#00b894', '#257de0', '#f47230', '#6a4ce2', '#ee7fac', '#f2a600', '#ec4647'],
+}
+
+export const PALETTE_LABELS: Record<PaletteId, string> = {
+  default: 'Classic',
+  aqua: 'Aqua',
+  sunset: 'Sunset',
+  violet: 'Violet',
+  forest: 'Forest',
+}
+
+/** One-hue ramp, light to dark, for magnitude (heatmaps) and ordered stages (funnels). */
+export const SEQUENTIAL = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e']
+
+export const THEME = {
+  surface: '#ffffff',
+  ink: '#191919',
+  inkSecondary: '#666666',
+  grid: '#e7e7e7',
+  axis: '#c2c2c2',
+  /** Rise and fall: a warm/cool pair that stays distinct for colour-blind readers (ΔE 23 under protan). */
+  increase: '#257de0',
+  decrease: '#ec4647',
+  total: '#7d848f',
+  font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+} as const
+
+/** Above this many points charts turn off animation and symbols and let ECharts sample. */
+export const LARGE_THRESHOLD = 5000
+
+/** Blends a colour toward white (`target` 255) or black (0). */
+export function mix(hex: string, target: number, amount: number): string {
+  const channel = (offset: number) => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16)
+    return Math.round(value + (target - value) * amount).toString(16).padStart(2, '0')
+  }
+  return `#${channel(1)}${channel(3)}${channel(5)}`
+}
+
+/**
+ * Colour of a palette slot. Past the eighth slot the hues repeat, lighter on the
+ * first lap and darker on the second, so a ninth series is still distinguishable
+ * from the first in the legend.
+ */
+export function paletteColor(palette: PaletteId, index: number): string {
+  const colors = PALETTES[palette] ?? PALETTES.default
+  const base = colors[index % colors.length]
+  const lap = Math.floor(index / colors.length) % 3
+  return lap === 0 ? base : lap === 1 ? mix(base, 255, 0.45) : mix(base, 0, 0.35)
+}
+
+export function seriesOverride(spec: ChartSpec, index: number): SeriesOverride {
+  return spec.series[String(index)] ?? {}
+}
+
+export function seriesColor(spec: ChartSpec, index: number): string {
+  return seriesOverride(spec, index).color || paletteColor(spec.palette, index)
+}
+
+export function seriesName(spec: ChartSpec, series: TableSeries): string {
+  return seriesOverride(spec, series.index).name || series.name
+}
+
+/** Series the user has not hidden. */
+export function visibleSeries(spec: ChartSpec, table: ChartTable): TableSeries[] {
+  return table.series.filter((series) => !seriesOverride(spec, series.index).hidden)
+}
+
+/** Black or white, whichever reads better on the fill. */
+export function inkOn(fill: string): string {
+  const channel = (offset: number) => {
+    const value = parseInt(fill.slice(offset, offset + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+  return luminance > 0.45 ? '#0b0b0b' : '#ffffff'
+}
+
+export function isLarge(table: ChartTable): boolean {
+  return pointCount(table) > LARGE_THRESHOLD
+}
+
+/** The chart's title: the user's text, or the series name when there is exactly one series. */
+export function resolveTitle(spec: ChartSpec, table: ChartTable): string {
+  if (spec.title !== null) return spec.title
+  const shown = visibleSeries(spec, table)
+  if (shown.length !== 1 || !table.hasHeaders) return ''
+  const name = seriesName(spec, shown[0])
+  return /^Series \d+$/.test(name) ? '' : name
+}
+
+/** Pixel size of the chart box. Builders use it for layout decisions that depend on room. */
+export interface Env {
+  width: number
+  height: number
+}
+
+export const DEFAULT_ENV: Env = { width: 480, height: 300 }
+
+export interface Frame {
+  title: Dict | undefined
+  legend: Dict | undefined
+  /** Space left for the plot, in pixels from each edge of the chart. */
+  box: { top: number; right: number; bottom: number; left: number }
+}
+
+/**
+ * Title and legend, and the room they leave for the plot. Layout is done in
+ * pixels here so the plot never slides under the title or a legend.
+ */
+export function frame(spec: ChartSpec, table: ChartTable, legendItems: string[], showLegendByDefault: boolean, env: Env = DEFAULT_ENV): Frame {
+  const text = resolveTitle(spec, table)
+  const box = { top: 16, right: 20, bottom: 14, left: 16 }
+  let title: Dict | undefined
+  if (text || spec.subtitle) {
+    title = {
+      text,
+      subtext: spec.subtitle,
+      left: 16,
+      top: 10,
+      itemGap: 4,
+      textStyle: { color: THEME.ink, fontSize: 14, fontWeight: 600, fontFamily: THEME.font, overflow: 'truncate', width: Math.max(80, env.width - 32) },
+      subtextStyle: { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font },
+    }
+    box.top = 14 + (text ? 22 : 0) + (spec.subtitle ? 18 : 0) + 8
+  }
+
+  const show = spec.legend.show === 'auto' ? showLegendByDefault : spec.legend.show
+  let legend: Dict | undefined
+  if (show && legendItems.length) {
+    const { position } = spec.legend
+    const vertical = position === 'left' || position === 'right'
+    legend = {
+      // A scrolling legend pages instead of spilling over the plot when there are many entries.
+      type: 'scroll',
+      orient: vertical ? 'vertical' : 'horizontal',
+      icon: 'roundRect',
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: vertical ? 8 : 14,
+      textStyle: { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font, overflow: 'truncate', width: vertical ? 96 : 160 },
+      pageIconSize: 10,
+      pageTextStyle: { color: THEME.inkSecondary, fontSize: 11 },
+      data: legendItems,
+    }
+    if (position === 'bottom') {
+      Object.assign(legend, { bottom: 8, left: 'center' })
+      box.bottom = 40
+    } else if (position === 'top') {
+      Object.assign(legend, { top: box.top - 4, left: 16 })
+      box.top += 26
+    } else if (position === 'left') {
+      Object.assign(legend, { left: 12, top: 'middle' })
+      box.left = 136
+    } else {
+      Object.assign(legend, { right: 12, top: 'middle' })
+      box.right = 136
+    }
+  }
+  return { title, legend, box }
+}
+
+export function baseOption(table: ChartTable): Dict {
+  const large = isLarge(table)
+  return {
+    backgroundColor: 'transparent',
+    textStyle: { fontFamily: THEME.font, color: THEME.inkSecondary },
+    // Drawing tens of thousands of points frame by frame is what makes big charts feel slow.
+    animation: !large,
+    animationDuration: 300,
+    animationDurationUpdate: 200,
+  }
+}
+
+export function tooltipBase(trigger: 'axis' | 'item'): Dict {
+  return {
+    trigger,
+    // The chart is a small floating box: keep the tooltip inside it instead of clipping at its edge.
+    confine: true,
+    backgroundColor: '#ffffff',
+    borderColor: 'rgba(11,11,11,0.10)',
+    borderWidth: 1,
+    padding: [8, 10],
+    textStyle: { color: THEME.ink, fontSize: 12, fontFamily: THEME.font },
+    extraCssText: 'box-shadow: 0 4px 16px rgba(11,11,11,0.12); border-radius: 6px;',
+  }
+}
+
+/** Width left for a horizontal category axis once the value-axis labels have taken their share. */
+export function axisRoom(env: Env, box: Frame['box']): number {
+  return env.width - box.left - box.right - 44
+}
+
+export function gridOf(box: Frame['box']): Dict {
+  // Axis labels and names are measured into the box, so long labels never fall off the edge.
+  return { ...box, outerBoundsMode: 'same', outerBoundsContain: 'all' }
+}
+
+const axisLabelStyle = { color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font }
+const axisNameStyle = { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font }
+
+export interface CategoryAxisInit {
+  labels: string[]
+  axis: AxisSpec
+  /** Horizontal bars list categories top to bottom. */
+  vertical?: boolean
+  boundaryGap?: boolean
+  /** Pixels available along the axis. With it, labels too long for their slot are slanted instead of dropped. */
+  room?: number
+}
+
+/** Rough width of axis label text at 11px. */
+const CHAR_WIDTH = 6.2
+
+/**
+ * Long labels on a short axis: slant them so every category keeps its name.
+ * When even slanted labels would collide (too many categories) the axis thins
+ * them instead, which it does on its own.
+ */
+export function shouldSlant(labels: ReadonlyArray<string>, room: number | undefined): boolean {
+  if (!room || labels.length < 2 || labels.length > 60) return false
+  const slot = room / labels.length
+  const longest = labels.reduce((max, label) => Math.max(max, label.length), 0)
+  return longest * CHAR_WIDTH > slot - 6 && slot >= 18
+}
+
+export function categoryAxis({ labels, axis, vertical = false, boundaryGap = true, room }: CategoryAxisInit): Dict {
+  const slant = !vertical && shouldSlant(labels, room)
+  return {
+    type: 'category',
+    data: labels,
+    boundaryGap,
+    inverse: vertical,
+    name: axis.title || undefined,
+    nameLocation: 'middle',
+    nameGap: vertical ? 12 : slant ? 12 : 30,
+    nameTextStyle: axisNameStyle,
+    axisLine: { lineStyle: { color: THEME.axis } },
+    axisTick: { show: false },
+    // Labels that would collide are thinned by the axis rather than drawn on top of each other.
+    axisLabel: {
+      ...axisLabelStyle,
+      hideOverlap: true,
+      interval: slant ? 0 : 'auto',
+      rotate: slant ? 35 : 0,
+      width: vertical ? 120 : slant ? 96 : undefined,
+      overflow: 'truncate',
+    },
+    splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
+  }
+}
+
+export interface ValueAxisInit {
+  axis: AxisSpec
+  /** Number format of the plotted series, used when the axis has none of its own. */
+  format: string | null
+  maxAbs: number
+  horizontal?: boolean
+  secondary?: boolean
+  percent?: boolean
+  /** Fit the axis to the data instead of always including zero (lines and scatters). */
+  fit?: boolean
+}
+
+export function valueAxis({ axis, format, maxAbs, horizontal = false, secondary = false, percent = false, fit = false }: ValueAxisInit): Dict {
+  const formatter = percent ? (value: number) => `${value}%` : axisFormatter(axis.format ?? format, maxAbs)
+  return {
+    type: axis.log ? 'log' : 'value',
+    // A log axis cannot start at zero or below; let it pick its own floor unless told otherwise.
+    min: axis.min ?? (percent ? 0 : undefined),
+    max: axis.max ?? (percent ? 100 : undefined),
+    scale: fit,
+    name: axis.title || undefined,
+    nameLocation: 'middle',
+    nameGap: horizontal ? 30 : 12,
+    nameRotate: horizontal ? 0 : secondary ? -90 : 90,
+    nameTextStyle: axisNameStyle,
+    position: secondary ? (horizontal ? 'top' : 'right') : undefined,
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: { ...axisLabelStyle, hideOverlap: true, formatter },
+    splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
+  }
+}
+
+export function maxAbsOf(series: ReadonlyArray<{ values: ReadonlyArray<number | null> }>): number {
+  let max = 0
+  for (const { values } of series) {
+    for (const value of values) {
+      if (value !== null && Math.abs(value) > max) max = Math.abs(value)
+    }
+  }
+  return max
+}
+
+/** Format used for values in labels and tooltips: the chart's label format, the axis format, then the cell format. */
+export function valueFormat(spec: ChartSpec, series: TableSeries | undefined, axis: AxisSpec = spec.axes.y): string | null {
+  return spec.labelFormat ?? axis.format ?? series?.format ?? null
+}
+
+export function formatWith(pattern: string | null): (value: unknown) => string {
+  return (value) => (typeof value === 'number' ? formatValue(value, pattern) : value === null || value === undefined ? '' : String(value))
+}
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string))
+}
+
+/** A coloured dot for tooltip rows: identity comes from the mark beside the text, never coloured text. */
+export function swatch(color: string): string {
+  return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px;"></span>`
+}
+
+export function tooltipRow(color: string | null, label: string, value: string): string {
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">`
+    + `<span>${color ? swatch(color) : ''}${escapeHtml(label)}</span>`
+    + `<span style="font-weight:600;font-variant-numeric:tabular-nums;">${escapeHtml(value)}</span></div>`
+}
+
+export function tooltipTitle(text: string): string {
+  return text ? `<div style="color:${THEME.inkSecondary};margin-bottom:4px;">${escapeHtml(text)}</div>` : ''
+}
+
+/** Shown in place of a plot when the data cannot make this kind of chart. */
+export function emptyOption(message: string): ChartOption {
+  return {
+    backgroundColor: 'transparent',
+    title: {
+      text: message,
+      left: 'center',
+      top: 'middle',
+      textStyle: { color: THEME.inkSecondary, fontSize: 13, fontWeight: 400, fontFamily: THEME.font, overflow: 'break', width: 260 },
+    },
+    series: [],
+  }
+}
+
+export function dataLabel(show: boolean, pattern: string | null, extra: Dict = {}): Dict {
+  return {
+    show,
+    color: THEME.inkSecondary,
+    fontSize: 11,
+    fontFamily: THEME.font,
+    formatter: (params: { value: unknown }) => {
+      const value = Array.isArray(params.value) ? params.value[params.value.length - 1] : params.value
+      return typeof value === 'number' ? formatValue(value, pattern) : ''
+    },
+    ...extra,
+  }
+}
