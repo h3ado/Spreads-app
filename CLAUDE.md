@@ -27,14 +27,16 @@ In dev builds `window.__sheet` is the Univer facade API (`univerAPI`), for tests
 - `src/functions/` — custom and corrected spreadsheet functions (loaded on both threads)
 - `src/io/` — file formats: native `.sheet` JSON, xlsx (ExcelJS, lazy-loaded), csv
 - `electron/` — desktop wrapper (parked)
-- `tests/` — unit tests
+- `tests/` — unit tests; `tests/parity/` checks formulas against Excel's documented results
+- `scripts/` — function audit, formula fuzzers, parity diff
+- `docs/function-coverage.md` — generated coverage report
 
 Custom functions must be registered in both `setup.ts` (UI thread) and `worker.ts` (where formulas calculate).
 
 ## Roadmap
 
 1. **Foundation** — done: grid, formulas, formatting, open/save, xlsx/csv import and export.
-2. **Formula parity** — next. Measured 2026-12-07 on Univer 1.6.3: 540 function names declared, about 520 calculate. Not implemented (return `#NAME?`): the 7 `CUBE*` functions, `FORECAST.ETS` and its 3 variants, `INFO`, `ISOMITTED`, `RTD`, `PHONETIC`, `CALL`, `REGISTER.ID`, `WEBSERVICE`. Known engine bug: entering `=LET()` or `=SWITCH()` with no arguments throws in the worker and stops all recalculation until reload; guard against it. Still to do: diff the declared names against Excel's full list, implement the gaps as custom functions, add Goal Seek, Data Tables, Scenario Manager, Remove Duplicates, Text to Columns, and export dynamic-array formulas so Excel spills them.
+2. **Formula parity** — mostly done (merged 2026-12-07). 508 of the 533 functions on Microsoft's list calculate; the other 25 are unsupported on purpose with reasons (`docs/function-coverage.md`, regenerate with `node scripts/function-audit.mjs`). `src/functions/engine-guard.ts` stops any exception in one formula from halting all recalculation (stock Univer froze on `=SWITCH()` and a few malformed LET/DROP/LOOKUP calls). The parity suite in `tests/parity/` runs 903 Excel-documented cases on the real engine headless in Node; 11 known differences are kept as `it.fails` (most important: a LAMBDA named in LET cannot be called, and the `A1#` spill operator fails inside functions). Dynamic-array formulas and LET/LAMBDA parameters round-trip through `.xlsx`, but the output has not been opened in real Excel yet. `WEBSERVICE` exists but is off until `configureWebService({ enabled: true })` is called, because it can send cell contents to other sites. Still to do: Goal Seek, Data Tables, Scenario Manager, Remove Duplicates, Text to Columns; FORECAST.ETS and GROUPBY/PIVOTBY are unchecked against Excel's own numbers.
 3. **Charts** — done (merged 2026-12-07): 17 chart families built on Apache ECharts in `src/charts/`, inserted from the ribbon's Insert tab or the cell context menu, edited in a side panel, live-updating, undoable. A chart is a Univer floating-DOM drawing whose `data` holds the `ChartSpec`, so it is saved inside the `.sheet` snapshot (`SHEET_DRAWING_PLUGIN` resource). The implementation is a lazy chunk (`src/charts/runtime.ts`); `window.__charts` is the controller in dev builds. Not built: sparklines, map/3-D/pivot charts, multi-area source ranges, per-series data-label controls, dark mode, chart export to `.xlsx`.
 4. **Big data** — DuckDB-WASM for multi-million-row CSV/Parquet, pivot tables, `=SQL()`.
 5. **AI** — Claude side panel with tool use (read/write ranges, formulas, charts, SQL), `=AI()`; changes shown for approval.
