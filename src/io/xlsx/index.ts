@@ -15,6 +15,7 @@ import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportOutline, importOutline } from './outline'
 import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
 import { exportPrint, importPrint } from './print'
+import { exportView, importView, readDefaultFont } from './view'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -56,6 +57,8 @@ export interface XlsxExportOptions {
   spills?: Record<string, XlsxSheetSpills>
   /** Receives a line for everything Excel cannot receive. */
   report?: FileReport
+  /** The sheet active in the app; Excel opens on it. */
+  activeSheetId?: string
 }
 
 setChartImporter(importChart)
@@ -149,6 +152,7 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
   }
   for (const step of importSteps) await step(ctx)
   importProtection(ctx, cellProtection)
+  await importView(ctx, theme.xml, await readDefaultFont(ctx))
 
   const workbook: Partial<IWorkbookData> = {
     ...ctx.workbook,
@@ -213,5 +217,6 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources }
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
+  await exportView(ctx, options.activeSheetId)
   return pkg.generate()
 }

@@ -39,7 +39,8 @@ function valueIn(value: ExcelJS.CellValue | undefined, date1904: boolean): Pick<
   if (typeof value === 'number') return { v: value, t: 2 }
   if (typeof value === 'string') return { v: value, t: 1 }
   if (typeof value === 'boolean') return { v: value ? 1 : 0, t: 3 }
-  if (value instanceof Date) return { v: dateToSerial(value, date1904), t: 2 }
+  // ExcelJS has already turned the file's serial (1900 or 1904 system) into a date; the app counts from 1900.
+  if (value instanceof Date) return { v: dateToSerial(value, false), t: 2 }
   if ('error' in value) return { v: String(value.error), t: 1 }
   if ('richText' in value) return { v: plainText(value), t: 1 }
   if ('hyperlink' in value) return { v: plainText(value.text), t: 1 }
