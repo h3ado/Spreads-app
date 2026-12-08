@@ -42,6 +42,8 @@ export class ViewSession {
   /** Bumped whenever the view changes, so answers to old requests are ignored. */
   private generation = 0
   private spec: ViewSpec = EMPTY_VIEW
+  /** The view the index table was built for, once it is built. */
+  private applied: ViewSpec | null = null
   rowCount: number
 
   constructor(private readonly engine: Engine, private readonly connection: Connection, readonly source: ViewerSource) {
@@ -66,6 +68,7 @@ export class ViewSession {
     }
     await this.engine.exec(indexSql(ident(this.indexName), source.relation, source.columns, spec, source.baseFilters), this.connection)
     this.hasIndex = true
+    this.applied = spec
     const count = await this.engine.count(ident(this.indexName), this.connection)
     if (generation === this.generation) this.rowCount = count
     return count
@@ -103,7 +106,9 @@ export class ViewSession {
 
   /** Statistics of one column over the rows a view shows (the current view unless another is given). */
   async stats(column: string, spec: ViewSpec = this.spec): Promise<ColumnStats> {
-    const result = await this.engine.query(statsSql(this.source.relation, this.source.columns, column, spec, this.source.baseFilters), this.connection)
+    // The index holds the rows of the applied view only; another view is computed from its filters.
+    const index = this.applied === spec ? this.index : null
+    const result = await this.engine.query(statsSql(this.source.relation, this.source.columns, column, spec, this.source.baseFilters, index), this.connection)
     return readStats(result.rows[0] ?? [])
   }
 
@@ -121,6 +126,7 @@ export class ViewSession {
 
   private async dropIndex(): Promise<void> {
     this.hasIndex = false
+    this.applied = null
     await this.engine.exec(sql`DROP TABLE IF EXISTS ${ident(this.indexName)}`, this.connection).catch(() => {})
   }
 

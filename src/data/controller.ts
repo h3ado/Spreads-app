@@ -495,7 +495,10 @@ export class DataController {
       hash.catch(() => {})
 
       connection = await engine.connect()
-      staging = ident(unit.dataSchema, `import_${job.id}`)
+      // DuckDB only reports progress for connections that ask for its progress bar.
+      await connection.query('SET enable_progress_bar = true')
+      await connection.query('SET progress_bar_time = 200')
+      staging =ident(unit.dataSchema, `import_${job.id}`)
       stopProgress = engine.onProgress(({ fraction }) => {
         if (fraction === null || fraction === job.fraction) return
         job.fraction = fraction

@@ -76,15 +76,19 @@ export interface ColumnStats {
   mean: number | null
 }
 
-/** Count, distinct, nulls, min, max and mean of one column over the rows in view. */
-export function statsSql(relation: Sql, columns: readonly Column[], name: string, spec: ViewSpec, baseFilters: readonly Filter[] = []): Sql {
+/**
+ * Count, distinct, nulls, min, max and mean of one column over the rows in view.
+ * With an index table for exactly this view, the rows are taken from it instead of
+ * evaluating the filters and the search a second time.
+ */
+export function statsSql(relation: Sql, columns: readonly Column[], name: string, spec: ViewSpec, baseFilters: readonly Filter[] = [], index: Sql | null = null): Sql {
   const column = columns.find((candidate) => candidate.name === name)
   if (!column) throw new Error(`There is no column named "${name}".`)
   const col = sql`s.${ident(column.name)}`
   const mean = column.kind === 'number' ? sql`CAST(avg(${col}) AS DOUBLE)` : sql`CAST(NULL AS DOUBLE)`
   // Min and max of nested types have no useful order; they are left out.
   const extreme = (fn: Sql) => (column.kind === 'other' ? sql`CAST(NULL AS VARCHAR)` : sql`CAST(${fn}(${col}) AS VARCHAR)`)
-  return sql`SELECT CAST(count(${col}) AS DOUBLE) AS n, CAST(count(DISTINCT ${col}) AS DOUBLE) AS d, CAST(count(*) - count(${col}) AS DOUBLE) AS nulls, ${extreme(sql`min`)} AS lo, ${extreme(sql`max`)} AS hi, ${mean} AS mean FROM ${relation} AS s WHERE ${viewWhere(spec, columns, baseFilters)}`
+  return sql`SELECT CAST(count(${col}) AS DOUBLE) AS n, CAST(count(DISTINCT ${col}) AS DOUBLE) AS d, CAST(count(*) - count(${col}) AS DOUBLE) AS nulls, ${extreme(sql`min`)} AS lo, ${extreme(sql`max`)} AS hi, ${mean} AS mean FROM ${index ? sql`${index} AS v JOIN ${relation} AS s ON s.rowid = v.rid` : sql`${relation} AS s WHERE ${viewWhere(spec, columns, baseFilters)}`}`
 }
 
 export function readStats(row: ReadonlyArray<string | number | boolean | null>): ColumnStats {
