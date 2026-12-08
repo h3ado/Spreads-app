@@ -1,7 +1,7 @@
 import type { IWorkbookData, IWorksheetData } from '@univerjs/presets'
 import ExcelJS from 'exceljs'
 import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type XlsxSheetSpills } from './cells'
-import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
+import { type ChartExMode, type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportConditionalFormatting, importConditionalFormatting } from './conditional-formatting'
 import { exportDataValidation, importDataValidation } from './validation'
 import { exportComments, importComments } from './comments'
@@ -60,6 +60,8 @@ export interface XlsxExportOptions {
   report?: FileReport
   /** The sheet active in the app; Excel opens on it. */
   activeSheetId?: string
+  /** How Office 2016 chart types are written (diagnostics and tests force one way). */
+  chartEx?: ChartExMode
 }
 
 setChartImporter(importChart)
@@ -222,7 +224,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
     sheets.push({ id: entry.id, name: entry.name, index, path: rel.target, doc, data: entry.data })
   }
 
-  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources }
+  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources, chartEx: options.chartEx ?? 'auto' }
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
   await exportView(ctx, options.activeSheetId)

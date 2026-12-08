@@ -36,6 +36,9 @@ export interface ImportContext {
   workbook: Partial<IWorkbookData>
 }
 
+/** 'force': always chartEx parts; 'classic': always the classic approximation; 'auto': the exporter's default. */
+export type ChartExMode = 'auto' | 'force' | 'classic'
+
 export interface ExportSheet {
   id: string
   name: string
@@ -54,6 +57,11 @@ export interface ExportContext {
   sheets: ExportSheet[]
   /** Parsed plugin resources of the snapshot, by name. */
   resources: Record<string, unknown>
+  /**
+   * How Office 2016 chart types (waterfall, funnel, ...) are written: 'chartEx' parts,
+   * or the closest classic chart. See charts-export.ts.
+   */
+  chartEx: ChartExMode
 }
 
 export function sheetById<T extends { id: string }>(sheets: T[], id: string | null | undefined): T | undefined {
