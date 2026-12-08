@@ -69,7 +69,7 @@ describe('chart export', () => {
   it('writes live charts that read back to the same specs', async () => {
     for (const name of ['charts.xlsx', 'chartex.xlsx']) {
       const first = await importFixture(name)
-      const second = await roundTrip(first)
+      const second = await roundTrip(first, { chartEx: 'force' })
       expect(comparable(specs(second))).toEqual(comparable(specs(first)))
     }
   })
@@ -82,7 +82,7 @@ describe('chart export', () => {
     expect(chart1).toContain('<c:f>Model!$B$2:$B$7</c:f>')
     expect(chart1).toContain('<c:f>Model!$A$2:$A$7</c:f>')
     expect(chart1).toContain('<c:f>Model!$B$1</c:f>')
-    const ex = await roundTrip(await importFixture('chartex.xlsx'))
+    const ex = await roundTrip(await importFixture('chartex.xlsx'), { chartEx: 'force' })
     const exParts = await readParts(ex.bytes)
     const waterfall = await exParts.text('xl/charts/chartEx1.xml')
     expect(waterfall).toContain('layoutId="waterfall"')
@@ -111,7 +111,7 @@ describe('chart export', () => {
     const workbook = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Data', cellData } }, resources: [{ name: RESOURCE, data: JSON.stringify({ s: { data, order } }) }] } as unknown as IWorkbookData
     const { FileReport } = await import('../../src/io/index')
     const report = new FileReport()
-    const bytes = await exportWorkbook(workbook, report)
+    const bytes = await exportWorkbook(workbook, report, { chartEx: 'force' })
     const parts = await readParts(bytes)
     expect(parts.paths.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))).toHaveLength(10)
     expect(parts.paths.filter((p) => /^xl\/charts\/chartEx\d+\.xml$/.test(p))).toHaveLength(6)
@@ -124,6 +124,32 @@ describe('chart export', () => {
     if (hasOpenpyxl) {
       const result = openpyxl<string[]>(bytes, 'ws = openpyxl.load_workbook(path)["Data"]\nprint(json.dumps([type(c).__name__ for c in ws._charts]))')
       expect(result).toEqual(['BarChart', 'BarChart', 'LineChart', 'AreaChart', 'DoughnutChart', 'ScatterChart', 'BubbleChart', 'RadarChart', 'StockChart', 'BarChart'])
+    }
+  })
+
+  // Found in real Excel 16.115: every chartEx part made Excel offer to repair the file and
+  // drop all charts in the drawing. By default the Office 2016 types export as classic charts.
+  it('exports Office 2016 chart types as classic stand-ins by default, never as chartEx parts', async () => {
+    const first = await importFixture('chartex.xlsx')
+    const second = await roundTrip(first)
+    const parts = await readParts(second.bytes)
+    expect(parts.paths.some((p) => p.includes('chartEx'))).toBe(false)
+    expect(parts.paths.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))).toHaveLength(6)
+    const drawing = await parts.text('xl/drawings/drawing1.xml')
+    expect(drawing).not.toContain('AlternateContent')
+    // Funnel and treemap come back as live bar charts; the stand-ins with computed values
+    // (waterfall, histogram, Pareto, box) hold literals, which the importer reports and leaves out.
+    expect(specs(second).map((s) => `${s.type}/${s.subtype}`)).toEqual(['bar/clustered', 'bar/clustered'])
+    expect(second.report.items.filter((item) => item.severity === 'dropped' && item.part === 'Charts')).toHaveLength(4)
+    const waterfall = await parts.text('xl/charts/chart1.xml')
+    expect(waterfall).toContain('<c:grouping val="stacked"/>')
+    expect(waterfall).toContain('<c:tx><c:v>Base</c:v></c:tx><c:spPr><a:noFill/>')
+    // Funnel keeps live references.
+    expect(await parts.text('xl/charts/chart2.xml')).toContain('<c:f>Data!$C$2:$C$7</c:f>')
+    expect(second.exportReport.items.filter((item) => item.part === 'Charts').map((item) => item.message).join('\n')).toMatch(/exported as a classic chart|exported as a bar chart/)
+    if (hasOpenpyxl) {
+      const result = openpyxl<string[]>(second.bytes, 'ws = openpyxl.load_workbook(path)["Data"]\nprint(json.dumps([type(c).__name__ for c in ws._charts]))')
+      expect(result).toEqual(['BarChart', 'BarChart', 'BarChart', 'BarChart', 'StockChart', 'BarChart'])
     }
   })
 })

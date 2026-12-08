@@ -2,7 +2,10 @@ import type { ICellData, IStyleData } from '@univerjs/presets'
 import { columnName } from '../a1'
 import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
 import { type AxisSpec, type ChartSpec, migrateSpec, tableOptionsOf } from '../../charts/model'
+import { boxData } from '../../charts/options/boxplot'
 import { seriesColor } from '../../charts/options/common'
+import { histogramBins, paretoItems } from '../../charts/options/histogram'
+import { waterfall } from '../../charts/stats'
 import { type ExportContext, type ExportSheet, quoteSheetName } from './context'
 import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
 import { placementForExport } from './drawings'
@@ -460,8 +463,11 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
     ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} has no data to chart and was left out`)
     return null
   }
-  const chartEx = CHARTEX_LAYOUT[spec.type] !== undefined
-  const markup = chartEx ? chartExXml(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
+  // Office 2016 types: chartEx parts only when forced; until Excel opens them cleanly the
+  // default is the closest classic chart, because a file Excel must repair is worse.
+  const chartExType = CHARTEX_LAYOUT[spec.type] !== undefined
+  const chartEx = chartExType && ctx.chartEx === 'force'
+  const markup = chartEx ? chartExXml(ctx, spec, refs, name) : chartExType ? classicStandIn(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
   if (!markup) {
     ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} could not be expressed as an Excel chart and was left out`)
     return null
@@ -482,3 +488,116 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
   }
 }
 
+
+// ------------------------------------------------------------------ classic stand-ins for chartEx types
+
+/**
+ * The closest classic chart for an Office 2016 chart type, used when chartEx parts
+ * are not written (they made Excel offer to repair the file). Funnel, treemap and
+ * sunburst keep live references (as bar charts); waterfall, histogram, Pareto and box
+ * plots are computed here, so their values are fixed at export time.
+ */
+function numLit(values: Array<number | null>, format = 'General'): string {
+  return `<c:numLit><c:formatCode>${escapeXml(format)}</c:formatCode><c:ptCount val="${values.length}"/>${values.map((v, i) => (v === null ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numLit>`
+}
+
+function strLit(values: string[]): string {
+  return `<c:strLit><c:ptCount val="${values.length}"/>${values.map((v, i) => `<c:pt idx="${i}"><c:v>${escapeXml(v)}</c:v></c:pt>`).join('')}</c:strLit>`
+}
+
+interface LiteralSeries { name: string; values: Array<number | null>; color: string | null; format?: string; kind?: 'bar' | 'line' }
+
+function literalSer(idx: number, series: LiteralSeries, categories: string, kind: 'bar' | 'line' | 'stock', labels: boolean): string {
+  const fill = series.color === null ? '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>'
+    : kind === 'bar' ? `<c:spPr><a:solidFill>${colorXml(series.color)}</a:solidFill></c:spPr>`
+      : kind === 'stock' ? '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
+        : `<c:spPr><a:ln w="28575"><a:solidFill>${colorXml(series.color)}</a:solidFill></a:ln></c:spPr>`
+  const head = `<c:idx val="${idx}"/><c:order val="${idx}"/><c:tx><c:v>${escapeXml(series.name)}</c:v></c:tx>${fill}`
+  const lbl = labels && series.color !== null ? '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>' : ''
+  const cat = `<c:cat>${categories}</c:cat>`
+  const val = `<c:val>${numLit(series.values, series.format)}</c:val>`
+  if (kind === 'bar') return `<c:ser>${head}<c:invertIfNegative val="0"/>${lbl}${cat}${val}</c:ser>`
+  return `<c:ser>${head}<c:marker><c:symbol val="none"/></c:marker>${lbl}${cat}${val}<c:smooth val="0"/></c:ser>`
+}
+
+function chartSpaceXml(spec: ChartSpec, body: string, seriesCount: number, legend = true): string {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, seriesCount)}<c:plotArea><c:layout/>${body}</c:plotArea>${legend ? legendXml(spec, seriesCount) : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+}
+
+const PRIMARY_AXES = '<c:axId val="111"/><c:axId val="222"/>'
+
+export function classicStandIn(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
+  const shown = refs.series.filter((s) => !spec.series[String(s.index)]?.hidden)
+  if (!shown.length) return null
+  const first = shown[0]
+  const labelsOn = spec.dataLabels
+  const fixed = () => ctx.report.approximated(PART, `Chart "${name}": Excel cannot open this app's ${spec.type} chart parts yet; it was exported as a classic chart with its values fixed at export time`)
+  switch (spec.type) {
+    case 'funnel': case 'treemap': case 'sunburst': {
+      // A horizontal bar per category, largest-first order kept from the sheet, top to bottom.
+      ctx.report.approximated(PART, `Chart "${name}": exported as a bar chart (Excel cannot open this app's ${spec.type} chart parts yet); it still follows the cells`)
+      const ser = serXml({ idx: 0, spec, ref: first, refs, kind: 'bar' })
+      const axisX = catAxXml(111, 222, 'l', spec.axes.x).replace('<c:orientation val="minMax"/>', '<c:orientation val="maxMin"/>')
+      return chartSpaceXml(spec, `<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${spec.type === 'funnel' ? 30 : 80}"/>${PRIMARY_AXES}</c:barChart>${axisX}${valAxXml(222, 111, 'b', spec.axes.y)}`, 1, false)
+    }
+    case 'waterfall': {
+      fixed()
+      const steps = waterfall(first.values, spec.options.totals)
+      const base: Array<number | null> = []
+      const up: Array<number | null> = []
+      const down: Array<number | null> = []
+      const total: Array<number | null> = []
+      for (const step of steps) {
+        if (!step) { base.push(null); up.push(null); down.push(null); total.push(null); continue }
+        const low = Math.min(step.start, step.end)
+        const size = Math.abs(step.end - step.start)
+        base.push(step.kind === 'total' ? null : low)
+        up.push(step.kind === 'increase' ? size : null)
+        down.push(step.kind === 'decrease' ? size : null)
+        total.push(step.kind === 'total' ? step.end : null)
+      }
+      if (steps.some((step) => step && step.kind !== 'total' && step.start * step.end < 0)) {
+        ctx.report.approximated(PART, `Chart "${name}": steps that cross zero are drawn from the axis in the exported column chart`)
+      }
+      const categories = refs.catRefs.length ? `<c:strRef><c:f>${escapeXml(refs.catRefs[0])}</c:f>${strCache(refs.categories)}</c:strRef>` : strLit(refs.categories)
+      const series: LiteralSeries[] = [
+        { name: 'Base', values: base, color: null },
+        { name: 'Increase', values: up, color: '#00B894', format: first.format ?? 'General' },
+        { name: 'Decrease', values: down, color: '#EC4647', format: first.format ?? 'General' },
+        { name: 'Total', values: total, color: '#257DE0', format: first.format ?? 'General' },
+      ]
+      const body = `<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${series.map((s, i) => literalSer(i, s, categories, 'bar', labelsOn)).join('')}<c:gapWidth val="60"/><c:overlap val="100"/>${PRIMARY_AXES}</c:barChart>${catAxXml(111, 222, 'b', spec.axes.x)}${valAxXml(222, 111, 'l', spec.axes.y)}`
+      return chartSpaceXml(spec, body, 1, false)
+    }
+    case 'histogram': {
+      fixed()
+      if (spec.subtype === 'pareto') {
+        const items = paretoItems(spec, refs.table)
+        const categories = strLit(items.map((item) => item.label))
+        const bars = literalSer(0, { name: first.name, values: items.map((item) => item.value), color: seriesColor(spec, first.index) }, categories, 'bar', labelsOn)
+        const line = literalSer(1, { name: 'Cumulative %', values: items.map((item) => item.cumulative / 100), color: '#F47230', format: '0%' }, categories, 'line', false)
+        const body = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${bars}<c:gapWidth val="20"/>${PRIMARY_AXES}</c:barChart><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${line}<c:marker val="1"/><c:axId val="333"/><c:axId val="444"/></c:lineChart>${catAxXml(111, 222, 'b', spec.axes.x)}${valAxXml(222, 111, 'l', spec.axes.y)}${catAxXml(333, 444, 'b', spec.axes.x, true)}${valAxXml(444, 333, 'r', { ...spec.axes.y2, min: 0, max: 1, format: '0%' }, 'max')}`
+        return chartSpaceXml(spec, body, 2)
+      }
+      const bins = histogramBins(spec, refs.table)
+      const body = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${literalSer(0, { name: first.name, values: bins.map((bin) => bin.count), color: seriesColor(spec, first.index) }, strLit(bins.map((bin) => bin.label)), 'bar', labelsOn)}<c:gapWidth val="0"/>${PRIMARY_AXES}</c:barChart>${catAxXml(111, 222, 'b', spec.axes.x)}${valAxXml(222, 111, 'l', spec.axes.y)}`
+      return chartSpaceXml(spec, body, 1, false)
+    }
+    case 'boxplot': {
+      fixed()
+      ctx.report.approximated(PART, `Chart "${name}": box & whisker exported as a stock chart (box from first to third quartile, whiskers to the low and high values; the median and outliers are not drawn)`)
+      const data = boxData(spec, refs.table)
+      if (data.grouped && data.groups.length > 1) ctx.report.approximated(PART, `Chart "${name}": only the first series' boxes were exported`)
+      const boxes = data.grouped ? data.groups[0]?.boxes ?? [] : data.groups.map((group, i) => group.boxes[i] ?? null)
+      const categories = strLit(data.labels)
+      const pick = (key: 'q1' | 'high' | 'low' | 'q3') => boxes.map((box) => (box ? box[key] : null))
+      const series = [['Q1', pick('q1')], ['High', pick('high')], ['Low', pick('low')], ['Q3', pick('q3')]] as const
+      const sers = series.map(([label, values], i) => literalSer(i, { name: label, values: [...values], color: '#257DE0' }, categories, 'stock', false)).join('')
+      const bars = '<c:upDownBars><c:gapWidth val="100"/><c:upBars><c:spPr><a:solidFill><a:srgbClr val="9DC8F7"/></a:solidFill></c:spPr></c:upBars><c:downBars><c:spPr><a:solidFill><a:srgbClr val="9DC8F7"/></a:solidFill></c:spPr></c:downBars></c:upDownBars>'
+      const body = `<c:stockChart>${sers}<c:hiLowLines/>${bars}${PRIMARY_AXES}</c:stockChart>${catAxXml(111, 222, 'b', spec.axes.x)}${valAxXml(222, 111, 'l', spec.axes.y)}`
+      return chartSpaceXml(spec, body, 1, false)
+    }
+    default:
+      return null
+  }
+}
