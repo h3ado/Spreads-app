@@ -3,6 +3,7 @@ import coreEnUS from '@univerjs/preset-sheets-core/locales/en-US'
 import { UniverSheetsFilterWorkerPreset } from '@univerjs/preset-sheets-filter/worker'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { customFunctions, installFormulaExtensions } from '../functions'
+import { installWhatIfWorker } from '../whatif/worker'
 
 // Formula engine instance that lives in a Web Worker.
 const { univerAPI } = createUniver({
@@ -12,3 +13,5 @@ const { univerAPI } = createUniver({
 })
 
 installFormulaExtensions({ univerAPI, thread: 'worker' })
+// What-if analysis evaluates trial inputs here, next to the engine, and answers the UI thread over RPC.
+installWhatIfWorker(univerAPI)
