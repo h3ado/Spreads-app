@@ -1,5 +1,24 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
+import { Average } from './average'
+import { Db } from './db'
+import { Dollar } from './dollar'
+import { installEngineGuard } from './engine-guard'
+import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
+import { Gamma, TDist } from './gamma'
+import { Linest } from './linest'
+import { Power } from './power'
+import { ValueToText } from './valuetotext'
+import { YearFrac } from './yearfrac'
+import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
+import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
+import { Info, infoDescription } from './info'
+import { IsOmitted, isOmittedDescription } from './isomitted'
+import { Jis, jisDescription } from './jis'
+import { Phonetic, phoneticDescription } from './phonetic'
+import { TrimRange, trimRangeDescription } from './trimrange'
+import { UsDollar, usDollarDescription } from './usdollar'
+import { WebService, webServiceDescription } from './webservice'
 
 /**
  * Extension point for spreadsheet functions that the Univer core lacks or gets wrong.
@@ -7,13 +26,64 @@ import type { Ctor, FUniver } from '@univerjs/presets'
  * Formulas calculate in a Web Worker, so everything here is loaded twice:
  * once on the UI thread (src/univer/setup.ts) and once in the worker
  * (src/univer/worker.ts). Keep this module free of DOM and UI imports.
+ *
+ * Runtime imports come from `@univerjs/engine-formula` directly, not from the
+ * `@univerjs/preset-sheets-core` barrel: the barrel also re-exports the UI
+ * packages, which must not be pulled into the worker bundle.
+ *
+ * This file is the registry. Each function (or small family) lives in its own
+ * file and exports its class and its autocomplete help; a name registered here
+ * that Univer also implements replaces Univer's version.
+ * `node scripts/function-audit.mjs` reports what this adds against Excel's list.
  */
 
 /** Function classes to register with the formula engine, on both threads. */
-export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = []
+export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
+  // Excel functions Univer declares but does not implement.
+  [ForecastEts, 'FORECAST.ETS'],
+  [ForecastEtsConfint, 'FORECAST.ETS.CONFINT'],
+  [ForecastEtsSeasonality, 'FORECAST.ETS.SEASONALITY'],
+  [ForecastEtsStat, 'FORECAST.ETS.STAT'],
+  [Info, 'INFO'],
+  [IsOmitted, 'ISOMITTED'],
+  [Phonetic, 'PHONETIC'],
+  [WebService, 'WEBSERVICE'],
+  // Excel functions Univer does not know at all.
+  [Jis, 'JIS'],
+  [PivotBy, 'PIVOTBY'],
+  [TrimRange, 'TRIMRANGE'],
+  [UsDollar, 'USDOLLAR'],
+  // Replacements for Univer functions whose results differ from Excel's (each file says how).
+  // Found by the parity suite in tests/parity; they extend Univer's class and keep its help text.
+  [GroupBy, 'GROUPBY'],
+  [Average, 'AVERAGE'],
+  [ByCol, 'BYCOL'],
+  [ByRow, 'BYROW'],
+  [Db, 'DB'],
+  [Dollar, 'DOLLAR'],
+  [Gamma, 'GAMMA'],
+  [Linest, 'LINEST'],
+  [MapFunction, 'MAP'],
+  [Power, 'POWER'],
+  [Reduce, 'REDUCE'],
+  [Scan, 'SCAN'],
+  [TDist, 'T.DIST'],
+  [ValueToText, 'VALUETOTEXT'],
+  [YearFrac, 'YEARFRAC'],
+]
 
 /** Help text shown in formula autocomplete and the function picker (UI thread only). */
-export const customFunctionDescriptions: IFunctionInfo[] = []
+export const customFunctionDescriptions: IFunctionInfo[] = [
+  ...forecastEtsDescriptions,
+  infoDescription,
+  isOmittedDescription,
+  phoneticDescription,
+  webServiceDescription,
+  jisDescription,
+  ...groupPivotDescriptions,
+  trimRangeDescription,
+  usDollarDescription,
+]
 
 export interface FormulaExtensionContext {
   univerAPI: FUniver
@@ -21,4 +91,7 @@ export interface FormulaExtensionContext {
 }
 
 /** Runs once per thread after the engine starts, for anything that needs the live API. */
-export function installFormulaExtensions(_context: FormulaExtensionContext): void {}
+export function installFormulaExtensions({ univerAPI }: FormulaExtensionContext): void {
+  // On both threads: the worker calculates cell formulas, but either side may evaluate one.
+  installEngineGuard(univerAPI)
+}

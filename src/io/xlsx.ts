@@ -5,9 +5,10 @@ import { parseRange, rangeName } from './a1'
 /**
  * Excel (.xlsx) import and export.
  *
- * Round-trips: values, formulas (with Excel's last-calculated result), fonts,
- * fills, borders, alignment, number formats, merged cells, column widths,
- * row heights, hidden rows/columns/sheets, frozen panes, tab colours.
+ * Round-trips: values, formulas (with Excel's last-calculated result), dynamic-array
+ * formulas with their spill ranges, LET/LAMBDA parameter names, fonts, fills, borders,
+ * alignment, number formats, merged cells, column widths, row heights, hidden
+ * rows/columns/sheets, frozen panes, tab colours.
  * Not yet carried over: charts, pivot tables, images, comments, conditional
  * formatting, data validation.
  */
@@ -65,30 +66,155 @@ const XLFN_FUNCTIONS = new Set(
 /** Dynamic-array functions that additionally carry the worksheet-function prefix. */
 const XLWS_FUNCTIONS = new Set(['FILTER', 'SORT'])
 
-/** Removes Excel's storage prefixes so formulas read the way they are typed. */
-export function stripFormulaPrefixes(formula: string): string {
-  return formula.replace(/_xlfn\.|_xlws\.|_xlpm\.|_xludf\./g, '')
+/**
+ * Functions whose result is normally an array. A formula using one is written as a
+ * dynamic-array formula even when it currently fills a single cell, so that Excel
+ * spills it when the data grows.
+ */
+const SPILLING_FUNCTIONS = new Set(
+  `ANCHORARRAY BYCOL BYROW CHOOSECOLS CHOOSEROWS DROP EXPAND FILTER GROUPBY HSTACK MAKEARRAY MAP PIVOTBY RANDARRAY SCAN
+  SEQUENCE SORT SORTBY TAKE TEXTSPLIT TOCOL TOROW TRIMRANGE UNIQUE VSTACK WRAPCOLS WRAPROWS`.split(/\s+/),
+)
+
+// ---------------------------------------------------------------------------
+// Formula text: typed form <-> stored form
+// ---------------------------------------------------------------------------
+
+type TokenKind = 'name' | 'literal' | 'open' | 'close' | 'comma' | 'space' | 'other'
+interface Token { text: string; kind: TokenKind }
+
+/**
+ * Splits a formula (without its leading =) into tokens. Coarse on purpose: it only has
+ * to tell names from everything a name must not be confused with (text in quotes, quoted
+ * sheet names, numbers such as 1E5, structured references in brackets).
+ */
+function tokenize(formula: string): Token[] {
+  const tokens: Token[] = []
+  const pattern = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|\[[^\]]*\]?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_\\][A-Za-z0-9_.\\?]*|\s+|[\s\S]/g
+  for (const [text] of formula.matchAll(pattern)) {
+    const first = text[0]
+    let kind: TokenKind = 'other'
+    if (first === '"' || first === "'" || first === '[' || (first >= '0' && first <= '9')) kind = 'literal'
+    else if (/^[A-Za-z_\\]/.test(text)) kind = 'name'
+    else if (text === '(') kind = 'open'
+    else if (text === ')') kind = 'close'
+    else if (text === ',') kind = 'comma'
+    else if (/^\s+$/.test(text)) kind = 'space'
+    tokens.push({ text, kind })
+  }
+  return tokens
 }
 
-/** Puts back the storage prefixes Excel expects on newer functions. Text inside quotes is left alone. */
+/** Token ranges in which a set of LET or LAMBDA parameter names is in scope. */
+interface NameScope { start: number; end: number; names: Set<string> }
+
+/**
+ * Finds every LET and LAMBDA call and the names it defines: in LET the 1st, 3rd, ...
+ * arguments except the last; in LAMBDA every argument except the last. An argument
+ * only counts when it is a single bare name.
+ */
+function parameterScopes(tokens: Token[]): NameScope[] {
+  const scopes: NameScope[] = []
+  const stack: Array<{ fn: string | null; open: number; argStarts: number[]; braces: number }> = []
+  tokens.forEach((token, i) => {
+    const top = stack[stack.length - 1]
+    if (token.kind === 'open') {
+      const previous = tokens[i - 1]
+      stack.push({ fn: previous?.kind === 'name' ? previous.text.toUpperCase() : null, open: i, argStarts: [i + 1], braces: 0 })
+    } else if (top && token.text === '{') top.braces++
+    else if (top && token.text === '}') top.braces--
+    // A comma inside an array constant separates its values, not the call's arguments.
+    else if (top && token.kind === 'comma' && top.braces === 0) top.argStarts.push(i + 1)
+    else if (top && token.kind === 'close') {
+      stack.pop()
+      if (top.fn !== 'LET' && top.fn !== 'LAMBDA') return
+      const bounds = [...top.argStarts, i + 1]
+      const names = new Set<string>()
+      for (let arg = 0; arg < top.argStarts.length - 1; arg++) {
+        if (top.fn === 'LET' && arg % 2 === 1) continue
+        const inside = tokens.slice(bounds[arg], bounds[arg + 1] - 1).filter((t) => t.kind !== 'space')
+        if (inside.length === 1 && inside[0].kind === 'name') names.add(inside[0].text.toUpperCase())
+      }
+      if (names.size) scopes.push({ start: top.open, end: i, names })
+    }
+  })
+  return scopes
+}
+
+/** Rewrites `open(inner)` calls of one function, innermost first, with `replace(inner)`. */
+function unwrapCalls(formula: string, open: string, replace: (inner: string) => string): string {
+  let out = formula
+  for (let at = out.lastIndexOf(open); at !== -1; at = out.lastIndexOf(open, at - 1)) {
+    let depth = 0
+    let end = -1
+    for (let i = at + open.length - 1; i < out.length; i++) {
+      if (out[i] === '(') depth++
+      else if (out[i] === ')' && --depth === 0) {
+        end = i
+        break
+      }
+    }
+    if (end !== -1) out = out.slice(0, at) + replace(out.slice(at + open.length, end)) + out.slice(end + 1)
+    if (at === 0) break
+  }
+  return out
+}
+
+/**
+ * Turns the formula text stored in a file into what a user types: drops Excel's storage
+ * prefixes, and writes the spill-range and implicit-intersection helpers back as the
+ * operators they stand for (`_xlfn.ANCHORARRAY(D1)` is `D1#`, `_xlfn.SINGLE(x)` is `@x`).
+ */
+export function stripFormulaPrefixes(formula: string): string {
+  let out = formula
+  if (out.includes('_xlfn.ANCHORARRAY(')) out = unwrapCalls(out, '_xlfn.ANCHORARRAY(', (inner) => `${inner}#`)
+  if (out.includes('_xlfn.SINGLE(')) out = unwrapCalls(out, '_xlfn.SINGLE(', (inner) => `@${inner}`)
+  return out.replace(/_xlfn\.|_xlws\.|_xlpm\.|_xludf\./g, '')
+}
+
+const SPILL_REFERENCE = /((?:'(?:[^']|'')+'|[A-Za-z0-9_.]+)!)?\$?[A-Za-z]{1,3}\$?\d+#/g
+
+/**
+ * Turns a typed formula into the text Excel stores: newer functions get their `_xlfn.`
+ * prefix, LET and LAMBDA parameter names get `_xlpm.` wherever they are in scope, and
+ * the spill-range operator `D1#` becomes `_xlfn.ANCHORARRAY(D1)`. Text inside quotes is
+ * left alone. Without these Excel shows #NAME? until the cell is re-entered.
+ */
 export function addFormulaPrefixes(formula: string): string {
-  return formula
+  // The spill operator first, outside quoted text, so the name it becomes is tokenized below.
+  const prepared = formula
     .split(/("(?:[^"]|"")*")/)
-    .map((part, i) => {
-      if (i % 2 === 1) return part
-      return part.replace(/(^|[^A-Za-z0-9_.])([A-Za-z][A-Za-z0-9.]*)(?=\()/g, (match, before: string, name: string) => {
-        const upper = name.toUpperCase()
-        if (XLWS_FUNCTIONS.has(upper)) return `${before}_xlfn._xlws.${name}`
-        if (XLFN_FUNCTIONS.has(upper)) return `${before}_xlfn.${name}`
-        return match
-      })
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(SPILL_REFERENCE, (match) => `_xlfn.ANCHORARRAY(${match.slice(0, -1)})`)))
+    .join('')
+  const tokens = tokenize(prepared)
+  const scopes = parameterScopes(tokens)
+  return tokens
+    .map((token, i) => {
+      if (token.kind !== 'name') return token.text
+      const upper = token.text.toUpperCase()
+      const next = tokens[i + 1]
+      // `name!` is a sheet, never a parameter.
+      if (next?.text !== '!' && scopes.some((scope) => i > scope.start && i < scope.end && scope.names.has(upper))) return `_xlpm.${token.text}`
+      if (next?.kind !== 'open') return token.text
+      if (XLWS_FUNCTIONS.has(upper)) return `_xlfn._xlws.${token.text}`
+      if (XLFN_FUNCTIONS.has(upper)) return `_xlfn.${token.text}`
+      return token.text
     })
     .join('')
+}
+
+/** True when a formula should be stored as a dynamic-array formula even without a known spill range. */
+function usesSpillingFunction(formula: string): boolean {
+  const tokens = tokenize(formula)
+  return tokens.some((token, i) => token.kind === 'name' && tokens[i + 1]?.kind === 'open' && SPILLING_FUNCTIONS.has(token.text.toUpperCase()))
 }
 
 // ---------------------------------------------------------------------------
 // Colours and dates
 // ---------------------------------------------------------------------------
+
+/** An array formula as ExcelJS reads and writes it; its own type definitions leave these two fields out. */
+type ArrayFormulaValue = ExcelJS.CellFormulaValue & { shareType: 'array'; ref: string }
 
 type XlsxColor = Partial<ExcelJS.Color> & { tint?: number; indexed?: number }
 
@@ -237,13 +363,35 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string): Promise<P
     let lastRow = 0
     let lastColumn = 0
 
+    // Array formulas, dynamic (spilling) or legacy (Ctrl+Shift+Enter): the file stores the formula
+    // in the top-left cell of its range and plain cached values in the rest. Importing those
+    // values as constants would block the spill (#SPILL!), so they are left for the formula to fill.
+    const arrayRanges: Array<{ range: NonNullable<ReturnType<typeof parseRange>>; anchor: string }> = []
+    ws.eachRow((row) => {
+      row.eachCell((cell) => {
+        const value = cell.value as Partial<ArrayFormulaValue> | null
+        if (cell.type !== ExcelJS.ValueType.Formula || value?.shareType !== 'array' || !value.ref) return
+        const range = parseRange(value.ref)
+        if (range && (range.endRow > range.startRow || range.endColumn > range.startColumn)) arrayRanges.push({ range, anchor: cell.address })
+      })
+    })
+    const spilledInto = (r: number, c: number, address: string) => arrayRanges.some(({ range, anchor }) => (
+      anchor !== address && r >= range.startRow && r <= range.endRow && c >= range.startColumn && c <= range.endColumn
+    ))
+
     ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
       const r = rowNumber - 1
       if (row.height) rowData[r] = { ...rowData[r], h: Math.round(row.height * PX_PER_POINT) }
       if (row.hidden) rowData[r] = { ...rowData[r], hd: 1 }
       row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
         const c = columnNumber - 1
-        const data = cellIn(cell, date1904) ?? {}
+        const data = (arrayRanges.length && spilledInto(r, c, cell.address) ? null : cellIn(cell, date1904)) ?? {}
+        // A formula that arrives with a value is not recalculated on load, and its spill cells were
+        // just left out. Dropping the cached value makes the engine calculate it, and so fill them.
+        if (arrayRanges.some(({ anchor }) => anchor === cell.address)) {
+          delete data.v
+          delete data.t
+        }
         const style = styleIn(cell)
         if (style) data.s = internStyle(style)
         if (!Object.keys(data).length) return
@@ -354,6 +502,63 @@ export interface XlsxExportOptions {
    * with a neighbour and therefore store only a formula id.
    */
   resolveFormula?: (sheetId: string, row: number, column: number) => string | null | undefined
+  /**
+   * Where dynamic-array formulas spill, keyed by sheet id. A saved workbook does not
+   * hold this (only the live formula engine does; see src/functions/spills.ts), and
+   * without it Excel shows a spilling formula such as =FILTER(...) in one cell only.
+   */
+  spills?: Record<string, XlsxSheetSpills>
+}
+
+export interface XlsxSheetSpills {
+  /** Spill range of each dynamic-array formula, by the formula cell's row then column. */
+  ranges: Record<number, Record<number, { startRow: number; endRow: number; startColumn: number; endColumn: number } | null | undefined>>
+  /** Calculated value of every cell inside a spill range. */
+  cells: Record<number, Record<number, ICellData | null | undefined>>
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic arrays: the parts ExcelJS cannot write
+// ---------------------------------------------------------------------------
+
+/**
+ * Excel tells a dynamic-array formula from a legacy array formula by cell metadata:
+ * the cell carries cm="1", which points at this record. A workbook needs exactly one.
+ */
+const METADATA_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`
+const METADATA_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml'
+const METADATA_RELATIONSHIP = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata'
+
+/**
+ * Marks the given cells as dynamic-array formulas in a workbook ExcelJS has written.
+ * `dynamicCells` maps a worksheet's file number (ExcelJS's sheet id) to cell addresses.
+ */
+async function addDynamicArrayMetadata(xlsx: ArrayBuffer, dynamicCells: Map<number, Set<string>>): Promise<Uint8Array> {
+  // Loaded on demand: most exports have no dynamic arrays.
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(xlsx)
+  const edit = async (path: string, change: (xml: string) => string) => {
+    const file = zip.file(path)
+    if (!file) throw new Error(`The exported workbook has no ${path}.`)
+    zip.file(path, change(await file.async('string')))
+  }
+
+  for (const [sheetNumber, addresses] of dynamicCells) {
+    await edit(`xl/worksheets/sheet${sheetNumber}.xml`, (xml) => (
+      xml.replace(/<c r="([A-Z]+\d+)"/g, (match, address: string) => (addresses.has(address) ? `${match} cm="1"` : match))
+    ))
+  }
+  zip.file('xl/metadata.xml', METADATA_XML)
+  await edit('[Content_Types].xml', (xml) => (
+    xml.replace('</Types>', `<Override PartName="/xl/metadata.xml" ContentType="${METADATA_CONTENT_TYPE}"/></Types>`)
+  ))
+  await edit('xl/_rels/workbook.xml.rels', (xml) => {
+    const used = [...xml.matchAll(/Id="rId(\d+)"/g)].map((match) => Number(match[1]))
+    const id = `rId${Math.max(0, ...used) + 1}`
+    return xml.replace('</Relationships>', `<Relationship Id="${id}" Type="${METADATA_RELATIONSHIP}" Target="metadata.xml"/></Relationships>`)
+  })
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
 
 export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOptions = {}): Promise<Uint8Array> {
@@ -376,6 +581,9 @@ export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOpt
     return styleOut(s)
   }
 
+  /** Cells to mark as dynamic-array formulas after ExcelJS has written the file, by worksheet number. */
+  const dynamicCells = new Map<number, Set<string>>()
+
   for (const sheetId of data.sheetOrder) {
     const sheet = data.sheets[sheetId]
     if (!sheet) continue
@@ -390,6 +598,9 @@ export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOpt
           : { state: 'normal', showGridLines: sheet.showGridlines !== 0 },
       ],
     })
+
+    const spills = options.spills?.[sheetId]
+    const dynamic = new Set<string>()
 
     for (const [c, column] of Object.entries(sheet.columnData ?? {})) {
       if (!column) continue
@@ -418,7 +629,16 @@ export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOpt
         const formula = cell.f ?? (cell.si ? options.resolveFormula?.(sheetId, r, c) : null)
         const scalar = scalarOut(cell)
         if (formula && formula.startsWith('=')) {
-          out.value = { formula: addFormulaPrefixes(formula.slice(1)), result: scalar } as ExcelJS.CellFormulaValue
+          const body = formula.slice(1)
+          const spill = spills?.ranges[r]?.[c]
+          if (spill || usesSpillingFunction(body)) {
+            // Written as an array formula over its spill range; the cm="1" that makes it dynamic is added below.
+            const ref = rangeName(spill ?? { startRow: r, endRow: r, startColumn: c, endColumn: c })
+            out.value = { formula: addFormulaPrefixes(body), result: scalar, shareType: 'array', ref } as ArrayFormulaValue
+            dynamic.add(out.address)
+          } else {
+            out.value = { formula: addFormulaPrefixes(body), result: scalar } as ExcelJS.CellFormulaValue
+          }
         } else if (scalar !== undefined) {
           out.value = scalar
         }
@@ -427,9 +647,23 @@ export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOpt
       }
     }
 
+    // Cached results for the cells a formula spills into, so the file shows values before Excel recalculates.
+    for (const [rKey, row] of Object.entries(spills?.cells ?? {})) {
+      for (const [cKey, cell] of Object.entries(row ?? {})) {
+        const r = Number(rKey)
+        const c = Number(cKey)
+        // The formula cell itself and anything the sheet stores were written above.
+        if (!cell || sheet.cellData?.[r]?.[c]?.f || sheet.cellData?.[r]?.[c]?.si) continue
+        const scalar = scalarOut(cell)
+        if (scalar !== undefined) ws.getCell(r + 1, c + 1).value = scalar
+      }
+    }
+
     for (const merge of sheet.mergeData ?? []) ws.mergeCells(rangeName(merge))
+    if (dynamic.size) dynamicCells.set(ws.id, dynamic)
   }
 
-  const buffer = await target.xlsx.writeBuffer()
-  return new Uint8Array(buffer as ArrayBuffer)
+  const buffer = (await target.xlsx.writeBuffer()) as ArrayBuffer
+  if (dynamicCells.size) return addDynamicArrayMetadata(buffer, dynamicCells)
+  return new Uint8Array(buffer)
 }
