@@ -144,6 +144,40 @@ async function whatIfExcel() {
   await save(zip, 'what-if-excel.xlsx')
 }
 
+/**
+ * .xls (BIFF8), .ods and .xlsb versions of one small workbook, written with SheetJS
+ * (no other writer for these formats is installed here; the same library reads them,
+ * so these test the conversion path, not SheetJS's own reader).
+ */
+async function legacyFormats() {
+  const XLSX = await import('xlsx')
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Item', 'Qty', 'Price', 'Total'],
+    ['Apples', 3, 0.5, null],
+    ['Pears', 4, 0.75, null],
+    ['Sum', null, null, null],
+  ])
+  ws.D2 = { t: 'n', f: 'B2*C2', v: 1.5 }
+  ws.D3 = { t: 'n', f: 'B3*C3', v: 3 }
+  ws.D4 = { t: 'n', f: 'SUM(D2:D3)', v: 4.5 }
+  ws.C2.z = '0.00'
+  ws['!merges'] = [{ s: { r: 5, c: 0 }, e: { r: 5, c: 2 } }]
+  ws.A6 = { t: 's', v: 'Merged note' }
+  ws['!ref'] = 'A1:D6'
+  ws['!cols'] = [{ wch: 14 }]
+  ws.A2.c = [{ a: 'Ana', t: 'Fresh stock' }]
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, ws, 'Stock')
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Second sheet', 42]]), 'Other')
+  book.Workbook = { Names: [{ Name: 'Prices', Ref: 'Stock!$C$2:$C$3' }] }
+  for (const [type, ext] of [['biff8', 'xls'], ['ods', 'ods'], ['xlsb', 'xlsb']]) {
+    const bytes = XLSX.write(book, { type: 'buffer', bookType: type })
+    writeFileSync(join(OUT, `legacy.${ext}`), bytes)
+    console.log(`legacy.${ext}: ${bytes.length} bytes`)
+  }
+}
+
 await threadedComments()
 await chartEx()
 await whatIfExcel()
+await legacyFormats()

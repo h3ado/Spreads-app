@@ -2,9 +2,11 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
-import { baseName, decodeFile, encodeFile, formatOf, type FileFormat } from '../io'
+import { baseName, decodeFile, encodeFile, FileReport, formatOf, PasswordRequiredError, WrongPasswordError, type FileFormat } from '../io'
+import { PasswordDialog } from '../io/ui/PasswordDialog'
+import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
-import { desktop, openFile, saveFile, saveFileAs, type FileRef } from './files'
+import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 
 interface DocumentState {
   name: string
@@ -32,6 +34,10 @@ export function App() {
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
   const [status, setStatus] = useState<Status>(null)
   const [exportOpen, setExportOpen] = useState(false)
+  // What the last import or export could not carry over exactly.
+  const [fileReport, setFileReport] = useState<FileReportView | null>(null)
+  // An encrypted file waiting for its password (held only while the dialog is open).
+  const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null } | null>(null)
   const docRef = useRef(doc)
   docRef.current = doc
 
@@ -77,7 +83,7 @@ export function App() {
   }, [])
 
   /** Snapshot of the open workbook in the requested file format. */
-  const snapshot = useCallback(async (format: FileFormat): Promise<Uint8Array> => {
+  const snapshot = useCallback(async (format: FileFormat, report?: FileReport): Promise<Uint8Array> => {
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
     await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
@@ -86,6 +92,7 @@ export function App() {
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
       // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
       spills: format === 'xlsx' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
+      report,
     })
   }, [])
 
@@ -95,21 +102,38 @@ export function App() {
     setStatus(null)
   }, [confirmDiscard, loadWorkbook])
 
-  const handleOpen = useCallback(async () => {
-    if (!confirmDiscard()) return
+  /** Decodes an opened file (with a password for encrypted workbooks) and shows it. */
+  const openDecoded = useCallback(async (file: OpenedFile, password?: string) => {
+    const fileReport = new FileReport()
     try {
-      const file = await openFile()
-      if (!file) return
-      const data = await decodeFile(file.name, file.bytes)
+      const data = await decodeFile(file.name, file.bytes, { report: fileReport, password })
+      setPasswordRequest(null)
       // Imported Excel and CSV files are never written back to: Save creates a native
       // file instead, so the original keeps anything this app cannot round-trip yet.
       const native = formatOf(file.name) === 'sheet'
       loadWorkbook(data, { name: baseName(file.name), ref: native ? file.ref : null })
       report('info', native ? `Opened ${file.name}` : `Imported ${file.name}`)
+      setFileReport(!native && !fileReport.isEmpty ? { title: `Imported ${file.name}`, items: fileReport.items } : null)
+    } catch (error) {
+      if (error instanceof PasswordRequiredError) setPasswordRequest({ file, error: null })
+      else if (error instanceof WrongPasswordError) setPasswordRequest({ file, error: 'That password is not correct. Try again.' })
+      else {
+        setPasswordRequest(null)
+        report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }, [loadWorkbook, report])
+
+  const handleOpen = useCallback(async () => {
+    if (!confirmDiscard()) return
+    try {
+      const file = await openFile()
+      if (!file) return
+      await openDecoded(file)
     } catch (error) {
       report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
     }
-  }, [confirmDiscard, loadWorkbook, report])
+  }, [confirmDiscard, openDecoded, report])
 
   const handleSaveAs = useCallback(async () => {
     try {
@@ -138,9 +162,13 @@ export function App() {
   const handleExport = useCallback(async (format: 'xlsx' | 'csv') => {
     setExportOpen(false)
     try {
-      const bytes = await snapshot(format)
+      const exportReport = new FileReport()
+      const bytes = await snapshot(format, exportReport)
       const saved = await saveFileAs(docRef.current.name, bytes, format)
-      if (saved) report('info', `Exported ${saved.name}`)
+      if (saved) {
+        report('info', `Exported ${saved.name}`)
+        setFileReport(exportReport.isEmpty ? null : { title: `Exported ${saved.name}`, items: exportReport.items })
+      }
     } catch (error) {
       report('error', `Could not export: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -227,6 +255,15 @@ export function App() {
         </div>
       </header>
       <main ref={containerRef} className="app-grid" />
+      {fileReport && <ReportPanel report={fileReport} onClose={() => setFileReport(null)} />}
+      {passwordRequest && (
+        <PasswordDialog
+          fileName={passwordRequest.file.name}
+          error={passwordRequest.error}
+          onSubmit={(password) => void openDecoded(passwordRequest.file, password)}
+          onCancel={() => setPasswordRequest(null)}
+        />
+      )}
     </div>
   )
 }
