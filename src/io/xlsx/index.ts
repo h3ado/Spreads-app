@@ -14,6 +14,7 @@ import { exportDrawings, importDrawings, setChartExporter, setChartImporter } fr
 import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportOutline, importOutline } from './outline'
 import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
+import { exportPrint, importPrint } from './print'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -75,6 +76,7 @@ const importSteps: ImportStep[] = [
   importFilters,
   importDrawings,
   importOutline,
+  importPrint,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -88,6 +90,7 @@ const exportSteps: ExportStep[] = [
   exportDrawings,
   exportOutline,
   exportProtection,
+  exportPrint,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
