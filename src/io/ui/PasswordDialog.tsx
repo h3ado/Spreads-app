@@ -6,8 +6,10 @@ import './io-ui.css'
  * component's state until it is handed to `onSubmit`, and is cleared when the
  * dialog closes; it is never stored, logged or sent anywhere.
  */
-export function PasswordDialog({ fileName, error, onSubmit, onCancel }: {
+export function PasswordDialog({ fileName, error, busy, onSubmit, onCancel }: {
   fileName: string
+  /** Decrypting: deriving the key takes a moment (100,000 rounds of hashing). */
+  busy: boolean
   /** Shown after a wrong password, so the user can try again. */
   error: string | null
   onSubmit: (password: string) => void
@@ -46,9 +48,10 @@ export function PasswordDialog({ fileName, error, onSubmit, onCancel }: {
           onChange={(event) => setPassword(event.target.value)}
         />
         {error && <p className="io-modal__error" role="alert">{error}</p>}
+        {busy && <p className="io-modal__busy" role="status">Decrypting…</p>}
         <div className="io-modal__actions">
           <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="submit" disabled={!password}>Open</button>
+          <button type="submit" disabled={!password || busy}>Open</button>
         </div>
       </form>
     </div>

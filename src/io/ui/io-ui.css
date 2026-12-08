@@ -115,6 +115,11 @@
   margin: 4px 0;
 }
 
+.io-modal__busy {
+  color: #57606a;
+  margin: 4px 0;
+}
+
 .io-modal__actions {
   display: flex;
   justify-content: flex-end;

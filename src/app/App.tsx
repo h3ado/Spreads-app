@@ -37,7 +37,7 @@ export function App() {
   // What the last import or export could not carry over exactly.
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
-  const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null } | null>(null)
+  const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null; busy?: boolean } | null>(null)
   const docRef = useRef(doc)
   docRef.current = doc
 
@@ -129,6 +129,7 @@ export function App() {
     try {
       const file = await openFile()
       if (!file) return
+      setFileReport(null)
       await openDecoded(file)
     } catch (error) {
       report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
@@ -260,7 +261,11 @@ export function App() {
         <PasswordDialog
           fileName={passwordRequest.file.name}
           error={passwordRequest.error}
-          onSubmit={(password) => void openDecoded(passwordRequest.file, password)}
+          busy={passwordRequest.busy ?? false}
+          onSubmit={(password) => {
+            setPasswordRequest({ file: passwordRequest.file, error: null, busy: true })
+            void openDecoded(passwordRequest.file, password)
+          }}
           onCancel={() => setPasswordRequest(null)}
         />
       )}

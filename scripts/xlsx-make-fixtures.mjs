@@ -177,7 +177,175 @@ async function legacyFormats() {
   }
 }
 
+// ---------------------------------------------------------------- encrypted packages
+
+/**
+ * A minimal [MS-CFB] writer (512-byte sectors, small streams in the mini stream),
+ * enough to wrap EncryptionInfo and EncryptedPackage. Excel also expects the
+ * \x06DataSpaces storage, which these test fixtures leave out: they exercise this
+ * app's reader only.
+ */
+function compoundFile(streams) {
+  const SECTOR = 512
+  const MINI = 64
+  const END = 0xfffffffe
+  const FREE = 0xffffffff
+  const pad = (bytes, size) => {
+    const out = Buffer.alloc(Math.ceil(bytes.length / size) * size)
+    bytes.copy(out)
+    return out
+  }
+  const small = streams.filter((s) => s.data.length < 4096)
+  const large = streams.filter((s) => s.data.length >= 4096)
+  // Mini stream and its FAT.
+  const miniParts = []
+  const miniFat = []
+  for (const s of small) {
+    s.miniStart = miniFat.length
+    const count = Math.ceil(s.data.length / MINI)
+    for (let i = 0; i < count; i++) miniFat.push(i === count - 1 ? END : s.miniStart + i + 1)
+    miniParts.push(pad(s.data, MINI))
+  }
+  const miniStream = Buffer.concat(miniParts)
+  const miniFatBytes = pad(Buffer.from(new Uint32Array(miniFat.length ? miniFat : []).buffer), SECTOR)
+  const sectorsOf = (n) => Math.ceil(n / SECTOR)
+  const dirSectors = 1
+  const miniFatSectors = miniFat.length ? sectorsOf(miniFat.length * 4) : 0
+  const miniStreamSectors = sectorsOf(miniStream.length)
+  const largeSectors = large.map((s) => sectorsOf(s.data.length))
+  const content = dirSectors + miniFatSectors + miniStreamSectors + largeSectors.reduce((a, b) => a + b, 0)
+  const fatSectors = Math.ceil(content / 127)
+  const fat = []
+  for (let i = 0; i < fatSectors; i++) fat.push(0xfffffffd)
+  const chain = (count) => {
+    const start = fat.length
+    for (let i = 0; i < count; i++) fat.push(i === count - 1 ? END : start + i + 1)
+    return start
+  }
+  const dirStart = chain(dirSectors)
+  const miniFatStart = miniFatSectors ? chain(miniFatSectors) : END
+  const miniStreamStart = miniStreamSectors ? chain(miniStreamSectors) : END
+  for (const [i, s] of large.entries()) s.start = chain(largeSectors[i])
+  while (fat.length % 128) fat.push(FREE)
+
+  const entry = (name, type, start, size, right = FREE, child = FREE) => {
+    const e = Buffer.alloc(128)
+    if (name) {
+      e.write(name, 0, 'utf16le')
+      e.writeUInt16LE((name.length + 1) * 2, 64)
+    }
+    e.writeUInt8(type, 66)
+    e.writeUInt8(1, 67)
+    e.writeUInt32LE(FREE, 68)
+    e.writeUInt32LE(right, 72)
+    e.writeUInt32LE(child, 76)
+    e.writeUInt32LE(start, 116)
+    e.writeUInt32LE(size, 120)
+    return e
+  }
+  const all = [...small, ...large]
+  const dir = Buffer.concat([
+    entry('Root Entry', 5, miniStreamStart, miniStream.length, FREE, 1),
+    ...all.map((s, i) => entry(s.name, 2, s.data.length < 4096 ? s.miniStart : s.start, s.data.length, i + 2 <= all.length ? i + 2 : FREE)),
+    ...Array.from({ length: 4 - 1 - all.length }, () => entry('', 0, 0, 0)),
+  ])
+  const header = Buffer.alloc(512)
+  Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).copy(header)
+  header.writeUInt16LE(0x3e, 24)
+  header.writeUInt16LE(3, 26)
+  header.writeUInt16LE(0xfffe, 28)
+  header.writeUInt16LE(9, 30)
+  header.writeUInt16LE(6, 32)
+  header.writeUInt32LE(fatSectors, 44)
+  header.writeUInt32LE(dirStart, 48)
+  header.writeUInt32LE(4096, 56)
+  header.writeUInt32LE(miniFatStart, 60)
+  header.writeUInt32LE(miniFatSectors, 64)
+  header.writeUInt32LE(END, 68)
+  for (let i = 0; i < 109; i++) header.writeUInt32LE(i < fatSectors ? i : FREE, 76 + i * 4)
+  return Buffer.concat([
+    header,
+    Buffer.from(new Uint32Array(fat).buffer),
+    pad(dir, SECTOR),
+    miniFatSectors ? miniFatBytes : Buffer.alloc(0),
+    pad(miniStream, SECTOR),
+    ...large.map((s) => pad(s.data, SECTOR)),
+  ])
+}
+
+const { createCipheriv, createHash, randomBytes } = await import('node:crypto')
+
+function cipher(algorithm, key, iv, data) {
+  const c = createCipheriv(algorithm, key, iv)
+  c.setAutoPadding(false)
+  return Buffer.concat([c.update(data), c.final()])
+}
+
+const padTo = (bytes, size) => Buffer.concat([bytes, Buffer.alloc((size - (bytes.length % size)) % size)])
+
+/** Agile encryption (AES-256, SHA-512, 100,000 spins), as Excel 2010+ writes it. */
+function agileEncrypt(plain, password) {
+  const sha = (...parts) => createHash('sha512').update(Buffer.concat(parts)).digest()
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
+  const keySalt = randomBytes(16)
+  const passwordSalt = randomBytes(16)
+  const key = randomBytes(32)
+  let h = sha(passwordSalt, Buffer.from(password, 'utf16le'))
+  for (let i = 0; i < 100000; i++) h = sha(u32(i), h)
+  const derive = (block) => sha(h, Buffer.from(block)).subarray(0, 32)
+  const verifier = randomBytes(16)
+  const encryptedVerifierHashInput = cipher('aes-256-cbc', derive([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79]), passwordSalt, verifier)
+  const encryptedVerifierHashValue = cipher('aes-256-cbc', derive([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e]), passwordSalt, sha(verifier))
+  const encryptedKeyValue = cipher('aes-256-cbc', derive([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6]), passwordSalt, key)
+  const segments = []
+  for (let i = 0, at = 0; at < plain.length; i++, at += 4096) {
+    const iv = sha(keySalt, u32(i)).subarray(0, 16)
+    segments.push(cipher('aes-256-cbc', key, iv, padTo(plain.subarray(at, at + 4096), 16)))
+  }
+  const size = Buffer.alloc(8)
+  size.writeBigUInt64LE(BigInt(plain.length))
+  const b64 = (b) => b.toString('base64')
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<encryption xmlns="http://schemas.microsoft.com/office/2006/encryption" xmlns:p="http://schemas.microsoft.com/office/2006/keyEncryptor/password" xmlns:c="http://schemas.microsoft.com/office/2006/keyEncryptor/certificate"><keyData saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="${b64(keySalt)}"/><dataIntegrity encryptedHmacKey="${b64(Buffer.alloc(64))}" encryptedHmacValue="${b64(Buffer.alloc(64))}"/><keyEncryptors><keyEncryptor uri="http://schemas.microsoft.com/office/2006/keyEncryptor/password"><p:encryptedKey spinCount="100000" saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="${b64(passwordSalt)}" encryptedVerifierHashInput="${b64(encryptedVerifierHashInput)}" encryptedVerifierHashValue="${b64(encryptedVerifierHashValue)}" encryptedKeyValue="${b64(encryptedKeyValue)}"/></keyEncryptor></keyEncryptors></encryption>`
+  const info = Buffer.concat([Buffer.from([4, 0, 4, 0, 0x40, 0, 0, 0]), Buffer.from(xml, 'utf8')])
+  return compoundFile([{ name: 'EncryptionInfo', data: info }, { name: 'EncryptedPackage', data: Buffer.concat([size, ...segments]) }])
+}
+
+/** Standard encryption (AES-128 ECB, SHA-1, 50,000 spins), as Excel 2007 writes it. */
+function standardEncrypt(plain, password) {
+  const sha1 = (...parts) => createHash('sha1').update(Buffer.concat(parts)).digest()
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
+  const salt = randomBytes(16)
+  let h = sha1(salt, Buffer.from(password, 'utf16le'))
+  for (let i = 0; i < 50000; i++) h = sha1(u32(i), h)
+  h = sha1(h, u32(0))
+  const x = (fill) => { const b = Buffer.alloc(64, fill); for (let i = 0; i < 20; i++) b[i] ^= h[i]; return sha1(b) }
+  const key = Buffer.concat([x(0x36), x(0x5c)]).subarray(0, 16)
+  const verifier = randomBytes(16)
+  const encryptedVerifier = cipher('aes-128-ecb', key, null, verifier)
+  const encryptedVerifierHash = cipher('aes-128-ecb', key, null, padTo(sha1(verifier), 16))
+  const csp = Buffer.from('Microsoft Enhanced RSA and AES Cryptographic Provider\0', 'utf16le')
+  const header = Buffer.alloc(32)
+  ;[0x24, 0, 0x660e, 0x8004, 128, 0x18, 0, 0].forEach((v, i) => header.writeUInt32LE(v, i * 4))
+  const prefix = Buffer.alloc(12)
+  prefix.writeUInt16LE(3, 0)
+  prefix.writeUInt16LE(2, 2)
+  prefix.writeUInt32LE(0x24, 4)
+  prefix.writeUInt32LE(header.length + csp.length, 8)
+  const info = Buffer.concat([prefix, header, csp, u32(16), salt, encryptedVerifier, u32(20), encryptedVerifierHash])
+  const size = Buffer.alloc(8)
+  size.writeBigUInt64LE(BigInt(plain.length))
+  return compoundFile([{ name: 'EncryptionInfo', data: info }, { name: 'EncryptedPackage', data: Buffer.concat([size, cipher('aes-128-ecb', key, null, padTo(plain, 16))]) }])
+}
+
+function encrypted() {
+  const plain = readFileSync(join(OUT, 'rich-text.xlsx'))
+  writeFileSync(join(OUT, 'encrypted-agile.xlsx'), agileEncrypt(plain, 'Fixture-Pass-2026'))
+  writeFileSync(join(OUT, 'encrypted-standard.xlsx'), standardEncrypt(plain, 'Fixture-Pass-2026'))
+  console.log('encrypted-agile.xlsx, encrypted-standard.xlsx (password Fixture-Pass-2026)')
+}
+
 await threadedComments()
 await chartEx()
 await whatIfExcel()
 await legacyFormats()
+encrypted()

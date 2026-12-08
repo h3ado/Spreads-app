@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FIXTURES, importFixture, roundTrip } from './helpers'
 
-const names = readdirSync(FIXTURES).filter((name) => /\.(xlsx|xlsm)$/.test(name))
+const names = readdirSync(FIXTURES).filter((name) => /\.(xlsx|xlsm)$/.test(name) && !name.startsWith('encrypted'))
 
 describe('every fixture', () => {
   it.each(names)('%s imports, exports and imports again', async (name) => {
