@@ -153,7 +153,8 @@ export class CalcController {
       this.warned = false
     } else if (!this.warned) {
       this.warned = true
-      notify(this.engine, CIRCULAR_WARNING, 'warning')
+      // Longer than an ordinary note: this is the one warning the user gets for the loop.
+      this.engine.univerAPI.showMessage({ content: CIRCULAR_WARNING, type: 'warning' as never, duration: 10_000 })
     }
     this.render()
     for (const listener of [...this.listeners]) listener()

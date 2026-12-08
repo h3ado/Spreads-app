@@ -65,12 +65,24 @@ export class SheetOverlay {
     )
     window.addEventListener('resize', schedule)
     this.disposables.push({ dispose: () => window.removeEventListener('resize', schedule) })
-    for (const type of ['click', 'dblclick', 'mousemove'] as const) {
-      // Capture phase on the document: the canvas stops propagation of its own pointer handling.
-      const listener = (event: MouseEvent) => this.onMouse(type, event)
+    // Capture phase on the document, so a painter can take an event before the grid acts on it.
+    const listen = <K extends 'click' | 'dblclick' | 'mousemove' | 'pointerdown' | 'pointerup' | 'mouseup'>(type: K, listener: (event: DocumentEventMap[K]) => void) => {
       document.addEventListener(type, listener, true)
       this.disposables.push({ dispose: () => document.removeEventListener(type, listener, true) })
     }
+    listen('click', (event) => (this.swallowing() ? stop(event) : this.onMouse('click', event)))
+    listen('mousemove', (event) => this.onMouse('mousemove', event))
+    // A double-click is recognised on its second press: Univer starts editing the cell from the
+    // pointer events of that press, before any `dblclick` event exists to be stopped.
+    listen('pointerdown', (event) => {
+      const now = performance.now()
+      const second = now - this.lastPress.time < 450 && Math.hypot(event.clientX - this.lastPress.x, event.clientY - this.lastPress.y) < 6
+      this.lastPress = { time: second ? 0 : now, x: event.clientX, y: event.clientY }
+      if (second && event.button === 0 && this.onMouse('dblclick', event)) this.swallowUntil = now + 300
+    })
+    for (const type of ['pointerup', 'mouseup', 'dblclick'] as const) listen(type, (event) => {
+      if (this.swallowing()) stop(event)
+    })
   }
 
   add(painter: Painter): IDisposable {
@@ -205,24 +217,36 @@ export class SheetOverlay {
     this.stats.lastMs = performance.now() - started
   }
 
-  private onMouse(type: 'click' | 'dblclick' | 'mousemove', event: MouseEvent): void {
+  /** The rest of a double-click that a painter took: its release, and the click and dblclick the browser derives from it. */
+  private swallowing(): boolean {
+    return performance.now() < this.swallowUntil
+  }
+
+  private lastPress = { time: 0, x: 0, y: 0 }
+  private swallowUntil = 0
+
+  /** Offers a mouse event on the grid to the painters. True if one of them used it (the event is then stopped). */
+  private onMouse(type: 'click' | 'dblclick' | 'mousemove', event: MouseEvent): boolean {
     const frame = this.lastFrame
     const surface = this.host ? this.surface() : null
-    if (!frame || !surface || !this.painters.some((painter) => painter.hit)) return
+    if (!frame || !surface || !this.painters.some((painter) => painter.hit)) return false
     // Only events aimed at the grid itself, not at a dialog or menu that happens to be above it.
-    if (event.target !== surface.canvas) return
+    if (event.target !== surface.canvas) return false
     const rect = surface.canvas.getBoundingClientRect()
     const point = { x: event.clientX - rect.left, y: event.clientY - rect.top }
     for (const painter of this.painters) {
       if (painter.hit?.(type === 'mousemove' ? 'move' : type, point, frame, event)) {
-        if (type !== 'mousemove') {
-          event.preventDefault()
-          event.stopPropagation()
-        }
-        return
+        if (type !== 'mousemove') stop(event)
+        return true
       }
     }
+    return false
   }
+}
+
+function stop(event: Event): void {
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 /** First index whose far edge is past `pixel`, by bisection over a monotonic edge function. */

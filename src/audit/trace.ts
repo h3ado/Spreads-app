@@ -497,6 +497,8 @@ export class TraceController implements Painter {
 
   /** Arrows left undrawn in the last frame because more than MAX_DRAWN crossed the view. */
   private skipped = 0
+  /** The arrow whose head the last double-click went to; the next one on it goes to its source. */
+  private lastJump = ''
 
   hit(type: 'click' | 'dblclick' | 'move', point: Point): boolean {
     if (type === 'move' || !this.drawn.length) return false
@@ -508,11 +510,15 @@ export class TraceController implements Painter {
         return true
       }
       if (item.arrow && type === 'dblclick' && onLine) {
-        // Double-clicking an arrow goes to its other end, as in Excel.
-        const here = activeCell(this.engine)
-        const atTarget = !!here && here.sheetId === item.arrow.to.sheetId && here.row === item.arrow.to.row && here.column === item.arrow.to.column
-        if (atTarget && !contains(item.arrow.from, item.arrow.to)) selectRanges(this.engine, [item.arrow.from])
-        else goTo(this.engine, item.arrow.to)
+        // Double-clicking an arrow goes to one end, and again to the other, as in Excel. The first
+        // click of the double-click has already moved the selection to whatever cell is under the
+        // arrow, so "the other end" is remembered rather than read from the selection.
+        const { from, to } = item.arrow
+        const key = `${from.sheetId}!${from.startRow},${from.startColumn},${from.endRow},${from.endColumn}>${cellKey(to)}`
+        const toSource = this.lastJump === key && !contains(from, to)
+        this.lastJump = toSource ? '' : key
+        if (toSource) selectRanges(this.engine, [from])
+        else goTo(this.engine, to)
         return true
       }
     }

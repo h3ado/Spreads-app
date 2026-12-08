@@ -409,7 +409,6 @@ export function quoteSheet(name: string): string {
  * The formula with every reference written relative to the cell that holds it
  * (R1C1 notation), so two formulas that "do the same thing" in different cells
  * compare equal. Text outside references is upper-cased and whitespace dropped.
- * Null when the text cannot be tokenized into anything meaningful.
  */
 export function toRelativeForm(formula: string, row: number, column: number): string {
   let out = ''
