@@ -123,6 +123,10 @@ export const arrays: ParityCase[] = [
   c('=MINVERSE({4,7;2,6})', [[0.6, -0.7], [-0.2, 0.4]]),
   c('=FREQUENCY({79,85,78,85,50,81,95,88,97},{70,79,89})', [[1], [2], [4], [2]]),
 
+  // --- The spill-range operator ---
+  c('=SUM(AE2#)', 6), // AE2 holds =SEQUENCE(3)
+  c('=ROWS(AE2#)', 3),
+
   // --- Grouping (see docs/function-coverage.md: label text is not verified against Excel) ---
   c('=GROUPBY(B2:B8,C2:C8,SUM)', [['East', 55], ['North', 8], ['West', 50], ['Total', 113]]),
   c('=GROUPBY(A2:A8,C2:C8,AVERAGE,,0)', [['Apple', 7.5], ['Banana', 25], ['Cherry', 20], ['Date', 8]]),

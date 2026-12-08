@@ -65,4 +65,6 @@ export const FIXTURE: Record<string, CellValue> = {
   X1: 'Region', X2: 'East', Y1: 'Product', Y2: 'Date',
   // Text and mixed content.
   AB2: 'apple', AB3: '', AB4: 'Cherry', AC2: 10, AC3: 'text', AC4: true,
+  // A formula that spills over AE2:AE4, for the spill-range operator.
+  AE2: '=SEQUENCE(3)',
 }

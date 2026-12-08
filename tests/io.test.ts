@@ -1,9 +1,17 @@
 import type { IWorkbookData } from '@univerjs/presets'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
+import { readSpills } from '../src/functions/spills'
 import { columnIndex, columnName, parseRange, rangeName } from '../src/io/a1'
 import { csvToWorkbook, formatCsv, parseCsv, sheetToCsv } from '../src/io/csv'
 import { decodeFile, encodeFile, formatOf } from '../src/io/index'
 import { addFormulaPrefixes, stripFormulaPrefixes } from '../src/io/xlsx'
+import { createHeadlessEngine } from './parity/engine'
 
 function sampleWorkbook(): IWorkbookData {
   return {
@@ -110,6 +118,55 @@ describe('formula prefixes', () => {
   })
 })
 
+describe('LET and LAMBDA parameter names', () => {
+  it('prefixes parameter names wherever they are in scope', () => {
+    expect(addFormulaPrefixes('LET(x,2,x*3)')).toBe('_xlfn.LET(_xlpm.x,2,_xlpm.x*3)')
+    expect(addFormulaPrefixes('LET(rate,0.1,years,2,100*(1+rate)^years)')).toBe('_xlfn.LET(_xlpm.rate,0.1,_xlpm.years,2,100*(1+_xlpm.rate)^_xlpm.years)')
+    expect(addFormulaPrefixes('LAMBDA(a,b,a*b)(3,4)')).toBe('_xlfn.LAMBDA(_xlpm.a,_xlpm.b,_xlpm.a*_xlpm.b)(3,4)')
+    expect(addFormulaPrefixes('MAP(A1:A3,LAMBDA(v,v*2))')).toBe('_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.v,_xlpm.v*2))')
+  })
+
+  it('handles nesting: inner scopes, outer names used inside, and a named LAMBDA being called', () => {
+    expect(addFormulaPrefixes('LAMBDA(a,LAMBDA(b,a+b))(1)(2)')).toBe('_xlfn.LAMBDA(_xlpm.a,_xlfn.LAMBDA(_xlpm.b,_xlpm.a+_xlpm.b))(1)(2)')
+    expect(addFormulaPrefixes('LET(k,3,BYROW(A1:B2,LAMBDA(r,SUM(r)*k)))')).toBe('_xlfn.LET(_xlpm.k,3,_xlfn.BYROW(A1:B2,_xlfn.LAMBDA(_xlpm.r,SUM(_xlpm.r)*_xlpm.k)))')
+    expect(addFormulaPrefixes('LET(f,LAMBDA(a,a*2),f(5))')).toBe('_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2),_xlpm.f(5))')
+    expect(addFormulaPrefixes('LET(x,1,LET(y,x+1,x*y))')).toBe('_xlfn.LET(_xlpm.x,1,_xlfn.LET(_xlpm.y,_xlpm.x+1,_xlpm.x*_xlpm.y))')
+  })
+
+  it('leaves the same word alone outside the scope, in quotes, and as a sheet name', () => {
+    expect(addFormulaPrefixes('LET(x,1,x+1)+x')).toBe('_xlfn.LET(_xlpm.x,1,_xlpm.x+1)+x')
+    expect(addFormulaPrefixes('LET(x,"x",x&"x, x")')).toBe('_xlfn.LET(_xlpm.x,"x",_xlpm.x&"x, x")')
+    expect(addFormulaPrefixes('LET(tax,0.2,tax!A1*tax)')).toBe('_xlfn.LET(_xlpm.tax,0.2,tax!A1*_xlpm.tax)')
+    expect(addFormulaPrefixes("LET(x,'x y'!A1,x)")).toBe("_xlfn.LET(_xlpm.x,'x y'!A1,_xlpm.x)")
+    expect(addFormulaPrefixes('SUM(x,y)')).toBe('SUM(x,y)')
+  })
+
+  it('is not confused by array constants, numbers in scientific notation or values that are not names', () => {
+    expect(addFormulaPrefixes('LET(a,{1,2;3,4},SUM(a))')).toBe('_xlfn.LET(_xlpm.a,{1,2;3,4},SUM(_xlpm.a))')
+    expect(addFormulaPrefixes('LET(e,1E5,e+2E3)')).toBe('_xlfn.LET(_xlpm.e,1E5,_xlpm.e+2E3)')
+    expect(addFormulaPrefixes('LET(x,A1+1,x)')).toBe('_xlfn.LET(_xlpm.x,A1+1,_xlpm.x)')
+    // The last argument of LAMBDA is its body, never a parameter.
+    expect(addFormulaPrefixes('LAMBDA(x,y)')).toBe('_xlfn.LAMBDA(_xlpm.x,y)')
+  })
+
+  it('is case-insensitive like Excel names, and round-trips', () => {
+    expect(addFormulaPrefixes('LET(Rate,0.1,rate*2)')).toBe('_xlfn.LET(_xlpm.Rate,0.1,_xlpm.rate*2)')
+    for (const formula of ['LET(x,2,x*3)', 'LAMBDA(a,LAMBDA(b,a+b))(1)(2)', 'LET(f,LAMBDA(a,a*2),f(5))', 'REDUCE(0,A1:A3,LAMBDA(acc,v,acc+v))']) {
+      expect(stripFormulaPrefixes(addFormulaPrefixes(formula))).toBe(formula)
+    }
+    // Already-stored text is left as it is.
+    expect(addFormulaPrefixes('_xlfn.LET(_xlpm.x,2,_xlpm.x*3)')).toBe('_xlfn.LET(_xlpm.x,2,_xlpm.x*3)')
+  })
+
+  it('stores the spill operator and implicit intersection as the helper functions Excel uses', () => {
+    expect(addFormulaPrefixes('SUM(D1#)')).toBe('SUM(_xlfn.ANCHORARRAY(D1))')
+    expect(addFormulaPrefixes('SUM(Data!$D$1#)+"D1#"')).toBe('SUM(_xlfn.ANCHORARRAY(Data!$D$1))+"D1#"')
+    expect(stripFormulaPrefixes('SUM(_xlfn.ANCHORARRAY(D1))')).toBe('SUM(D1#)')
+    expect(stripFormulaPrefixes('_xlfn.SINGLE(A1:A5)+_xlfn.SINGLE(_xlfn.ANCHORARRAY(D1))')).toBe('@A1:A5+@D1#')
+    expect(addFormulaPrefixes('IF(A1=#N/A,#REF!,1)')).toBe('IF(A1=#N/A,#REF!,1)')
+  })
+})
+
 describe('file formats', () => {
   it('recognises file types by extension', () => {
     expect(formatOf('Budget.XLSX')).toBe('xlsx')
@@ -176,5 +233,178 @@ describe('file formats', () => {
     const bytes = await encodeFile('xlsx', wb, { resolveFormula: (_sheet, row, column) => (row === 4 && column === 1 ? '=B4-1' : null) })
     const back = await decodeFile('x.xlsx', bytes)
     expect(back.sheets![back.sheetOrder![0]]!.cellData![4][1]).toMatchObject({ f: '=B4-1', v: 5 })
+  })
+})
+
+describe('dynamic-array formulas in xlsx', () => {
+  /** A1:A5 = 10..50, D1 filters the values above 25 and spills over D1:D3, F1 is an ordinary formula. */
+  function spillWorkbook(): IWorkbookData {
+    return {
+      id: 'wb',
+      name: 'Spill',
+      appVersion: '1',
+      locale: 'enUS',
+      sheetOrder: ['s1'],
+      styles: {},
+      sheets: {
+        s1: {
+          id: 's1',
+          name: 'Data',
+          cellData: {
+            0: { 0: { v: 10, t: 2 }, 3: { f: '=FILTER(A1:A5,A1:A5>25)', v: 30, t: 2 }, 5: { f: '=SUM(A1:A5)', v: 150, t: 2 }, 7: { f: '=LET(x,2,x*3)', v: 6, t: 2 } },
+            1: { 0: { v: 20, t: 2 } },
+            2: { 0: { v: 30, t: 2 } },
+            3: { 0: { v: 40, t: 2 } },
+            4: { 0: { v: 50, t: 2 }, 5: { f: '=UNIQUE(A5)', v: 50, t: 2 } },
+          },
+        },
+      },
+    } as unknown as IWorkbookData
+  }
+  const spills = {
+    s1: {
+      ranges: { 0: { 3: { startRow: 0, endRow: 2, startColumn: 3, endColumn: 3 } } },
+      cells: { 0: { 3: { v: 30, t: 2 } }, 1: { 3: { v: 40, t: 2 } }, 2: { 3: { v: 50, t: 2 } } },
+    },
+  }
+  const unzip = async (bytes: Uint8Array) => {
+    const zip = await JSZip.loadAsync(bytes)
+    return (path: string) => zip.file(path)!.async('string')
+  }
+
+  it('writes the cell metadata Excel needs to spill the formula', async () => {
+    const read = await unzip(await encodeFile('xlsx', spillWorkbook(), { spills }))
+    const sheet = await read('xl/worksheets/sheet1.xml')
+    // The formula cell: flagged dynamic, formula stored once over its spill range, cached first value.
+    expect(sheet).toMatch(/<c r="D1" cm="1"[^>]*><f t="array" ref="D1:D3">_xlfn\._xlws\.FILTER\(A1:A5,A1:A5&gt;25\)<\/f><v>30<\/v><\/c>/)
+    // The cells it spills into: plain cached values, no formula.
+    expect(sheet).toMatch(/<c r="D2"[^>]*><v>40<\/v><\/c>/)
+    expect(sheet).toMatch(/<c r="D3"[^>]*><v>50<\/v><\/c>/)
+    // An ordinary formula stays ordinary.
+    expect(sheet).toMatch(/<c r="F1"[^>]*><f>SUM\(A1:A5\)<\/f>/)
+    expect(sheet).not.toMatch(/<c r="F1"[^>]* cm=/)
+    expect(sheet).toMatch(/<c r="H1"[^>]*><f>_xlfn\.LET\(_xlpm\.x,2,_xlpm\.x\*3\)<\/f>/)
+    // A spilling function that currently fills one cell is still dynamic, so it can grow in Excel.
+    expect(sheet).toMatch(/<c r="F5" cm="1"[^>]*><f t="array" ref="F5">_xlfn\.UNIQUE\(A5\)<\/f>/)
+
+    const metadata = await read('xl/metadata.xml')
+    expect(metadata).toContain('<metadataType name="XLDAPR"')
+    expect(metadata).toContain('<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>')
+    expect(metadata).toContain('<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>')
+    expect(await read('[Content_Types].xml')).toContain('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>')
+    const rels = await read('xl/_rels/workbook.xml.rels')
+    expect(rels).toMatch(/<Relationship Id="rId\d+" Type="http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/relationships\/sheetMetadata" Target="metadata\.xml"\/>/)
+    // Relationship ids must stay unique.
+    const ids = [...rels.matchAll(/Id="(rId\d+)"/g)].map((match) => match[1])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('adds no metadata when nothing spills', async () => {
+    const zip = await JSZip.loadAsync(await encodeFile('xlsx', sampleWorkbook()))
+    expect(zip.file('xl/metadata.xml')).toBeNull()
+  })
+
+  it('reads the formula back without the spilled values, which would block the spill', async () => {
+    const back = await decodeFile('x.xlsx', await encodeFile('xlsx', spillWorkbook(), { spills }))
+    const cells = back.sheets![back.sheetOrder![0]]!.cellData!
+    // No cached value on a formula that spills over several cells: the engine recalculates
+    // formulas that arrive without one, which is what fills the spill range on load.
+    expect(cells[0][3]).toEqual({ f: '=FILTER(A1:A5,A1:A5>25)' })
+    expect(cells[1]?.[3]).toBeUndefined()
+    expect(cells[2]?.[3]).toBeUndefined()
+    expect(cells[0][5]).toMatchObject({ f: '=SUM(A1:A5)', v: 150 })
+    expect(cells[0][7]).toMatchObject({ f: '=LET(x,2,x*3)', v: 6 })
+    expect(cells[4][5]).toMatchObject({ f: '=UNIQUE(A5)', v: 50 })
+    expect(cells[1][0]).toMatchObject({ v: 20 })
+  })
+
+  it('reads a legacy (Ctrl+Shift+Enter) array formula the same way, keeping styles in its range', async () => {
+    const source = new ExcelJS.Workbook()
+    const ws = source.addWorksheet('Legacy')
+    ws.getCell('A1').value = 1
+    ws.getCell('A2').value = 2
+    ws.getCell('B1').value = { formula: 'A1:A2*2', result: 2, shareType: 'array', ref: 'B1:B2' } as unknown as ExcelJS.CellValue
+    ws.getCell('B2').value = 4
+    ws.getCell('B2').font = { bold: true }
+    // A single-cell array formula covers nothing but itself.
+    ws.getCell('C1').value = { formula: 'SUM(A1:A2*2)', result: 6, shareType: 'array', ref: 'C1' } as unknown as ExcelJS.CellValue
+    const back = await decodeFile('legacy.xlsx', new Uint8Array((await source.xlsx.writeBuffer()) as ArrayBuffer))
+    const cells = back.sheets![back.sheetOrder![0]]!.cellData!
+    expect(cells[0][1]).toEqual({ f: '=A1:A2*2' })
+    expect(cells[1][1].v).toBeUndefined()
+    expect(back.styles![cells[1][1].s as string]).toMatchObject({ bl: 1 })
+    expect(cells[0][2]).toMatchObject({ f: '=SUM(A1:A2*2)', v: 6 })
+  })
+
+  it('round-trips through the real engine: spill ranges out, formulas that spill again in', async () => {
+    const first = createHeadlessEngine()
+    let bytes: Uint8Array
+    try {
+      await first.set({
+        A1: 10, A2: 20, A3: 30, A4: 40, A5: 50,
+        D1: '=FILTER(A1:A5,A1:A5>25)',
+        F1: '=SEQUENCE(2,2)',
+        I1: '=LET(k,2,MAP(A1:A3,LAMBDA(v,v*k)))',
+        K1: '=SUM(A1:A5)',
+      })
+      const collected = readSpills(first.univerAPI)
+      expect(collected.s1.ranges[0][3]).toMatchObject({ startRow: 0, endRow: 2, startColumn: 3, endColumn: 3 })
+      bytes = await encodeFile('xlsx', first.snapshot(), { spills: collected })
+    } finally {
+      first.dispose()
+    }
+
+    const sheet = await (await unzip(bytes))('xl/worksheets/sheet1.xml')
+    expect(sheet).toMatch(/<c r="D1" cm="1"[^>]*><f t="array" ref="D1:D3">/)
+    expect(sheet).toMatch(/<c r="F1" cm="1"[^>]*><f t="array" ref="F1:G2">_xlfn\.SEQUENCE\(2,2\)<\/f><v>1<\/v>/)
+    expect(sheet).toMatch(/<c r="G2"[^>]*><v>4<\/v>/)
+    expect(sheet).toMatch(/<c r="I1" cm="1"[^>]*><f t="array" ref="I1:I3">_xlfn\.LET\(_xlpm\.k,2,_xlfn\.MAP\(A1:A3,_xlfn\.LAMBDA\(_xlpm\.v,_xlpm\.v\*_xlpm\.k\)\)\)<\/f>/)
+    expect(sheet).not.toMatch(/<c r="K1"[^>]* cm=/)
+
+    const imported = await decodeFile('x.xlsx', bytes)
+    const second = createHeadlessEngine({ workbook: { ...imported, id: 'again' } })
+    try {
+      // An edit to an unrelated cell: the spills must come from the load itself, not from this.
+      await second.set({ P1: 1 })
+      expect(second.getRange('D1:D4')).toEqual([[30], [40], [50], [null]])
+      expect(second.getRange('F1:G2')).toEqual([[1, 2], [3, 4]])
+      expect(second.getRange('I1:I3')).toEqual([[20], [40], [60]])
+      expect(second.get('K1')).toBe(150)
+    } finally {
+      second.dispose()
+    }
+  })
+
+  const python = spawnSync('python3', ['-I', '-c', 'import openpyxl'], { stdio: 'ignore' })
+  it.skipIf(python.status !== 0)('produces a file an independent reader (openpyxl) accepts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'spreadsheet-xlsx-'))
+    try {
+      const path = join(dir, 'spill.xlsx')
+      writeFileSync(path, await encodeFile('xlsx', spillWorkbook(), { spills }))
+      const script = [
+        'import json, sys, openpyxl',
+        'formulas = openpyxl.load_workbook(sys.argv[1])["Data"]',
+        'values = openpyxl.load_workbook(sys.argv[1], data_only=True)["Data"]',
+        'd1 = formulas["D1"].value',
+        'print(json.dumps({',
+        '  "type": type(d1).__name__, "ref": d1.ref, "text": d1.text,',
+        '  "f1": formulas["F1"].value, "h1": formulas["H1"].value,',
+        '  "cached": [values["D1"].value, values["D2"].value, values["D3"].value, values["F1"].value],',
+        '  "a": [values.cell(row=r, column=1).value for r in range(1, 6)],',
+        '}))',
+      ].join('\n')
+      const result = JSON.parse(execFileSync('python3', ['-I', '-c', script, path], { encoding: 'utf8' }))
+      expect(result).toEqual({
+        type: 'ArrayFormula',
+        ref: 'D1:D3',
+        text: '=_xlfn._xlws.FILTER(A1:A5,A1:A5>25)',
+        f1: '=SUM(A1:A5)',
+        h1: '=_xlfn.LET(_xlpm.x,2,_xlpm.x*3)',
+        cached: [30, 40, 50, 150],
+        a: [10, 20, 30, 40, 50],
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

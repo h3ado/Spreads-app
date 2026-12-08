@@ -1,6 +1,7 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readSpills } from '../functions/spills'
 import { baseName, decodeFile, encodeFile, formatOf, type FileFormat } from '../io'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef } from './files'
@@ -83,6 +84,8 @@ export function App() {
     return encodeFile(format, workbook.save(), {
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
+      // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
+      spills: format === 'xlsx' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
     })
   }, [])
 

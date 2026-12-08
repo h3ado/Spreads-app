@@ -162,10 +162,12 @@ Found by the parity suite (`tests/parity/`), which keeps each of these as an exp
 | `=LAMBDA(a,LAMBDA(b,a+b))(1)(2)` | 3 | #VALUE! | A LAMBDA that returns a LAMBDA (currying) cannot be called twice in a row. |
 | `=SUM(LAMBDA(x,x*{1,2,3})(2))` | 12 | #VALUE! | A LAMBDA called on the spot that returns an array does not pass the array on to an enclosing function. |
 | `=LAMBDA(x,y,IF(ISOMITTED(y),x,x+y))(5)` | 5 | #VALUE! | Univer's LAMBDA rejects a call with fewer arguments than parameters before the body runs. Passing the argument empty, (5,), works and ISOMITTED is TRUE for it. |
+| `=SUM(AE2#)` | 6 | #VALUE! | The spill-range operator (AE2# meaning everything AE2 spills) is not supported inside a function by Univer's parser. Files keep it on import and export (as _xlfn.ANCHORARRAY). |
+| `=ROWS(AE2#)` | 3 | #VALUE! | Same cause: the spill-range operator. |
 | `=SUM(C2:C4 D5:D6)` | #NULL! | #REF! | The intersection (space) operator on ranges that do not intersect gives #REF! instead of #NULL!. Still an error, of a different kind. |
 | `=IF("",1,2)` | #VALUE! | 2 | IF treats text that is not TRUE or FALSE as false instead of raising #VALUE!. IF is evaluated by the interpreter itself, not by a replaceable function. |
 
-The parity suite has 901 cases with Excel's documented or closed-form results; 892 match
+The parity suite has 903 cases with Excel's documented or closed-form results; 892 match
 (relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows
 what stock Univer gets wrong without the corrections in `src/functions`.
 
