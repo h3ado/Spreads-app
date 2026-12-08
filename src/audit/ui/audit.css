@@ -1,0 +1,499 @@
+/* Formula auditing. Sized and coloured to sit inside Univer's own dialogs and side panel: 13px text, neutral greys, one accent blue. */
+
+/* ---- the layer over the grid: tracer arrows and error indicators ---- */
+
+.au-overlay {
+  position: absolute;
+  /* Univer's sheet canvas sits at z-index 8 in the same stacking context and is transparent between
+     cells: anything lower shows through the grid but disappears behind a filled cell. */
+  z-index: 9;
+  overflow: hidden;
+  /* The grid underneath must behave as if the layer were not there. */
+  pointer-events: none;
+}
+
+.au-arrow {
+  stroke-width: 1.4;
+  fill: none;
+}
+
+.au-arrow--dashed {
+  stroke-dasharray: 5 3;
+}
+
+.au-range {
+  fill: rgba(47, 91, 216, 0.04);
+  stroke-width: 1.2;
+}
+
+.au-sheet-icon rect {
+  fill: #fff;
+  stroke: #202124;
+  stroke-width: 1;
+}
+
+.au-sheet-icon path {
+  fill: none;
+  stroke: #202124;
+  stroke-width: 0.7;
+}
+
+.au-flag {
+  fill: #1e8e3e;
+}
+
+.au-flag--model {
+  fill: #b06000;
+}
+
+/* The button that appears beside a flagged cell, and its menu. */
+.au-flag-button {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font: 700 12px/1 system-ui, sans-serif;
+  color: #7a4f00;
+  background: #fff8e1;
+  border: 1px solid #e0b252;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.au-flag-button:focus-visible {
+  outline: 2px solid #2c53f1;
+  outline-offset: 1px;
+}
+
+.au-menu {
+  position: absolute;
+  z-index: 11;
+  min-width: 220px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: #1e222b;
+  background: #fff;
+  border: 1px solid #d0d4db;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(30, 34, 43, 0.16);
+}
+
+.au-menu__title {
+  padding: 6px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #eceef1;
+}
+
+.au-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.au-menu button:hover,
+.au-menu button:focus-visible {
+  background: #f0f3ff;
+  outline: none;
+}
+
+/* "Calculate" and circular-reference notes at the foot of the grid. */
+.au-status {
+  position: absolute;
+  left: 12px;
+  bottom: 44px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.au-status button {
+  height: 24px;
+  padding: 0 10px;
+  font: 600 12px/1 system-ui, sans-serif;
+  color: #1e222b;
+  background: #fff8e1;
+  border: 1px solid #e0b252;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(30, 34, 43, 0.12);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.au-status button:focus-visible {
+  outline: 2px solid #2c53f1;
+  outline-offset: 1px;
+}
+
+/* ---- dialogs ---- */
+
+.au-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #1e222b;
+}
+
+.au-field {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.au-label {
+  padding-top: 6px;
+  color: #474d57;
+}
+
+.au-control {
+  min-width: 0;
+}
+
+.au-hint {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.au-input,
+.au-select,
+.au-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+  outline: none;
+}
+
+.au-textarea {
+  height: 52px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+.au-input:focus,
+.au-select:focus,
+.au-textarea:focus {
+  border-color: #2c53f1;
+  box-shadow: 0 0 0 2px rgba(44, 83, 241, 0.18);
+}
+
+.au-check {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.au-check input {
+  flex: none;
+  margin: 0;
+  transform: translateY(2px);
+}
+
+.au-check input:focus-visible,
+.au-list:focus-visible,
+.au-button:focus-visible,
+.au-table tr:focus-visible {
+  outline: 2px solid #2c53f1;
+  outline-offset: 1px;
+}
+
+.au-error {
+  min-height: 18px;
+  color: #c62828;
+}
+
+.au-note {
+  color: #474d57;
+}
+
+.au-buttons {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.au-buttons__start {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.au-button {
+  height: 30px;
+  min-width: 72px;
+  padding: 0 12px;
+  font: inherit;
+  color: #1e222b;
+  background: #fff;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.au-button:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.au-button:disabled {
+  color: #a0a5ae;
+  cursor: default;
+}
+
+.au-button--primary {
+  color: #fff;
+  background: #2c53f1;
+  border-color: #2c53f1;
+}
+
+.au-button--primary:hover:not(:disabled) {
+  background: #2446d6;
+}
+
+.au-button--primary:disabled {
+  color: #fff;
+  background: #a9b8f8;
+  border-color: #a9b8f8;
+}
+
+.au-group {
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid #e3e6ea;
+  border-radius: 6px;
+}
+
+.au-group legend {
+  padding: 0 4px;
+  color: #474d57;
+}
+
+.au-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 16px;
+}
+
+.au-indent {
+  margin-left: 22px;
+}
+
+/* A list the user picks one line from (Go To, Circular References). */
+.au-list {
+  box-sizing: border-box;
+  width: 100%;
+  height: 150px;
+  padding: 2px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+}
+
+.au-list option {
+  padding: 3px 6px;
+}
+
+/* Tables: watch list, name manager. */
+.au-table-wrap {
+  overflow: auto;
+  max-height: 260px;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+}
+
+.au-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-table th {
+  position: sticky;
+  top: 0;
+  padding: 5px 8px;
+  font-weight: 600;
+  color: #474d57;
+  text-align: left;
+  white-space: nowrap;
+  background: #f6f7f9;
+  border-bottom: 1px solid #d0d4db;
+}
+
+.au-table td {
+  max-width: 220px;
+  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid #eceef1;
+}
+
+.au-table tbody tr {
+  cursor: default;
+}
+
+.au-table tbody tr:hover {
+  background: #f6f8ff;
+}
+
+.au-table tbody tr[aria-selected='true'] {
+  background: #e4eaff;
+}
+
+.au-table__empty td {
+  padding: 16px 8px;
+  color: #6b7280;
+  text-align: center;
+  white-space: normal;
+}
+
+/* ---- Evaluate Formula ---- */
+
+.au-evaluate__row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.au-evaluate__ref {
+  padding-top: 7px;
+  overflow: hidden;
+  color: #474d57;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.au-evaluate__box {
+  box-sizing: border-box;
+  min-height: 62px;
+  max-height: 150px;
+  padding: 6px 8px;
+  overflow: auto;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+  white-space: pre-wrap;
+  background: #fff;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+}
+
+.au-evaluate__row--nested .au-evaluate__box {
+  background: #f8f9fb;
+}
+
+.au-evaluate__box u {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
+/* ---- Error Checking ---- */
+
+.au-issue {
+  display: grid;
+  grid-template-columns: 1fr 176px;
+  gap: 12px;
+}
+
+.au-issue__text {
+  min-width: 0;
+}
+
+.au-issue__where {
+  color: #474d57;
+}
+
+.au-issue__formula {
+  margin: 4px 0 8px;
+  padding: 5px 8px;
+  overflow: hidden;
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #f6f7f9;
+  border-radius: 4px;
+}
+
+.au-issue__title {
+  font-weight: 600;
+}
+
+.au-issue__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.au-issue__actions .au-button {
+  width: 100%;
+}
+
+.au-help {
+  padding: 8px 10px;
+  background: #f6f8ff;
+  border: 1px solid #d5dcfb;
+  border-radius: 4px;
+}
+
+/* ---- Watch Window (side panel) ---- */
+
+.au-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 4px 0 8px;
+  font-size: 13px;
+  color: #1e222b;
+}
+
+.au-watch .au-table-wrap {
+  flex: 1;
+  max-height: none;
+}
+
+.au-watch__bar {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- Name Manager ---- */
+
+.au-names__bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.au-names__bar .au-select {
+  width: auto;
+  margin-left: auto;
+}
+
+.au-names .au-table-wrap {
+  height: 220px;
+}
