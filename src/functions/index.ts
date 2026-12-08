@@ -16,6 +16,7 @@ import { Info, infoDescription } from './info'
 import { IsOmitted, isOmittedDescription } from './isomitted'
 import { Jis, jisDescription } from './jis'
 import { Phonetic, phoneticDescription } from './phonetic'
+import { installSqlWorkerBridge, Sql, sqlDescription } from './sql'
 import { TrimRange, trimRangeDescription } from './trimrange'
 import { UsDollar, usDollarDescription } from './usdollar'
 import { WebService, webServiceDescription } from './webservice'
@@ -51,6 +52,7 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   // Excel functions Univer does not know at all.
   [Jis, 'JIS'],
   [PivotBy, 'PIVOTBY'],
+  [Sql, 'SQL'],
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
@@ -81,6 +83,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   webServiceDescription,
   jisDescription,
   ...groupPivotDescriptions,
+  sqlDescription,
   trimRangeDescription,
   usDollarDescription,
 ]
@@ -91,7 +94,9 @@ export interface FormulaExtensionContext {
 }
 
 /** Runs once per thread after the engine starts, for anything that needs the live API. */
-export function installFormulaExtensions({ univerAPI }: FormulaExtensionContext): void {
+export function installFormulaExtensions({ univerAPI, thread }: FormulaExtensionContext): void {
   // On both threads: the worker calculates cell formulas, but either side may evaluate one.
   installEngineGuard(univerAPI)
+  // =SQL() in the worker reaches the database (owned by the UI thread) over a port it is handed.
+  if (thread === 'worker') installSqlWorkerBridge()
 }
