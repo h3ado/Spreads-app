@@ -296,3 +296,26 @@ export function parseRect(reference: string): SheetRect | null {
 export function quoteSheet(name: string): string {
   return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`
 }
+
+const CELL_REFERENCE = /(?<![A-Za-z0-9_.!'$])(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(])/g
+
+/**
+ * Rewrites the cell references of a formula after cells were moved. `remap`
+ * says where a referenced cell went: a new position, `null` when the cell was
+ * removed (the reference becomes #REF!), or `undefined` when it did not move.
+ * References to other sheets and text inside string literals are left alone.
+ */
+export function remapReferences(formula: string, remap: (row: number, column: number) => { row: number; column: number } | null | undefined): string {
+  // Odd-numbered pieces are double-quoted strings.
+  return formula.split(/("(?:[^"]|"")*")/).map((piece, i) => {
+    if (i % 2) return piece
+    return piece.replace(CELL_REFERENCE, (match, columnLock: string, letters: string, rowLock: string, digits: string) => {
+      let column = 0
+      for (const ch of letters.toUpperCase()) column = column * 26 + (ch.charCodeAt(0) - 64)
+      const moved = remap(Number(digits) - 1, column - 1)
+      if (moved === undefined) return match
+      if (moved === null) return '#REF!'
+      return `${columnLock}${columnName(moved.column)}${rowLock}${moved.row + 1}`
+    })
+  }).join('')
+}

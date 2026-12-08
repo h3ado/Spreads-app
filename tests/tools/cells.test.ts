@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateSerial, detectHeaders, expandRegion, type Grid, parseDate, parseNumber, parseRect, quoteSheet, rectName, serialParts } from '../../src/tools/shared/cells'
+import { dateSerial, detectHeaders, expandRegion, type Grid, parseDate, parseNumber, parseRect, quoteSheet, rectName, remapReferences, serialParts } from '../../src/tools/shared/cells'
 
 describe('parseNumber', () => {
   it('reads plain, grouped, signed, percent, currency and accounting numbers', () => {
@@ -125,5 +125,28 @@ describe('references', () => {
     expect(quoteSheet('Sheet1')).toBe('Sheet1')
     expect(quoteSheet('Q1 data')).toBe("'Q1 data'")
     expect(quoteSheet("It's")).toBe("'It''s'")
+  })
+})
+
+describe('remapReferences', () => {
+  // Rows 3 and 5 (zero-based 2 and 4) were removed from A1:C7; the rows below moved up.
+  const rows = new Map([[0, 0], [1, 1], [3, 2], [5, 3], [6, 4]])
+  const remap = (row: number, column: number) => {
+    if (column > 2 || row > 6) return undefined
+    const to = rows.get(row)
+    return to === undefined ? null : { row: to, column }
+  }
+
+  it('follows moved cells, keeps anchors and marks removed cells', () => {
+    expect(remapReferences('=B7*2', remap)).toBe('=B5*2')
+    expect(remapReferences('=$C$2*3+c4', remap)).toBe('=$C$2*3+C3')
+    expect(remapReferences('=SUM(A2:A7)', remap)).toBe('=SUM(A2:A5)')
+    expect(remapReferences('=A3+1', remap)).toBe('=#REF!+1')
+  })
+
+  it('leaves other sheets, cells outside the block, strings and function names alone', () => {
+    expect(remapReferences('=Sheet2!A7+E7+A9', remap)).toBe('=Sheet2!A7+E7+A9')
+    expect(remapReferences('="A7"&A7', remap)).toBe('="A7"&A5')
+    expect(remapReferences('=LOG10(A7)+ATAN2(1,A6)', remap)).toBe('=LOG10(A5)+ATAN2(1,A4)')
   })
 })
