@@ -64,7 +64,7 @@ if (funnelMode) {
     const path = 'xl/drawings/drawing1.xml'
     const drawing = await zip.file(path).async('string')
     const patched = drawing.replace(/<mc:Choice xmlns:(\w+)="[^"]*" Requires="\1">/, `<mc:Choice xmlns:${prefix}="${ns}" Requires="${prefix}">`)
-    if (patched === drawing && prefix !== 'cx2') throw new Error('The Choice element was not found.')
+    if (patched === drawing && prefix !== 'cx1') throw new Error('The Choice element was not found.')
     zip.file(path, patched)
     const file = `funnel-${prefix}.xlsx`
     writeFileSync(join(out, file), await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }))
