@@ -1,4 +1,45 @@
-import type { FUniver, Univer } from '@univerjs/presets'
+import { IconManager, IMenuManagerService, IShortcutService, KeyCode, MenuItemType, MetaKeys, whenSheetEditorFocused } from '@univerjs/preset-sheets-core'
+import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
+import { CommandType, ICommandService } from '@univerjs/presets'
+import { createElement } from 'react'
+import { ToolState } from './shared/state'
+
+type Runtime = typeof import('./runtime')
+type DataTools = import('./runtime').DataTools
+type DialogName = import('./runtime').DialogName
+
+/** Menu icons: 16-unit line drawings in the current text colour, one per tool. */
+const ICONS: Record<string, string[]> = {
+  'sheet-tools-icon-duplicates': ['M2.5 3.5h11M2.5 6.5h11M2.5 9.5h6', 'M10.5 10.5l3 3M13.5 10.5l-3 3'],
+  'sheet-tools-icon-split': ['M2.5 3h4.5v10H2.5zM9 3h4.5v10H9z', 'M7 8h2'],
+  'sheet-tools-icon-flash': ['M9 1.5L4 9h3.5L6.5 14.5 12 6.5H8.5z'],
+  'sheet-tools-icon-consolidate': ['M2 2.5h4v3H2zM10 2.5h4v3h-4zM5.5 10.5h5v3h-5z', 'M4 5.5v2.5h8V5.5M8 8v2.5'],
+  'sheet-tools-icon-sort': ['M4.5 2.5v11M2.5 11.5l2 2 2-2', 'M9 4h5M9 7.5h3.5M9 11h2'],
+  'sheet-tools-icon-filter': ['M2 3h12l-4.5 5.5v4L6.5 14V8.5z', 'M11.5 11.5h3M13 10v3'],
+  'sheet-tools-icon-group': ['M5.5 2.5h-2v11h2', 'M8 4.5h6M8 8h6M8 11.5h6'],
+  'sheet-tools-icon-ungroup': ['M5.5 2.5h-2v4M3.5 9.5v4h2', 'M8 4.5h6M8 8h6M8 11.5h6'],
+  'sheet-tools-icon-subtotal': ['M2.5 3h11M2.5 6h11M2.5 9h11', 'M2.5 12.5h11', 'M9.5 11.5h4v2h-4z'],
+}
+
+function icon(paths: string[]) {
+  return () => createElement(
+    'svg',
+    { viewBox: '0 0 16 16', width: '1em', height: '1em', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    ...paths.map((d, i) => createElement('path', { key: i, d })),
+  )
+}
+
+type Action = (tools: DataTools) => unknown
+
+interface Entry {
+  id: string
+  title: string
+  tooltip?: string
+  icon?: string
+  run: Action
+}
+
+const dialog = (name: DialogName): Action => (tools) => tools.openDialog(name)
 
 /**
  * Data tools: Remove Duplicates, Text to Columns, Flash Fill, grouping and outline, Subtotals, Advanced Filter, Consolidate, extra sorting.
@@ -6,8 +47,143 @@ import type { FUniver, Univer } from '@univerjs/presets'
  * user opens a file or starts a new one, so anything installed here must follow the
  * active workbook rather than capture it.
  *
+ * Installed eagerly: the menus, the shortcuts and the tools' saved state (it must be
+ * registered before a workbook loads, or its outline would be dropped on open). The
+ * commands, dialogs and outline gutter are a separate chunk, loaded on first use or
+ * when an opened workbook has an outline to draw.
+ *
  * @returns a function that removes everything this installed.
  */
-export function installDataTools(_engine: { univer: Univer; univerAPI: FUniver }): () => void {
-  return () => {}
+export function installDataTools(engine: { univer: Univer; univerAPI: FUniver }): () => void {
+  const disposables: IDisposable[] = []
+  const injector = engine.univer.__getInjector()
+  const state = new ToolState(engine)
+  let disposed = false
+  let tools: DataTools | null = null
+  let loading: Promise<Runtime> | null = null
+
+  const load = (): Promise<DataTools | null> => {
+    loading ??= import('./runtime').then((runtime) => {
+      // The grid may have been torn down while the chunk was downloading.
+      if (!disposed) tools = runtime.startDataTools(engine, state)
+      return runtime
+    })
+    return loading.then(() => tools)
+  }
+  // The gutter lives in the lazy chunk; an outline in a freshly opened workbook needs it straight away.
+  disposables.push({ dispose: state.subscribe(() => { if (!tools && state.hasOutline()) void load() }) })
+
+  const icons = injector.get(IconManager)
+  for (const [key, paths] of Object.entries(ICONS)) disposables.push(icons.register(key, icon(paths)))
+
+  const commands = injector.get(ICommandService)
+  const register = (entry: Entry) => {
+    disposables.push(commands.registerCommand({
+      id: entry.id,
+      type: CommandType.COMMAND,
+      handler: () => {
+        void load().then((loaded) => loaded && loaded.guard(async () => entry.run(loaded)))
+        return true
+      },
+    }))
+    return entry
+  }
+  const button = (entry: Entry, order: number) => ({
+    [entry.id]: { order, menuItemFactory: () => ({ id: entry.id, type: MenuItemType.BUTTON, title: entry.title, tooltip: entry.tooltip ?? entry.title, icon: entry.icon }) },
+  })
+  /** A dropdown whose entries are commands named after their menu ids (see the chart menu for why it is a plain schema). */
+  const dropdown = (id: string, title: string, iconKey: string, tooltip: string, order: number, entries: Entry[]) => ({
+    [id]: {
+      order,
+      menuItemFactory: () => ({ id, type: MenuItemType.SUBITEMS, icon: iconKey, title, tooltip }),
+      ...Object.assign({}, ...entries.map((entry, i) => ({ [entry.id]: { order: i, menuItemFactory: () => ({ id: entry.id, type: MenuItemType.BUTTON, title: entry.title }) } }))),
+    },
+  })
+
+  const P = 'sheet-tools'
+  const duplicates = register({ id: `${P}.remove-duplicates`, title: 'Remove Duplicates', icon: 'sheet-tools-icon-duplicates', tooltip: 'Delete rows that repeat an earlier row', run: dialog('removeDuplicates') })
+  const split = register({ id: `${P}.text-to-columns`, title: 'Text to Columns', icon: 'sheet-tools-icon-split', tooltip: 'Split one column of text into several', run: dialog('textToColumns') })
+  const flash = register({ id: `${P}.flash-fill`, title: 'Flash Fill', icon: 'sheet-tools-icon-flash', tooltip: 'Fill this column from the examples typed in it (Ctrl/Cmd+E)', run: (t) => t.flashFillWithMessage() })
+  const consolidate = register({ id: `${P}.consolidate`, title: 'Consolidate', icon: 'sheet-tools-icon-consolidate', tooltip: 'Combine several ranges into one', run: dialog('consolidate') })
+  const sort = register({ id: `${P}.custom-sort`, title: 'Advanced Sort', icon: 'sheet-tools-icon-sort', tooltip: 'Sort by colour, custom list, case or left to right', run: dialog('sort') })
+  const subtotal = register({ id: `${P}.subtotal`, title: 'Subtotal', icon: 'sheet-tools-icon-subtotal', tooltip: 'Insert subtotals and a grand total', run: dialog('subtotal') })
+  const filter = [
+    register({ id: `${P}.advanced-filter`, title: 'Advanced Filter…', run: dialog('advancedFilter') }),
+    register({ id: `${P}.clear-advanced-filter`, title: 'Clear Advanced Filter', run: (t) => t.clearAdvancedFilter() }),
+  ]
+  const groupRows = register({ id: `${P}.group-rows`, title: 'Group Rows', run: (t) => t.group({ axis: 'rows' }) })
+  const groupColumns = register({ id: `${P}.group-columns`, title: 'Group Columns', run: (t) => t.group({ axis: 'columns' }) })
+  const auto = register({ id: `${P}.auto-outline`, title: 'Auto Outline', run: (t) => t.autoOutline() })
+  const ungroupRows = register({ id: `${P}.ungroup-rows`, title: 'Ungroup Rows', run: (t) => t.ungroup({ axis: 'rows' }) })
+  const ungroupColumns = register({ id: `${P}.ungroup-columns`, title: 'Ungroup Columns', run: (t) => t.ungroup({ axis: 'columns' }) })
+  const clear = register({ id: `${P}.clear-outline`, title: 'Clear Outline', run: (t) => t.clearOutline() })
+  // Shortcuts and the context menu group whatever is selected: rows, or columns when whole columns are selected.
+  const group = register({ id: `${P}.group`, title: 'Group', run: (t) => t.group() })
+  const ungroup = register({ id: `${P}.ungroup`, title: 'Ungroup', run: (t) => t.ungroup() })
+
+  const menus = injector.get(IMenuManagerService)
+  menus.mergeMenu({
+    'ribbon.data': {
+      'ribbon.data.organization': {
+        ...button(sort, 30),
+        ...dropdown(`${P}.menu.filter`, 'Advanced Filter', 'sheet-tools-icon-filter', 'Filter with a criteria range', 31, filter),
+      },
+      // Two groups of this feature's own: tools that reshape data, and the outline.
+      'ribbon.data.tools': {
+        order: 40,
+        ...button(duplicates, 0),
+        ...button(split, 1),
+        ...button(flash, 2),
+        ...button(consolidate, 3),
+      },
+      'ribbon.data.outline': {
+        order: 41,
+        ...dropdown(`${P}.menu.group`, 'Group', 'sheet-tools-icon-group', 'Group rows or columns (Shift+Alt+Right)', 0, [groupRows, groupColumns, auto]),
+        ...dropdown(`${P}.menu.ungroup`, 'Ungroup', 'sheet-tools-icon-ungroup', 'Ungroup rows or columns (Shift+Alt+Left)', 1, [ungroupRows, ungroupColumns, clear]),
+        ...button(subtotal, 2),
+      },
+    },
+  })
+  menus.mergeMenu({
+    'contextMenu.mainArea': {
+      'contextMenu.data': {
+        ...button({ ...flash, icon: undefined }, 20),
+        ...button({ ...duplicates, icon: undefined, title: 'Remove Duplicates…' }, 21),
+        ...button({ ...split, icon: undefined, title: 'Text to Columns…' }, 22),
+        ...button({ ...group, icon: undefined }, 23),
+        ...button({ ...ungroup, icon: undefined }, 24),
+      },
+    },
+    'contextMenu.rowHeader': { 'contextMenu.layout': { ...button({ ...groupRows, icon: undefined }, 30), ...button({ ...ungroupRows, icon: undefined }, 31) } },
+    'contextMenu.colHeader': { 'contextMenu.layout': { ...button({ ...groupColumns, icon: undefined }, 30), ...button({ ...ungroupColumns, icon: undefined }, 31) } },
+  })
+
+  const shortcuts = injector.get(IShortcutService)
+  disposables.push(
+    shortcuts.registerShortcut({ id: flash.id, binding: KeyCode.E | MetaKeys.CTRL_COMMAND, preconditions: whenSheetEditorFocused }),
+    shortcuts.registerShortcut({ id: group.id, binding: KeyCode.ARROW_RIGHT | MetaKeys.SHIFT | MetaKeys.ALT, preconditions: whenSheetEditorFocused }),
+    shortcuts.registerShortcut({ id: ungroup.id, binding: KeyCode.ARROW_LEFT | MetaKeys.SHIFT | MetaKeys.ALT, preconditions: whenSheetEditorFocused }),
+  )
+
+  // Handle for automated tests and console use in development builds only, next to `window.__sheet`:
+  // every property is an async function that loads the tools and calls the method of that name.
+  if (import.meta.env.DEV) {
+    (window as unknown as { __tools?: unknown }).__tools = new Proxy({}, {
+      get: (_target, name: string) => async (...args: unknown[]) => {
+        const loaded = await load()
+        const method = loaded && (loaded as unknown as Record<string, unknown>)[name]
+        if (typeof method !== 'function') throw new Error(`window.__tools has no method "${name}"`)
+        return (method as (...a: unknown[]) => unknown).apply(loaded, args)
+      },
+    })
+  }
+
+  return () => {
+    disposed = true
+    tools?.dispose()
+    tools = null
+    disposables.forEach((d) => d.dispose())
+    state.dispose()
+    if (import.meta.env.DEV) delete (window as unknown as { __tools?: unknown }).__tools
+  }
 }
