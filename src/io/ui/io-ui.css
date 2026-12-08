@@ -1,0 +1,128 @@
+/* Import/export report panel and the password dialog. */
+
+.io-report {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 1000;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 50vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #d0d4da;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+  font-size: 13px;
+  color: #1f2328;
+}
+
+.io-report__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.io-report__summary {
+  flex: 1;
+  color: #57606a;
+}
+
+.io-report__link,
+.io-report__close {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: #0b62d6;
+  padding: 2px 4px;
+}
+
+.io-report__close {
+  color: #57606a;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.io-report__list {
+  margin: 0;
+  padding: 0 12px 10px;
+  list-style: none;
+  overflow: auto;
+  border-top: 1px solid #eaeef2;
+}
+
+.io-report__item {
+  display: grid;
+  grid-template-columns: 92px 130px 1fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.io-report__tag {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.io-report__item--dropped .io-report__tag { color: #b42318; }
+.io-report__item--approximated .io-report__tag { color: #9a6700; }
+.io-report__item--info .io-report__tag { color: #57606a; }
+
+.io-report__part {
+  color: #57606a;
+}
+
+.io-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.io-modal__box {
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.2);
+  font-size: 14px;
+}
+
+.io-modal__box h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.io-modal__box input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 6px 8px;
+  font: inherit;
+  border: 1px solid #c4c9d0;
+  border-radius: 4px;
+}
+
+.io-modal__error {
+  color: #b42318;
+  margin: 4px 0;
+}
+
+.io-modal__busy {
+  color: #57606a;
+  margin: 4px 0;
+}
+
+.io-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

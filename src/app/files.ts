@@ -45,7 +45,7 @@ const MIME: Record<FileFormat, string> = {
 }
 const EXTENSION: Record<FileFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', csv: '.csv' }
 const LABEL: Record<FileFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV' }
-const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.csv', '.tsv']
+const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv']
 
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'

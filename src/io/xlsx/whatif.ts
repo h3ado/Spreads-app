@@ -1,0 +1,191 @@
+import { columnName, parseCell, rangeName } from '../a1'
+import type { ExportContext, ImportContext } from './context'
+import { REL } from './package'
+import { parseArea } from './ranges'
+import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, numAttr, path, WORKSHEET_ORDER, xml } from './xml'
+
+/**
+ * What Excel and this app hold differently, handled one by one:
+ *
+ * - Data tables (SHEET_WHATIF_PLUGIN `tables`) <-> Excel's data-table formula
+ *   (<f t="dataTable" ref r1 r2 dt2D dtr> on the first result cell, shown in Excel
+ *   as {=TABLE(row_input,column_input)}), with the computed values cached.
+ * - Scenarios (SHEET_WHATIF_PLUGIN `scenarios`) <-> the worksheet's <scenarios>.
+ * - Watch Window (SHEET_AUDIT_PLUGIN `watches`) <-> the worksheet's <cellWatches>,
+ *   which Excel itself uses for its Watch Window.
+ * - Pivot tables, slicers, sparklines, external links, VBA: imported as their values
+ *   or left out, each with a report line; app pivots export as their values.
+ * - =SQL() formulas (this app only) export as their current values.
+ */
+
+const WHATIF_RESOURCE = 'SHEET_WHATIF_PLUGIN'
+const AUDIT_RESOURCE = 'SHEET_AUDIT_PLUGIN'
+const DATA_RESOURCE = 'SHEET_DATA_PLUGIN'
+const SPARKLINE_EXT = '{05C60535-1F16-4fd2-B633-F4F36F0B64E0}'
+
+interface CellRef { sheetId: string; row: number; column: number }
+interface WhatIfTable { id: string; range: { startRow: number; endRow: number; startColumn: number; endColumn: number }; rowInput?: CellRef; columnInput?: CellRef }
+interface Scenario { id: string; name: string; cells: Array<{ row: number; column: number; value: number | string | boolean | null }>; comment: string; createdAt: number; modifiedAt: number }
+interface WhatIfState { version: 1; tables: Record<string, WhatIfTable[]>; scenarios: Record<string, Scenario[]> }
+
+function scenarioValue(raw: string | null): number | string | boolean | null {
+  if (raw === null) return null
+  if (raw !== '' && Number.isFinite(Number(raw))) return Number(raw)
+  if (raw === 'TRUE' || raw === 'FALSE') return raw === 'TRUE'
+  return raw
+}
+
+export async function importWhatIf(ctx: ImportContext): Promise<void> {
+  const state: WhatIfState = { version: 1, tables: {}, scenarios: {} }
+  const watches: CellRef[] = []
+  let n = 0
+  for (const sheet of ctx.sheets) {
+    const root = sheet.doc?.documentElement
+    if (!root) continue
+    // Data tables.
+    for (const f of descendants(child(root, 'sheetData'), 'f')) {
+      if (attr(f, 't') !== 'dataTable') continue
+      const interior = parseArea(attr(f, 'ref') ?? '')
+      if (!interior || interior.startRow === 0 || interior.startColumn === 0) continue
+      const cell = (name: string): CellRef | undefined => {
+        const at = parseCell(attr(f, name) ?? '')
+        return at ? { sheetId: sheet.id, row: at.row, column: at.column } : undefined
+      }
+      const table: WhatIfTable = {
+        id: `dt-x${++n}`,
+        range: { startRow: interior.startRow - 1, endRow: interior.endRow, startColumn: interior.startColumn - 1, endColumn: interior.endColumn },
+      }
+      if (boolAttr(f, 'dt2D')) {
+        table.rowInput = cell('r1')
+        table.columnInput = cell('r2')
+      } else if (boolAttr(f, 'dtr')) table.rowInput = cell('r1')
+      else table.columnInput = cell('r1')
+      if (!table.rowInput && !table.columnInput) continue
+      ;(state.tables[sheet.id] ??= []).push(table)
+      ctx.report.info('What-if', 'Excel data tables were imported as live data tables')
+    }
+    // Scenarios.
+    for (const el of children(child(root, 'scenarios'), 'scenario')) {
+      const cells = children(el, 'inputCells').map((input) => {
+        const at = parseCell(attr(input, 'r') ?? '')
+        return at ? { row: at.row, column: at.column, value: scenarioValue(attr(input, 'val')) } : null
+      }).filter((item) => item !== null)
+      const now = Date.now()
+      ;(state.scenarios[sheet.id] ??= []).push({ id: `sc-x${++n}`, name: attr(el, 'name') ?? `Scenario ${n}`, cells, comment: attr(el, 'comment') ?? '', createdAt: now, modifiedAt: now })
+    }
+    // Watch Window.
+    for (const el of children(child(root, 'cellWatches'), 'cellWatch')) {
+      const at = parseCell(attr(el, 'r') ?? '')
+      if (at) watches.push({ sheetId: sheet.id, row: at.row, column: at.column })
+    }
+    // Things kept only as values.
+    if ((await ctx.pkg.relsOfType(sheet.path, REL.pivotTable)).length) {
+      ctx.report.approximated('Pivot tables', `Pivot table(s) on ${sheet.name} were imported as their values (rebuild them with Insert > Pivot table to make them live)`)
+    }
+    const sparkExt = children(path(root, 'extLst'), 'ext').find((el) => attr(el, 'uri') === SPARKLINE_EXT)
+    const sparkCount = descendants(sparkExt, 'sparkline').length
+    if (sparkCount) ctx.report.dropped('Sparklines', `${sparkCount} sparkline(s) on ${sheet.name} were left out (this app has no sparklines yet)`)
+    if (descendants(path(root, 'extLst'), 'slicerList').length || descendants(path(root, 'extLst'), 'timelineRefs').length) {
+      ctx.report.dropped('Slicers', `Slicers or timelines on ${sheet.name} were left out`)
+    }
+  }
+  if (Object.keys(state.tables).length || Object.keys(state.scenarios).length) ctx.resources[WHATIF_RESOURCE] = state
+  if (Object.keys(state.scenarios).length) ctx.report.info('What-if', 'Excel scenarios were imported into Scenario Manager')
+  if (watches.length) {
+    ctx.resources[AUDIT_RESOURCE] = { ...(ctx.resources[AUDIT_RESOURCE] as object ?? {}), watches }
+    ctx.report.info('Watch Window', 'Watched cells were imported into the Watch Window')
+  }
+  const workbookRels = await ctx.pkg.rels(ctx.workbookPath)
+  const links = workbookRels.filter((rel) => rel.type === REL.externalLink).length
+  if (links) ctx.report.approximated('External links', `${links} link(s) to other workbooks: formulas keep their last values from the file but show #REF! when recalculated, because the linked files cannot be opened from here`)
+  if (workbookRels.some((rel) => rel.type === REL.vbaProject)) {
+    ctx.report.dropped('Macros', 'The VBA project (macros) was not imported; macros never run in this app and are not written to exports')
+  }
+  if (ctx.pkg.paths().some((p) => p.startsWith('xl/model/') || p.includes('connections.xml'))) {
+    ctx.report.dropped('Data model', 'Power Pivot data model and query connections were left out; the cells keep their last values')
+  }
+}
+
+function ensureCell(doc: Document, row: number, column: number): Element {
+  const sheetData = child(doc.documentElement, 'sheetData')!
+  const address = `${columnName(column)}${row + 1}`
+  let rowEl = children(sheetData, 'row').find((el) => numAttr(el, 'r') === row + 1)
+  if (!rowEl) {
+    ;[rowEl] = fragment(doc, `<row r="${row + 1}"/>`)
+    const next = children(sheetData, 'row').find((el) => (numAttr(el, 'r') ?? 0) > row + 1)
+    if (next) sheetData.insertBefore(rowEl, next)
+    else sheetData.appendChild(rowEl)
+  }
+  const existing = children(rowEl, 'c').find((el) => attr(el, 'r') === address)
+  if (existing) return existing
+  const [cell] = fragment(doc, `<c r="${address}"/>`)
+  const next = children(rowEl, 'c').find((el) => {
+    const at = parseCell(attr(el, 'r') ?? '')
+    return at !== null && at.column > column
+  })
+  if (next) rowEl.insertBefore(cell, next)
+  else rowEl.appendChild(cell)
+  return cell
+}
+
+export function exportWhatIf(ctx: ExportContext): void {
+  const state = ctx.resources[WHATIF_RESOURCE] as Partial<WhatIfState> | undefined
+  const audit = ctx.resources[AUDIT_RESOURCE] as { watches?: CellRef[]; rules?: Record<string, boolean> } | undefined
+  const sheetIndex = new Map(ctx.sheets.map((sheet) => [sheet.id, sheet]))
+  for (const sheet of ctx.sheets) {
+    // Data tables: Excel's TABLE() array over the interior, values cached.
+    for (const table of state?.tables?.[sheet.id] ?? []) {
+      const inputs = [table.rowInput, table.columnInput].filter((input): input is CellRef => !!input)
+      if (inputs.some((input) => input.sheetId !== sheet.id)) {
+        ctx.report.approximated('What-if', `A data table on ${sheet.name} whose input cell is on another sheet was exported as values (Excel needs the input on the same sheet)`)
+        continue
+      }
+      const interior = { startRow: table.range.startRow + 1, endRow: table.range.endRow, startColumn: table.range.startColumn + 1, endColumn: table.range.endColumn }
+      const cell = ensureCell(sheet.doc, interior.startRow, interior.startColumn)
+      for (const old of children(cell, 'f')) cell.removeChild(old)
+      const ref = (input: CellRef) => `${columnName(input.column)}${input.row + 1}`
+      const two = table.rowInput && table.columnInput
+      const attrs = two
+        ? { t: 'dataTable', ref: rangeName(interior), dt2D: 1, dtr: 1, r1: ref(table.rowInput!), r2: ref(table.columnInput!) }
+        : { t: 'dataTable', ref: rangeName(interior), dt2D: 0, dtr: table.rowInput ? 1 : 0, r1: ref((table.rowInput ?? table.columnInput)!) }
+      const [f] = fragment(sheet.doc, xml('f', attrs))
+      cell.insertBefore(f, cell.firstChild)
+      ctx.report.info('What-if', 'Data tables were exported as Excel data tables ({=TABLE()})')
+    }
+    // Scenarios.
+    const scenarios = state?.scenarios?.[sheet.id] ?? []
+    if (scenarios.length) {
+      const allCells = new Set<string>()
+      const markup = scenarios.map((scenario) => {
+        const cells = scenario.cells.slice(0, 32)
+        if (scenario.cells.length > 32) ctx.report.approximated('What-if', `Scenario "${scenario.name}" changes more than Excel's 32 cells; only the first 32 were exported`)
+        for (const cell of cells) allCells.add(`${columnName(cell.column)}${cell.row + 1}`)
+        return xml('scenario', { name: scenario.name.slice(0, 255), count: cells.length, comment: scenario.comment || undefined },
+          ...cells.map((cell) => xml('inputCells', { r: `${columnName(cell.column)}${cell.row + 1}`, val: cell.value === null ? '' : typeof cell.value === 'boolean' ? (cell.value ? 'TRUE' : 'FALSE') : String(cell.value) })))
+      })
+      const [el] = fragment(sheet.doc, xml('scenarios', { current: 0, show: 0, sqref: [...allCells].join(' ') }, ...markup))
+      insertOrdered(sheet.doc.documentElement, el, WORKSHEET_ORDER)
+    }
+    // Watch Window.
+    const watched = (audit?.watches ?? []).filter((watch) => watch.sheetId === sheet.id)
+    if (watched.length) {
+      const [el] = fragment(sheet.doc, xml('cellWatches', {}, ...watched.map((watch) => xml('cellWatch', { r: `${columnName(watch.column)}${watch.row + 1}` }))))
+      insertOrdered(sheet.doc.documentElement, el, WORKSHEET_ORDER)
+    }
+  }
+  if ((audit?.watches ?? []).some((watch) => !sheetIndex.has(watch.sheetId))) ctx.report.dropped('Watch Window', 'Watches on deleted sheets were left out')
+  if (audit?.rules?.hardCoded) ctx.report.info('Formula auditing', 'The hard-coded-number model check is this app\'s own; Excel has no such rule, so it is not in the file')
+  const data = ctx.resources[DATA_RESOURCE] as { pivots?: Array<{ name: string }>; tables?: unknown[] } | undefined
+  for (const pivot of data?.pivots ?? []) ctx.report.approximated('Pivot tables', `Pivot table "${pivot.name}" was exported as values (Excel pivot caches are not written)`)
+  if (data?.tables?.length) ctx.report.dropped('Data', 'Imported data tables (the DuckDB tables behind the Data panel) are not part of an Excel file; only values in cells are exported')
+}
+
+/** =SQL() is this app's own function: such formulas are written as their current values. */
+export function sqlFilter(report: ExportContext['report']): (formula: string) => string | null {
+  return (formula) => {
+    if (!/(^|[^A-Za-z0-9_.])SQL\s*\(/i.test(formula)) return formula
+    report.approximated('Formulas', '=SQL() formulas were exported as their current values (Excel has no SQL function)')
+    return null
+  }
+}
+
