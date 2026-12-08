@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs'
 import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type XlsxSheetSpills } from './cells'
 import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportConditionalFormatting, importConditionalFormatting } from './conditional-formatting'
+import { exportDataValidation, importDataValidation } from './validation'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -53,10 +54,12 @@ type ExportStep = (ctx: ExportContext) => Promise<void> | void
 const importSteps: ImportStep[] = [
   importDefinedNames,
   importConditionalFormatting,
+  importDataValidation,
 ]
 const exportSteps: ExportStep[] = [
   exportDefinedNames,
   exportConditionalFormatting,
+  exportDataValidation,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
