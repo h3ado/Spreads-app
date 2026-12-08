@@ -4,6 +4,7 @@
  * grid clicks into reference fields, and the chart of a forecast sheet. The
  * operations themselves are in service.ts.
  */
+import { IDialogService } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { ICommandService } from '@univerjs/presets'
 import { parseRange } from '../io/a1'
@@ -47,7 +48,9 @@ export interface DialogContext {
 export class WhatIfController {
   readonly service: WhatIfService
   private readonly disposables: IDisposable[] = []
-  private readonly open_ = new Map<WhatIfTool, IDisposable>()
+  /** Open dialogs, by tool, with the id each was opened under. */
+  private readonly open_ = new Map<WhatIfTool, string>()
+  private opened = 0
   private readonly selectionListeners = new Set<(ranges: RangeRef[]) => void>()
   private progress: { element: HTMLElement; timer: ReturnType<typeof setTimeout> | null } | null = null
   private lastBlocked = 0
@@ -92,23 +95,29 @@ export class WhatIfController {
     // One what-if dialog at a time, as in Excel: they would fight over grid clicks otherwise.
     this.closeAll()
     const { title, width } = DIALOGS[tool]
-    const dialog = this.api_.openDialog({
-      id: DIALOG_KEYS[tool],
+    // A fresh id per opening: Univer keeps a closed dialog's contents mounted under its id, and a
+    // reopened tool must start from the current selection, not from what was typed last time.
+    const id = `${DIALOG_KEYS[tool]}-${++this.opened}`
+    this.open_.set(tool, id)
+    // The dialog service rather than the facade's `openDialog`, which replaces `onClose` with its own.
+    this.univer.__getInjector().get(IDialogService).open({
+      id,
       title: { title },
       children: { label: DIALOG_KEYS[tool] },
       width,
-      // Draggable dialogs have no backdrop, so cells behind them can be clicked to fill reference fields.
+      // No backdrop: cells behind the dialog can be clicked to fill reference fields, and the
+      // dialog can be dragged off whatever it covers.
       draggable: true,
+      mask: false,
       onClose: () => this.close(tool),
     })
-    this.open_.set(tool, dialog)
   }
 
   close(tool: WhatIfTool): void {
-    const dialog = this.open_.get(tool)
-    if (!dialog) return
+    const id = this.open_.get(tool)
+    if (!id) return
     this.open_.delete(tool)
-    dialog.dispose()
+    this.univer.__getInjector().get(IDialogService).close(id)
   }
 
   private closeAll(): void {

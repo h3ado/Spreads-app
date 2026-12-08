@@ -40,11 +40,25 @@ function GoalSeek({ controller, context }: { controller: WhatIfController; conte
   // The solver waits on this between trials while paused; `once` lets a single trial through.
   const gate = useRef<{ paused: boolean; once: boolean; cancelled: boolean; release: (() => void) | null }>({ paused: false, once: false, cancelled: false, release: null })
 
-  useEffect(() => () => {
-    // Closing the dialog by any route stops a search in flight.
-    gate.current.cancelled = true
-    gate.current.release?.()
+  useEffect(() => {
+    // Set on mount, not just initially: React's strict mode runs the cleanup once before the dialog is used.
+    gate.current.cancelled = false
+    return () => {
+      // Closing the dialog by any route stops a search in flight.
+      gate.current.cancelled = true
+      gate.current.release?.()
+    }
   }, [])
+
+  // The status view replaces the fields that had focus. Keep the keyboard in the dialog: on Cancel
+  // while searching, on OK once there is an answer, so Enter and Escape keep working.
+  const started = run !== null
+  const finished = result !== null
+  useEffect(() => {
+    if (!started) return
+    const button = document.querySelector<HTMLElement>(finished ? '.wi-dialog .wi-button--primary' : '.wi-dialog .wi-buttons .wi-button:last-child')
+    button?.focus()
+  }, [started, finished])
 
   const close = () => {
     controller.close('goal-seek')

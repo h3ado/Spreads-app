@@ -14,7 +14,9 @@
  */
 import type { FUniver, ICellData, ICommandInfo, IDisposable, IExecutionOptions, IMutationInfo, Injector, IObjectMatrixPrimitiveType, Nullable } from '@univerjs/presets'
 import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/presets'
-import { IDefinedNamesService, SetTriggerFormulaCalculationStartMutation } from '@univerjs/engine-formula'
+import {
+  IDefinedNamesService, SetFormulaCalculationNotificationMutation, SetFormulaCalculationStartMutation, SetTriggerFormulaCalculationStartMutation,
+} from '@univerjs/engine-formula'
 import { InsertSheetCommand, SetRangeValuesCommand, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '@univerjs/sheets'
 import { readSpills } from '../functions/spills'
 import {
@@ -172,6 +174,9 @@ export class WhatIfService {
   private writing = false
   /** Workbooks whose next formula result is the echo of a table write, and when that was asked for. */
   private readonly echoes = new Map<string, number>()
+  /** When an edit that will start a recalculation was last seen, until that recalculation starts. */
+  private awaitingCalculation = 0
+  private calculating = false
   /** State before a removal, so undoing the removal brings back exactly what was lost. */
   private memory: Array<{ unitId: string; key: string; before: WhatIfState; after: string }> = []
 
@@ -295,9 +300,22 @@ export class WhatIfService {
   /**
    * Resolves once pending edits have been calculated, so an evaluation starts from settled values.
    * The pause lets edits made just before the call reach the formula worker first.
+   *
+   * Univer's own "wait for results" call waits half a second to see whether a calculation is about
+   * to start, which is far too slow to sit in front of every Goal Seek. So this service keeps track
+   * itself (see `trackCalculation`) and only falls back to that call when something is in flight.
    */
   async settled(): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // A message round trip rather than a timer: browsers slow timers to once a second in background tabs.
+    await new Promise<void>((resolve) => {
+      const channel = new MessageChannel()
+      channel.port1.onmessage = () => {
+        channel.port1.close()
+        resolve()
+      }
+      channel.port2.postMessage(null)
+    })
+    if (!this.calculating && Date.now() - this.awaitingCalculation > 2000) return
     try {
       await this.api.getFormula().onCalculationResultApplied(CALCULATION_TIMEOUT_MS)
     } catch {
@@ -566,8 +584,23 @@ export class WhatIfService {
 
   // ----------------------------------------------------------- following edits
 
+  /** Notes edits that will be followed by a recalculation, and when recalculations start and finish. */
+  private trackCalculation(command: ICommandInfo, options?: IExecutionOptions): void {
+    if (command.id === SetFormulaCalculationStartMutation.id) {
+      this.awaitingCalculation = 0
+      this.calculating = true
+    } else if (command.id === SetFormulaCalculationNotificationMutation.id) {
+      // The notification that carries a final state (rather than progress) ends the run.
+      if ((command.params as { functionsExecutedState?: unknown } | undefined)?.functionsExecutedState !== undefined) this.calculating = false
+    } else if (command.id === SetTriggerFormulaCalculationStartMutation.id || (command.id.startsWith('sheet.mutation.') && !options?.onlyLocal)) {
+      this.awaitingCalculation = Date.now()
+    }
+  }
+
   private onCommand(command: ICommandInfo, options?: IExecutionOptions): void {
-    if (command.type !== CommandType.MUTATION || this.writing) return
+    if (command.type !== CommandType.MUTATION) return
+    this.trackCalculation(command, options)
+    if (this.writing) return
     const params = command.params as { unitId?: string; subUnitId?: string } | undefined
     const unitId = params?.unitId
     if (!unitId || !command.id.startsWith('sheet.mutation.')) return
