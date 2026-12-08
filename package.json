@@ -15,6 +15,7 @@
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\""
   },
   "dependencies": {
+    "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
     "@univerjs/engine-formula": "1.6.3",
     "@univerjs/preset-sheets-conditional-formatting": "^1.6.3",
     "@univerjs/preset-sheets-core": "^1.6.3",
