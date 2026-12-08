@@ -6,10 +6,11 @@
  * the gutter is a DOM overlay. Room for it is made by giving the element that
  * holds the canvas a left/top margin: Univer's render engine watches that
  * element's size and re-fits the canvas, so nothing of the grid is covered.
- * Positions are not computed here from row heights; every row and column edge
- * is asked of Univer (`FRange.getCell`, the same transform Univer uses for
- * cell pop-ups), which already accounts for zoom, scrolling, frozen panes and
- * hidden rows. That is what keeps the brackets aligned at any zoom level.
+ * Row and column edges are not re-derived from heights here: they are read
+ * from Univer's layout (`FRange.getCell`, in unscaled sheet coordinates, which
+ * already leaves out hidden rows) and turned into screen positions the way
+ * Univer itself does it: subtract the scroll offset, multiply by the zoom.
+ * That is what keeps the brackets aligned at any zoom level and while scrolling.
  */
 import type { IDisposable } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
@@ -152,6 +153,15 @@ export class OutlineGutter {
     const visible = fSheet.getVisibleRange()
       ?? { startRow: 0, endRow: Math.min(rowCount - 1, 200), startColumn: 0, endColumn: Math.min(columnCount - 1, 50) }
     const edge = (row: number, column: number) => fSheet.getRange(Math.min(row, rowCount - 1), Math.min(column, columnCount - 1)).getCell()
+    // Sheet coordinates start at the header's outer edge. The scroll position is the edge of the
+    // first row (column) in view plus the part of it scrolled away; frozen rows and columns do not scroll.
+    const scroll = fSheet.getScrollState()
+    const freeze = fSheet.getFreeze()
+    const viewOrigin = edge(scroll.sheetViewStartRow, scroll.sheetViewStartColumn)
+    const scrollY = viewOrigin.startY - headerHeight / zoom + scroll.offsetY
+    const scrollX = viewOrigin.startX - headerWidth / zoom + scroll.offsetX
+    const screenY = (y: number, row: number) => (row < freeze.startRow && freeze.ySplit > 0 ? y : y - scrollY) * zoom - headerHeight
+    const screenX = (x: number, column: number) => (column < freeze.startColumn && freeze.xSplit > 0 ? x : x - scrollX) * zoom - headerWidth
 
     // The corner layer is an L around Univer's own select-all corner, which stays clickable:
     // row level buttons to its left, column level buttons above it.
@@ -168,16 +178,16 @@ export class OutlineGutter {
       last: visible.endRow,
       count: rowCount,
       // Offsets are relative to the layer, which starts below the column header.
-      start: (row) => edge(row, visible.startColumn).startY - headerHeight,
-      end: (row) => edge(row, visible.startColumn).endY - headerHeight,
+      start: (row) => screenY(edge(row, visible.startColumn).startY, row),
+      end: (row) => screenY(edge(row, visible.startColumn).endY, row),
       hidden: (row) => !fSheet.getSheet().getRowVisible(row),
     }) : ''
     this.columns.innerHTML = height ? axisMarkup('columns', outline, {
       first: visible.startColumn,
       last: visible.endColumn,
       count: columnCount,
-      start: (column) => edge(visible.startRow, column).startX - headerWidth,
-      end: (column) => edge(visible.startRow, column).endX - headerWidth,
+      start: (column) => screenX(edge(visible.startRow, column).startX, column),
+      end: (column) => screenX(edge(visible.startRow, column).endX, column),
       hidden: (column) => !fSheet.getSheet().getColVisible(column),
     }) : ''
   }
