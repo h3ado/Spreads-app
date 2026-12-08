@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs'
 import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type XlsxSheetSpills } from './cells'
 import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportDynamicArrays } from './dynamic-arrays'
+import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
 import { REL, workbookPartOf, XlsxPackage } from './package'
 import { FileReport } from './report'
@@ -48,8 +49,14 @@ export interface XlsxExportOptions {
 type ImportStep = (ctx: ImportContext) => Promise<void> | void
 type ExportStep = (ctx: ExportContext) => Promise<void> | void
 
-const importSteps: ImportStep[] = []
-const exportSteps: ExportStep[] = []
+const importSteps: ImportStep[] = [
+  importDefinedNames,
+]
+const exportSteps: ExportStep[] = [
+  exportDefinedNames,
+  // Last: earlier steps add names (print areas, filter ranges).
+  writeDefinedNames,
+]
 
 export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: XlsxImportOptions = {}): Promise<Partial<IWorkbookData>> {
   await ensureDom()
