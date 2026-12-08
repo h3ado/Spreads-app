@@ -22,7 +22,10 @@ import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-
 import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { installCharts } from '../charts'
+import { installData } from '../data'
 import { customFunctionDescriptions, customFunctions, installFormulaExtensions } from '../functions'
+import { installDataTools } from '../tools'
+import { installWhatIf } from '../whatif'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -84,13 +87,14 @@ export function createSpreadsheet(container: HTMLElement) {
   })
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
-  const disposeCharts = installCharts({ univer, univerAPI })
+  // Each feature lives in its own folder and hangs off one install function.
+  const disposers = [installCharts, installData, installDataTools, installWhatIf].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,
     univerAPI,
     dispose() {
-      disposeCharts()
+      for (const dispose of disposers.reverse()) dispose()
       univerAPI.dispose()
       formulaWorker.terminate()
     },
