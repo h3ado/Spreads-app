@@ -6,6 +6,7 @@ import { exportConditionalFormatting, importConditionalFormatting } from './cond
 import { exportDataValidation, importDataValidation } from './validation'
 import { exportComments, importComments } from './comments'
 import { exportHyperlinks, importHyperlinks } from './hyperlinks'
+import { exportTables, importTables, prepareTables } from './tables'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -59,6 +60,7 @@ const importSteps: ImportStep[] = [
   importDataValidation,
   importComments,
   importHyperlinks,
+  importTables,
 ]
 const exportSteps: ExportStep[] = [
   exportDefinedNames,
@@ -66,6 +68,7 @@ const exportSteps: ExportStep[] = [
   exportDataValidation,
   exportComments,
   exportHyperlinks,
+  exportTables,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -126,9 +129,11 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
   return workbook
 }
 
-export async function workbookToXlsx(data: IWorkbookData, options: XlsxExportOptions = {}): Promise<Uint8Array> {
+export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportOptions = {}): Promise<Uint8Array> {
   await ensureDom()
   const report = options.report ?? new FileReport()
+  // Changes to the cells themselves, made on a copy before they are written.
+  const data = prepareTables(source, report)
   const target = new ExcelJS.Workbook()
   target.created = new Date()
 

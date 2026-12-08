@@ -29,7 +29,7 @@ from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.pagebreak import Break, ColBreak, RowBreak
 from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
-from openpyxl.worksheet.filters import CustomFilter, CustomFilters, FilterColumn, Filters, Top10
+from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, FilterColumn, Filters, Top10
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tests', 'fixtures', 'xlsx')
 os.makedirs(OUT, exist_ok=True)
@@ -215,13 +215,13 @@ def tables():
     ws.append(['Total', '=SUBTOTAL(109,Sales[Units])', None, '=SUBTOTAL(109,Sales[Total])'])
     table = Table(displayName='Sales', ref='A1:D6', totalsRowCount=1)
     table.tableStyleInfo = TableStyleInfo(name='TableStyleMedium2', showRowStripes=True, showColumnStripes=False)
-    table._initialise_columns()
+    table.tableColumns = [TableColumn(id=i + 1, name=n) for i, n in enumerate(['Region', 'Units', 'Price', 'Total'])]
     table.tableColumns[0].totalsRowLabel = 'Total'
     table.tableColumns[1].totalsRowFunction = 'sum'
     table.tableColumns[3].totalsRowFunction = 'sum'
     from openpyxl.worksheet.table import TableFormula
     table.tableColumns[3].calculatedColumnFormula = TableFormula(attr_text='Sales[[#This Row],[Units]]*Sales[[#This Row],[Price]]')
-    table.autoFilter.ref = 'A1:D5'
+    table.autoFilter = AutoFilter(ref='A1:D5')
     ws.add_table(table)
     ws['F1'] = '=SUM(Sales[Total])'
     save(wb, 'tables.xlsx')
