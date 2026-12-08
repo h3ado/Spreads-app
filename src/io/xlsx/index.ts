@@ -5,6 +5,7 @@ import { type ExportContext, type ExportSheet, type ImportContext, type ImportSh
 import { exportConditionalFormatting, importConditionalFormatting } from './conditional-formatting'
 import { exportDataValidation, importDataValidation } from './validation'
 import { exportComments, importComments } from './comments'
+import { exportHyperlinks, importHyperlinks } from './hyperlinks'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -57,12 +58,14 @@ const importSteps: ImportStep[] = [
   importConditionalFormatting,
   importDataValidation,
   importComments,
+  importHyperlinks,
 ]
 const exportSteps: ExportStep[] = [
   exportDefinedNames,
   exportConditionalFormatting,
   exportDataValidation,
   exportComments,
+  exportHyperlinks,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
