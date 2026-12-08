@@ -4,6 +4,7 @@ import { exportSheetCells, importSheetCells, sheetViewOut, tabColorOut, type Xls
 import { type ExportContext, type ExportSheet, type ImportContext, type ImportSheet, readResources } from './context'
 import { exportConditionalFormatting, importConditionalFormatting } from './conditional-formatting'
 import { exportDataValidation, importDataValidation } from './validation'
+import { exportComments, importComments } from './comments'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -55,11 +56,13 @@ const importSteps: ImportStep[] = [
   importDefinedNames,
   importConditionalFormatting,
   importDataValidation,
+  importComments,
 ]
 const exportSteps: ExportStep[] = [
   exportDefinedNames,
   exportConditionalFormatting,
   exportDataValidation,
+  exportComments,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
