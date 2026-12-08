@@ -512,7 +512,20 @@ def what_if():
     save(wb, 'what-if.xlsx')
 
 
+def chartex_base():
+    """Data for the hand-made chartEx fixture (scripts/xlsx-make-fixtures.mjs adds the charts)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Data'
+    ws.append(['Step', 'Amount', 'Scores A', 'Scores B'])
+    rows = [['Start', 100, 3, 7], ['Sales', 40, 5, 8], ['Costs', -25, 4, 9], ['Tax', -10, 8, 6], ['Other', 5, 6, 5], ['End', 110, 7, 10]]
+    for row in rows:
+        ws.append(row)
+    save(wb, 'chartex-base.xlsx')
+
+
 if __name__ == '__main__':
+    chartex_base()
     names()
     conditional_formatting()
     validation()

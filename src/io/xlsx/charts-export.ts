@@ -1,0 +1,484 @@
+import type { ICellData, IStyleData } from '@univerjs/presets'
+import { columnName } from '../a1'
+import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
+import { type AxisSpec, type ChartSpec, migrateSpec, tableOptionsOf } from '../../charts/model'
+import { seriesColor } from '../../charts/options/common'
+import { type ExportContext, type ExportSheet, quoteSheetName } from './context'
+import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
+import { placementForExport } from './drawings'
+import { CONTENT_TYPE, REL } from './package'
+import { colorOut } from './styles'
+import { escapeXml, NS, xmlText } from './xml'
+
+/**
+ * This app's charts (ChartSpec) as real Excel charts that reference the sheet
+ * ranges, so they stay live in Excel: classic chart parts (c:chartSpace) for the
+ * families Excel has always had, chartEx parts (cx:chartSpace, Excel 2016) for
+ * waterfall, funnel, treemap, sunburst, histogram/Pareto and box & whisker.
+ * Heatmaps and gauges have no Excel chart type and are reported.
+ *
+ * The data layout is worked out with the chart feature's own table builder
+ * (src/charts/data.ts), so the series Excel draws are the ones the app draws.
+ */
+
+const PART = 'Charts'
+const CX1 = 'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'
+const CX2 = 'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex'
+
+interface SeriesRef {
+  index: number
+  name: string
+  /** Header cell, when the range has a header row. */
+  nameRef: string | null
+  valRef: string
+  values: Array<number | null>
+  format: string | null
+}
+
+interface DataRefs {
+  table: ChartTable
+  /** Category labels: one reference per level (outermost first). */
+  catRefs: string[]
+  categories: string[]
+  series: SeriesRef[]
+}
+
+function absolute(column: number, row: number): string {
+  return `$${columnName(column)}$${row + 1}`
+}
+
+/** Works out which cells hold each series, mirroring buildTable's reading of the range. */
+function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
+  const sheet = ctx.data.sheets[spec.source.sheetId]
+  const exported = ctx.sheets.find((candidate) => candidate.id === spec.source.sheetId)
+  if (!sheet || !exported) return null
+  const { range } = spec.source
+  const cells = (sheet.cellData ?? {}) as Record<number, Record<number, ICellData>>
+  const styles = (ctx.data.styles ?? {}) as Record<string, IStyleData | null | undefined>
+  const value = (r: number, c: number): CellValue => {
+    const cell = cells[r]?.[c]
+    if (!cell) return null
+    if (cell.p?.body?.dataStream) return cell.p.body.dataStream.replace(/\r\n$/, '')
+    if (cell.t === 3) return cell.v === 1 || cell.v === true
+    return (cell.v ?? null) as CellValue
+  }
+  const format = (r: number, c: number) => {
+    const s = cells[r]?.[c]?.s
+    return (typeof s === 'string' ? styles[s] : (s as IStyleData | undefined))?.n?.pattern ?? null
+  }
+  const values: CellValue[][] = []
+  for (let r = range.startRow; r <= range.endRow; r++) {
+    const row: CellValue[] = []
+    for (let c = range.startColumn; c <= range.endColumn; c++) row.push(value(r, c))
+    values.push(row)
+  }
+  const hiddenRows = new Set<number>()
+  const hiddenColumns = new Set<number>()
+  for (let r = range.startRow; r <= range.endRow; r++) if (sheet.rowData?.[r]?.hd) hiddenRows.add(r - range.startRow)
+  for (let c = range.startColumn; c <= range.endColumn; c++) if (sheet.columnData?.[c]?.hd) hiddenColumns.add(c - range.startColumn)
+  const table = buildTable({ values, formatAt: (r, c) => format(r + range.startRow, c + range.startColumn), hiddenRows, hiddenColumns }, tableOptionsOf(spec))
+  if (!table.series.length) return null
+
+  // The same trimming buildTable does: visible rows/columns with empty edges removed.
+  const blank = (v: CellValue) => v === null || v === undefined || v === ''
+  let rows = values.map((_, r) => r).filter((r) => !hiddenRows.has(r))
+  let columns = (values[0] ?? []).map((_, c) => c).filter((c) => !hiddenColumns.has(c))
+  const rowUsed = (r: number) => columns.some((c) => !blank(values[r][c]))
+  while (rows.length && !rowUsed(rows[rows.length - 1])) rows.pop()
+  while (rows.length && !rowUsed(rows[0])) rows.shift()
+  const columnUsed = (c: number) => rows.some((r) => !blank(values[r][c]))
+  while (columns.length && !columnUsed(columns[columns.length - 1])) columns.pop()
+  while (columns.length && !columnUsed(columns[0])) columns.shift()
+  const byRows = table.orientation === 'rows'
+  const top = table.hasHeaders ? 1 : 0
+  const lines = byRows ? rows : columns // what a series runs along the other way
+  const along = byRows ? columns : rows
+  const first = along[top]
+  const last = along[along.length - 1]
+  if (first === undefined) return null
+  const sheetName = quoteSheetName(exported.name)
+  /** A reference to oriented column `c`, over the data rows (or the header cell). */
+  const lineRef = (c: number) => {
+    const line = lines[c]
+    return byRows
+      ? `${sheetName}!${absolute(range.startColumn + first, range.startRow + line)}:${absolute(range.startColumn + last, range.startRow + line)}`
+      : `${sheetName}!${absolute(range.startColumn + line, range.startRow + first)}:${absolute(range.startColumn + line, range.startRow + last)}`
+  }
+  const headerRef = (c: number) => {
+    const line = lines[c]
+    const head = along[0]
+    return byRows ? `${sheetName}!${absolute(range.startColumn + head, range.startRow + line)}` : `${sheetName}!${absolute(range.startColumn + line, range.startRow + head)}`
+  }
+  const at = (r: number, c: number): CellValue => (byRows ? values[lines[c]]?.[along[r]] : values[along[r]]?.[lines[c]])
+  const categoryColumns = table.levels.length || (table.hasCategories ? 1 : 0)
+  const out: SeriesRef[] = []
+  let next = 0
+  for (let c = categoryColumns; c < lines.length && next < table.series.length; c++) {
+    const numbers = Array.from({ length: table.rowCount }, (_, r) => toNumber(at(r + top, c)))
+    const target = table.series[next]
+    if (JSON.stringify(numbers) !== JSON.stringify(target.values)) continue
+    out.push({ index: target.index, name: target.name, nameRef: table.hasHeaders ? headerRef(c) : null, valRef: lineRef(c), values: target.values, format: target.format })
+    next++
+  }
+  if (out.length !== table.series.length) return null
+  const catRefs = Array.from({ length: categoryColumns }, (_, c) => lineRef(c))
+  return { table, catRefs, categories: table.categories, series: out }
+}
+
+// ------------------------------------------------------------------ classic charts
+
+function rich(textValue: string, size?: number): string {
+  const paragraphs = textValue.split('\n').map((line) => `<a:p><a:pPr><a:defRPr${size ? ` sz="${size}"` : ''}/></a:pPr><a:r><a:rPr lang="en-US"${size ? ` sz="${size}"` : ''}/>${xmlText('a:t', line)}</a:r></a:p>`)
+  return `<c:rich><a:bodyPr/><a:lstStyle/>${paragraphs.join('')}</c:rich>`
+}
+
+function titleXml(textValue: string): string {
+  return `<c:title><c:tx>${rich(textValue)}</c:tx><c:overlay val="0"/></c:title>`
+}
+
+function strCache(values: string[]): string {
+  return `<c:strCache><c:ptCount val="${values.length}"/>${values.map((v, i) => `<c:pt idx="${i}"><c:v>${escapeXml(v)}</c:v></c:pt>`).join('')}</c:strCache>`
+}
+
+function numCache(values: Array<number | null>, format: string | null): string {
+  return `<c:numCache><c:formatCode>${escapeXml(format ?? 'General')}</c:formatCode><c:ptCount val="${values.length}"/>${values.map((v, i) => (v === null ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache>`
+}
+
+function colorXml(hex: string): string {
+  return `<a:srgbClr val="${(colorOut(hex)?.argb ?? 'FF257DE0').slice(2)}"/>`
+}
+
+interface SerOptions {
+  idx: number
+  spec: ChartSpec
+  ref: SeriesRef
+  refs: DataRefs
+  kind: 'bar' | 'line' | 'area' | 'pie' | 'scatter' | 'bubble' | 'radar' | 'stock'
+  size?: SeriesRef
+  markers?: boolean
+  smooth?: boolean
+  scatterLines?: boolean
+}
+
+function txXml(spec: ChartSpec, ref: SeriesRef): string {
+  const name = spec.series[String(ref.index)]?.name
+  if (name || !ref.nameRef) return `<c:tx><c:v>${escapeXml(name || ref.name)}</c:v></c:tx>`
+  return `<c:tx><c:strRef><c:f>${escapeXml(ref.nameRef)}</c:f>${strCache([ref.name])}</c:strRef></c:tx>`
+}
+
+function catXml(refs: DataRefs, tag: 'cat' | 'xVal'): string {
+  if (!refs.catRefs.length) return ''
+  const table = refs.table
+  if (table.categoryValues && refs.catRefs.length === 1) {
+    return `<c:${tag}><c:numRef><c:f>${escapeXml(refs.catRefs[0])}</c:f>${numCache(table.categoryValues, table.categoryFormat)}</c:numRef></c:${tag}>`
+  }
+  if (refs.catRefs.length > 1) {
+    // Several label columns: a multi-level category reference over all of them.
+    const first = refs.catRefs[0]
+    const last = refs.catRefs[refs.catRefs.length - 1]
+    const span = `${first.slice(0, first.indexOf(':'))}:${last.slice(last.indexOf(':') + 1)}`
+    return `<c:${tag}><c:multiLvlStrRef><c:f>${escapeXml(span)}</c:f></c:multiLvlStrRef></c:${tag}>`
+  }
+  return `<c:${tag}><c:strRef><c:f>${escapeXml(refs.catRefs[0])}</c:f>${strCache(refs.categories)}</c:strRef></c:${tag}>`
+}
+
+function valXml(ref: SeriesRef, tag: 'val' | 'yVal' | 'bubbleSize'): string {
+  return `<c:${tag}><c:numRef><c:f>${escapeXml(ref.valRef)}</c:f>${numCache(ref.values, ref.format)}</c:numRef></c:${tag}>`
+}
+
+function labelsXml(spec: ChartSpec, show: boolean): string {
+  if (!show) return ''
+  const format = spec.labelFormat ? `<c:numFmt formatCode="${escapeXml(spec.labelFormat)}" sourceLinked="0"/>` : ''
+  return `<c:dLbls>${format}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`
+}
+
+function serXml(o: SerOptions): string {
+  const { spec, ref, refs, idx, kind } = o
+  const color = seriesColor(spec, ref.index)
+  const override = spec.series[String(ref.index)] ?? {}
+  const labels = override.labels ?? spec.dataLabels
+  const lineLike = kind === 'line' || kind === 'scatter' || kind === 'radar' || kind === 'stock'
+  let spPr: string
+  if (kind === 'stock') spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
+  else if (kind === 'scatter' && !o.scatterLines) spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
+  else if (lineLike) spPr = `<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill>${colorXml(color)}</a:solidFill><a:round/></a:ln></c:spPr>`
+  else if (kind === 'pie') spPr = ''
+  else spPr = `<c:spPr><a:solidFill>${colorXml(color)}</a:solidFill></c:spPr>`
+  const marker = lineLike
+    ? (o.markers === false || kind === 'stock' ? '<c:marker><c:symbol val="none"/></c:marker>' : `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr><a:solidFill>${colorXml(color)}</a:solidFill></c:spPr></c:marker>`)
+    : ''
+  const head = `<c:idx val="${idx}"/><c:order val="${idx}"/>${txXml(spec, ref)}${spPr}`
+  const lbl = labelsXml(spec, labels)
+  switch (kind) {
+    case 'bar': return `<c:ser>${head}<c:invertIfNegative val="0"/>${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    case 'line': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="${o.smooth ? 1 : 0}"/></c:ser>`
+    case 'stock': return `<c:ser>${head}${marker}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="0"/></c:ser>`
+    case 'area': return `<c:ser>${head}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    case 'pie': {
+      const points = refs.categories.map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr><a:solidFill>${colorXml(seriesColor(spec, i))}</a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join('')
+      return `<c:ser>${head}${points}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    }
+    case 'radar': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    case 'scatter': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}<c:smooth val="0"/></c:ser>`
+    case 'bubble': return `<c:ser>${head}<c:invertIfNegative val="0"/>${lbl}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}${o.size ? valXml(o.size, 'bubbleSize') : ''}<c:bubble3D val="0"/></c:ser>`
+  }
+}
+
+function scalingXml(axis: AxisSpec): string {
+  return `<c:scaling>${axis.log ? '<c:logBase val="10"/>' : ''}<c:orientation val="minMax"/>${axis.max !== null ? `<c:max val="${axis.max}"/>` : ''}${axis.min !== null ? `<c:min val="${axis.min}"/>` : ''}</c:scaling>`
+}
+
+function axisTitle(axis: AxisSpec): string {
+  return axis.title ? `<c:title><c:tx>${rich(axis.title, 1000)}</c:tx><c:overlay val="0"/></c:title>` : ''
+}
+
+function catAxXml(id: number, cross: number, position: string, axis: AxisSpec, deleted = false): string {
+  return `<c:catAx><c:axId val="${id}"/>${scalingXml({ ...axis, log: false, min: null, max: null })}<c:delete val="${deleted ? 1 : 0}"/><c:axPos val="${position}"/>${axis.gridlines ? '<c:majorGridlines/>' : ''}${axisTitle(axis)}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+}
+
+function valAxXml(id: number, cross: number, position: string, axis: AxisSpec, crosses: 'autoZero' | 'max' = 'autoZero', between: 'between' | 'midCat' = 'between'): string {
+  const format = axis.format ? `<c:numFmt formatCode="${escapeXml(axis.format)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>'
+  return `<c:valAx><c:axId val="${id}"/>${scalingXml(axis)}<c:delete val="0"/><c:axPos val="${position}"/>${axis.gridlines ? '<c:majorGridlines/>' : ''}${axisTitle(axis)}${format}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="${crosses}"/><c:crossBetween val="${between}"/></c:valAx>`
+}
+
+function legendXml(spec: ChartSpec, seriesCount: number): string {
+  const show = spec.legend.show === 'auto' ? seriesCount > 1 || spec.type === 'pie' : spec.legend.show
+  if (!show) return ''
+  const pos = { top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]
+  return `<c:legend><c:legendPos val="${pos}"/><c:overlay val="0"/></c:legend>`
+}
+
+/** The title Excel shows: none for an automatic title over several series, the series name for one. */
+function titlePart(spec: ChartSpec, seriesCount: number): string {
+  const subtitle = spec.subtitle ? `\n${spec.subtitle}` : ''
+  if (spec.title === null) {
+    return seriesCount === 1 && !subtitle ? '<c:autoTitleDeleted val="0"/>' : '<c:autoTitleDeleted val="1"/>'
+  }
+  if (spec.title === '' && !subtitle) return '<c:autoTitleDeleted val="1"/>'
+  return `${titleXml(`${spec.title}${subtitle}`)}<c:autoTitleDeleted val="0"/>`
+}
+
+function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
+  const shown = refs.series.filter((s) => !spec.series[String(s.index)]?.hidden)
+  if (!shown.length) return null
+  const { type, subtype } = spec
+  const groups: string[] = []
+  const axes: string[] = []
+  const primary = '<c:axId val="111"/><c:axId val="222"/>'
+  const secondary = '<c:axId val="333"/><c:axId val="444"/>'
+  const categoryAxes = (horizontal = false) => {
+    axes.push(catAxXml(111, 222, horizontal ? 'l' : 'b', spec.axes.x), valAxXml(222, 111, horizontal ? 'b' : 'l', spec.axes.y))
+  }
+  const grouping = subtype === 'stacked' ? 'stacked' : subtype === 'percent' ? 'percentStacked' : null
+  const sers = (kind: SerOptions['kind'], list = shown, extra: Partial<SerOptions> = {}) => list.map((ref, i) => serXml({ idx: i, spec, ref, refs, kind, ...extra })).join('')
+
+  switch (type) {
+    case 'column': case 'bar': {
+      const overlap = grouping ? '<c:overlap val="100"/>' : ''
+      groups.push(`<c:barChart><c:barDir val="${type === 'bar' ? 'bar' : 'col'}"/><c:grouping val="${grouping ?? 'clustered'}"/><c:varyColors val="0"/>${sers('bar')}<c:gapWidth val="150"/>${overlap}${primary}</c:barChart>`)
+      categoryAxes(type === 'bar')
+      break
+    }
+    case 'line': {
+      if (subtype === 'step') ctx.report.approximated(PART, `Chart "${name}": step lines are exported as straight lines (Excel has no step line)`)
+      const markers = subtype === 'markers'
+      groups.push(`<c:lineChart><c:grouping val="${subtype === 'stacked' ? 'stacked' : 'standard'}"/><c:varyColors val="0"/>${sers('line', shown, { markers, smooth: subtype === 'smooth' })}<c:marker val="1"/>${primary}</c:lineChart>`)
+      categoryAxes()
+      break
+    }
+    case 'area':
+      groups.push(`<c:areaChart><c:grouping val="${grouping ?? 'standard'}"/><c:varyColors val="0"/>${sers('area')}${primary}</c:areaChart>`)
+      categoryAxes()
+      break
+    case 'pie': {
+      if (shown.length > 1) ctx.report.approximated(PART, `Chart "${name}": a pie shows one series; only the first was exported`)
+      const ser = serXml({ idx: 0, spec, ref: shown[0], refs, kind: 'pie' })
+      groups.push(subtype === 'doughnut'
+        ? `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="${Math.round(spec.options.holeSize)}"/></c:doughnutChart>`
+        : `<c:pieChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/></c:pieChart>`)
+      break
+    }
+    case 'scatter': case 'bubble': {
+      const bubble = type === 'bubble'
+      // X is the category column when it holds numbers, otherwise the first series (as the app draws it).
+      let ys = shown
+      let local = refs
+      if (!refs.table.categoryValues && shown.length >= (bubble ? 3 : 2)) {
+        local = { ...refs, catRefs: [shown[0].valRef], table: { ...refs.table, categoryValues: shown[0].values, categoryFormat: shown[0].format } }
+        ys = shown.slice(1)
+      }
+      if (bubble) {
+        const pairs: string[] = []
+        for (let i = 0; i + 1 < ys.length; i += 2) pairs.push(serXml({ idx: i / 2, spec, ref: ys[i], refs: local, kind: 'bubble', size: ys[i + 1] }))
+        groups.push(`<c:bubbleChart><c:varyColors val="0"/>${pairs.join('')}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/>${primary}</c:bubbleChart>`)
+      } else {
+        groups.push(`<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ys.map((ref, i) => serXml({ idx: i, spec, ref, refs: local, kind: 'scatter', scatterLines: subtype === 'lines' })).join('')}${primary}</c:scatterChart>`)
+      }
+      if (spec.options.trendline && !bubble) ctx.report.approximated(PART, `Chart "${name}": the trendline was not exported`)
+      axes.push(valAxXml(111, 222, 'b', spec.axes.x, 'autoZero', 'midCat'), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'midCat'))
+      break
+    }
+    case 'radar':
+      groups.push(`<c:radarChart><c:radarStyle val="${subtype === 'filled' ? 'filled' : 'marker'}"/><c:varyColors val="0"/>${sers('radar')}${primary}</c:radarChart>`)
+      axes.push(catAxXml(111, 222, 'b', spec.axes.x), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'between'))
+      break
+    case 'stock': {
+      const needed = subtype === 'ohlc' ? 4 : 3
+      if (shown.length < needed) return null
+      if (shown.length > needed) ctx.report.approximated(PART, `Chart "${name}": the volume column was not exported (Excel needs a separate volume chart type)`)
+      const prices = shown.slice(0, needed)
+      const bars = subtype === 'ohlc' ? '<c:upDownBars><c:gapWidth val="150"/><c:upBars><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr></c:upBars><c:downBars><c:spPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill></c:spPr></c:downBars></c:upDownBars>' : ''
+      groups.push(`<c:stockChart>${sers('stock', prices)}<c:hiLowLines/>${bars}${primary}</c:stockChart>`)
+      categoryAxes()
+      break
+    }
+    case 'combo': {
+      const by = (kind: 'column' | 'line' | 'area', second: boolean) => shown.filter((s) => (spec.series[String(s.index)]?.kind ?? (s === shown[0] || shown.length === 1 ? 'column' : 'line')) === kind && Boolean(spec.series[String(s.index)]?.secondary) === second)
+      let idx = 0
+      const emit = (second: boolean) => {
+        const ids = second ? secondary : primary
+        const columns = by('column', second)
+        const lines = by('line', second)
+        const areas = by('area', second)
+        if (columns.length) groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${columns.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'bar' })).join('')}<c:gapWidth val="150"/>${ids}</c:barChart>`)
+        if (areas.length) groups.push(`<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${areas.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'area' })).join('')}${ids}</c:areaChart>`)
+        if (lines.length) groups.push(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'line', markers: false, smooth: spec.series[String(ref.index)]?.smooth })).join('')}<c:marker val="1"/>${ids}</c:lineChart>`)
+        return columns.length + lines.length + areas.length
+      }
+      emit(false)
+      const hasSecondary = emit(true) > 0
+      categoryAxes()
+      if (hasSecondary) axes.push(catAxXml(333, 444, 'b', spec.axes.x, true), valAxXml(444, 333, 'r', spec.axes.y2, 'max'))
+      break
+    }
+    default:
+      return null
+  }
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}</c:plotArea>${legendXml(spec, shown.length)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+}
+
+// ------------------------------------------------------------------ chartEx
+
+const CHARTEX_LAYOUT: Partial<Record<ChartSpec['type'], string>> = {
+  waterfall: 'waterfall', funnel: 'funnel', treemap: 'treemap', sunburst: 'sunburst', histogram: 'clusteredColumn', boxplot: 'boxWhisker',
+}
+
+function cxStr(textValue: string): string {
+  return `<cx:tx><cx:txData><cx:v>${escapeXml(textValue)}</cx:v></cx:txData></cx:tx>`
+}
+
+function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
+  const layout = CHARTEX_LAYOUT[spec.type]
+  if (!layout) return null
+  const shown = refs.series.filter((s) => !spec.series[String(s.index)]?.hidden)
+  if (!shown.length) return null
+  const single = spec.type !== 'boxplot'
+  const list = single ? shown.slice(0, 1) : shown
+  if (single && shown.length > 1) ctx.report.approximated(PART, `Chart "${name}": a ${spec.type} chart in Excel shows one series; only the first was exported`)
+  const n = refs.table.rowCount
+  // A Pareto over labelled rows adds the values up per label; without labels it bins them like a histogram.
+  const aggregated = spec.type === 'histogram' && spec.subtype === 'pareto' && refs.catRefs.length > 0
+  const catDim = () => {
+    if (!refs.catRefs.length) return ''
+    // Hierarchy levels are listed innermost first.
+    const levels = refs.table.levels.length ? [...refs.table.levels].reverse().map((level) => level.values) : [refs.categories]
+    const first = refs.catRefs[0]
+    const last = refs.catRefs[refs.catRefs.length - 1]
+    const f = refs.catRefs.length > 1 ? `${first.slice(0, first.indexOf(':'))}:${last.slice(last.indexOf(':') + 1)}` : first
+    return `<cx:strDim type="cat"><cx:f>${escapeXml(f)}</cx:f>${levels.map((values) => `<cx:lvl ptCount="${n}">${values.map((v, i) => `<cx:pt idx="${i}">${escapeXml(v)}</cx:pt>`).join('')}</cx:lvl>`).join('')}</cx:strDim>`
+  }
+  const data = list.map((ref, i) => `<cx:data id="${i}">${aggregated || spec.type !== 'histogram' ? catDim() : ''}<cx:numDim type="${spec.type === 'treemap' || spec.type === 'sunburst' ? 'size' : 'val'}"><cx:f>${escapeXml(ref.valRef)}</cx:f><cx:lvl ptCount="${n}" formatCode="${escapeXml(ref.format ?? 'General')}">${ref.values.map((v, k) => (v === null ? '' : `<cx:pt idx="${k}">${v}</cx:pt>`)).join('')}</cx:lvl></cx:numDim></cx:data>`).join('')
+
+  const layoutPr = (): string => {
+    switch (spec.type) {
+      case 'waterfall':
+        return spec.options.totals.length ? `<cx:layoutPr><cx:subtotals>${spec.options.totals.map((i) => `<cx:idx val="${i}"/>`).join('')}</cx:subtotals></cx:layoutPr>` : ''
+      case 'histogram': {
+        if (aggregated) return '<cx:layoutPr><cx:aggregation/></cx:layoutPr>'
+        const rule = spec.options.binRule
+        const inner = rule === 'count' ? `<cx:binCount val="${spec.options.binCount}"/>` : rule === 'width' ? `<cx:binSize val="${spec.options.binWidth}"/>` : ''
+        if (rule === 'scott') ctx.report.approximated(PART, `Chart "${name}": Scott's bin rule is exported as Excel's automatic bins`)
+        return `<cx:layoutPr><cx:binning intervalClosed="r">${inner}</cx:binning></cx:layoutPr>`
+      }
+      case 'boxplot':
+        return `<cx:layoutPr><cx:visibility meanLine="0" meanMarker="1" nonoutliers="0" outliers="${spec.options.outliers ? 1 : 0}"/><cx:statistics quartileMethod="${spec.options.quartiles}"/></cx:layoutPr>`
+      case 'treemap':
+        return '<cx:layoutPr><cx:parentLabelLayout val="overlapping"/></cx:layoutPr>'
+      default:
+        return ''
+    }
+  }
+  const labels = spec.dataLabels ? '<cx:dataLabels pos="outEnd"><cx:visibility seriesName="0" categoryName="0" value="1"/></cx:dataLabels>' : ''
+  const series = list.map((ref, i) => {
+    const seriesName = spec.series[String(ref.index)]?.name || ref.name
+    const tx = ref.nameRef && !spec.series[String(ref.index)]?.name
+      ? `<cx:tx><cx:txData><cx:f>${escapeXml(ref.nameRef)}</cx:f><cx:v>${escapeXml(seriesName)}</cx:v></cx:txData></cx:tx>`
+      : cxStr(seriesName)
+    return `<cx:series layoutId="${layout}" uniqueId="{0000000${i}-0000-4000-8000-00000000000${i}}">${tx}${labels}<cx:dataId val="${i}"/>${layoutPr()}</cx:series>`
+  }).join('')
+  const pareto = spec.type === 'histogram' && spec.subtype === 'pareto'
+    ? `<cx:series layoutId="paretoLine" ownerIdx="0" uniqueId="{00000009-0000-4000-8000-000000000009}"><cx:axisId val="2"/></cx:series>`
+    : ''
+  const title = spec.title ? `<cx:title pos="t" align="ctr" overlay="0">${cxStr(spec.title)}</cx:title>` : ''
+  const hasAxes = !['treemap', 'sunburst', 'funnel'].includes(spec.type)
+  const axes = hasAxes
+    ? `<cx:axis id="0"><cx:catScaling gapWidth="${spec.type === 'histogram' ? 0 : 0.5}"/><cx:tickLabels/></cx:axis><cx:axis id="1"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis>${pareto ? '<cx:axis id="2"><cx:valScaling max="1" min="0"/><cx:units unit="percentage"/><cx:tickLabels/></cx:axis>' : ''}`
+    : spec.type === 'funnel' ? '<cx:axis id="0"><cx:catScaling gapWidth="0.06"/><cx:tickLabels/></cx:axis>' : ''
+  const showLegend = spec.legend.show === true || (spec.legend.show === 'auto' && (spec.type === 'treemap' || spec.type === 'sunburst' || list.length > 1))
+  const legend = showLegend ? `<cx:legend pos="${{ top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]}" align="ctr" overlay="0"/>` : ''
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cx:chartSpace xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:cx="${NS.cx}"><cx:chartData>${data}</cx:chartData><cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${series}${pareto}</cx:plotAreaRegion>${axes}</cx:plotArea>${legend}</cx:chart></cx:chartSpace>`
+}
+
+// ------------------------------------------------------------------ anchor
+
+function frameXml(shapeId: number, name: string, relId: string): string {
+  return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.c}"><c:chart xmlns:c="${NS.c}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame>`
+}
+
+function chartExFrameXml(shapeId: number, name: string, relId: string, requires: 'cx1' | 'cx2', size: { width: number; height: number }): string {
+  const ns = requires === 'cx1' ? CX1 : CX2
+  const cx = Math.round(size.width * 9525)
+  const cy = Math.round(size.height * 9525)
+  return `<mc:AlternateContent xmlns:mc="${NS.mc}"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.cx}"><cx:chart xmlns:cx="${NS.cx}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>`
+    + `<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:prstClr val="white"/></a:solidFill><a:ln w="1"><a:solidFill><a:prstClr val="green"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>This chart isn't available in your version of Excel.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>`
+}
+
+/** The anchor for one chart drawing, or null (with a report line) when it cannot be exported. */
+export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: UniverDrawing, geometry: SheetGeometry): AnchorOut | null {
+  const spec = migrateSpec((drawing.data as { spec?: unknown } | undefined)?.spec)
+  const name = spec?.title || (spec ? `${spec.type} chart` : 'Chart')
+  if (!spec) {
+    ctx.report.dropped(PART, `A chart on ${sheet.name} could not be read and was left out`)
+    return null
+  }
+  if (spec.type === 'heatmap' || spec.type === 'gauge') {
+    ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name}: Excel has no ${spec.type} chart; it was left out (its data is in the cells)`)
+    return null
+  }
+  const refs = dataRefs(ctx, spec)
+  if (!refs) {
+    ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} has no data to chart and was left out`)
+    return null
+  }
+  const chartEx = CHARTEX_LAYOUT[spec.type] !== undefined
+  const markup = chartEx ? chartExXml(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
+  if (!markup) {
+    ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} could not be expressed as an Excel chart and was left out`)
+    return null
+  }
+  if (spec.palette !== 'default' && chartEx) ctx.report.approximated(PART, `Chart "${name}": Excel's own colours are used for this chart type`)
+  const placement = placementForExport(drawing, geometry)
+  const frameName = spec.title || `Chart ${drawing.drawingId}`
+  return {
+    placement,
+    build: async (drawingPath, shapeId) => {
+      const path = chartEx ? ctx.pkg.freePath((n) => `xl/charts/chartEx${n}.xml`) : ctx.pkg.freePath((n) => `xl/charts/chart${n}.xml`)
+      ctx.pkg.setText(path, markup)
+      await ctx.pkg.addOverride(path, chartEx ? CONTENT_TYPE.chartEx : CONTENT_TYPE.chart)
+      const relId = await ctx.pkg.addRel(drawingPath, chartEx ? REL.chartEx : REL.chart, path)
+      if (!chartEx) return frameXml(shapeId, frameName, relId)
+      return chartExFrameXml(shapeId, frameName, relId, spec.type === 'funnel' ? 'cx2' : 'cx1', placement)
+    },
+  }
+}
+

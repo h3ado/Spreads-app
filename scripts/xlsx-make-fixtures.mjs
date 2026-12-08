@@ -63,4 +63,58 @@ A plain note</t></r></text></comment></commentList></comments>`
   await save(zip, 'threaded-comments.xlsx')
 }
 
+/**
+ * Office 2016 charts (chartEx parts): waterfall with a total, funnel, histogram with a
+ * bin count, Pareto, box & whisker over two columns, treemap. Each sits in the drawing
+ * inside mc:AlternateContent, as Excel writes it, with the fallback text box.
+ */
+async function chartEx() {
+  const zip = await load('chartex-base.xlsx')
+  const CX = 'http://schemas.microsoft.com/office/drawing/2014/chartex'
+  const pts = (values) => values.map((v, i) => `<cx:pt idx="${i}">${v}</cx:pt>`).join('')
+  const steps = ['Start', 'Sales', 'Costs', 'Tax', 'Other', 'End']
+  const cat = `<cx:strDim type="cat"><cx:f>Data!$A$2:$A$7</cx:f><cx:lvl ptCount="6">${pts(steps)}</cx:lvl></cx:strDim>`
+  const num = (col, values, type = 'val') => `<cx:numDim type="${type}"><cx:f>Data!$${col}$2:$${col}$7</cx:f><cx:lvl ptCount="6" formatCode="General">${pts(values)}</cx:lvl></cx:numDim>`
+  const amounts = [100, 40, -25, -10, 5, 110]
+  const a = [3, 5, 4, 8, 6, 7]
+  const b = [7, 8, 9, 6, 5, 10]
+  const tx = (col, name) => `<cx:tx><cx:txData><cx:f>Data!$${col}$1</cx:f><cx:v>${name}</cx:v></cx:txData></cx:tx>`
+  const space = (data, title, series, axes, legend = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cx:chartSpace xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:cx="${CX}"><cx:chartData>${data}</cx:chartData><cx:chart><cx:title pos="t" align="ctr" overlay="0"><cx:tx><cx:txData><cx:v>${title}</cx:v></cx:txData></cx:tx></cx:title><cx:plotArea><cx:plotAreaRegion>${series}</cx:plotAreaRegion>${axes}</cx:plotArea>${legend}</cx:chart></cx:chartSpace>`
+  const xy = '<cx:axis id="0"><cx:catScaling gapWidth="0.5"/><cx:tickLabels/></cx:axis><cx:axis id="1"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis>'
+  const charts = [
+    ['Bridge', space(`<cx:data id="0">${cat}${num('B', amounts)}</cx:data>`, 'Bridge',
+      `<cx:series layoutId="waterfall" uniqueId="{10000000-0000-4000-8000-000000000001}">${tx('B', 'Amount')}<cx:dataLabels pos="outEnd"><cx:visibility seriesName="0" categoryName="0" value="1"/></cx:dataLabels><cx:dataId val="0"/><cx:layoutPr><cx:subtotals><cx:idx val="5"/></cx:subtotals></cx:layoutPr></cx:series>`, xy), 'cx1'],
+    ['Pipeline', space(`<cx:data id="0">${cat}${num('C', a)}</cx:data>`, 'Pipeline',
+      `<cx:series layoutId="funnel" uniqueId="{10000000-0000-4000-8000-000000000002}">${tx('C', 'Scores A')}<cx:dataId val="0"/></cx:series>`, '<cx:axis id="0"><cx:catScaling gapWidth="0.06"/><cx:tickLabels/></cx:axis>'), 'cx2'],
+    ['Spread', space(`<cx:data id="0">${num('C', a)}</cx:data>`, 'Spread',
+      `<cx:series layoutId="clusteredColumn" uniqueId="{10000000-0000-4000-8000-000000000003}">${tx('C', 'Scores A')}<cx:dataId val="0"/><cx:layoutPr><cx:binning intervalClosed="r"><cx:binCount val="3"/></cx:binning></cx:layoutPr></cx:series>`, xy), 'cx1'],
+    ['Pareto', space(`<cx:data id="0">${cat}${num('D', b)}</cx:data>`, 'Pareto',
+      `<cx:series layoutId="clusteredColumn" uniqueId="{10000000-0000-4000-8000-000000000004}">${tx('D', 'Scores B')}<cx:dataId val="0"/><cx:layoutPr><cx:aggregation/></cx:layoutPr><cx:axisId val="1"/></cx:series><cx:series layoutId="paretoLine" ownerIdx="0" uniqueId="{10000000-0000-4000-8000-000000000005}"><cx:axisId val="2"/></cx:series>`,
+      `${xy}<cx:axis id="2"><cx:valScaling max="1" min="0"/><cx:units unit="percentage"/><cx:tickLabels/></cx:axis>`), 'cx1'],
+    ['Boxes', space(`<cx:data id="0">${num('C', a)}</cx:data><cx:data id="1">${num('D', b)}</cx:data>`, 'Boxes',
+      `<cx:series layoutId="boxWhisker" uniqueId="{10000000-0000-4000-8000-000000000006}">${tx('C', 'Scores A')}<cx:dataId val="0"/><cx:layoutPr><cx:visibility meanLine="0" meanMarker="1" nonoutliers="0" outliers="1"/><cx:statistics quartileMethod="inclusive"/></cx:layoutPr></cx:series><cx:series layoutId="boxWhisker" uniqueId="{10000000-0000-4000-8000-000000000007}">${tx('D', 'Scores B')}<cx:dataId val="1"/><cx:layoutPr><cx:visibility meanLine="0" meanMarker="1" nonoutliers="0" outliers="1"/><cx:statistics quartileMethod="inclusive"/></cx:layoutPr></cx:series>`, xy, '<cx:legend pos="b" align="ctr" overlay="0"/>'), 'cx1'],
+    ['Blocks', space(`<cx:data id="0">${cat}${num('C', a, 'size')}</cx:data>`, 'Blocks',
+      `<cx:series layoutId="treemap" uniqueId="{10000000-0000-4000-8000-000000000008}">${tx('C', 'Scores A')}<cx:dataId val="0"/><cx:layoutPr><cx:parentLabelLayout val="overlapping"/></cx:layoutPr></cx:series>`, ''), 'cx1'],
+  ]
+  const anchors = []
+  for (const [i, [name, xml, requires]] of charts.entries()) {
+    const n = i + 1
+    zip.file(`xl/charts/chartEx${n}.xml`, xml)
+    await addOverride(zip, `/xl/charts/chartEx${n}.xml`, 'application/vnd.ms-office.chartex+xml')
+    const rid = await addRel(zip, 'xl/drawings/_rels/drawing1.xml.rels', 'http://schemas.microsoft.com/office/2014/relationships/chartEx', `../charts/chartEx${n}.xml`)
+    const ns = requires === 'cx1' ? 'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex' : 'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex'
+    const row = 1 + Math.floor(i / 2) * 16
+    const col = 5 + (i % 2) * 8
+    anchors.push(`<xdr:twoCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${col + 7}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row + 15}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${n + 1}" name="${name}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${CX}"><cx:chart xmlns:cx="${CX}" r:id="${rid}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="0" name=""/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="2743200"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>This chart isn't available in your version of Excel.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent><xdr:clientData/></xdr:twoCellAnchor>`)
+  }
+  zip.file('xl/drawings/drawing1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors.join('')}</xdr:wsDr>`)
+  await addOverride(zip, '/xl/drawings/drawing1.xml', 'application/vnd.openxmlformats-officedocument.drawing+xml')
+  const drawingRel = await addRel(zip, 'xl/worksheets/_rels/sheet1.xml.rels', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing', '../drawings/drawing1.xml')
+  await edit(zip, 'xl/worksheets/sheet1.xml', (xml) => xml.replace('</worksheet>', `<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${drawingRel}"/></worksheet>`))
+  await save(zip, 'chartex.xlsx')
+}
+
 await threadedComments()
+await chartEx()

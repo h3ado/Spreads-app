@@ -8,7 +8,9 @@ import { exportComments, importComments } from './comments'
 import { exportHyperlinks, importHyperlinks } from './hyperlinks'
 import { exportTables, importTables, prepareTables } from './tables'
 import { exportFilters, importFilters } from './filters'
-import { exportDrawings, importDrawings } from './drawings'
+import { chartAnchor } from './charts-export'
+import { importChart } from './charts-import'
+import { exportDrawings, importDrawings, setChartExporter, setChartImporter } from './drawings'
 import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
@@ -52,6 +54,9 @@ export interface XlsxExportOptions {
   /** Receives a line for everything Excel cannot receive. */
   report?: FileReport
 }
+
+setChartImporter(importChart)
+setChartExporter(chartAnchor)
 
 /** One import step per part, run in this order after cells and styles. */
 type ImportStep = (ctx: ImportContext) => Promise<void> | void
