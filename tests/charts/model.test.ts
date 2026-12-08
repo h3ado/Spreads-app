@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHART_LABELS, CHART_SPEC_VERSION, CHART_SUBTYPES, CHART_TYPES, changeType, createSpec, migrateSpec, subtypeLabel,
+  CHART_LABELS, CHART_SPEC_VERSION, CHART_SUBTYPES, CHART_TYPES, changeType, createSpec, migrateSpec, subtypeLabel, tableOptionsOf,
 } from '../../src/charts/model'
 import { specOf } from './helpers'
 
@@ -96,6 +96,19 @@ describe('migrateSpec', () => {
     expect(migrateSpec({ version: 1, type: 'hologram', source })).toBeNull()
     expect(migrateSpec({ version: 1, type: 'line' })).toBeNull()
     expect(migrateSpec({ version: 1, type: 'line', source: { sheetId: 's1', range: { startRow: -1, endRow: 2, startColumn: 0, endColumn: 0 } } })).toBeNull()
+  })
+})
+
+describe('tableOptionsOf', () => {
+  it('passes the data settings through for most charts', () => {
+    expect(tableOptionsOf(specOf('column'))).toEqual({ orientation: 'auto', headers: 'auto', categories: 'auto' })
+    expect(tableOptionsOf(specOf('line', 'plain', { orientation: 'rows', headers: false, categories: true }))).toEqual({ orientation: 'rows', headers: false, categories: true })
+  })
+
+  it('reads the first column as X for scatter and bubble charts unless told otherwise', () => {
+    expect(tableOptionsOf(specOf('scatter')).categories).toBe(true)
+    expect(tableOptionsOf(specOf('bubble')).categories).toBe(true)
+    expect(tableOptionsOf(specOf('scatter', 'markers', { categories: false })).categories).toBe(false)
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildOption } from '../../src/charts/options'
 import { toPercentages } from '../../src/charts/options/cartesian'
-import { LARGE_THRESHOLD, PALETTES, paletteColor } from '../../src/charts/options/common'
+import { LARGE_THRESHOLD, PALETTES, paletteColor, shouldSlant } from '../../src/charts/options/common'
 import { axis, emptyMessage, REGIONS, specOf, tableOf } from './helpers'
 
 const table = tableOf(REGIONS)
@@ -149,6 +149,39 @@ describe('combo charts', () => {
     expect(option.yAxis).toHaveLength(2)
     expect(axis(option, 'yAxis', 1)).toMatchObject({ position: 'right' })
     expect(axis(option, 'yAxis', 1).splitLine.show).toBe(false)
+  })
+})
+
+describe('category labels', () => {
+  const wordy = tableOf([['Step', 'Amount'], ['Opening balance', 1], ['Product sales', 2], ['Professional services', 3], ['Salaries and wages', 4], ['Office rent', 5], ['Marketing', 6], ['Closing balance', 7]])
+
+  it('slants long names so none is dropped', () => {
+    const label = (axis(buildOption(specOf('column'), wordy), 'xAxis').axisLabel as unknown as { rotate: number; interval: number | string })
+    expect(label.rotate).toBeGreaterThan(0)
+    expect(label.interval).toBe(0)
+  })
+
+  it('keeps short names level', () => {
+    const label = (axis(buildOption(specOf('column'), table), 'xAxis').axisLabel as unknown as { rotate: number; interval: number | string })
+    expect(label.rotate).toBe(0)
+    expect(label.interval).toBe('auto')
+  })
+
+  it('thins dates instead of slanting them', () => {
+    const rows = Array.from({ length: 24 }, (_, i) => [45000 + i * 30, i])
+    const dated = tableOf([['Month', 'Value'], ...rows], {}, { 0: 'mmmm yyyy' })
+    const label = (axis(buildOption(specOf('line'), dated), 'xAxis').axisLabel as unknown as { rotate: number; interval: number | string })
+    expect(label.rotate).toBe(0)
+    expect(label.interval).toBe('auto')
+  })
+
+  it('decides slanting from the room each label has', () => {
+    expect(shouldSlant(['Jan', 'Feb', 'Mar'], 300)).toBe(false)
+    expect(shouldSlant(['A rather long label', 'Another long label', 'Third'], 200)).toBe(true)
+    // Too many categories to show every label even slanted: leave it to thinning.
+    expect(shouldSlant(Array.from({ length: 50 }, (_, i) => `Category number ${i}`), 300)).toBe(false)
+    expect(shouldSlant(['Only one long label here'], 40)).toBe(false)
+    expect(shouldSlant(['Long label', 'Another one'], undefined)).toBe(false)
   })
 })
 

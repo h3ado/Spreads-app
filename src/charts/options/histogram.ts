@@ -120,7 +120,8 @@ export function buildHistogram(spec: ChartSpec, table: ChartTable, env: Env = DE
           + (isPareto ? tooltipRow(lineColor, 'Cumulative', `${formatValue(cumulative[i], '0.0')}%`) : '')
       },
     },
-    xAxis: categoryAxis({ labels, axis: spec.axes.x, room: axisRoom(env, box) - (isPareto ? 40 : 0) }),
+    // Pareto bars are named categories, each needing its label; histogram bin ranges can be thinned.
+    xAxis: categoryAxis({ labels, axis: spec.axes.x, room: isPareto ? axisRoom(env, box) - 40 : undefined }),
     yAxis: yAxis.length > 1 ? yAxis : yAxis[0],
     series,
   }

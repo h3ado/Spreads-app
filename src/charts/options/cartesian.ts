@@ -121,7 +121,8 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
     axis: spec.axes.x,
     vertical: horizontal,
     boundaryGap: !(type === 'line' || type === 'area'),
-    room: axisRoom(env, box),
+    // Names are slanted to keep every one; dates and numbers read fine thinned out.
+    room: table.categoryKind === 'text' ? axisRoom(env, box) : undefined,
   })
   const value = valueAxis({ axis: spec.axes.y, format: primary[0]?.format ?? shown[0].format, maxAbs: primaryMax, horizontal, percent, fit })
   const valueAxes: Dict[] = [value]

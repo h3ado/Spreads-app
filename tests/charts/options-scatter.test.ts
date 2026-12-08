@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildOption } from '../../src/charts/options'
 import { LARGE_THRESHOLD } from '../../src/charts/options/common'
 import { bubbleScale, trendEquation, trendLabel, xyData } from '../../src/charts/options/scatter'
+import { tableOptionsOf } from '../../src/charts/model'
 import { axis, emptyMessage, seriesOfType, specOf, tableOf } from './helpers'
 
 const xy = tableOf([['Height', 'Weight'], [1, 2], [2, 3], [3, 5], [4, 4], [5, 6]])
@@ -17,6 +18,26 @@ describe('scatter charts', () => {
     expect(option.series[1].data).toEqual([[3, 300], [1, 100]])
     expect(axis(option, 'xAxis').type).toBe('value')
     expect(axis(option, 'yAxis').type).toBe('value')
+  })
+
+  it('names the axes from the headers when the first column is read as X', () => {
+    const table = tableOf([['Height', 'Weight'], [1.6, 55], [1.7, 68], [1.82, 80]], tableOptionsOf(specOf('scatter')))
+    const option = buildOption(specOf('scatter'), table)
+    expect(option.series).toHaveLength(1)
+    expect(option.series[0].data).toEqual([[1.6, 55], [1.7, 68], [1.82, 80]])
+    expect(axis(option, 'xAxis').name).toBe('Height')
+    expect(axis(option, 'yAxis').name).toBe('Weight')
+    // The axes name the one cloud of points, so there is no automatic title or legend.
+    expect(option.title).toBeUndefined()
+    expect(option.legend).toBeUndefined()
+    const spec = specOf('scatter')
+    spec.axes.x = { ...spec.axes.x, title: 'Metres' }
+    expect(axis(buildOption(spec, table), 'xAxis').name).toBe('Metres')
+  })
+
+  it('writes years on X without thousands separators', () => {
+    const table = tableOf([['Year', 'Sales'], [2019, 5], [2020, 6], [2021, 4]], tableOptionsOf(specOf('scatter')))
+    expect(axis(buildOption(specOf('scatter'), table), 'xAxis').axisLabel.formatter?.(2020)).toBe('2020')
   })
 
   it('plots a single column against its position', () => {
