@@ -1,6 +1,15 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
+import { Average } from './average'
+import { Db } from './db'
+import { Dollar } from './dollar'
 import { installEngineGuard } from './engine-guard'
+import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
+import { Gamma, TDist } from './gamma'
+import { Linest } from './linest'
+import { Power } from './power'
+import { ValueToText } from './valuetotext'
+import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
 import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
 import { Info, infoDescription } from './info'
@@ -45,7 +54,22 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
+  // Found by the parity suite in tests/parity; they extend Univer's class and keep its help text.
   [GroupBy, 'GROUPBY'],
+  [Average, 'AVERAGE'],
+  [ByCol, 'BYCOL'],
+  [ByRow, 'BYROW'],
+  [Db, 'DB'],
+  [Dollar, 'DOLLAR'],
+  [Gamma, 'GAMMA'],
+  [Linest, 'LINEST'],
+  [MapFunction, 'MAP'],
+  [Power, 'POWER'],
+  [Reduce, 'REDUCE'],
+  [Scan, 'SCAN'],
+  [TDist, 'T.DIST'],
+  [ValueToText, 'VALUETOTEXT'],
+  [YearFrac, 'YEARFRAC'],
 ]
 
 /** Help text shown in formula autocomplete and the function picker (UI thread only). */

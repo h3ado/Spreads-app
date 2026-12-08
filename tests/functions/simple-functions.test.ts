@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { customFunctionDescriptions, customFunctions } from '../../src/functions'
+import { isBuiltin } from '../../src/functions/builtin'
 import { describeEnvironment, Info } from '../../src/functions/info'
 import { IsOmitted } from '../../src/functions/isomitted'
 import { Jis, toFullWidth } from '../../src/functions/jis'
@@ -9,9 +10,11 @@ import { formatUsDollar, UsDollar } from '../../src/functions/usdollar'
 import { array, column, empty, err, ErrorType, num, plain, str } from './support'
 
 describe('registry', () => {
-  it('describes every function it adds, for autocomplete', () => {
+  it('describes every function Univer lacks, for autocomplete (corrections keep Univer\'s help)', () => {
     const described = new Set(customFunctionDescriptions.map((d) => d.functionName))
-    for (const [, name] of customFunctions) expect(described.has(String(name)), `${name} has no description`).toBe(true)
+    for (const [, name] of customFunctions) {
+      if (!isBuiltin(String(name))) expect(described.has(String(name)), `${name} has no description`).toBe(true)
+    }
     for (const d of customFunctionDescriptions) {
       expect(d.abstract.length).toBeGreaterThan(10)
       for (const p of d.functionParameter) expect(p.name && p.detail && p.example, `${d.functionName}.${p.name}`).toBeTruthy()

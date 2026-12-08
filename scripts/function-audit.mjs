@@ -25,7 +25,8 @@ const INTERNAL = new Set(['COMPARE', 'DIVIDED', 'MINUS', 'MULTIPLY', 'PLUS', 'UN
 
 const loader = await createTsLoader()
 const { createHeadlessEngine } = await loader.load('tests/parity/engine.ts')
-const { EXCEL_FUNCTIONS, NOT_SUPPORTED } = await loader.load('src/functions/excel-functions.ts')
+const { CAVEATS, EXCEL_FUNCTIONS, NOT_SUPPORTED } = await loader.load('src/functions/excel-functions.ts')
+const parityCases = Object.values((await loader.load('tests/parity/suite.ts')).GROUPS).flat().length
 const { customFunctions, customFunctionDescriptions } = await loader.load('src/functions/index.ts')
 const { IFunctionService } = await import('@univerjs/engine-formula')
 
@@ -189,6 +190,18 @@ if (knownDifferences.length) {
 } else {
   out('None recorded yet.')
 }
+out()
+out(`The parity suite has ${parityCases} cases with Excel's documented or closed-form results; ${parityCases - knownDifferences.length} match`)
+out('(relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows')
+out('what stock Univer gets wrong without the corrections in `src/functions`.')
+out()
+out('## Implemented, with caveats')
+out()
+out('These work, but could not be compared with Excel itself, or deliberately behave differently.')
+out()
+out('| Function | Caveat |')
+out('|---|---|')
+for (const [name, caveat] of Object.entries(CAVEATS)) out(`| \`${name}\` | ${caveat.replaceAll('|', '\\|')} |`)
 out()
 
 const report = lines.join('\n')

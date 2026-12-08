@@ -1,10 +1,11 @@
-import type { ICellData, IWorkbookData } from '@univerjs/presets'
+import type { ICellData, Injector, IWorkbookData } from '@univerjs/presets'
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
-import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
+import { ImageFormulaCellInterceptorController, UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import sheetsEnUS from '@univerjs/sheets/locale/en-US'
 import { customFunctions, installFormulaExtensions } from '../../src/functions'
+import { readSpills } from '../../src/functions/spills'
 
 import '@univerjs/sheets/facade'
 import '@univerjs/engine-formula/facade'
@@ -81,6 +82,15 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
     ],
   })
   if (extensions) installFormulaExtensions({ univerAPI, thread: 'worker' })
+  // IMAGE() asks the grid to repaint once a picture has been measured; there is no grid here.
+  const injector = (univerAPI as unknown as { _injector: Injector })._injector
+  univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, () => {
+    try {
+      injector.get(ImageFormulaCellInterceptorController).registerRefreshRenderFunction(() => {})
+    } catch {
+      // Not registered yet at this lifecycle stage; a later stage sets it.
+    }
+  })
 
   const workbook = univerAPI.createWorkbook(options.workbook ?? {
     id: 'parity',
@@ -111,6 +121,17 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
     return v
   }
 
+  /**
+   * Stored values at full precision. The facade's own getters return what the grid displays,
+   * rounded to about twelve significant digits, which is too coarse to compare against Excel.
+   * Spilled cells are not stored in the sheet at all; they live in the formula engine.
+   */
+  const read = (row: number, column: number, spills = readSpills(univerAPI)[sheet.getSheetId()]): CellValue => {
+    const stored = sheet.getSheet().getCellRaw(row, column)
+    if (stored?.v !== undefined && stored.v !== null && stored.v !== '') return normalise(stored)
+    return normalise(spills?.cells[row]?.[column])
+  }
+
   const engine: HeadlessEngine = {
     univerAPI,
     async set(cells) {
@@ -118,15 +139,16 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
       await settle()
     },
     get(address) {
-      return normalise(sheet.getRange(address).getCellData())
+      const { startRow, startColumn } = sheet.getRange(address).getRange()
+      return read(startRow, startColumn)
     },
     getRange(range) {
-      // Cell by cell on purpose: the bulk getters read stored data only and miss spilled results.
       const { startRow, endRow, startColumn, endColumn } = sheet.getRange(range).getRange()
+      const spills = readSpills(univerAPI)[sheet.getSheetId()]
       const rows: CellValue[][] = []
       for (let r = startRow; r <= endRow; r++) {
         const row: CellValue[] = []
-        for (let c = startColumn; c <= endColumn; c++) row.push(normalise(sheet.getRange(r, c).getCellData()))
+        for (let c = startColumn; c <= endColumn; c++) row.push(read(r, c, spills))
         rows.push(row)
       }
       return rows
@@ -141,7 +163,8 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
       scratchRow += texts.length
       sheet.getRange(first - 1, SCRATCH_COLUMN, texts.length, 1).setValues(texts.map((text) => [text]))
       await settle()
-      return texts.map((_, i) => normalise(sheet.getRange(first - 1 + i, SCRATCH_COLUMN).getCellData()))
+      const spills = readSpills(univerAPI)[sheet.getSheetId()]
+      return texts.map((_, i) => read(first - 1 + i, SCRATCH_COLUMN, spills))
     },
     async evaluateArray(text) {
       // Each spill gets its own block of rows so earlier results never obstruct it.

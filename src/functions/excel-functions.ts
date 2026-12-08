@@ -185,3 +185,21 @@ export const NOT_SUPPORTED: Record<string, string> = {
   IMPORTTEXT: 'Reads a file from disk or a URL into the grid; planned with the big-data import work, not as a formula yet.',
   IMPORTCSV: 'Reads a file from disk or a URL into the grid; planned with the big-data import work, not as a formula yet.',
 }
+
+/**
+ * Functions that are implemented here but whose behaviour could not be checked against
+ * Excel itself. Printed by the audit so the caveat travels with the coverage numbers.
+ */
+export const CAVEATS: Record<string, string> = {
+  'FORECAST.ETS': 'Exact on series an additive trend-plus-season model fits exactly. On noisy data the smoothing weights are chosen by this app\'s own optimiser (Excel\'s is unpublished), so forecasts are close to Excel\'s, not identical. No Excel reference values were available.',
+  'FORECAST.ETS.CONFINT': 'Uses the standard analytic prediction interval of the equivalent state-space model. Excel\'s method is unpublished; expect the same order of magnitude, not the same digits.',
+  'FORECAST.ETS.SEASONALITY': 'Detects the period from the autocorrelation of the detrended series. Agrees with Excel on clear patterns; may differ on weak or ambiguous ones.',
+  'FORECAST.ETS.STAT': 'Alpha, Beta and Gamma come from this app\'s optimiser, so they and the error measures differ from Excel\'s on noisy data. For month-spaced dates statistic 8 (step) is reported in months.',
+  GROUPBY: 'Layout for the common cases follows Excel. Not checked against Excel: the text of generated headers ("Row Field 1", "Value 1"), subtotal row labels, and field_relationship (accepted, ignored).',
+  PIVOTBY: 'As GROUPBY, plus: subtotals (total depth 2) give grand totals only, and the position of shown field headers is this app\'s choice.',
+  WEBSERVICE: 'Returns #VALUE! until the app calls configureWebService({ enabled: true }): a formula that fetches a URL built from cell contents would leak data from any workbook as soon as it is opened. When enabled, browsers still block most cross-origin addresses (CORS).',
+  ISOMITTED: 'TRUE for an argument passed empty, f(1,). A call that leaves the argument off entirely, f(1), fails in Univer\'s LAMBDA before ISOMITTED runs (see known differences).',
+  INFO: '"directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel\'s.',
+  PHONETIC: 'Returns the text unchanged; cells here store no furigana.',
+  TRIMRANGE: 'A range that is entirely blank returns #REF!; Excel\'s result for that case was not checked.',
+}
