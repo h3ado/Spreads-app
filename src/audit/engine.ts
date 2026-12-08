@@ -169,7 +169,11 @@ interface Resolved {
 
 /** Mutations that never change what a formula refers to: calculation progress and results arriving. */
 const IRRELEVANT = /^formula\.mutation\.(set-formula-calculation|set-array-formula-data|set-formula-string|set-.*dependency|set-query)/
-const CELL_EDIT = 'sheet.mutation.set-range-values'
+/**
+ * Mutations that can change what unchanged formula text refers to: rows, columns and sheets
+ * coming, going or moving (whole-column references are clipped to the sheet), names and tables.
+ */
+const STRUCTURAL = /insert-(row|col|sheet)|remove-(row|col|sheet)|move-(rows|columns|range)|set-worksheet-(name|order|row-count|column-count)|copy-worksheet|defined-name|super-table|table/
 
 const toGraphRange = ({ sheetId, range }: IUnitRange): GraphRange => ({
   sheetId,
@@ -236,8 +240,8 @@ export function createAuditEngine(injector: Injector): AuditEngine {
     if (!command.id.includes('.mutation.') || IRRELEVANT.test(command.id)) return
     generation++
     // A cell edit changes the text of the cells it touches, which the next build sees for itself.
-    // Anything else (names, tables, sheets, rows and columns) can change what the same text means.
-    if (command.id !== CELL_EDIT) {
+    // Names, tables, sheets, rows and columns can change what the same text means.
+    if (STRUCTURAL.test(command.id)) {
       structure++
       kept.clear()
     }

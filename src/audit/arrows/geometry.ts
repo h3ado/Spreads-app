@@ -50,6 +50,8 @@ export interface ViewMetrics {
 interface AxisView {
   /** Pixel position of a sheet-unit edge that belongs to `index`. */
   place(edge: number, index: number): number
+  /** Whether the row (column) `index` has scrolled out of sight before the start of the scrolling pane. */
+  covered(index: number): boolean
   /** Where the scrolling pane begins, in pixels. */
   paneStart: number
 }
@@ -65,19 +67,28 @@ function axisView(
   const lead = edgeOf(firstFrozen) - header
   const scrolled = edgeOf(Math.min(count, firstScrolling + viewStart)) - edgeOf(firstScrolling) + offset
   const paneStart = (edgeOf(firstScrolling) - lead) * zoom
+  const raw = (edge: number) => (edge - lead - scrolled) * zoom
   return {
     paneStart,
+    covered: (index) => index >= firstScrolling && raw(edgeOf(index + 1)) <= paneStart,
     place(edge, index) {
-      if (frozen && index < freezeStart) return Math.max(header * zoom, (edge - lead) * zoom)
-      // A scrolling cell that has gone under the frozen pane (or the header) stops at its edge.
-      return Math.max(paneStart, (edge - lead - scrolled) * zoom)
+      if (frozen && index < freezeStart) return (edge - lead) * zoom
+      // Without frozen panes a cell that scrolls away simply leaves the canvas, and an arrow to it
+      // keeps its true direction. Behind a frozen pane it would land on the frozen cells instead,
+      // so there it stops at the pane's edge.
+      return frozen ? Math.max(paneStart, raw(edge)) : raw(edge)
     },
   }
 }
 
 export interface Projection {
-  /** Pixel box of a range. Parts scrolled under a frozen pane or the headers collapse onto that edge. */
+  /**
+   * Pixel box of a range. A scrolled-away part keeps its true (off-canvas) position, except behind
+   * a frozen pane, where it collapses onto the pane's edge.
+   */
   box(range: CellRect): Box
+  /** Whether a cell has scrolled out of sight above or to the left of the scrolling pane. */
+  covered(cell: { row: number; column: number }): boolean
   /** Where the scrolling pane begins (below the header and any frozen rows; right of the header and any frozen columns). */
   pane: Point
   width: number
@@ -94,6 +105,7 @@ export function createProjection(metrics: ViewMetrics): Projection {
     pane: { x: columns.paneStart, y: rows.paneStart },
     width: metrics.width,
     height: metrics.height,
+    covered: ({ row, column }) => rows.covered(clampRow(row)) || columns.covered(clampColumn(column)),
     box(range) {
       const startRow = clampRow(range.startRow)
       const endRow = clampRow(range.endRow)

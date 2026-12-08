@@ -59,6 +59,8 @@ const ERROR_SCAN_LIMIT = 20_000
 /** Arrows kept per trace; a formula over a 10,000-cell block must not ask for millions. */
 const EDGE_LIMIT = 20_000
 const HIT_DISTANCE = 5
+/** Arrows drawn in one frame at most. */
+const MAX_DRAWN = 3000
 
 const single = (range: GraphRange) => range.startRow === range.endRow && range.startColumn === range.endColumn
 const topLeft = (range: GraphRange): GraphCell => ({ sheetId: range.sheetId, row: range.startRow, column: range.startColumn })
@@ -238,8 +240,14 @@ export class TraceController implements Painter {
   }
 
   /** What is on screen, for tests and the console. */
-  state(): { traces: Trace[]; arrows: Arrow[]; untraced: GraphCell[] } {
-    return { traces: [...this.traces.values()].map((trace) => ({ ...trace })), arrows: this.arrows.map((arrow) => ({ ...arrow })), untraced: [...this.untraced] }
+  state(): { traces: Trace[]; arrows: Arrow[]; untraced: GraphCell[]; drawn: number; skipped: number } {
+    return {
+      traces: [...this.traces.values()].map((trace) => ({ ...trace })),
+      arrows: this.arrows.map((arrow) => ({ ...arrow })),
+      untraced: [...this.untraced],
+      drawn: this.drawn.length,
+      skipped: this.skipped,
+    }
   }
 
   /** Resolves once the arrows reflect the current workbook. */
@@ -429,6 +437,8 @@ export class TraceController implements Painter {
     const { width, height } = projection
     let outlines = ''
     let lines = ''
+    let count = 0
+    let skipped = 0
     const outlined = new Set<string>()
     const groups = new Map<string, OffSheetGroup>()
     const boxOf = (range: GraphRange) => projection.box(range)
@@ -455,10 +465,18 @@ export class TraceController implements Painter {
           outlines += `<rect class="au-range" x="${box.left + 0.5}" y="${box.top + 0.5}" width="${Math.max(0, box.right - box.left - 1)}" height="${Math.max(0, box.bottom - box.top - 1)}" stroke="${colour}"/>`
         }
       }
-      const from = anchorOf(boxOf(cellRange(topLeft(arrow.from))))
+      const source = topLeft(arrow.from)
+      // Both ends scrolled away behind the same frozen pane or header: nothing of it is in view.
+      if (projection.covered(source) && projection.covered(arrow.to)) continue
+      const from = anchorOf(boxOf(cellRange(source)))
       const to = anchorOf(boxOf(cellRange(arrow.to)))
       // Only what can be seen is drawn: a traced model can have tens of thousands of arrows.
       if (!segmentVisible(from, to, width, height, 4)) continue
+      if (++count > MAX_DRAWN) {
+        // A fan of thousands of arrows is a solid wedge whatever is left out; keep scrolling smooth.
+        skipped++
+        continue
+      }
       const shape = arrowShape(from, to)
       if (!shape) continue
       this.drawn.push({ shape, arrow })
@@ -473,8 +491,12 @@ export class TraceController implements Painter {
       this.drawn.push({ shape: marker.arrow, group, icon: marker.icon })
       lines += shapeMarkup(marker.arrow, BLACK, true) + sheetIcon(marker.icon)
     }
+    this.skipped = skipped
     return outlines + lines
   }
+
+  /** Arrows left undrawn in the last frame because more than MAX_DRAWN crossed the view. */
+  private skipped = 0
 
   hit(type: 'click' | 'dblclick' | 'move', point: Point): boolean {
     if (type === 'move' || !this.drawn.length) return false

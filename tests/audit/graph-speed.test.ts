@@ -49,7 +49,24 @@ it('indexes 50,000 formulas in a few seconds and answers queries in milliseconds
   const upMs = performance.now() - started
   expect(up.edges.length).toBeGreaterThan(30_000)
 
-  console.info(`[audit graph] 50,000 formulas: index ${build.toFixed(0)} ms; direct precedents ${directMs.toFixed(2)} ms; `
+  // After an edit the index is rebuilt, but only the formulas whose text changed are resolved again.
+  await rig.set({ A5: 123 })
+  const afterValue = await rig.audit.stats({ unitId: UNIT })
+  expect(afterValue.resolved).toBe(0)
+  await rig.set({ H5: '=A5*2' })
+  const afterFormula = await rig.audit.stats({ unitId: UNIT })
+  expect(afterFormula.formulas).toBe(50_001)
+  expect(afterFormula.resolved).toBe(1)
+  expect(await rig.dependents('A5')).toEqual(['C5', 'F5', 'H5'])
+  // Inserting a row moves references, so everything is resolved again.
+  rig.engine.univerAPI.getActiveWorkbook()!.getActiveSheet().insertRowBefore(0)
+  await rig.engine.set({})
+  const afterInsert = await rig.audit.stats({ unitId: UNIT })
+  expect(afterInsert.resolved).toBe(50_001)
+  expect(await rig.dependents('A6')).toEqual(['C6', 'F6', 'H6'])
+
+  console.info(`[audit graph] 50,000 formulas: index ${build.toFixed(0)} ms; re-index after a value edit ${afterValue.buildMs.toFixed(0)} ms, `
+    + `after a formula edit ${afterFormula.buildMs.toFixed(0)} ms, after a row insert ${afterInsert.buildMs.toFixed(0)} ms; direct precedents ${directMs.toFixed(2)} ms; `
     + `10,000 direct dependents ${fanOutMs.toFixed(1)} ms; all dependents of A1 (${down.edges.length} arrows) ${downMs.toFixed(0)} ms; `
     + `all precedents of G10000 (${up.edges.length} arrows) ${upMs.toFixed(0)} ms`)
   expect(build).toBeLessThan(15_000)
