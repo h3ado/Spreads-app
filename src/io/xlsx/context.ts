@@ -36,8 +36,12 @@ export interface ImportContext {
   workbook: Partial<IWorkbookData>
 }
 
-/** 'force': always chartEx parts; 'classic': always the classic approximation; 'auto': the exporter's default. */
-export type ChartExMode = 'auto' | 'force' | 'classic'
+/**
+ * 'auto' (default) and 'force': chartEx parts packaged as Excel writes them; 'classic': the
+ * closest classic chart instead; 'minimal': chartEx parts without the style/colour parts and
+ * other packaging Excel needs (only for scripts/xlsx-chartex-variants.mjs, which rebuilds them).
+ */
+export type ChartExMode = 'auto' | 'force' | 'classic' | 'minimal'
 
 export interface ExportSheet {
   id: string

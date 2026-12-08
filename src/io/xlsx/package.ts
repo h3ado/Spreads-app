@@ -44,6 +44,8 @@ export const CONTENT_TYPE = {
   drawing: 'application/vnd.openxmlformats-officedocument.drawing+xml',
   chart: 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
   chartEx: 'application/vnd.ms-office.chartex+xml',
+  chartStyle: 'application/vnd.ms-office.chartstyle+xml',
+  chartColors: 'application/vnd.ms-office.chartcolorstyle+xml',
   comments: 'application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml',
   vml: 'application/vnd.openxmlformats-officedocument.vmlDrawing',
   threadedComment: 'application/vnd.ms-excel.threadedcomments+xml',

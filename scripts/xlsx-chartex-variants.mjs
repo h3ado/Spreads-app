@@ -42,8 +42,8 @@ const workbook = {
   sheets: { s1: { id: 's1', name: 'Data', cellData } },
   resources: [{ name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ s1: { data: { w: { subUnitId: 's1', drawingId: 'w', drawingType: 8, componentKey: 'sheet-chart', data: { spec }, transform: { left: 300, top: 40, width: 480, height: 300 } } }, order: ['w'] } }) }],
 }
-// Exported with the chartEx path forced (the exporter may otherwise choose a fallback).
-const base = await io.encodeFile('xlsx', workbook, { chartEx: 'force' })
+// The packaging before the fix (the exporter now writes v11's packaging by default).
+const base = await io.encodeFile('xlsx', workbook, { chartEx: 'minimal' })
 
 // Also: "show icon only" icon sets, alone and with other rules on the same cells (MINOR 3).
 const iconRule = (cfId, column) => ({

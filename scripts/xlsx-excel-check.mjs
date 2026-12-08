@@ -144,12 +144,12 @@ await write('09b-charts-from-app.xlsx', {
   resources: [{ name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ s1: { data, order } }) }],
 }, [
   '19 charts beside the table A1:E6, titled "<type> / <subtype>": clustered and stacked column, 100% bar, line with markers, stacked area, pie, doughnut, scatter, bubble, filled radar, high-low-close stock, combo (Costs as a line on a secondary axis), then waterfall (Online as a total), funnel, treemap, sunburst, histogram, Pareto and box & whisker.',
-  'The last seven (Office 2016 types) are exported as classic stand-ins until chartEx parts open cleanly: waterfall as stacked columns (green up, red down, blue total, invisible base), funnel/treemap/sunburst as horizontal bars, histogram as columns, Pareto as columns plus a cumulative-% line on a secondary axis, box & whisker as a stock chart (box Q1-Q3, whiskers low-high).',
+  'The last seven are Office 2016 chart types written as chartEx parts with the packaging that opened cleanly in Excel (style and colour parts, unique shape ids): waterfall in the app colours (blue increases, red decreases, grey total for Online), funnel, treemap and sunburst in Excel\'s colourful palette, histogram, Pareto (bars + cumulative line) and box & whisker. The file must open without a repair prompt and keep all 19 charts.',
   'The stock chart reads columns as high (Sales), low (Costs), close (Units); its numbers are only there to show the shape.',
 ])
 
 await write('09c-chartex-from-excel.xlsx', await fromFixture('chartex.xlsx'), [
-  'Data sheet: the six Office 2016 charts of the fixture as classic stand-ins (see 09b): waterfall "Bridge" (End a total), funnel "Pipeline", histogram "Spread" (3 bins), Pareto, box & whisker "Boxes", treemap "Blocks". The file must open without a repair prompt.',
+  'Data sheet: waterfall "Bridge" (End a total; blue up, red down, grey totals, as the app draws it), funnel "Pipeline", histogram "Spread" (3 bins), Pareto, box & whisker "Boxes" (two series, inclusive quartiles), treemap "Blocks". Must open without a repair prompt; bars in colour, not black.',
 ])
 
 await write('10-outline.xlsx', await fromFixture('outline.xlsx'), [

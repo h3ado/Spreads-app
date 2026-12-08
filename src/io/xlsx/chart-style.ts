@@ -15,6 +15,15 @@ function entry(name: string, options: { line?: number; fill?: number; font?: 'mi
 }
 
 const TEXT = '<cs:defRPr sz="900"/>'
+
+/** A style entry whose fill (or line) is the next colour of the colour style, as Excel writes data points. */
+function POINT_FILL(name: string): string {
+  return `<cs:${name}><cs:lnRef idx="0"/><cs:fillRef idx="0"><cs:styleClr val="auto"/></cs:fillRef><cs:effectRef idx="0"/><cs:fontRef idx="minor"><a:schemeClr val="tx1"/></cs:fontRef><cs:spPr><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></cs:spPr></cs:${name}>`
+}
+
+function POINT_LINE(name: string): string {
+  return `<cs:${name}><cs:lnRef idx="0"><cs:styleClr val="auto"/></cs:lnRef><cs:fillRef idx="0"/><cs:effectRef idx="0"/><cs:fontRef idx="minor"><a:schemeClr val="tx1"/></cs:fontRef><cs:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:round/></a:ln></cs:spPr></cs:${name}>`
+}
 const GRID = '<cs:spPr><a:ln w="9525"><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="15000"/><a:lumOff val="85000"/></a:schemeClr></a:solidFill></a:ln></cs:spPr>'
 
 export function chartStyleXml(id: number): string {
@@ -24,12 +33,13 @@ export function chartStyleXml(id: number): string {
     entry('chartArea', { extra: '<cs:spPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:ln w="9525"><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="25000"/><a:lumOff val="75000"/></a:schemeClr></a:solidFill></a:ln></cs:spPr><cs:defRPr sz="1000"/>' }),
     entry('dataLabel', { extra: TEXT }),
     entry('dataLabelCallout', { extra: TEXT }),
-    entry('dataPoint', { fill: 1, color: 'phClr' }),
-    entry('dataPoint3D', { fill: 1, color: 'phClr' }),
-    entry('dataPointLine', { line: 0, color: 'phClr' }),
-    entry('dataPointMarker', { color: 'phClr' }),
+    // Data points take their colour from the colour style (styleClr auto), applied to the phClr placeholder.
+    POINT_FILL('dataPoint'),
+    POINT_FILL('dataPoint3D'),
+    POINT_LINE('dataPointLine'),
+    POINT_FILL('dataPointMarker'),
     '<cs:dataPointMarkerLayout symbol="circle" size="5"/>',
-    entry('dataPointWireframe', { color: 'phClr' }),
+    POINT_LINE('dataPointWireframe'),
     entry('dataTable', { extra: TEXT }),
     entry('downBar', { color: 'dk1' }),
     entry('dropLine'),
@@ -45,7 +55,7 @@ export function chartStyleXml(id: number): string {
     entry('seriesAxis', { extra: TEXT }),
     entry('seriesLine'),
     entry('title', { extra: '<cs:defRPr sz="1400"/>' }),
-    entry('trendline', { color: 'phClr' }),
+    POINT_LINE('trendline'),
     entry('trendlineLabel', { extra: TEXT }),
     entry('upBar', { color: 'lt1' }),
     entry('valueAxis', { extra: TEXT }),

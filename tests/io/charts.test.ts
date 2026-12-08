@@ -127,11 +127,42 @@ describe('chart export', () => {
     }
   })
 
-  // Found in real Excel 16.115: every chartEx part made Excel offer to repair the file and
-  // drop all charts in the drawing. By default the Office 2016 types export as classic charts.
-  it('exports Office 2016 chart types as classic stand-ins by default, never as chartEx parts', async () => {
+  // Found in real Excel 16.115: chartEx parts without the style/colour parts (and with the
+  // fallback shape repeating the frame's id) made Excel repair the file and drop every chart.
+  // This is the packaging of the variant Excel opened cleanly (v11 in scripts/xlsx-chartex-variants.mjs).
+  it('packages chartEx charts as Excel needs them: style and colour parts, unique shape ids, print settings', async () => {
+    const second = await roundTrip(await importFixture('chartex.xlsx'))
+    const parts = await readParts(second.bytes)
+    const charts = parts.paths.filter((p) => /^xl\/charts\/chartEx\d+\.xml$/.test(p))
+    expect(charts).toHaveLength(6)
+    const types = await parts.text('[Content_Types].xml')
+    for (const chart of charts) {
+      const rels = await parts.text(chart.replace('charts/', 'charts/_rels/') + '.rels')
+      expect(rels).toContain('Type="http://schemas.microsoft.com/office/2011/relationships/chartStyle"')
+      expect(rels).toContain('Type="http://schemas.microsoft.com/office/2011/relationships/chartColorStyle"')
+      const body = await parts.text(chart)
+      expect(body).toMatch(/<\/cx:chart><cx:spPr>.*<\/cx:spPr><cx:printSettings>/)
+    }
+    expect(types.match(/ContentType="application\/vnd\.ms-office\.chartstyle\+xml"/g)).toHaveLength(6)
+    expect(types.match(/ContentType="application\/vnd\.ms-office\.chartcolorstyle\+xml"/g)).toHaveLength(6)
+    const drawing = await parts.text('xl/drawings/drawing1.xml')
+    const ids = [...drawing.matchAll(/<xdr:cNvPr id="(\d+)"/g)].map((m) => m[1])
+    expect(ids).toHaveLength(12)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(drawing).toContain('<xdr:cNvPr id="3" name=""/>')
+    expect(drawing).toContain('a16:creationId')
+    expect(drawing).toMatch(/^<\?xml[^>]*>\s*<xdr:wsDr [^>]*xmlns:mc=/)
+    // Waterfall bars coloured by kind, the other single-colour types by their series colour.
+    const waterfall = await parts.text('xl/charts/chartEx1.xml')
+    expect(waterfall).toContain('<cx:dataPt idx="0"><cx:spPr><a:solidFill><a:srgbClr val=')
+    expect(await parts.text('xl/charts/chartEx2.xml')).toMatch(/<\/cx:tx><cx:spPr><a:solidFill><a:srgbClr val="[0-9A-F]{6}"\/>/)
+    const style = await parts.text('xl/charts/style1.xml')
+    expect(style).toContain('<cs:dataPoint><cs:lnRef idx="0"/><cs:fillRef idx="0"><cs:styleClr val="auto"/></cs:fillRef>')
+  })
+
+  it('exports Office 2016 chart types as classic stand-ins when asked, never as chartEx parts', async () => {
     const first = await importFixture('chartex.xlsx')
-    const second = await roundTrip(first)
+    const second = await roundTrip(first, { chartEx: 'classic' })
     const parts = await readParts(second.bytes)
     expect(parts.paths.some((p) => p.includes('chartEx'))).toBe(false)
     expect(parts.paths.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))).toHaveLength(6)

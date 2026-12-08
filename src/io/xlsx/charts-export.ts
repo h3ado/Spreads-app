@@ -3,12 +3,13 @@ import { columnName } from '../a1'
 import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
 import { type AxisSpec, type ChartSpec, migrateSpec, tableOptionsOf } from '../../charts/model'
 import { boxData } from '../../charts/options/boxplot'
-import { seriesColor } from '../../charts/options/common'
+import { seriesColor, THEME } from '../../charts/options/common'
 import { histogramBins, paretoItems } from '../../charts/options/histogram'
 import { waterfall } from '../../charts/stats'
 import { type ExportContext, type ExportSheet, quoteSheetName } from './context'
 import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
 import { placementForExport } from './drawings'
+import { chartColorsXml, chartStyleXml } from './chart-style'
 import { CONTENT_TYPE, REL } from './package'
 import { colorOut } from './styles'
 import { escapeXml, NS, xmlText } from './xml'
@@ -370,7 +371,12 @@ function cxStr(textValue: string): string {
   return `<cx:tx><cx:txData><cx:v>${escapeXml(textValue)}</cx:v></cx:txData></cx:tx>`
 }
 
+function solid(hex: string): string {
+  return `<cx:spPr><a:solidFill>${colorXml(hex)}</a:solidFill></cx:spPr>`
+}
+
 function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
+  const minimal = ctx.chartEx === 'minimal'
   const layout = CHARTEX_LAYOUT[spec.type]
   if (!layout) return null
   const shown = refs.series.filter((s) => !spec.series[String(s.index)]?.hidden)
@@ -417,7 +423,16 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
     const tx = ref.nameRef && !spec.series[String(ref.index)]?.name
       ? `<cx:tx><cx:txData><cx:f>${escapeXml(ref.nameRef)}</cx:f><cx:v>${escapeXml(seriesName)}</cx:v></cx:txData></cx:tx>`
       : cxStr(seriesName)
-    return `<cx:series layoutId="${layout}" uniqueId="{0000000${i}-0000-4000-8000-00000000000${i}}">${tx}${labels}<cx:dataId val="${i}"/>${layoutPr()}</cx:series>`
+    // Colours: the series' own colour for single-colour types; waterfall bars by kind as the app draws
+    // them; treemap and sunburst take Excel's colourful palette from the colour style part.
+    let fill = ''
+    let points = ''
+    if (!minimal && spec.type === 'waterfall') {
+      points = waterfall(ref.values, spec.options.totals).map((step, k) => (step ? `<cx:dataPt idx="${k}">${solid(THEME[step.kind])}</cx:dataPt>` : '')).join('')
+    } else if (!minimal && spec.type !== 'treemap' && spec.type !== 'sunburst') {
+      fill = solid(seriesColor(spec, ref.index))
+    }
+    return `<cx:series layoutId="${layout}" uniqueId="{0000000${i}-0000-4000-8000-00000000000${i}}">${tx}${fill}${points}${labels}<cx:dataId val="${i}"/>${layoutPr()}</cx:series>`
   }).join('')
   const pareto = spec.type === 'histogram' && spec.subtype === 'pareto'
     ? `<cx:series layoutId="paretoLine" ownerIdx="0" uniqueId="{00000009-0000-4000-8000-000000000009}"><cx:axisId val="2"/></cx:series>`
@@ -429,7 +444,9 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
     : spec.type === 'funnel' ? '<cx:axis id="0"><cx:catScaling gapWidth="0.06"/><cx:tickLabels/></cx:axis>' : ''
   const showLegend = spec.legend.show === true || (spec.legend.show === 'auto' && (spec.type === 'treemap' || spec.type === 'sunburst' || list.length > 1))
   const legend = showLegend ? `<cx:legend pos="${{ top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]}" align="ctr" overlay="0"/>` : ''
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cx:chartSpace xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:cx="${NS.cx}"><cx:chartData>${data}</cx:chartData><cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${series}${pareto}</cx:plotAreaRegion>${axes}</cx:plotArea>${legend}</cx:chart></cx:chartSpace>`
+  // Chart area fill and print settings, as Excel writes them (part of the packaging verified in Excel).
+  const tail = minimal ? '' : '<cx:spPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:ln><a:noFill/></a:ln></cx:spPr><cx:printSettings><cx:headerFooter/><cx:pageMargins l="0.7" r="0.7" t="0.75" b="0.75" header="0.3" footer="0.3"/><cx:pageSetup/></cx:printSettings>'
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cx:chartSpace xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:cx="${NS.cx}"><cx:chartData>${data}</cx:chartData><cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${series}${pareto}</cx:plotAreaRegion>${axes}</cx:plotArea>${legend}</cx:chart>${tail}</cx:chartSpace>`
 }
 
 // ------------------------------------------------------------------ anchor
@@ -438,12 +455,22 @@ function frameXml(shapeId: number, name: string, relId: string): string {
   return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.c}"><c:chart xmlns:c="${NS.c}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame>`
 }
 
-function chartExFrameXml(shapeId: number, name: string, relId: string, requires: 'cx1' | 'cx2', size: { width: number; height: number }): string {
+function creationId(shapeId: number): string {
+  return `<a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{2E7A1BA0-0000-4000-8000-${String(shapeId).padStart(12, '0')}}"/></a:ext></a:extLst>`
+}
+
+/**
+ * The frame of a chartEx chart, as Excel writes it: the chart inside mc:AlternateContent
+ * with a text-box fallback for older versions. The fallback shape has its own id
+ * (`shapeId + 1`, reserved by the drawing) and no name.
+ */
+function chartExFrameXml(shapeId: number, name: string, relId: string, requires: 'cx1' | 'cx2', size: { width: number; height: number }, minimal: boolean): string {
   const ns = requires === 'cx1' ? CX1 : CX2
   const cx = Math.round(size.width * 9525)
   const cy = Math.round(size.height * 9525)
-  return `<mc:AlternateContent xmlns:mc="${NS.mc}"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.cx}"><cx:chart xmlns:cx="${NS.cx}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>`
-    + `<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:prstClr val="white"/></a:solidFill><a:ln w="1"><a:solidFill><a:prstClr val="green"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>This chart isn't available in your version of Excel.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>`
+  const fallback = minimal ? `id="${shapeId}" name="${escapeXml(name)}"` : `id="${shapeId + 1}" name=""`
+  return `<mc:AlternateContent xmlns:mc="${NS.mc}"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${minimal ? `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/>` : `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}">${creationId(shapeId)}</xdr:cNvPr>`}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.cx}"><cx:chart xmlns:cx="${NS.cx}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>`
+    + `<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${fallback}/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:prstClr val="white"/></a:solidFill><a:ln w="1"><a:solidFill><a:prstClr val="green"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>This chart isn't available in your version of Excel.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>`
 }
 
 /** The anchor for one chart drawing, or null (with a report line) when it cannot be exported. */
@@ -466,7 +493,7 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
   // Office 2016 types: chartEx parts only when forced; until Excel opens them cleanly the
   // default is the closest classic chart, because a file Excel must repair is worse.
   const chartExType = CHARTEX_LAYOUT[spec.type] !== undefined
-  const chartEx = chartExType && ctx.chartEx === 'force'
+  const chartEx = chartExType && ctx.chartEx !== 'classic'
   const markup = chartEx ? chartExXml(ctx, spec, refs, name) : chartExType ? classicStandIn(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
   if (!markup) {
     ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} could not be expressed as an Excel chart and was left out`)
@@ -483,7 +510,19 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
       await ctx.pkg.addOverride(path, chartEx ? CONTENT_TYPE.chartEx : CONTENT_TYPE.chart)
       const relId = await ctx.pkg.addRel(drawingPath, chartEx ? REL.chartEx : REL.chart, path)
       if (!chartEx) return frameXml(shapeId, frameName, relId)
-      return chartExFrameXml(shapeId, frameName, relId, spec.type === 'funnel' ? 'cx2' : 'cx1', placement)
+      const minimal = ctx.chartEx === 'minimal'
+      if (!minimal) {
+        // Excel opened chartEx charts only once these style and colour parts were present.
+        const stylePath = ctx.pkg.freePath((n) => `xl/charts/style${n}.xml`)
+        ctx.pkg.setText(stylePath, chartStyleXml(410))
+        await ctx.pkg.addOverride(stylePath, CONTENT_TYPE.chartStyle)
+        await ctx.pkg.addRel(path, REL.chartStyle, stylePath)
+        const colorsPath = ctx.pkg.freePath((n) => `xl/charts/colors${n}.xml`)
+        ctx.pkg.setText(colorsPath, chartColorsXml())
+        await ctx.pkg.addOverride(colorsPath, CONTENT_TYPE.chartColors)
+        await ctx.pkg.addRel(path, REL.chartColors, colorsPath)
+      }
+      return chartExFrameXml(shapeId, frameName, relId, spec.type === 'funnel' ? 'cx2' : 'cx1', placement, minimal)
     },
   }
 }
