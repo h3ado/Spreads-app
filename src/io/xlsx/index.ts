@@ -13,6 +13,7 @@ import { importChart } from './charts-import'
 import { exportDrawings, importDrawings, setChartExporter, setChartImporter } from './drawings'
 import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportOutline, importOutline } from './outline'
+import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -86,6 +87,7 @@ const exportSteps: ExportStep[] = [
   exportFilters,
   exportDrawings,
   exportOutline,
+  exportProtection,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -106,6 +108,7 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
   // Sheets in workbook order, matched to ExcelJS's worksheets by name (names are unique).
   const sheetEls = children(path(workbookDoc?.documentElement, 'sheets'), 'sheet')
   const sheets: ImportSheet[] = []
+  const cellProtection: CellProtection = new Map()
   for (const [index, el] of sheetEls.entries()) {
     const sheetName = attr(el, 'name') ?? `Sheet${index + 1}`
     const rel = await pkg.rel(workbookPath, attrNS(el, NS.r, 'id'))
@@ -114,7 +117,16 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
     const id = `sheet-${index + 1}`
     const data: Partial<IWorksheetData> = {
       id,
-      ...importSheetCells(ws, styles, { date1904, theme: theme.palette }),
+      ...importSheetCells(ws, styles, {
+        date1904,
+        theme: theme.palette,
+        onProtection: (row, column, locked, hidden) => {
+          const entry = cellProtection.get(id) ?? { unlocked: [], hidden: [] }
+          if (!locked) entry.unlocked.push([row, column])
+          if (hidden) entry.hidden.push([row, column])
+          cellProtection.set(id, entry)
+        },
+      }),
     }
     // ExcelJS reads "veryHidden" as hidden too; both map to hidden here.
     sheets.push({ id, name: sheetName, index, path: rel.target, doc: await pkg.xml(rel.target), data })
@@ -133,6 +145,7 @@ export async function xlsxToWorkbook(bytes: Uint8Array, name: string, options: X
     workbook: { name },
   }
   for (const step of importSteps) await step(ctx)
+  importProtection(ctx, cellProtection)
 
   const workbook: Partial<IWorkbookData> = {
     ...ctx.workbook,
@@ -157,6 +170,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   /** Cells to mark as dynamic-array formulas after ExcelJS has written the file, by sheet id. */
   const dynamicCells = new Map<string, Set<string>>()
   const written: Array<{ id: string; name: string; data: Partial<IWorksheetData> }> = []
+  const resources = readResources(data)
 
   for (const sheetId of data.sheetOrder) {
     const sheet = data.sheets[sheetId]
@@ -172,6 +186,8 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       spills: options.spills?.[sheetId],
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
     }))
+    const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))
+    applyCellProtection(ws, sheetId, resources, used)
     written.push({ id: sheetId, name, data: sheet })
   }
 
@@ -191,7 +207,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
     sheets.push({ id: entry.id, name: entry.name, index, path: rel.target, doc, data: entry.data })
   }
 
-  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources: readResources(data) }
+  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources }
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
   return pkg.generate()

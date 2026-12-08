@@ -51,6 +51,8 @@ export interface CellImportOptions {
   theme: readonly string[]
   /** Called once per cell whose text has runs in more than one format. */
   onRichText?: () => void
+  /** Called for cells whose protection differs from Excel's default (locked, formula shown). */
+  onProtection?: (row: number, column: number, locked: boolean, hidden: boolean) => void
 }
 
 function cellIn(cell: ExcelJS.Cell, options: CellImportOptions): ICellData | null {
@@ -123,6 +125,8 @@ export function importSheetCells(ws: ExcelJS.Worksheet, styles: StyleTable, opti
         delete data.v
         delete data.t
       }
+      const protection = cell.protection
+      if (protection && (protection.locked === false || protection.hidden === true)) options.onProtection?.(r, c, protection.locked !== false, protection.hidden === true)
       const style = styleIn(cell, options.theme)
       if (style) data.s = styles.intern(style)
       if (!Object.keys(data).length) return
