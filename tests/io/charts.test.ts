@@ -87,7 +87,9 @@ describe('chart export', () => {
     const waterfall = await exParts.text('xl/charts/chartEx1.xml')
     expect(waterfall).toContain('layoutId="waterfall"')
     expect(waterfall).toContain('<cx:subtotals><cx:idx val="5"/></cx:subtotals>')
-    expect(await exParts.text('xl/drawings/drawing1.xml')).toContain('Requires="cx2"')
+    // Funnel too must require cx1: Excel 16.115 drew it only that way (cx2 and cx4 showed the fallback text).
+    const exDrawing = await exParts.text('xl/drawings/drawing1.xml')
+    expect(exDrawing.match(/<mc:Choice [^>]*>/g)).toEqual(Array(6).fill('<mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="cx1">'))
   })
 
   it('exports app-made charts of every Excel family and reports the ones Excel has no type for', async () => {

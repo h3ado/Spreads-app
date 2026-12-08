@@ -27,7 +27,6 @@ import { escapeXml, NS, xmlText } from './xml'
 
 const PART = 'Charts'
 const CX1 = 'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'
-const CX2 = 'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex'
 
 interface SeriesRef {
   index: number
@@ -464,8 +463,11 @@ function creationId(shapeId: number): string {
  * with a text-box fallback for older versions. The fallback shape has its own id
  * (`shapeId + 1`, reserved by the drawing) and no name.
  */
-function chartExFrameXml(shapeId: number, name: string, relId: string, requires: 'cx1' | 'cx2', size: { width: number; height: number }, minimal: boolean): string {
-  const ns = requires === 'cx1' ? CX1 : CX2
+function chartExFrameXml(shapeId: number, name: string, relId: string, size: { width: number; height: number }, minimal: boolean): string {
+  // Every chartEx type, funnel included, requires cx1 (2015/9/8): Excel 16 shows the fallback
+  // text for a funnel marked cx2 or cx4, and draws it under cx1.
+  const requires = 'cx1'
+  const ns = CX1
   const cx = Math.round(size.width * 9525)
   const cy = Math.round(size.height * 9525)
   const fallback = minimal ? `id="${shapeId}" name="${escapeXml(name)}"` : `id="${shapeId + 1}" name=""`
@@ -522,7 +524,7 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
         await ctx.pkg.addOverride(colorsPath, CONTENT_TYPE.chartColors)
         await ctx.pkg.addRel(path, REL.chartColors, colorsPath)
       }
-      return chartExFrameXml(shapeId, frameName, relId, spec.type === 'funnel' ? 'cx2' : 'cx1', placement, minimal)
+      return chartExFrameXml(shapeId, frameName, relId, placement, minimal)
     },
   }
 }
