@@ -471,6 +471,51 @@ await write('24-print-edited.xlsx', {
   '24-print-edited.pdf is the same workbook printed by this app (File > Export > PDF, entire workbook): compare it with Excel\'s File > Print preview of the .xlsx (page count, breaks, titles, header/footer).',
 ])
 
+// 25: a Solver model stored as Excel's hidden solver_* names (src/io/xlsx/solver.ts).
+{
+  const formulaCells = (table) => Object.fromEntries(table.map((row, ri) => [ri, Object.fromEntries(row.flatMap((v, c) => {
+    if (v === null || v === undefined) return []
+    if (typeof v === 'string' && v.startsWith('=')) return [[c, { f: v }]]
+    return [[c, { v, t: typeof v === 'number' ? 2 : 1 }]]
+  }))]))
+  const used = (r) => `=SUMPRODUCT($B$2:$D$2,B${r}:D${r})`
+  const { emptyModel } = await server.ssrLoadModule('/src/analysis/solver/model.ts')
+  const model = {
+    ...emptyModel(),
+    objective: '$F$9',
+    goal: 'max',
+    variables: '$B$2:$D$2',
+    constraints: [{ left: '$F$3:$F$7', relation: '<=', right: '$E$3:$E$7' }, { left: '$B$2:$D$2', relation: 'int', right: '' }],
+    method: 'simplex',
+  }
+  await write('25-solver-model.xlsx', {
+    sheetOrder: ['mix'],
+    sheets: {
+      mix: {
+        id: 'mix',
+        name: 'Product Mix',
+        cellData: formulaCells([
+          [null, 'TV set', 'Stereo', 'Speaker', 'Inventory', 'Number Used'],
+          ['Number to Build', 100, 100, 100],
+          ['Chassis', 1, 1, 0, 450, used(3)],
+          ['Picture Tube', 1, 0, 0, 250, used(4)],
+          ['Speaker Cone', 2, 2, 1, 800, used(5)],
+          ['Power Supply', 1, 1, 0, 450, used(6)],
+          ['Electronics', 2, 1, 1, 600, used(7)],
+          ['Profit per Unit', 75, 50, 35],
+          ['Total Profit', null, null, null, null, '=SUMPRODUCT(B2:D2,B8:D8)'],
+        ]),
+      },
+    },
+    resources: [{ name: 'SHEET_SOLVER_PLUGIN', data: JSON.stringify({ version: 1, models: { mix: model } }) }],
+  }, [
+    'Product Mix sheet: F9 shows 16,000 (profit at 100 of each).',
+    'Data > Solver (enable the Solver Add-in first): the dialog opens with Set Objective $F$9, Max, By Changing Variable Cells $B$2:$D$2, constraints $B$2:$D$2 = integer and $F$3:$F$7 <= $E$3:$E$7, non-negative ticked, method Simplex LP.',
+    'Solve: Solver finds 200, 200, 0 and F9 = 25,000 (this app gives the same).',
+    'Formulas > Name Manager shows no solver_ names (they are hidden), and Excel must open the file without a repair prompt.',
+  ])
+}
+
 // The PDF this app prints for the same workbook, through the real engine headless (the same code
 // path as Export PDF, minus charts and pictures, which need a browser).
 {

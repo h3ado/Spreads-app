@@ -25,6 +25,7 @@ the app.
 | `print.ts` | print settings |
 | `view.ts`, `theme.ts` | view, theme, calculation settings |
 | `whatif.ts` | data tables, scenarios, watch window, things only one side has |
+| `solver.ts` | Solver models <-> Excel's hidden `solver_*` names |
 | `extras.ts` | the resources that keep Excel settings Univer has no model for |
 
 `../legacy.ts` reads .xls/.ods/.xlsb with SheetJS and hands an in-memory .xlsx to this
@@ -102,6 +103,9 @@ App feature resources (read through their own modules' types):
   [{ row, column, value }], comment, createdAt, modifiedAt }] } }`.
 - `SHEET_AUDIT_PLUGIN` (src/audit/store.ts): `{ watches: [{ sheetId, row, column }],
   ignored, checking, rules, calculation: 'auto' | 'manual' }`.
+- `SHEET_SOLVER_PLUGIN` (src/analysis/store.ts): `{ version: 1, models: { [sheetId]:
+  SolverModel } }` (src/analysis/solver/model.ts); in .xlsx the hidden sheet-level
+  `solver_*` names Excel's Solver add-in uses (`solver.ts`).
 - `SHEET_DATA_PLUGIN` (src/data/db/persist.ts): `{ version: 1, tables, pivots }`; pivots
   write their results into ordinary cells.
 
