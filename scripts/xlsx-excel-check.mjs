@@ -192,6 +192,203 @@ await write('17-from-encrypted.xlsx', await fromFixture('encrypted-agile.xlsx', 
   'The decrypted content of the test file (rich text in Rich!A1). The export is not password-protected (exporting with a password is not implemented).',
 ])
 
+// ----------------------------------------------------------------- chart extras (sparklines, trendlines, ...)
+const { createGroup } = await server.ssrLoadModule('/src/charts/sparklines/model.ts')
+const { defaultTrendline, defaultErrorBars } = await server.ssrLoadModule('/src/charts/model.ts')
+const r = (startRow, endRow, startColumn, endColumn) => ({ startRow, endRow, startColumn, endColumn })
+const cells = (table) => Object.fromEntries(table.map((row, ri) => [ri, Object.fromEntries(row.flatMap((v, c) => (v === null || v === undefined ? [] : [[c, { v, t: typeof v === 'number' ? 2 : 1 }]])))]))
+const drawings = (sheetId, specs) => {
+  const d = {}
+  const o = []
+  specs.forEach((spec, i) => {
+    d[spec.id] = { subUnitId: sheetId, drawingId: spec.id, drawingType: 8, componentKey: 'sheet-chart', allowTransform: true, data: { spec }, transform: { left: 46 + 8 * 88 + (i % 2) * 440, top: 20 + Math.floor(i / 2) * 290, width: 420, height: 270 } }
+    o.push(spec.id)
+  })
+  return { name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ [sheetId]: { data: d, order: o } }) }
+}
+
+// 18: sparklines
+const months = ['Region', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const sparkRows = [
+  ['North', 12, 15, 14, 19, 22, 26, 24, 21, 25, 28, 30, 33],
+  ['South', 9, -4, 6, 11, -8, 5, 7, -3, 10, 12, -6, 8],
+  ['East', 14, 13, null, 16, 18, null, 21, 20, 19, 23, 25, 27],
+  ['West', 7, 9, 12, 8, 6, 9, 11, 13, 10, 8, 12, 15],
+]
+const spark = (row) => ({ row, column: 13, source: { sheetId: 'sp', range: r(row, row, 1, 12) } })
+const sparkGroups = [
+  createGroup({ id: 'g1', type: 'line', sparklines: [spark(1)], markers: true, high: true, low: true, colors: { ...createGroup({ id: 'x', sparklines: [] }).colors } }),
+  createGroup({ id: 'g2', type: 'column', sparklines: [{ ...spark(2), column: 14 }, { ...spark(1), column: 14 }], negative: true, axis: true }),
+  createGroup({ id: 'g3', type: 'winloss', sparklines: [{ ...spark(2), column: 15 }], axis: true, negative: true }),
+  createGroup({ id: 'g4', type: 'line', sparklines: [spark(3)], emptyCells: 'gap', first: true, last: true }),
+  createGroup({ id: 'g5', type: 'line', sparklines: [{ ...spark(3), column: 14 }], emptyCells: 'span', lineWeight: 2 }),
+  createGroup({ id: 'g6', type: 'line', sparklines: [spark(4), { ...spark(2), row: 2, column: 13 }], minAxis: 'group', maxAxis: 'custom', manualMax: 40, rightToLeft: true }),
+]
+await write('18-sparklines.xlsx', {
+  sheetOrder: ['sp'],
+  sheets: { sp: { id: 'sp', name: 'Sparks', cellData: cells([[...months, 'Line', 'Column', 'Win/Loss'], ...sparkRows]) } },
+  resources: [{ name: 'SHEET_SPARKLINE_PLUGIN', data: JSON.stringify({ version: 1, sheets: { sp: sparkGroups } }) }],
+}, [
+  'Sheet "Sparks": months Jan-Dec in B:M, sparklines in N:P (Insert > Sparklines; select a sparkline cell and the Sparkline tab shows its group).',
+  'N2 (North): blue line with markers on every point, high point green, low point red.',
+  'O2 and O3: column sparklines (one group); O3 (South) has negative months in red and a horizontal axis.',
+  'P3 (South): win/loss: up blocks for positive months, down blocks (red) for negative ones, axis in the middle.',
+  'N4 (East, two empty months): line broken at the gaps, first point purple, last point orange; O4: the same data with the gaps connected and a thicker line.',
+  'N5 (West) and N3 (South) are one group with vertical axis minimum "Same for all sparklines", maximum fixed at 40, plotted right-to-left (December on the left).',
+  'Excel must open the file without a repair prompt; Sparkline > Edit Data shows each source range (e.g. Sparks!B2:M2).',
+])
+
+// 19: trendlines and error bars
+const trendTable = [['Month', 'Sales', 'Cost', 'Upper', 'Lower'], ['Jan', 12, 8, 1.5, 1], ['Feb', 15, 9, 1, 0.5], ['Mar', 14, 11, 2, 1], ['Apr', 19, 12, 1, 1], ['May', 22, 13, 2.5, 1.5], ['Jun', 26, 15, 1, 2]]
+const tr = (type, extra = {}) => ({ ...defaultTrendline(type), showEquation: type !== 'movingAverage', showR2: type !== 'movingAverage', ...extra })
+const trendSpecs = [
+  ['linear', {}, 'Linear, equation and R² shown'],
+  ['exponential', { forward: 2 }, 'Exponential, forecast 2 periods forward'],
+  ['logarithmic', {}, 'Logarithmic'],
+  ['polynomial', { order: 3 }, 'Polynomial order 3'],
+  ['power', { backward: 0.5 }, 'Power, forecast 0.5 back'],
+  ['movingAverage', { period: 3 }, '3-period moving average'],
+].map(([type, extra, title], i) => {
+  const spec = createSpec({ id: `t${i}`, type: i === 3 ? 'scatter' : 'line', subtype: i === 3 ? 'markers' : 'markers', source: { sheetId: 'tr', range: r(0, 6, 0, 1) } })
+  spec.title = title
+  spec.series = { 0: { trendline: tr(type, extra) } }
+  if (type === 'linear') spec.series[0].trendline.intercept = null
+  return spec
+})
+const errSpec = (id, title, type, bars, sub = 'clustered') => {
+  const spec = createSpec({ id, type, subtype: sub, source: { sheetId: 'tr', range: r(0, 6, 0, 2) } })
+  spec.title = title
+  spec.series = { 0: { errorBars: bars } }
+  return spec
+}
+const errorSpecs = [
+  errSpec('e1', 'Error bars: fixed 2 (Sales)', 'column', { y: { ...defaultErrorBars('fixed'), value: 2 } }),
+  errSpec('e2', 'Error bars: 10% plus only, no caps', 'column', { y: { ...defaultErrorBars('percent'), value: 10, direction: 'plus', cap: false } }),
+  errSpec('e3', 'Error bars: 1 standard deviation', 'line', { y: { ...defaultErrorBars('stddev'), value: 1 } }, 'markers'),
+  errSpec('e4', 'Error bars: standard error', 'line', { y: defaultErrorBars('stderr') }, 'markers'),
+  errSpec('e5', 'Error bars: custom (+ D2:D7, − E2:E7)', 'column', { y: { ...defaultErrorBars('custom'), plus: 'Trends!D2:D7', minus: 'Trends!E2:E7' } }),
+]
+const xySpec = createSpec({ id: 'xy', type: 'scatter', subtype: 'markers', source: { sheetId: 'tr', range: r(0, 6, 1, 2) } })
+xySpec.title = 'Scatter: X and Y error bars (fixed 0.5 / 5%)'
+xySpec.series = { 0: { errorBars: { x: { ...defaultErrorBars('fixed'), value: 0.5 }, y: { ...defaultErrorBars('percent'), value: 5 } } } }
+await write('19-trendlines-errorbars.xlsx', {
+  sheetOrder: ['tr'],
+  sheets: { tr: { id: 'tr', name: 'Trends', cellData: cells(trendTable) } },
+  resources: [drawings('tr', [...trendSpecs, ...errorSpecs, xySpec])],
+}, [
+  'Sheet "Trends": 12 charts of Sales (B) by month (A). The first six each have one trendline (Format Trendline shows the same type):',
+  '  Linear: y = 2.743x + 8.4, R² = 0.9272 shown on the chart.',
+  '  Exponential with Forecast Forward 2 (the dotted line runs two months past Jun).',
+  '  Logarithmic with equation and R².',
+  '  Polynomial order 3 on a scatter chart (X is the month number 1-6, as Excel uses for text X values).',
+  '  Power with Forecast Backward 0.5.',
+  '  "3 per. Mov. Avg. (Sales)": starts at Mar, no equation.',
+  'Then error bars on Sales: fixed 2; 10% plus direction without end caps; 1 standard deviation (every bar centred on the mean, 18 ± 5.33); standard error; custom with the plus amounts from D2:D7 and minus from E2:E7 (Format Error Bars > Custom > Specify Value shows those ranges).',
+  'Last: a scatter with horizontal error bars of 0.5 and vertical error bars of 5%.',
+])
+
+// 20: per-point and per-series formatting
+const pointTable = [['Quarter', 'Revenue', 'Margin', 'Change'], ['Q1', 120, 18, 4], ['Q2', 95, 12, -6], ['Q3', 140, 21, 9], ['Q4', 160, 25, -3]]
+const pp = []
+{
+  const s = createSpec({ id: 'p1', type: 'column', subtype: 'clustered', source: { sheetId: 'pp', range: r(0, 4, 0, 2) } })
+  s.title = 'Q3 bar purple; labels: series + value, inside end; gap 50%, overlap -10%'
+  s.options = { ...s.options, gapWidth: 50, overlap: -10 }
+  s.series = { 0: { points: { 2: { color: '#6a4ce2' } }, labels: true, label: { value: true, category: false, series: true, percent: false, position: 'insideEnd', format: '#,##0' } } }
+  pp.push(s)
+}
+{
+  const s = createSpec({ id: 'p2', type: 'pie', subtype: 'pie', source: { sheetId: 'pp', range: r(0, 4, 0, 1) } })
+  s.title = 'Pie: Q2 slice dark red and pulled out 25%; labels: category + percent'
+  s.series = { 0: { points: { 1: { color: '#a61e1f', explode: 25 } }, labels: true, label: { value: false, category: true, series: false, percent: true, position: 'bestFit', format: null } } }
+  pp.push(s)
+}
+{
+  const s = createSpec({ id: 'p3', type: 'line', subtype: 'plain', source: { sheetId: 'pp', range: r(0, 4, 0, 2) } })
+  s.title = 'Revenue: diamond markers size 9, 4 px dashed line; Margin smoothed and not in the legend'
+  s.series = { 0: { marker: { symbol: 'diamond', size: 9 }, lineWidth: 4, dash: 'dash' }, 1: { smooth: true, legendHidden: true } }
+  s.legend = { show: true, position: 'bottom' }
+  pp.push(s)
+}
+{
+  const s = createSpec({ id: 'p4', type: 'column', subtype: 'clustered', source: { sheetId: 'pp', range: r(0, 4, 0, 3) } })
+  s.title = 'Change: invert if negative (Q2, Q4 pale with outline); chart and plot area filled'
+  s.series = { 0: { hidden: true }, 1: { hidden: true }, 2: { invertIfNegative: true } }
+  s.chartArea = { fill: '#fafafa', border: '#7d848f' }
+  s.plotArea = { fill: '#eef4fc', border: null }
+  pp.push(s)
+}
+await write('20-per-point-formatting.xlsx', {
+  sheetOrder: ['pp'],
+  sheets: { pp: { id: 'pp', name: 'Points', cellData: cells(pointTable) } },
+  resources: [drawings('pp', pp)],
+}, [
+  'Sheet "Points": four charts, each title says what to look for.',
+  '1: Q3 Revenue column purple (Format Data Point), labels "Revenue, 140" at the inside end of each Revenue bar, wider bars (gap width 50%) slightly apart (overlap -10%).',
+  '2: Pie with the Q2 slice dark red and exploded 25% (Format Data Point > Point Explosion), labels like "Q2, 19%".',
+  '3: Revenue line with diamond markers (size 9), 4 px dash line; Margin smoothed; the legend shows only Revenue (Margin\'s legend entry deleted).',
+  '4: Only "Change" shown; Q2 and Q4 negative bars inverted (Format Data Series > Invert if negative). Chart area light grey with a grey border, plot area pale blue.',
+])
+
+// 21: date axis and axis options
+const dates = [45292, 45293, 45299, 45323, 45352, 45444, 45658]
+const dateTable = [['Date', 'Price', 'Volume'], ...dates.map((d, i) => [d, 100 + i * 7 + (i % 2 ? -5 : 3), 12000 + i * 3500])]
+const dateCells = cells(dateTable)
+for (let i = 1; i <= dates.length; i++) dateCells[i][0].s = 'd'
+const ax = []
+{
+  const s = createSpec({ id: 'a1', type: 'line', subtype: 'markers', source: { sheetId: 'ax', range: r(0, 7, 0, 1) } })
+  s.title = 'Date axis: points spaced by time (1 Jan, 2 Jan, 8 Jan, 1 Feb, 1 Mar, 1 Jun 2024, 1 Jan 2025)'
+  s.axes.x = { ...s.axes.x, format: 'd mmm yyyy', labelRotation: -45 }
+  ax.push(s)
+}
+{
+  const s = createSpec({ id: 'a2', type: 'column', subtype: 'clustered', source: { sheetId: 'ax', range: r(0, 7, 0, 2) } })
+  s.title = 'Volume in thousands, value axis reversed, ticks outside, minor gridlines, text axis'
+  s.series = { 0: { hidden: true } }
+  s.axes.x = { ...s.axes.x, kind: 'text', majorTicks: 'out' }
+  s.axes.y = { ...s.axes.y, displayUnits: 'thousands', reverse: true, majorTicks: 'out', minorTicks: 'in', minorGridlines: true }
+  ax.push(s)
+}
+{
+  const s = createSpec({ id: 'a3', type: 'line', subtype: 'plain', source: { sheetId: 'ax', range: r(0, 7, 0, 1) } })
+  s.title = 'Horizontal axis crosses at 110; title linked to cell E1'
+  s.titleRef = '=Axes!E1'
+  s.axes.y = { ...s.axes.y, crossesAt: 110 }
+  ax.push(s)
+}
+{
+  const s = createSpec({ id: 'a4', type: 'scatter', subtype: 'markers', source: { sheetId: 'ax', range: r(0, 7, 1, 2) } })
+  s.title = 'Log scale base 2 on Y'
+  s.axes.y = { ...s.axes.y, log: true, logBase: 2 }
+  ax.push(s)
+}
+dateCells[0][4] = { v: 'Price from E1 (linked title)', t: 1 }
+await write('21-date-axis-and-axes.xlsx', {
+  sheetOrder: ['ax'],
+  styles: { d: { n: { pattern: 'd mmm yyyy' } } },
+  sheets: { ax: { id: 'ax', name: 'Axes', cellData: dateCells } },
+  resources: [drawings('ax', ax)],
+}, [
+  'Sheet "Axes": dates in A (irregular), price in B, volume in C.',
+  '1: Date axis (Format Axis > Axis Type: Date axis): the first three points bunched together, then wide gaps; labels slanted 45°.',
+  '2: Volume columns with the vertical axis showing "Thousands" (display units), values reversed (bars hang from the top), outside major ticks, inside minor ticks, minor gridlines; category axis is a Text axis (evenly spaced).',
+  '3: The horizontal axis crosses the vertical axis at 110; the chart title is linked to cell E1 (the formula bar shows =Axes!$E$1 when the title is selected), so it reads "Price from E1 (linked title)".',
+  '4: Scatter with a logarithmic vertical axis, base 2.',
+])
+
+// 22: map exported as a column chart
+const mapTable = [['Country', 'GDP (USD tn)'], ['United States', 27.4], ['China', 17.8], ['Germany', 4.5], ['Japan', 4.2], ['India', 3.6], ['France', 3.0]]
+const mapSpec = createSpec({ id: 'm1', type: 'map', subtype: 'world', source: { sheetId: 'mp', range: r(0, 6, 0, 1) } })
+mapSpec.title = 'GDP by country (a filled map in the app)'
+await write('22-map-as-column.xlsx', {
+  sheetOrder: ['mp'],
+  sheets: { mp: { id: 'mp', name: 'Map', cellData: cells(mapTable) } },
+  resources: [drawings('mp', [mapSpec])],
+}, [
+  'Sheet "Map": one clustered column chart "GDP by country (a filled map in the app)" with six countries; it is a filled map in the app. Excel\'s own filled maps need Bing map services, so the export is a column chart of the same data (the report says so). Opening without a repair prompt is what matters.',
+])
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()
