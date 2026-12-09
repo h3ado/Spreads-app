@@ -8,6 +8,9 @@ import { parseArea, type SheetRange } from './ranges'
 import { schemeColorHex } from './theme'
 import { applyTint } from './styles'
 import { attr, attrNS, boolAttr, child, children, descendants, NS, numAttr, path, text, val } from './xml'
+import {
+  type AxisExtrasIn, readAxisExtras, readErrBars, readFill, readLabels, readLine, readMarker, readPoints, readTrendline,
+} from './chart-series-xml'
 
 /**
  * Excel charts (xl/charts/chartN.xml, and chartEx parts for the Office 2016 chart
@@ -38,6 +41,8 @@ interface SeriesIn {
   labels: boolean | null
   noLine: boolean
   markerNone: boolean
+  /** The c:ser element, for per-series details (trendline, error bars, points, labels). */
+  el?: Element
 }
 
 interface Ref { sheet: string; range: SheetRange }
@@ -90,7 +95,7 @@ function refText(el: Element | null): string | null {
 
 const GROUPS = ['barChart', 'bar3DChart', 'lineChart', 'line3DChart', 'areaChart', 'area3DChart', 'pieChart', 'pie3DChart', 'doughnutChart', 'ofPieChart', 'scatterChart', 'bubbleChart', 'radarChart', 'stockChart', 'surfaceChart', 'surface3DChart']
 
-interface AxisIn { id: string; kind: string; title: string | null; min: number | null; max: number | null; log: boolean; format: string | null; gridlines: boolean; position: string | null; deleted: boolean }
+interface AxisIn { id: string; kind: string; title: string | null; min: number | null; max: number | null; log: boolean; format: string | null; gridlines: boolean; position: string | null; deleted: boolean; extras: AxisExtrasIn }
 
 function axesOf(plotArea: Element | null): Map<string, AxisIn> {
   const out = new Map<string, AxisIn>()
@@ -108,6 +113,7 @@ function axesOf(plotArea: Element | null): Map<string, AxisIn> {
       gridlines: child(el, 'majorGridlines') !== null,
       position: val(child(el, 'axPos')),
       deleted: boolAttr(child(el, 'delete'), 'val'),
+      extras: readAxisExtras(el),
     })
   }
   return out
@@ -247,6 +253,7 @@ function seriesOf(group: Element, secondary: boolean, theme: readonly string[]):
       labels: dLbls ? boolAttr(child(dLbls, 'showVal'), 'val') : null,
       noLine: child(child(child(ser, 'spPr'), 'ln'), 'noFill') !== null,
       markerNone: val(child(marker, 'symbol')) === 'none',
+      el: ser,
     }
   }).sort((a, b) => a.order - b.order)
 }
@@ -298,9 +305,65 @@ function kindOf(groups: Element[], list: SeriesIn[], ctx: ImportContext, name: s
   }
 }
 
+/**
+ * Trendline, error bars, per-point fills, per-series labels, marker and line
+ * style of one c:ser, as series settings. Settings that only repeat what the app
+ * draws anyway are left out, so a round trip adds nothing.
+ */
+function seriesDetails(ser: Element, type: ChartType, index: number, seriesFill: string | null, theme: readonly string[]): SeriesOverride {
+  const out: SeriesOverride = {}
+  const readColor = (fill: Element | null) => drawingColor(fill, theme)
+  const trend = readTrendline(child(ser, 'trendline'))
+  if (trend) out.trendline = trend
+  for (const el of children(ser, 'errBars')) {
+    const read = readErrBars(el)
+    if (!read) continue
+    const axis = read.dir ?? 'y'
+    out.errorBars = { ...out.errorBars, [axis]: read.bars }
+  }
+  const points = readPoints(ser, readColor)
+  if (points) {
+    if (type === 'pie') {
+      // Excel writes a fill for every slice; keep only those that differ from the palette, and explosions.
+      for (const [key, point] of Object.entries(points)) {
+        if (point.color && point.color.toLowerCase() === paletteColor('default', Number(key)).toLowerCase()) delete point.color
+        if (!Object.keys(point).length) delete points[key]
+      }
+    } else {
+      const own = (seriesFill ?? paletteColor('default', index)).toLowerCase()
+      for (const [key, point] of Object.entries(points)) {
+        if (point.color && point.color.toLowerCase() === own) delete point.color
+        if (!Object.keys(point).length) delete points[key]
+      }
+    }
+    if (Object.keys(points).length) out.points = points
+  }
+  const labels = readLabels(child(ser, 'dLbls'))
+  if (labels && (labels.label.category || labels.label.series || labels.label.percent || labels.label.position !== 'auto' || !labels.label.value)) {
+    out.label = labels.label
+    out.labels = labels.show
+  }
+  const marker = readMarker(child(ser, 'marker'))
+  if (marker && marker.symbol !== 'none' && (marker.symbol !== 'circle' || marker.size !== 5)) out.marker = marker
+  const lineLike = type === 'line' || type === 'scatter' || type === 'combo'
+  if (lineLike) {
+    const line = readLine(child(ser, 'spPr'))
+    if (line.widthPx && Math.abs(line.widthPx - 3) > 0.01 && Math.abs(line.widthPx - 2) > 0.01) out.lineWidth = line.widthPx
+    if (line.dash) out.dash = line.dash
+  }
+  if (boolAttr(child(ser, 'invertIfNegative'), 'val')) out.invertIfNegative = true
+  return out
+}
+
 function axisSpec(axis: AxisIn | undefined, base: ChartSpec['axes']['x']): ChartSpec['axes']['x'] {
   if (!axis) return base
-  return { ...base, title: axis.title ?? '', min: axis.min, max: axis.max, log: axis.log, format: axis.format, gridlines: axis.gridlines }
+  const { minorGridlines, reverse, logBase, majorTicks, minorTicks, labelRotation, displayUnits } = axis.extras
+  return {
+    ...base, title: axis.title ?? '', min: axis.min, max: axis.max, log: axis.log, format: axis.format, gridlines: axis.gridlines,
+    minorGridlines, reverse, logBase, majorTicks, minorTicks, labelRotation, displayUnits,
+    // Excel's date axis spaces dates by time, as the app does by default; a text axis keeps them even.
+    kind: axis.kind === 'dateAx' ? 'date' : base.kind,
+  }
 }
 
 async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpec | null> {
@@ -359,15 +422,20 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
       if (s.smooth) override.smooth = true
     }
     if (s.labels !== null && s.labels !== spec.dataLabels) override.labels = s.labels
+    if (s.el) Object.assign(override, seriesDetails(s.el, type, index, s.color, ctx.theme))
     if (Object.keys(override).length) spec.series[String(index)] = override
   })
+  // Legend entries deleted in Excel: the series stay drawn but leave the legend.
+  for (const entry of children(child(chartEl, 'legend'), 'legendEntry')) {
+    const at = numAttr(child(entry, 'idx'), 'val')
+    if (at === null || !boolAttr(child(entry, 'delete'), 'val')) continue
+    const index = shown[at]
+    if (index !== undefined && at < list.length && type !== 'pie') spec.series[String(index)] = { ...(spec.series[String(index)] ?? {}), legendHidden: true }
+  }
 
   // Titles, legend, labels.
   const labelFormat = descendants(plotArea, 'dLbls').map((el) => child(el, 'numFmt')).find((el) => el && !boolAttr(el, 'sourceLinked'))
   if (labelFormat) spec.labelFormat = attr(labelFormat, 'formatCode')
-  if (descendants(plotArea, 'dLbls').some((el) => boolAttr(child(el, 'showPercent'), 'val') || boolAttr(child(el, 'showCatName'), 'val'))) {
-    ctx.report.approximated(PART, `Chart "${name}": data labels showing percentages or category names show values`)
-  }
 
   // Axes: category (x) and value (y, y2) of the primary and secondary groups.
   const groupAxes = (group: Element) => children(group, 'axId').map((el) => axes.get(val(el) ?? ''))
@@ -382,15 +450,28 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   }
   spec.axes.x = axisSpec(xAxis, spec.axes.x)
   spec.axes.y = axisSpec(yAxis, spec.axes.y)
+  // Where each axis crosses the other: on the category (or X) axis it is a value of the value axis.
+  spec.axes.y.crossesAt = xAxis?.extras.crossesAt ?? null
+  if (xy) spec.axes.x.crossesAt = yAxis?.extras.crossesAt ?? null
+  const bar = groups.find((g) => g.localName === 'barChart')
+  if (bar) {
+    const gap = numAttr(child(bar, 'gapWidth'), 'val')
+    const overlap = numAttr(child(bar, 'overlap'), 'val')
+    if (gap !== null) spec.options.gapWidth = gap
+    if (overlap !== null && subtype !== 'stacked' && subtype !== 'percent') spec.options.overlap = overlap
+  }
+  const readColor = (fill: Element | null) => drawingColor(fill, ctx.theme)
+  spec.plotArea = readFill(child(plotArea, 'spPr'), readColor)
+  spec.chartArea = readFill(child(doc.documentElement, 'spPr'), readColor)
+  const titleRef = text(path(chartEl, 'title', 'tx', 'strRef', 'f')).trim()
+  if (titleRef) spec.titleRef = titleRef.startsWith('=') ? titleRef : `=${titleRef}`
   const secondaryGroup = groups.find((g, i) => i > 0 && children(g, 'axId').map((el) => val(el)).join() !== primaryAxes.join())
   if (secondaryGroup) spec.axes.y2 = axisSpec(groupAxes(secondaryGroup).find(isValue), spec.axes.y2)
   if ([xAxis, yAxis].some((axis) => axis?.deleted)) ctx.report.approximated(PART, `Chart "${name}": hidden axes are shown`)
 
   const hole = numAttr(child(groups[0], 'holeSize'), 'val')
   if (type === 'pie' && subtype === 'doughnut' && hole) spec.options.holeSize = Math.min(90, Math.max(10, hole))
-  // Pies colour each slice anyway; elsewhere per-point colours are lost.
-  if (type !== 'pie' && descendants(plotArea, 'dPt').length) ctx.report.approximated(PART, `Chart "${name}": individually coloured points use the series colour`)
-  if (descendants(plotArea, 'errBars').length) ctx.report.approximated(PART, `Chart "${name}": error bars are not drawn`)
+  if ((subtype === 'stacked' || subtype === 'percent') && descendants(plotArea, 'errBars').length) ctx.report.approximated(PART, `Chart "${name}": error bars on a stacked chart are not drawn`)
   if (type === 'stock' && descendants(plotArea, 'upDownBars').length === 0 && subtype === 'ohlc') {
     ctx.report.approximated(PART, `Chart "${name}": drawn as candlesticks`)
   }

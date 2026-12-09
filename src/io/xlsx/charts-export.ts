@@ -14,6 +14,12 @@ import { chartColorsXml, chartStyleXml } from './chart-style'
 import { CONTENT_TYPE, REL } from './package'
 import { colorOut } from './styles'
 import { escapeXml, NS, xmlText } from './xml'
+import {
+  crossesXml, dispUnitsXml, dLblsXml, dPtXml, errBarsXml, fillXml, gridlinesXml, lineXml, markerXml, rotationXml,
+  scalingXml as scalingOf, ticksXml, trendlineXml,
+} from './chart-series-xml'
+import { usesDateAxis } from '../../charts/options/cartesian'
+import { parseSourceRef } from '../../charts/ranges'
 
 /**
  * This app's charts (ChartSpec) as real Excel charts that reference the sheet
@@ -162,6 +168,9 @@ interface SerOptions {
   markers?: boolean
   smooth?: boolean
   scatterLines?: boolean
+  stacked?: boolean
+  /** Turns a reference typed in the app (`Sheet1!E2:E9`, `E2:E9`) into an absolute Excel one. */
+  resolve?: (ref: string) => string | null
 }
 
 function txXml(spec: ChartSpec, ref: SeriesRef): string {
@@ -202,64 +211,113 @@ function serXml(o: SerOptions): string {
   const override = spec.series[String(ref.index)] ?? {}
   const labels = override.labels ?? spec.dataLabels
   const lineLike = kind === 'line' || kind === 'scatter' || kind === 'radar' || kind === 'stock'
+  const width = override.lineWidth ?? 3
   let spPr: string
   if (kind === 'stock') spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
   else if (kind === 'scatter' && !o.scatterLines) spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
-  else if (lineLike) spPr = `<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill>${colorXml(color)}</a:solidFill><a:round/></a:ln></c:spPr>`
+  else if (lineLike) spPr = `<c:spPr>${lineXml(color, width, override.dash)}</c:spPr>`
   else if (kind === 'pie') spPr = ''
   else spPr = `<c:spPr><a:solidFill>${colorXml(color)}</a:solidFill></c:spPr>`
-  const marker = lineLike
-    ? (o.markers === false || kind === 'stock' ? '<c:marker><c:symbol val="none"/></c:marker>' : `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr><a:solidFill>${colorXml(color)}</a:solidFill></c:spPr></c:marker>`)
-    : ''
+  const markerFallback = o.markers === false || kind === 'stock' ? 'none' : 'circle'
+  const marker = lineLike ? (kind === 'stock' ? '<c:marker><c:symbol val="none"/></c:marker>' : markerXml(override.marker, color, markerFallback)) : ''
   const head = `<c:idx val="${idx}"/><c:order val="${idx}"/>${txXml(spec, ref)}${spPr}`
-  const lbl = labelsXml(spec, labels)
+  const host = kind === 'bar' ? (o.stacked ? 'stackedBar' : 'bar') : kind === 'pie' ? 'pie' : kind === 'area' ? 'area' : kind === 'radar' ? 'radar' : kind === 'scatter' || kind === 'bubble' ? 'scatter' : 'line'
+  const lbl = override.label ? dLblsXml(override.label, labels, host, spec.labelFormat) : labelsXml(spec, labels)
+  const trend = override.trendline && !o.stacked && (kind === 'bar' || kind === 'line' || kind === 'area' || kind === 'scatter' || kind === 'bubble') ? trendlineXml(override.trendline, color) : ''
+  const resolve = o.resolve ?? (() => null)
+  const xy = kind === 'scatter' || kind === 'bubble'
+  const errors = o.stacked || kind === 'pie' || kind === 'radar' || kind === 'stock' ? '' : [
+    override.errorBars?.x && xy ? errBarsXml(override.errorBars.x, 'x', resolve) : '',
+    override.errorBars?.y ? errBarsXml(override.errorBars.y, xy ? 'y' : null, resolve) : '',
+  ].join('')
+  const points = kind === 'pie' ? '' : dPtXml(override.points, kind === 'stock' || kind === 'radar' ? 'line' : kind, override.invertIfNegative === true)
+  const invert = `<c:invertIfNegative val="${override.invertIfNegative ? 1 : 0}"/>`
   switch (kind) {
-    case 'bar': return `<c:ser>${head}<c:invertIfNegative val="0"/>${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
-    case 'line': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="${o.smooth ? 1 : 0}"/></c:ser>`
+    case 'bar': return `<c:ser>${head}${invert}${points}${lbl}${trend}${errors}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    case 'line': return `<c:ser>${head}${marker}${points}${lbl}${trend}${errors}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="${o.smooth || override.smooth ? 1 : 0}"/></c:ser>`
     case 'stock': return `<c:ser>${head}${marker}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="0"/></c:ser>`
-    case 'area': return `<c:ser>${head}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+    case 'area': return `<c:ser>${head}${points}${lbl}${trend}${errors}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
     case 'pie': {
-      const points = refs.categories.map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr><a:solidFill>${colorXml(seriesColor(spec, i))}</a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join('')
-      return `<c:ser>${head}${points}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
+      const slices = refs.categories.map((_, i) => {
+        const point = override.points?.[String(i)]
+        const fill = point?.color ?? seriesColor(spec, i)
+        const explosion = point?.explode ? `<c:explosion val="${Math.round(point.explode)}"/>` : ''
+        return `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${explosion}<c:spPr><a:solidFill>${colorXml(fill)}</a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`
+      }).join('')
+      return `<c:ser>${head}${slices}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
     }
     case 'radar': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
-    case 'scatter': return `<c:ser>${head}${marker}${lbl}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}<c:smooth val="0"/></c:ser>`
-    case 'bubble': return `<c:ser>${head}<c:invertIfNegative val="0"/>${lbl}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}${o.size ? valXml(o.size, 'bubbleSize') : ''}<c:bubble3D val="0"/></c:ser>`
+    case 'scatter': return `<c:ser>${head}${marker}${points}${lbl}${trend}${errors}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}<c:smooth val="${override.smooth ? 1 : 0}"/></c:ser>`
+    case 'bubble': return `<c:ser>${head}${invert}${points}${lbl}${trend}${errors}${catXml(refs, 'xVal')}${valXml(ref, 'yVal')}${o.size ? valXml(o.size, 'bubbleSize') : ''}<c:bubble3D val="0"/></c:ser>`
   }
-}
-
-function scalingXml(axis: AxisSpec): string {
-  return `<c:scaling>${axis.log ? '<c:logBase val="10"/>' : ''}<c:orientation val="minMax"/>${axis.max !== null ? `<c:max val="${axis.max}"/>` : ''}${axis.min !== null ? `<c:min val="${axis.min}"/>` : ''}</c:scaling>`
 }
 
 function axisTitle(axis: AxisSpec): string {
   return axis.title ? `<c:title><c:tx>${rich(axis.title, 1000)}</c:tx><c:overlay val="0"/></c:title>` : ''
 }
 
-function catAxXml(id: number, cross: number, position: string, axis: AxisSpec, deleted = false): string {
-  return `<c:catAx><c:axId val="${id}"/>${scalingXml({ ...axis, log: false, min: null, max: null })}<c:delete val="${deleted ? 1 : 0}"/><c:axPos val="${position}"/>${axis.gridlines ? '<c:majorGridlines/>' : ''}${axisTitle(axis)}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+/**
+ * A category axis (or, for dates, Excel's date axis, which spaces points by
+ * time). `crossesAt` is where it crosses the value axis, in value-axis units.
+ */
+function catAxXml(id: number, cross: number, position: string, axis: AxisSpec, deleted = false, crossesAt: number | null = null, date = false): string {
+  const tag = date ? 'c:dateAx' : 'c:catAx'
+  const tail = date
+    ? '<c:auto val="1"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>'
+    : '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>'
+  const format = date && axis.format ? `<c:numFmt formatCode="${escapeXml(axis.format)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>'
+  return `<${tag}><c:axId val="${id}"/>${scalingOf(axis, false)}<c:delete val="${deleted ? 1 : 0}"/><c:axPos val="${position}"/>${gridlinesXml(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${rotationXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt)}${tail}</${tag}>`
 }
 
-function valAxXml(id: number, cross: number, position: string, axis: AxisSpec, crosses: 'autoZero' | 'max' = 'autoZero', between: 'between' | 'midCat' = 'between'): string {
+function valAxXml(id: number, cross: number, position: string, axis: AxisSpec, crosses: 'autoZero' | 'max' = 'autoZero', between: 'between' | 'midCat' = 'between', crossesAt: number | null = null): string {
   const format = axis.format ? `<c:numFmt formatCode="${escapeXml(axis.format)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>'
-  return `<c:valAx><c:axId val="${id}"/>${scalingXml(axis)}<c:delete val="0"/><c:axPos val="${position}"/>${axis.gridlines ? '<c:majorGridlines/>' : ''}${axisTitle(axis)}${format}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="${crosses}"/><c:crossBetween val="${between}"/></c:valAx>`
+  return `<c:valAx><c:axId val="${id}"/>${scalingOf(axis, true)}<c:delete val="0"/><c:axPos val="${position}"/>${gridlinesXml(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${rotationXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt, crosses)}<c:crossBetween val="${between}"/>${dispUnitsXml(axis)}</c:valAx>`
 }
 
-function legendXml(spec: ChartSpec, seriesCount: number): string {
+function legendXml(spec: ChartSpec, seriesCount: number, hiddenEntries: number[] = []): string {
   const show = spec.legend.show === 'auto' ? seriesCount > 1 || spec.type === 'pie' : spec.legend.show
   if (!show) return ''
   const pos = { top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]
-  return `<c:legend><c:legendPos val="${pos}"/><c:overlay val="0"/></c:legend>`
+  // Series left out of the legend (Excel: select the legend entry and delete it).
+  const entries = hiddenEntries.map((i) => `<c:legendEntry><c:idx val="${i}"/><c:delete val="1"/></c:legendEntry>`).join('')
+  return `<c:legend><c:legendPos val="${pos}"/>${entries}<c:overlay val="0"/></c:legend>`
 }
 
 /** The title Excel shows: none for an automatic title over several series, the series name for one. */
-function titlePart(spec: ChartSpec, seriesCount: number): string {
+function titlePart(spec: ChartSpec, seriesCount: number, linked: { ref: string; text: string } | null = null): string {
+  // A title linked to a cell: Excel keeps the reference and shows the cell's text.
+  if (linked) return `<c:title><c:tx><c:strRef><c:f>${escapeXml(linked.ref)}</c:f>${strCache([linked.text])}</c:strRef></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
   const subtitle = spec.subtitle ? `\n${spec.subtitle}` : ''
   if (spec.title === null) {
     return seriesCount === 1 && !subtitle ? '<c:autoTitleDeleted val="0"/>' : '<c:autoTitleDeleted val="1"/>'
   }
   if (spec.title === '' && !subtitle) return '<c:autoTitleDeleted val="1"/>'
   return `${titleXml(`${spec.title}${subtitle}`)}<c:autoTitleDeleted val="0"/>`
+}
+
+/** `Sheet1!E2:E9` or `E2:E9` (the source sheet) as an absolute, quoted Excel reference. */
+function absoluteRef(ctx: ExportContext, spec: ChartSpec, text: string): string | null {
+  const parsed = parseSourceRef(text)
+  if (!parsed) return null
+  const sheet = parsed.sheet
+    ? ctx.sheets.find((s) => s.name.toLowerCase() === parsed.sheet!.toLowerCase())
+    : ctx.sheets.find((s) => s.id === spec.source.sheetId)
+  if (!sheet) return null
+  const { startRow, endRow, startColumn, endColumn } = parsed.range
+  const area = startRow === endRow && startColumn === endColumn ? absolute(startColumn, startRow) : `${absolute(startColumn, startRow)}:${absolute(endColumn, endRow)}`
+  return `${quoteSheetName(sheet.name)}!${area}`
+}
+
+/** The title cell of a chart whose title is linked to one, with its current text. */
+function linkedTitle(ctx: ExportContext, spec: ChartSpec): { ref: string; text: string } | null {
+  if (!spec.titleRef) return null
+  const ref = absoluteRef(ctx, spec, spec.titleRef)
+  const parsed = parseSourceRef(spec.titleRef)
+  if (!ref || !parsed) return null
+  const sheet = parsed.sheet ? ctx.sheets.find((s) => s.name.toLowerCase() === parsed.sheet!.toLowerCase()) : ctx.sheets.find((s) => s.id === spec.source.sheetId)
+  const cell = (ctx.data.sheets[sheet?.id ?? '']?.cellData as Record<number, Record<number, ICellData>> | undefined)?.[parsed.range.startRow]?.[parsed.range.startColumn]
+  const v = cell?.v
+  return { ref, text: v === null || v === undefined ? '' : String(v) }
 }
 
 function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
@@ -271,15 +329,19 @@ function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, na
   const primary = '<c:axId val="111"/><c:axId val="222"/>'
   const secondary = '<c:axId val="333"/><c:axId val="444"/>'
   const categoryAxes = (horizontal = false) => {
-    axes.push(catAxXml(111, 222, horizontal ? 'l' : 'b', spec.axes.x), valAxXml(222, 111, horizontal ? 'b' : 'l', spec.axes.y))
+    axes.push(catAxXml(111, 222, horizontal ? 'l' : 'b', spec.axes.x, false, crossY, dateAxis && !horizontal), valAxXml(222, 111, horizontal ? 'b' : 'l', spec.axes.y))
   }
   const grouping = subtype === 'stacked' ? 'stacked' : subtype === 'percent' ? 'percentStacked' : null
-  const sers = (kind: SerOptions['kind'], list = shown, extra: Partial<SerOptions> = {}) => list.map((ref, i) => serXml({ idx: i, spec, ref, refs, kind, ...extra })).join('')
+  const resolve = (text: string) => absoluteRef(ctx, spec, text)
+  const stacked = grouping !== null
+  const sers = (kind: SerOptions['kind'], list = shown, extra: Partial<SerOptions> = {}) => list.map((ref, i) => serXml({ idx: i, spec, ref, refs, kind, stacked, resolve, ...extra })).join('')
+  const dateAxis = usesDateAxis(spec, refs.table)
+  const crossY = spec.axes.y.crossesAt
 
   switch (type) {
     case 'column': case 'bar': {
-      const overlap = grouping ? '<c:overlap val="100"/>' : ''
-      groups.push(`<c:barChart><c:barDir val="${type === 'bar' ? 'bar' : 'col'}"/><c:grouping val="${grouping ?? 'clustered'}"/><c:varyColors val="0"/>${sers('bar')}<c:gapWidth val="150"/>${overlap}${primary}</c:barChart>`)
+      const overlap = grouping ? '<c:overlap val="100"/>' : spec.options.overlap ? `<c:overlap val="${Math.round(spec.options.overlap)}"/>` : ''
+      groups.push(`<c:barChart><c:barDir val="${type === 'bar' ? 'bar' : 'col'}"/><c:grouping val="${grouping ?? 'clustered'}"/><c:varyColors val="0"/>${sers('bar')}<c:gapWidth val="${Math.round(spec.options.gapWidth)}"/>${overlap}${primary}</c:barChart>`)
       categoryAxes(type === 'bar')
       break
     }
@@ -313,12 +375,12 @@ function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, na
       }
       if (bubble) {
         const pairs: string[] = []
-        for (let i = 0; i + 1 < ys.length; i += 2) pairs.push(serXml({ idx: i / 2, spec, ref: ys[i], refs: local, kind: 'bubble', size: ys[i + 1] }))
+        for (let i = 0; i + 1 < ys.length; i += 2) pairs.push(serXml({ idx: i / 2, spec, ref: ys[i], refs: local, kind: 'bubble', size: ys[i + 1], resolve }))
         groups.push(`<c:bubbleChart><c:varyColors val="0"/>${pairs.join('')}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/>${primary}</c:bubbleChart>`)
       } else {
-        groups.push(`<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ys.map((ref, i) => serXml({ idx: i, spec, ref, refs: local, kind: 'scatter', scatterLines: subtype === 'lines' })).join('')}${primary}</c:scatterChart>`)
+        groups.push(`<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ys.map((ref, i) => serXml({ idx: i, spec, ref, refs: local, kind: 'scatter', scatterLines: subtype === 'lines', resolve })).join('')}${primary}</c:scatterChart>`)
       }
-      axes.push(valAxXml(111, 222, 'b', spec.axes.x, 'autoZero', 'midCat'), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'midCat'))
+      axes.push(valAxXml(111, 222, 'b', spec.axes.x, 'autoZero', 'midCat', crossY), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'midCat', spec.axes.x.crossesAt))
       break
     }
     case 'radar':
@@ -343,9 +405,9 @@ function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, na
         const columns = by('column', second)
         const lines = by('line', second)
         const areas = by('area', second)
-        if (columns.length) groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${columns.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'bar' })).join('')}<c:gapWidth val="150"/>${ids}</c:barChart>`)
-        if (areas.length) groups.push(`<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${areas.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'area' })).join('')}${ids}</c:areaChart>`)
-        if (lines.length) groups.push(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'line', markers: false, smooth: spec.series[String(ref.index)]?.smooth })).join('')}<c:marker val="1"/>${ids}</c:lineChart>`)
+        if (columns.length) groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${columns.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'bar', resolve })).join('')}<c:gapWidth val="${Math.round(spec.options.gapWidth)}"/>${spec.options.overlap ? `<c:overlap val="${Math.round(spec.options.overlap)}"/>` : ''}${ids}</c:barChart>`)
+        if (areas.length) groups.push(`<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${areas.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'area', resolve })).join('')}${ids}</c:areaChart>`)
+        if (lines.length) groups.push(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map((ref) => serXml({ idx: idx++, spec, ref, refs, kind: 'line', markers: false, smooth: spec.series[String(ref.index)]?.smooth, resolve })).join('')}<c:marker val="1"/>${ids}</c:lineChart>`)
         return columns.length + lines.length + areas.length
       }
       emit(false)
@@ -357,7 +419,10 @@ function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, na
     default:
       return null
   }
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}</c:plotArea>${legendXml(spec, shown.length)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+  if (spec.extraRanges?.length) ctx.report.approximated(PART, `Chart "${name}": only the first area of its multi-area source was exported`)
+  const hidden = shown.flatMap((ref, i) => (spec.series[String(ref.index)]?.legendHidden ? [i] : []))
+  const linked = linkedTitle(ctx, spec)
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
 }
 
 // ------------------------------------------------------------------ chartEx
