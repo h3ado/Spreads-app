@@ -396,11 +396,22 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
     case 'stock': {
       const needed = subtype === 'ohlc' ? 4 : 3
       if (shown.length < needed) return null
-      if (shown.length > needed) ctx.report.approximated(PART, `Chart "${name}": the volume column was not exported (Excel needs a separate volume chart type)`)
       const prices = shown.slice(0, needed)
       const bars = subtype === 'ohlc' ? '<c:upDownBars><c:gapWidth val="150"/><c:upBars><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr></c:upBars><c:downBars><c:spPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill></c:spPr></c:downBars></c:upDownBars>' : ''
-      groups.push(`<c:stockChart>${sers('stock', prices)}<c:hiLowLines/>${bars}${primary}</c:stockChart>`)
-      categoryAxes()
+      const volume = shown.length > needed && spec.options.volume ? shown[needed] : null
+      if (volume) {
+        // Excel's Volume-High-Low-Close / Volume-Open-High-Low-Close: volume columns on the primary
+        // axes, the prices as a stock group on secondary axes (Excel draws both in one plot, not two panels).
+        groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${serXml({ idx: 0, spec, ref: volume, refs, kind: 'bar' })}<c:gapWidth val="150"/>${primary}</c:barChart>`)
+        groups.push(`<c:stockChart>${prices.map((ref, i) => serXml({ idx: i + 1, spec, ref, refs, kind: 'stock' })).join('')}<c:hiLowLines/>${bars}${secondary}</c:stockChart>`)
+        categoryAxes()
+        axes.push(catAxXml(333, 444, 'b', spec.axes.x, true), valAxXml(444, 333, 'r', spec.axes.y, 'max'))
+        ctx.report.approximated(PART, `Chart "${name}": the volume is drawn behind the prices in one plot (Excel's volume stock chart) instead of in a panel below`)
+      } else {
+        if (shown.length > needed) ctx.report.approximated(PART, `Chart "${name}": the volume column was not exported because the volume panel is off`)
+        groups.push(`<c:stockChart>${sers('stock', prices)}<c:hiLowLines/>${bars}${primary}</c:stockChart>`)
+        categoryAxes()
+      }
       break
     }
     case 'combo': {
