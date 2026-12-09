@@ -54,13 +54,13 @@ Custom functions must be registered in both `setup.ts` (UI thread) and `worker.t
 ### Phase 2 (planned 2026-12-09, built in this order)
 
 - **Finance** — merged 2026-12-09 in `src/finance/`: `STOCKHISTORY` (Excel's signature, spills) and `STOCKQUOTE` (non-Excel) reach `server/market-proxy.mjs` through the UI thread like `=AI()`; results cached in the `SHEET_FINANCE_PLUGIN` resource and refreshed only on demand. Providers are one file each in `server/market/providers/`, chosen by `MARKET_PROVIDER` + `MARKET_API_KEY` in `.env.local` (docs/market-data.md); only `none` (default, `#N/A` with a message) and `fake` (`MARKET_FAKE=1 npm run dev`, dev only) ship, so no real prices until the user picks a provider. Model Check panel (`src/audit/model-check.ts`, worker-side), DCF/LBO/three-statement/loan templates (New from Template), finance number formats, Colour by Type, Finance ribbon tab, `window.__finance` in dev. Not checked in real Excel.
-- **Wave 1 (in progress):** Print and PDF in `src/print/` (pagination, page setup, Page Break Preview, browser print, PDF export with pdf-lib).
+- **Print and PDF** — merged 2026-12-09 in `src/print/`: pure pagination (`paginate.ts`), header/footer &-codes, one page layout (`layout.ts`) drawn both as HTML (preview, browser print through a hidden iframe) and as PDF (`pdf.ts`, pdf-lib, lazy chunk; standard fonts only, text they can't encode is drawn as a picture). `src/print/store.ts` now owns `SHEET_PRINT_SETTINGS_PLUGIN` (same JSON shape; edits are undoable mutations); `src/io/print-settings.ts` keeps only the extras resource. Print dialog (Print button, Cmd/Ctrl+P in the grid), Page Layout tab, Page Break Preview with draggable breaks, Export > PDF, `window.__print` in dev. Not supported in print: rotated text, rich-text runs, indent, diagonal borders; pictures inside repeated titles. Excel check file 24 (plus the app's PDF of it) not yet opened in Excel.
 - **Wave 2:** Solver (HiGHS WASM for linear/integer, GRG-style for nonlinear) and Analysis ToolPak in `src/analysis/`; faster recalculation (profile first; target 50k formulas in under 1 s after one edit).
 - **Wave 3:** workbook management (cell styles, themes, protection screens, autosave and version history, template gallery, custom views), command palette, shortcut parity, app dark mode, installable PWA; objects and form controls in `src/objects/`.
 - **Wave 4:** `=PY()` with Pyodide, script editor, macro recorder, user-defined functions.
 - **Wave 5:** data connections, workbook compare, spreadsheet tests, live references to other workbooks.
 - **Wave 6:** live collaboration (own WebSocket mutation sync, presence, @mentions, share links).
-- **Leftover gaps:** map outline data (download awaits approval); Excel check of files 18-23.
+- **Leftover gaps:** map outline data (download awaits approval); Excel check of files 18-24.
 
 Out of scope: VBA macros, Power Query/Power Pivot.
 
