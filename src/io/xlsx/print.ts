@@ -10,8 +10,8 @@ import { attr, boolAttr, child, children, fragment, insertOrdered, numAttr, text
  * gridline/heading flags, centring, manual page breaks.
  *
  * Univer has no print model, so they live in this app's SHEET_PRINT_SETTINGS_PLUGIN
- * resource (registered by src/io/print-settings.ts), in a typed shape a future Print
- * feature can read: `{ version: 1, sheets: { [sheetId]: PrintSettings } }`.
+ * resource (owned and edited by src/print/store.ts), in this typed shape:
+ * `{ version: 1, sheets: { [sheetId]: PrintSettings } }`.
  */
 
 const PART = 'Print settings'
@@ -128,13 +128,17 @@ export function importPrint(ctx: ImportContext): void {
       }
     }
     // Only what differs from a blank sheet counts as "settings".
+    // Margins count only when they are not Excel's "Normal" ones, which most writers state on every sheet.
+    const m = settings.margins
+    const customMargins = !!m && (m.left !== 0.7 || m.right !== 0.7 || m.top !== 0.75 || m.bottom !== 0.75 || m.header !== 0.3 || m.footer !== 0.3)
     const defaults = !settings.orientation && !settings.paperSize && !settings.scale && !settings.fitToPage && !settings.headerFooter && !settings.printArea && !settings.printTitles
       && !settings.gridLines && !settings.headings && !settings.rowBreaks && !settings.colBreaks && !settings.horizontalCentered && !settings.verticalCentered
+      && !customMargins && settings.firstPageNumber === undefined && !settings.pageOrder && !settings.blackAndWhite && !settings.draft
     if (!defaults) out.sheets[sheet.id] = settings
   }
   if (Object.keys(out.sheets).length) {
     ctx.resources[PRINT_RESOURCE] = out
-    ctx.report.info(PART, 'Page setup, margins, headers/footers, print areas and page breaks are kept for export (this app has no print view yet)')
+    ctx.report.info(PART, 'Page setup, margins, headers/footers, print areas and page breaks were read; they are used by Print and kept for export')
   }
 }
 

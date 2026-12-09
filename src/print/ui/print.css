@@ -1,0 +1,367 @@
+/* Print Preview / Page Setup dialog. 13px text, neutral greys, one accent blue, like the other dialogs. */
+
+.pr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 18, 24, 0.45);
+}
+
+.pr-dialog {
+  position: relative;
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  width: min(1180px, calc(100vw - 40px));
+  height: min(820px, calc(100vh - 40px));
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1e222b;
+}
+
+.pr-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px;
+  border-right: 1px solid #e3e5e8;
+  overflow-y: auto;
+}
+
+.pr-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.pr-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pr-sheet {
+  overflow: hidden;
+  color: #6b7280;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-actions,
+.pr-buttons,
+.pr-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pr-dialog button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #c9cdd3;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pr-dialog button:hover:not(:disabled) {
+  background: #f3f5f8;
+}
+
+.pr-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pr-dialog button.pr-primary {
+  border-color: #1f5fbf;
+  background: #1f5fbf;
+  color: #fff;
+}
+
+.pr-dialog button.pr-primary:hover:not(:disabled) {
+  background: #1a52a6;
+}
+
+.pr-actions button {
+  height: 32px;
+  min-width: 110px;
+}
+
+.pr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-row > span:first-child {
+  flex: 0 0 130px;
+  color: #474d57;
+}
+
+.pr-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-input,
+.pr-select {
+  box-sizing: border-box;
+  height: 28px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 1px solid #c9cdd3;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.pr-row .pr-input,
+.pr-row .pr-select {
+  flex: 1 1 0;
+  width: 0;
+}
+
+.pr-group .pr-row > span:first-child {
+  flex-basis: 104px;
+}
+
+.pr-sections .pr-input {
+  width: 100%;
+}
+
+.pr-input:focus,
+.pr-select:focus {
+  border-color: #1f5fbf;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(31, 95, 191, 0.15);
+}
+
+.pr-input--error {
+  border-color: #c42b1c;
+}
+
+.pr-dialog button.pr-small {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.pr-tabs {
+  display: flex;
+  border-bottom: 1px solid #e3e5e8;
+}
+
+.pr-dialog button.pr-tab {
+  height: 32px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: #474d57;
+}
+
+.pr-dialog button.pr-tab--on {
+  border-bottom-color: #1f5fbf;
+  color: #1f5fbf;
+  font-weight: 600;
+}
+
+.pr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Fieldsets are min-content wide by default, which lets long rows push past the panel. */
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid #e3e5e8;
+  border-radius: 6px;
+}
+
+.pr-group legend {
+  padding: 0 4px;
+  color: #474d57;
+  font-weight: 600;
+}
+
+.pr-group label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-hint {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.pr-status {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #eef4fd;
+  color: #1a3e73;
+}
+
+.pr-margins {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pr-margin {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pr-margin span {
+  color: #474d57;
+}
+
+.pr-sections {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.pr-sections label {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.pr-sections span {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.pr-hfpreview {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  min-height: 20px;
+  padding: 4px 6px;
+  border: 1px dashed #d4d7dc;
+  border-radius: 4px;
+  color: #474d57;
+  font-size: 12px;
+}
+
+.pr-hfpreview span:nth-child(2) {
+  text-align: center;
+}
+
+.pr-hfpreview span:nth-child(3) {
+  text-align: right;
+}
+
+.pr-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #e9ebee;
+}
+
+.pr-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pr-paper {
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.pr-empty {
+  max-width: 320px;
+  color: #474d57;
+  text-align: center;
+}
+
+.pr-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px;
+}
+
+.pr-thumbs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  overflow-x: auto;
+  border-top: 1px solid #d4d7dc;
+}
+
+.pr-dialog button.pr-thumb {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: auto;
+  padding: 4px;
+  border: 2px solid transparent;
+  background: none;
+}
+
+.pr-dialog button.pr-thumb--on {
+  border-color: #1f5fbf;
+}
+
+.pr-thumb__paper {
+  display: block;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.pr-thumb__label {
+  color: #474d57;
+  font-size: 11px;
+}
+
+.pr-more {
+  align-self: center;
+  color: #6b7280;
+}
+
+.pr-dialog button.pr-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 20px;
+  line-height: 1;
+}

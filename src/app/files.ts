@@ -38,13 +38,17 @@ declare global {
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const isDesktop = Boolean(desktop)
 
-const MIME: Record<FileFormat, string> = {
+/** Formats this app writes: the workbook formats, plus PDF from Print. */
+export type SaveFormat = FileFormat | 'pdf'
+
+const MIME: Record<SaveFormat, string> = {
   sheet: 'application/json',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv',
+  pdf: 'application/pdf',
 }
-const EXTENSION: Record<FileFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', csv: '.csv' }
-const LABEL: Record<FileFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV' }
+const EXTENSION: Record<SaveFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', csv: '.csv', pdf: '.pdf' }
+const LABEL: Record<SaveFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV', pdf: 'PDF document' }
 const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv']
 
 function isAbort(error: unknown): boolean {
@@ -65,7 +69,7 @@ function uploadFallback(): Promise<OpenedFile | null> {
   })
 }
 
-function downloadFallback(name: string, bytes: Uint8Array, format: FileFormat): void {
+function downloadFallback(name: string, bytes: Uint8Array, format: SaveFormat): void {
   const url = URL.createObjectURL(new Blob([bytes.slice()], { type: MIME[format] }))
   const link = document.createElement('a')
   link.href = url
@@ -96,7 +100,7 @@ export async function openFile(): Promise<OpenedFile | null> {
 }
 
 /** Shows a Save As dialog and writes the file. Resolves to null if the user cancels. */
-export async function saveFileAs(defaultName: string, bytes: Uint8Array, format: FileFormat): Promise<SavedFile | null> {
+export async function saveFileAs(defaultName: string, bytes: Uint8Array, format: SaveFormat): Promise<SavedFile | null> {
   const name = defaultName.toLowerCase().endsWith(EXTENSION[format]) ? defaultName : `${defaultName}${EXTENSION[format]}`
   if (desktop) {
     const saved = await desktop.saveFileAs({ defaultName: name, data: bytes })

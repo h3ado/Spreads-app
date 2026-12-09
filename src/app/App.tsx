@@ -6,6 +6,7 @@ import { TEMPLATE_CATALOG, templateCommandId } from '../finance/templates/catalo
 import { baseName, decodeFile, encodeFile, FileReport, formatOf, PasswordRequiredError, WrongPasswordError, type FileFormat } from '../io'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
+import { getPrintActions } from '../print/current'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
 import { setDocumentOpener } from './documents'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
@@ -224,6 +225,8 @@ export function App() {
       else if (action === 'save-as') void handleSaveAs()
       else if (action === 'export-xlsx') void handleExport('xlsx')
       else if (action === 'export-csv') void handleExport('csv')
+      else if (action === 'print') getPrintActions()?.open('print')
+      else if (action === 'export-pdf') getPrintActions()?.open('pdf')
       else if (action === 'undo') void engineRef.current?.univerAPI.undo()
       else if (action === 'redo') void engineRef.current?.univerAPI.redo()
     })
@@ -270,6 +273,7 @@ export function App() {
           <button type="button" onClick={() => void handleOpen()}>Open</button>
           <button type="button" onClick={() => void handleSave()}>Save</button>
           <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
+          <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}>Print</button>
           <div className="app-bar__menu">
             <button type="button" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
               Export ▾
@@ -278,6 +282,7 @@ export function App() {
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
                 <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
                 <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
+                <button type="button" role="menuitem" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }}>PDF…</button>
               </div>
             )}
           </div>

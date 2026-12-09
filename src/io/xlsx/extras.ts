@@ -6,10 +6,11 @@ import type { ExportContext, ImportContext } from './context'
  * and workbook protection (hashes only, never passwords), filter criteria Univer
  * cannot apply, sort state, view settings, the theme, calculation flags, and so on.
  *
- * Two plugin resources hold them (registered by src/io/print-settings.ts so they
- * survive Save/Open as .sheet):
- * - SHEET_PRINT_SETTINGS_PLUGIN: print settings per sheet (see print.ts).
- * - SHEET_XLSX_EXTRAS_PLUGIN: everything else, per sheet and per workbook.
+ * Two plugin resources hold them, so they survive Save/Open as .sheet:
+ * - SHEET_PRINT_SETTINGS_PLUGIN: print settings per sheet (see print.ts); registered
+ *   and edited by the Print feature (src/print/store.ts).
+ * - SHEET_XLSX_EXTRAS_PLUGIN: everything else, per sheet and per workbook
+ *   (registered by src/io/print-settings.ts).
  */
 
 export const PRINT_RESOURCE = 'SHEET_PRINT_SETTINGS_PLUGIN' as const

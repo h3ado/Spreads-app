@@ -105,11 +105,12 @@ App feature resources (read through their own modules' types):
 - `SHEET_DATA_PLUGIN` (src/data/db/persist.ts): `{ version: 1, tables, pivots }`; pivots
   write their results into ordinary cells.
 
-Resources owned by this folder (registered by `../print-settings.ts`):
+Resources this folder reads and writes:
 
 - `SHEET_PRINT_SETTINGS_PLUGIN`: `{ version: 1, sheets: { [sheetId]: PrintSettings } }`
-  (see `print.ts`).
-- `SHEET_XLSX_EXTRAS_PLUGIN`: `{ version: 1, sheets: { [sheetId]: SheetExtras },
+  (see `print.ts`). Registered and edited (undoable mutation) by the Print feature in
+  `src/print/store.ts`; keep the shape stable, files store it.
+- `SHEET_XLSX_EXTRAS_PLUGIN` (registered by `../print-settings.ts`): `{ version: 1, sheets: { [sheetId]: SheetExtras },
   workbook: WorkbookExtras }` (see `extras.ts`): kept filter criteria and sort state,
   protection attributes with hashes, unlocked ranges, view details, theme part, calcPr,
   R1C1, active sheet, default font.

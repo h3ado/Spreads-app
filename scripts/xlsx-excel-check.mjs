@@ -434,6 +434,76 @@ await write('23-chart-data-table.xlsx', {
   'Excel must open the file without a repair prompt.',
 ])
 
+// 24: print settings as the app's Page Setup and Page Layout tab store them (normalised by src/print/model.ts).
+const { normalizeSettings } = await server.ssrLoadModule('/src/print/model.ts')
+const ledger = [['Date', 'Account', 'Description', 'Debit', 'Credit', 'Balance', 'Reference', 'Notes']]
+for (let i = 1; i <= 150; i++) ledger.push([`2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, `Acct ${1000 + (i % 9)}`, `Entry ${i}`, i % 2 ? i * 12.5 : null, i % 2 ? null : i * 7.25, i * 3.5, `R-${i}`, i % 15 === 0 ? 'Reviewed' : ''])
+const ledgerPrint = normalizeSettings({
+  orientation: 'landscape',
+  paperSize: 9,
+  fitToPage: true,
+  fitToWidth: 1,
+  fitToHeight: 0,
+  margins: { left: 0.5, right: 0.5, top: 1, bottom: 0.9, header: 0.4, footer: 0.35 },
+  headerFooter: { oddHeader: '&L&BGeneral ledger&R&D', oddFooter: '&LConfidential&CPage &P of &N&R&A', differentFirst: true, firstFooter: '&CCover page' },
+  printArea: ['A1:H151'],
+  printTitles: { rows: '1:1', columns: 'A:A' },
+  gridLines: true,
+  horizontalCentered: true,
+  pageOrder: 'overThenDown',
+  firstPageNumber: 5,
+  rowBreaks: [51, 101],
+})
+const notesPrint = normalizeSettings({ scale: 85, headings: true, colBreaks: [3], margins: { left: 1, right: 1, top: 1, bottom: 1, header: 0.5, footer: 0.5 } })
+await write('24-print-edited.xlsx', {
+  sheetOrder: ['ledger', 'notes'],
+  sheets: {
+    ledger: { id: 'ledger', name: 'Ledger', cellData: cells(ledger) },
+    notes: { id: 'notes', name: 'Notes', cellData: cells([['Item', 'Owner', 'Due', 'Status', 'Comment'], ...Array.from({ length: 40 }, (_, i) => [`Task ${i + 1}`, ['Ann', 'Bo', 'Cy'][i % 3], `Week ${1 + (i % 6)}`, i % 4 ? 'Open' : 'Done', 'Follow up'])]) },
+  },
+  resources: [{ name: 'SHEET_PRINT_SETTINGS_PLUGIN', data: JSON.stringify({ version: 1, sheets: { ledger: ledgerPrint, notes: notesPrint } }) }],
+}, [
+  'Ledger sheet, File > Print: A4 landscape, "Fit All Columns on One Page" (fit to 1 page wide, automatic tall), margins left/right 0.5", top 1", bottom 0.9", header 0.4", footer 0.35", centred horizontally, gridlines printed.',
+  'Page Setup > Header/Footer: header "General ledger" (bold, left) and the date (right); footer "Confidential" / "Page 5 of N" / sheet name; "Different first page" on, first-page footer "Cover page".',
+  'Page Setup > Page: first page number 5. Sheet tab: print area $A$1:$H$151, rows to repeat $1:$1, columns to repeat $A:$A, page order "Over, then down".',
+  'View > Page Break Preview: manual breaks above rows 52 and 102 (solid lines); Excel ignores them while "Fit to" is on, so they only show once scaling is set back to 100%.',
+  'Notes sheet: Letter portrait at 85%, Wide margins (1"/0.5"), row and column headings printed, a manual break between columns C and D (2 pages across).',
+  '24-print-edited.pdf is the same workbook printed by this app (File > Export > PDF, entire workbook): compare it with Excel\'s File > Print preview of the .xlsx (page count, breaks, titles, header/footer).',
+])
+
+// The PDF this app prints for the same workbook, through the real engine headless (the same code
+// path as Export PDF, minus charts and pictures, which need a browser).
+{
+  const { createHeadlessEngine } = await server.ssrLoadModule('/tests/parity/engine.ts')
+  // The engine first: the print source reaches modules that extend the UI facade, which a headless engine lacks.
+  const engine = createHeadlessEngine({ workbook: { id: 'blank', sheetOrder: ['s'], sheets: { s: { id: 's', name: 'S' } } } })
+  const { PrintStore } = await server.ssrLoadModule('/src/print/store.ts')
+  const { sheetSource } = await server.ssrLoadModule('/src/print/source.ts')
+  const { paginate } = await server.ssrLoadModule('/src/print/paginate.ts')
+  const { layoutPage, metricsCache } = await server.ssrLoadModule('/src/print/layout.ts')
+  const { writePdf } = await server.ssrLoadModule('/src/print/pdf.ts')
+  const injector = engine.univerAPI._injector
+  const store = new PrintStore(injector)
+  const data = await io.decodeFile('24-print-edited.xlsx', new Uint8Array(readFileSync(join(out, '24-print-edited.xlsx'))))
+  const fWorkbook = engine.univerAPI.createWorkbook({ ...data, id: 'print-check', name: '24-print-edited' })
+  const workbook = fWorkbook.getWorkbook()
+  const sheets = workbook.getSheets().map((worksheet) => {
+    const settings = store.settings('print-check', worksheet.getSheetId())
+    const source = sheetSource(injector, workbook, worksheet, { drawings: false })
+    return { worksheet, settings, source, pagination: paginate(source, settings) }
+  })
+  const total = sheets.reduce((n, sheet) => n + sheet.pagination.pages.length, 0)
+  const layouts = sheets.flatMap((sheet) => {
+    const cache = metricsCache(sheet.source)
+    return sheet.pagination.pages.map((page, i) => layoutPage(sheet.source, sheet.settings, page, {
+      hf: { page: page.number, pages: total, date: new Date(), file: '24-print-edited', sheet: sheet.worksheet.getName() }, pageOfSheet: i,
+    }, cache))
+  })
+  writeFileSync(join(out, '24-print-edited.pdf'), await writePdf(layouts, { title: '24-print-edited' }))
+  console.log(`24-print-edited.pdf: ${layouts.length} pages`)
+  engine.dispose()
+}
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()
