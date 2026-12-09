@@ -389,6 +389,51 @@ await write('22-map-as-column.xlsx', {
   'Sheet "Map": one clustered column chart "GDP by country (a filled map in the app)" with six countries; it is a filled map in the app. Excel\'s own filled maps need Bing map services, so the export is a column chart of the same data (the report says so). Opening without a repair prompt is what matters.',
 ])
 
+// 23: data table under the chart (c:dTable)
+const dtTable = [['Region', 'Q1', 'Q2', 'Q3'], ['North', 12000, 15000, 17500], ['South', 9000, 11000, 10500], ['East', 14000, 13500, 16000], ['West', 7000, 9500, 12000]]
+const dtCells = cells(dtTable)
+for (let ri = 1; ri < dtTable.length; ri++) for (let c = 1; c <= 3; c++) dtCells[ri][c].s = 'money'
+const dt = []
+{
+  const s = createSpec({ id: 'd1', type: 'column', subtype: 'clustered', source: { sheetId: 'dt', range: r(0, 4, 0, 3) } })
+  s.title = 'Data table with legend keys, all borders'
+  s.dataTable = { show: true, horizontalBorders: true, verticalBorders: true, outline: true, showLegendKeys: true }
+  dt.push(s)
+}
+{
+  const s = createSpec({ id: 'd2', type: 'line', subtype: 'markers', source: { sheetId: 'dt', range: r(0, 4, 0, 3) } })
+  s.title = 'Data table without legend keys, horizontal borders only'
+  s.legend = { show: true, position: 'bottom' }
+  s.dataTable = { show: true, horizontalBorders: true, verticalBorders: false, outline: false, showLegendKeys: false }
+  dt.push(s)
+}
+{
+  const s = createSpec({ id: 'd3', type: 'bar', subtype: 'stacked', source: { sheetId: 'dt', range: r(0, 4, 0, 3) } })
+  s.title = 'Stacked bar with data table: vertical borders and outline'
+  s.dataTable = { show: true, horizontalBorders: false, verticalBorders: true, outline: true, showLegendKeys: true }
+  dt.push(s)
+}
+{
+  const s = createSpec({ id: 'd4', type: 'combo', subtype: 'default', source: { sheetId: 'dt', range: r(0, 4, 0, 3) } })
+  s.title = 'Combo (Q3 line on secondary axis) with data table'
+  s.series = { 2: { kind: 'line', secondary: true } }
+  s.dataTable = { show: true, horizontalBorders: true, verticalBorders: true, outline: true, showLegendKeys: true }
+  dt.push(s)
+}
+await write('23-chart-data-table.xlsx', {
+  sheetOrder: ['dt'],
+  styles: { money: { n: { pattern: '$#,##0' } } },
+  sheets: { dt: { id: 'dt', name: 'DataTable', cellData: dtCells } },
+  resources: [drawings('dt', dt)],
+}, [
+  'Sheet "DataTable": four charts of Q1-Q3 by region, each with a data table under the plot (Chart Design > Add Chart Element > Data Table; Format Data Table shows the border and legend-key options).',
+  '1: Clustered columns; table rows Q1, Q2, Q3 with legend keys, values as $12,000 etc.; horizontal, vertical and outline borders all on; no separate legend.',
+  '2: Line with markers; table without legend keys, only horizontal borders; the legend is shown at the bottom.',
+  '3: Stacked bar; the table sits under the horizontal value axis with vertical borders and outline, legend keys on, no horizontal borders.',
+  '4: Combo: Q1 and Q2 columns, Q3 a line on the secondary axis; table with legend keys and all borders.',
+  'Excel must open the file without a repair prompt.',
+])
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()

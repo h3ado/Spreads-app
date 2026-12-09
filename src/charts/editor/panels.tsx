@@ -2,8 +2,8 @@
 import type { ChartController, ChartRef } from '../controller'
 import type { ChartTable } from '../data'
 import {
-  type AxisSpec, CHART_LABELS, type ChartOptions, type ChartSpec, type ChartType, changeType, type LegendPosition,
-  type PaletteId, type SeriesKind, type SeriesOverride, subtypeLabel,
+  type AxisSpec, CHART_LABELS, type ChartOptions, type ChartSpec, type ChartType, changeType, type DataTableSpec, type LegendPosition,
+  type PaletteId, type SeriesKind, type SeriesOverride, dataTableShown, subtypeLabel, supportsDataTable,
 } from '../model'
 import { comboKind } from '../options/cartesian'
 import { PALETTE_LABELS, PALETTES, seriesColor, visibleSeries } from '../options/common'
@@ -547,6 +547,7 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
 
       <Section title="Legend">
         <Checkbox label="Show legend" checked={legendShown} onChange={(show) => update({ legend: { ...spec.legend, show } })} />
+        {dataTableShown(spec) && spec.dataTable.showLegendKeys && <p className="sc-editor__note">Hidden while the data table shows legend keys.</p>}
         {spec.type !== 'heatmap' && (
           <Select<LegendPosition>
             label="Position"
@@ -556,6 +557,8 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
           />
         )}
       </Section>
+
+      <DataTableSection spec={spec} update={update} />
 
       <Section title="Data labels">
         <Checkbox label="Show values on the chart" checked={spec.dataLabels} onChange={(dataLabels) => update({ dataLabels })} />
@@ -572,6 +575,24 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
       {names.y && <AxisSection axisKey="y" title={names.y} axis={spec.axes.y} numeric={!heatmap} titled={spec.type !== 'radar'} gridlines={!heatmap} update={update} />}
       {hasSecondary && <AxisSection axisKey="y2" title="Secondary value axis" axis={spec.axes.y2} numeric update={update} />}
     </>
+  )
+}
+
+/** Excel's data table under the plot (Add Chart Element > Data Table). */
+function DataTableSection({ spec, update }: { spec: ChartSpec; update: PanelProps['update'] }) {
+  const supported = supportsDataTable(spec.type)
+  const table = spec.dataTable
+  const set = (change: Partial<DataTableSpec>) => update((current) => ({ ...current, dataTable: { ...current.dataTable, ...change } }))
+  const off = !supported || !table.show
+  return (
+    <Section title="Data table">
+      <Checkbox label="Show data table" checked={supported && table.show} disabled={!supported} onChange={(show) => set({ show })} />
+      {!supported && <p className="sc-editor__note">Only column, bar, line, area and combo charts have a data table (as in Excel).</p>}
+      <Checkbox label="With legend keys (replaces the legend)" checked={table.showLegendKeys} disabled={off} onChange={(showLegendKeys) => set({ showLegendKeys })} />
+      <Checkbox label="Horizontal borders" checked={table.horizontalBorders} disabled={off} onChange={(horizontalBorders) => set({ horizontalBorders })} />
+      <Checkbox label="Vertical borders" checked={table.verticalBorders} disabled={off} onChange={(verticalBorders) => set({ verticalBorders })} />
+      <Checkbox label="Outline" checked={table.outline} disabled={off} onChange={(outline) => set({ outline })} />
+    </Section>
   )
 }
 

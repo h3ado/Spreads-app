@@ -187,6 +187,33 @@ export interface ChartOptions {
   mapMid: number | null
 }
 
+/** Excel's chart data table (c:dTable): the plotted values in a grid under the plot. */
+export interface DataTableSpec {
+  show: boolean
+  horizontalBorders: boolean
+  verticalBorders: boolean
+  outline: boolean
+  /** Legend-key swatch beside each series name; the table then stands in for the legend. */
+  showLegendKeys: boolean
+}
+
+/** Chart types that can show a data table (Excel: column, bar, line, area and their combos). */
+export const DATA_TABLE_TYPES: readonly ChartType[] = ['column', 'bar', 'line', 'area', 'combo']
+
+export function supportsDataTable(type: ChartType): boolean {
+  return DATA_TABLE_TYPES.includes(type)
+}
+
+/** Off, with Excel's "Data Table with Legend Keys" settings ready for when it is turned on. */
+export function defaultDataTable(): DataTableSpec {
+  return { show: false, horizontalBorders: true, verticalBorders: true, outline: true, showLegendKeys: true }
+}
+
+/** Whether a chart draws its data table: turned on, and a type that has one. */
+export function dataTableShown(spec: Pick<ChartSpec, 'type' | 'dataTable'>): boolean {
+  return spec.dataTable?.show === true && supportsDataTable(spec.type)
+}
+
 export interface ChartSpec {
   version: number
   id: string
@@ -215,8 +242,8 @@ export interface ChartSpec {
   titleRef: string | null
   chartArea: FillSpec
   plotArea: FillSpec
-  /** Excel's data table under the plot (category charts only). */
-  dataTable: boolean
+  /** Excel's data table under the plot; ignored by chart types that have none. */
+  dataTable: DataTableSpec
   /** Further source ranges (Ctrl-selected), each adding its series to the first. */
   extraRanges: CellRange[]
 }
@@ -297,7 +324,7 @@ export function createSpec(init: Pick<ChartSpec, 'id' | 'type' | 'source'> & Par
     titleRef: null,
     chartArea: { fill: null, border: null },
     plotArea: { fill: null, border: null },
-    dataTable: false,
+    dataTable: defaultDataTable(),
     extraRanges: [],
     ...init,
   }
@@ -461,6 +488,21 @@ function migrateSeries(raw: unknown): Record<string, SeriesOverride> {
   return series
 }
 
+/** The data table: an object, or the bare `true` of early version-2 files (off and unused then). */
+function migrateDataTable(raw: unknown): DataTableSpec {
+  const base = defaultDataTable()
+  if (raw === true) return { ...base, show: true }
+  if (!isObject(raw)) return base
+  const flag = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback)
+  return {
+    show: raw.show === true,
+    horizontalBorders: flag(raw.horizontalBorders, base.horizontalBorders),
+    verticalBorders: flag(raw.verticalBorders, base.verticalBorders),
+    outline: flag(raw.outline, base.outline),
+    showLegendKeys: flag(raw.showLegendKeys, base.showLegendKeys),
+  }
+}
+
 function migrateRange(raw: unknown): CellRange | null {
   if (!isObject(raw)) return null
   const { startRow, endRow, startColumn, endColumn } = raw
@@ -579,7 +621,7 @@ export function migrateSpec(input: unknown): ChartSpec | null {
     titleRef: typeof raw.titleRef === 'string' && raw.titleRef.trim() ? raw.titleRef.trim() : null,
     chartArea: migrateFill(raw.chartArea),
     plotArea: migrateFill(raw.plotArea),
-    dataTable: raw.dataTable === true,
+    dataTable: migrateDataTable(raw.dataTable),
     extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
   }
 }

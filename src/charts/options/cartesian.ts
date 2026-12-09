@@ -6,7 +6,7 @@
  */
 import type { ChartTable, TableSeries } from '../data'
 import { formatValue, serialToDate } from '../format'
-import type { ChartSpec, SeriesKind } from '../model'
+import { type ChartSpec, dataTableShown, type SeriesKind } from '../model'
 import {
   axisRoom, axisTicks, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
   isLarge, maxAbsOf, seriesColor, seriesName, seriesOverride, type SeriesOption, THEME, tooltipBase, tooltipRow,
@@ -15,6 +15,7 @@ import {
 import {
   dashArray, errorBarData, errorBarSeries, labelPosition, labelText, markerSymbol, pointData, seriesLabelSpec, trendLayer,
 } from './extras'
+import { layoutDataTable, textWidth } from './datatable'
 
 interface TooltipParam {
   seriesIndex: number
@@ -76,7 +77,9 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
   const stacked = type !== 'combo' && (subtype === 'stacked' || subtype === 'percent')
   const lineStacked = type === 'line' && subtype === 'stacked'
   const large = isLarge(table)
-  const dateAxis = usesDateAxis(spec, table)
+  // A data table puts one column under each category, which needs evenly spaced category slots.
+  const tableOn = dataTableShown(spec)
+  const dateAxis = !tableOn && usesDateAxis(spec, table)
   const data = percent ? toPercentages(shown, table.rowCount) : shown.map((series) => series.values)
 
   const kinds = shown.map((series, position): SeriesKind => {
@@ -197,7 +200,8 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
 
   // Trendlines and error bars, drawn on an invisible value axis laid over the category axis.
   const overlays: SeriesOption[] = []
-  const boundaryGap = !(type === 'line' || type === 'area')
+  // With a data table points sit in the middle of their column (Excel's "between tick marks").
+  const boundaryGap = tableOn || !(type === 'line' || type === 'area')
   const n = table.rowCount
   if (!stacked && !lineStacked) {
     shown.forEach((source, i) => {
@@ -241,7 +245,9 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
     })
   }
 
-  const { title, legend, box } = frame(spec, table, legendNames, shown.length > 1, env)
+  // The table's legend keys replace the legend, as Excel's "Data Table with Legend Keys" does.
+  const framed = tableOn && spec.dataTable.showLegendKeys ? { ...spec, legend: { ...spec.legend, show: false } } : spec
+  const { title, legend, box } = frame(framed, table, legendNames, shown.length > 1, env)
   const labels = pad(table.categories, '')
   let category: Dict
   if (dateAxis) {
@@ -319,11 +325,62 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
     else xAxes.push(overlayAxis)
   }
 
+  let grid = gridOf(box)
+  let graphic: Dict[] | undefined
+  if (tableOn) {
+    // Room for the value axis labels left (and right) of the plot, from the widest label it can draw.
+    const labelRoom = (axis: Dict, maxAbs: number, hasNegative: boolean, titled: boolean): number => {
+      const format = (axis.axisLabel as Dict).formatter as (value: number) => string
+      const samples = [maxAbs * 1.25, maxAbs, hasNegative ? -maxAbs * 1.25 : 0]
+      const widest = samples.reduce((max, v) => Math.max(max, textWidth(String(format(v)))), 0)
+      return widest + 10 + (titled ? 20 : 0)
+    }
+    const hasNegative = (list: typeof shown) => list.some((s) => s.values.some((v) => v !== null && v < 0))
+    const onSecondary = shown.filter((_, i) => secondary[i])
+    let leftRoom: number
+    let gap = 0
+    if (horizontal) {
+      // Bars keep their category labels on the left and value labels under the plot; the table goes below those.
+      leftRoom = Math.min(132, labels.reduce((max, label) => Math.max(max, textWidth(label)), 0) + 12) + (spec.axes.x.title ? 20 : 0)
+      gap = 24 + (spec.axes.y.title ? 18 : 0)
+    } else {
+      leftRoom = labelRoom(value, primaryMax, hasNegative(primary), !!value.name)
+    }
+    const rightRoom = valueAxes.length > 1 ? labelRoom(valueAxes[1], maxAbsOf(onSecondary), hasNegative(onSecondary), !!valueAxes[1].name) : 0
+    const titleRoom = !horizontal && spec.axes.x.title ? 20 : 0
+    const layout = layoutDataTable({
+      settings: spec.dataTable,
+      env,
+      box,
+      columns: labels,
+      rows: shown.map((source, i) => ({
+        name: seriesName(spec, source),
+        color: seriesColor(spec, source.index),
+        kind: kinds[i],
+        values: pad(source.values, null),
+        format: source.format,
+      })),
+      reverse: !horizontal && spec.axes.x.reverse,
+      leftRoom,
+      rightRoom,
+      gap,
+      titleRoom,
+    })
+    grid = layout.grid
+    graphic = layout.graphic
+    if (!horizontal) {
+      // The header row of the table replaces the category labels; the axis title moves under the table.
+      category.axisLabel = { ...(category.axisLabel as Dict), show: false }
+      category.nameGap = layout.height + 12
+    }
+  }
+
   return {
     ...baseOption(table),
     title,
     legend,
-    grid: gridOf(box),
+    grid,
+    ...(graphic ? { graphic } : {}),
     tooltip: {
       ...tooltipBase('axis'),
       axisPointer: kinds.includes('column')
