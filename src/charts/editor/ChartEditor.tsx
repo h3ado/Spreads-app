@@ -8,11 +8,13 @@ import { type KeyboardEvent, useCallback, useRef, useState, useSyncExternalStore
 import { getController } from '../current'
 import { type ChartSpec, subtypeLabel } from '../model'
 import { DataPanel, ElementsPanel, type PanelProps, StylePanel, TypePanel } from './panels'
+import { SeriesPanel } from './series'
 import './editor.css'
 
 const TABS = [
   { id: 'type', label: 'Type', Panel: TypePanel },
   { id: 'data', label: 'Data', Panel: DataPanel },
+  { id: 'series', label: 'Series', Panel: SeriesPanel },
   { id: 'elements', label: 'Elements', Panel: ElementsPanel },
   { id: 'style', label: 'Style', Panel: StylePanel },
 ] as const

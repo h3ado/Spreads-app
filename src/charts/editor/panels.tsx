@@ -11,6 +11,10 @@ import { guessTotals, totalIndexes } from '../options/waterfall'
 import { formatSourceRef, parseSourceRef } from '../ranges'
 import { Checkbox, ColorField, NUMBER_FORMATS, NumberField, Section, Select, Slider, TextField } from './fields'
 import { Thumbnail } from './thumbnails'
+import { useRef, useState } from 'react'
+import {
+  addTemplate, applyTemplate, type ChartTemplate, loadTemplates, readTemplates, removeTemplate, templatesToJson, toTemplate,
+} from '../templates'
 
 export interface PanelProps {
   controller: ChartController
@@ -91,8 +95,67 @@ export function TypePanel({ chart, table, update }: PanelProps) {
           </div>
         </Section>
       ))}
+      <TemplatesSection chart={chart} update={update} />
       <TypeOptions chart={chart} table={table} update={update} />
     </>
+  )
+}
+
+/** Save as template, apply a saved template, and move templates in and out as JSON files. */
+function TemplatesSection({ chart, update }: Pick<PanelProps, 'chart' | 'update'>) {
+  const [templates, setTemplates] = useState<ChartTemplate[]>(() => loadTemplates())
+  const [message, setMessage] = useState<string | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const save = () => {
+    const name = window.prompt('Template name', chart.spec.title || 'My chart template')
+    if (name === null) return
+    setTemplates(addTemplate(toTemplate(chart.spec, name)))
+    setMessage(`Saved "${name.trim() || 'Chart template'}".`)
+  }
+  const exportFile = () => {
+    const blob = new Blob([templatesToJson(templates)], { type: 'application/json' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = 'chart-templates.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+  const importFile = async (input: HTMLInputElement) => {
+    const chosen = input.files?.[0]
+    input.value = ''
+    if (!chosen) return
+    try {
+      const read = readTemplates(JSON.parse(await chosen.text()))
+      let list = templates
+      for (const template of read) list = addTemplate(template)
+      setTemplates(list)
+      setMessage(read.length ? `Imported ${read.length} template(s).` : 'No chart templates were found in that file.')
+    } catch {
+      setMessage('That file is not a chart template file.')
+    }
+  }
+  return (
+    <Section title="Templates">
+      {templates.length > 0 && (
+        <ul className="sc-series">
+          {templates.map((template) => (
+            <li key={template.name} className="sc-series__item sc-series__item--color">
+              <span className="sc-series__name">{template.name}</span>
+              <button type="button" className="sc-link" onClick={() => update((spec) => applyTemplate(spec, template))}>Apply</button>
+              <button type="button" className="sc-link" onClick={() => setTemplates(removeTemplate(template.name))}>Delete</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="sc-row">
+        <button type="button" className="sc-button" onClick={save}>Save as template…</button>
+        <button type="button" className="sc-button" onClick={exportFile} disabled={!templates.length}>Export…</button>
+        <button type="button" className="sc-button" onClick={() => file.current?.click()}>Import…</button>
+      </div>
+      <input ref={file} type="file" accept="application/json,.json" hidden onChange={(event) => void importFile(event.currentTarget)} />
+      {message && <p className="sc-editor__note" role="status">{message}</p>}
+      <p className="sc-editor__note">Changing the chart type keeps titles, colours, axes and series settings.</p>
+    </Section>
   )
 }
 
@@ -136,6 +199,12 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
         {options.binRule === 'width' && (
           <NumberField label="Bin width" value={options.binWidth} min={1e-9} placeholder="1" onCommit={(value) => update(withOptions({ binWidth: value ?? 1 }))} />
         )}
+        <Select
+          label="Bin edges"
+          value={options.binClosed}
+          options={[{ value: 'right', label: '(a, b]: edge values in the lower bin (Excel)' }, { value: 'left', label: '[a, b): edge values in the upper bin' }]}
+          onChange={(binClosed) => update(withOptions({ binClosed }))}
+        />
       </Section>
     )
   }
@@ -149,6 +218,7 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
           onChange={(quartiles) => update(withOptions({ quartiles }))}
         />
         <Checkbox label="Show outliers as points" checked={options.outliers} onChange={(outliers) => update(withOptions({ outliers }))} />
+        <Checkbox label="Show mean markers" checked={options.meanMarker} onChange={(meanMarker) => update(withOptions({ meanMarker }))} />
       </Section>
     )
   }
@@ -351,13 +421,25 @@ interface AxisSectionProps {
   /** The axis can carry a title. */
   titled?: boolean
   gridlines?: boolean
+  /** Category axis of a chart whose categories may be dates. */
+  dates?: boolean
   update: PanelProps['update']
 }
 
-function AxisSection({ axisKey, title, axis, numeric, titled = true, gridlines = true, update }: AxisSectionProps) {
+function AxisSection({ axisKey, title, axis, numeric, titled = true, gridlines = true, dates = false, update }: AxisSectionProps) {
+  const set = (change: Partial<AxisSpec>) => update(withAxis(axisKey, change))
+  const ticks = [{ value: 'none', label: 'None' }, { value: 'out', label: 'Outside' }, { value: 'in', label: 'Inside' }, { value: 'cross', label: 'Cross' }] as const
   return (
     <Section title={title}>
       {titled && <TextField label="Title" value={axis.title} onCommit={(text) => update(withAxis(axisKey, { title: text }))} />}
+      {dates && (
+        <Select<AxisSpec['kind']>
+          label="Axis type"
+          value={axis.kind}
+          options={[{ value: 'auto', label: 'Automatic (date axis for dates)' }, { value: 'date', label: 'Date axis' }, { value: 'text', label: 'Text axis' }]}
+          onChange={(kind) => set({ kind })}
+        />
+      )}
       {numeric && (
         <>
           <div className="sc-row">
@@ -379,6 +461,27 @@ function AxisSection({ axisKey, title, axis, numeric, titled = true, gridlines =
         </>
       )}
       {gridlines && <Checkbox label="Gridlines" checked={axis.gridlines} onChange={(show) => update(withAxis(axisKey, { gridlines: show }))} />}
+      {gridlines && <Checkbox label="Minor gridlines" checked={axis.minorGridlines} onChange={(minorGridlines) => set({ minorGridlines })} />}
+      <Checkbox label={numeric ? 'Values in reverse order' : 'Categories in reverse order'} checked={axis.reverse} onChange={(reverse) => set({ reverse })} />
+      {numeric && titled && (
+        <>
+          <div className="sc-row">
+            <Select<AxisSpec['displayUnits']>
+              label="Display units"
+              value={axis.displayUnits}
+              options={[{ value: 'none', label: 'None' }, { value: 'hundreds', label: 'Hundreds' }, { value: 'thousands', label: 'Thousands' }, { value: 'millions', label: 'Millions' }, { value: 'billions', label: 'Billions' }]}
+              onChange={(displayUnits) => set({ displayUnits })}
+            />
+            {axis.log && <NumberField label="Log base" value={axis.logBase} placeholder="10" min={2} max={1000} onCommit={(logBase) => set({ logBase: logBase ?? 10 })} />}
+          </div>
+          <NumberField label="Horizontal axis crosses at" value={axis.crossesAt} placeholder="Automatic" onCommit={(crossesAt) => set({ crossesAt })} />
+        </>
+      )}
+      <div className="sc-row">
+        <Select<AxisSpec['majorTicks']> label="Major tick marks" value={axis.majorTicks} options={ticks} onChange={(majorTicks) => set({ majorTicks })} />
+        <Select<AxisSpec['minorTicks']> label="Minor tick marks" value={axis.minorTicks} options={ticks} onChange={(minorTicks) => set({ minorTicks })} />
+      </div>
+      <NumberField label="Label angle (°)" value={axis.labelRotation} placeholder="Automatic" min={-90} max={90} onCommit={(labelRotation) => set({ labelRotation })} />
     </Section>
   )
 }
@@ -400,6 +503,23 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
           value={spec.title ?? ''}
           placeholder={autoTitle || 'None'}
           onCommit={(text) => update({ title: text === '' ? null : text })}
+        />
+        <TextField
+          label="Title from a cell"
+          value={spec.titleRef ?? ''}
+          placeholder="=Sheet1!A1"
+          hint="The title follows that cell as it changes."
+          lazy
+          onCommit={(text) => {
+            const trimmed = text.trim()
+            if (!trimmed) {
+              update({ titleRef: null })
+              return true
+            }
+            if (!parseSourceRef(trimmed)) return false
+            update({ titleRef: trimmed.startsWith('=') ? trimmed : `=${trimmed}` })
+            return true
+          }}
         />
         <TextField label="Subtitle" value={spec.subtitle} placeholder="None" onCommit={(subtitle) => update({ subtitle })} />
       </Section>
@@ -427,7 +547,7 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
         />
       </Section>
 
-      {names.x && <AxisSection axisKey="x" title={names.x} axis={spec.axes.x} numeric={names.xIsValue === true} gridlines={!heatmap} update={update} />}
+      {names.x && <AxisSection axisKey="x" title={names.x} axis={spec.axes.x} numeric={names.xIsValue === true} gridlines={!heatmap} dates={table.categoryKind === 'date' && ['line', 'area', 'column', 'combo'].includes(spec.type)} update={update} />}
       {names.y && <AxisSection axisKey="y" title={names.y} axis={spec.axes.y} numeric={!heatmap} titled={spec.type !== 'radar'} gridlines={!heatmap} update={update} />}
       {hasSecondary && <AxisSection axisKey="y2" title="Secondary value axis" axis={spec.axes.y2} numeric update={update} />}
     </>
@@ -439,8 +559,30 @@ export function ElementsPanel({ chart, table, update }: PanelProps) {
 export function StylePanel({ chart, table, update }: PanelProps) {
   const { spec } = chart
   const palettes = Object.keys(PALETTES) as PaletteId[]
+  const bars = spec.type === 'column' || spec.type === 'bar' || spec.type === 'combo'
+  const fill = (key: 'chartArea' | 'plotArea', part: 'fill' | 'border', label: string) => (
+    <div className="sc-row">
+      <ColorField label={label} value={spec[key][part] ?? (part === 'fill' ? '#ffffff' : '#d9dce1')} onCommit={(color) => update({ [key]: { ...spec[key], [part]: color } })} />
+      <span>{label}</span>
+      {spec[key][part] && <button type="button" className="sc-link" onClick={() => update({ [key]: { ...spec[key], [part]: null } })}>Reset</button>}
+    </div>
+  )
   return (
     <>
+      <Section title="Chart and plot area">
+        <div className="sc-checklist">
+          {fill('chartArea', 'fill', 'Chart fill')}
+          {fill('chartArea', 'border', 'Chart border')}
+          {fill('plotArea', 'fill', 'Plot fill')}
+          {fill('plotArea', 'border', 'Plot border')}
+        </div>
+      </Section>
+      {bars && (
+        <Section title="Bar spacing">
+          <Slider label="Gap width" value={spec.options.gapWidth} min={0} max={500} step={10} suffix="%" onChange={(gapWidth) => update(withOptions({ gapWidth }))} />
+          <Slider label="Series overlap" value={spec.options.overlap} min={-100} max={100} step={5} suffix="%" onChange={(overlap) => update(withOptions({ overlap }))} />
+        </Section>
+      )}
       <Section title="Palette">
         <div className="sc-palettes" role="radiogroup" aria-label="Colour palette">
           {palettes.map((id) => (

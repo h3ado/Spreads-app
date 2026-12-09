@@ -49,6 +49,14 @@ export interface ChartRef {
   spec: ChartSpec
 }
 
+export interface PickedPoint {
+  chartId: string
+  /** Series name as drawn (overrides applied). */
+  seriesName: string
+  /** Index of the mark within its drawn series. */
+  dataIndex: number
+}
+
 export interface EditorState {
   open: boolean
   chartId: string | null
@@ -816,6 +824,16 @@ export class ChartController {
   // ---------------------------------------------------- selection & editor
 
   getSelectedId = (): string | null => this.selectedId
+
+  private picked: PickedPoint | null = null
+
+  /** The mark last clicked in a chart (the editor's Series tab follows it). */
+  getPickedPoint = (): PickedPoint | null => this.picked
+
+  pickPoint(chartId: string, seriesName: string, dataIndex: number): void {
+    this.picked = { chartId, seriesName, dataIndex }
+    this.bump()
+  }
 
   private setSelected(chartId: string | null): void {
     if (this.selectedId === chartId) return

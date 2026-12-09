@@ -108,6 +108,19 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
     }
   }, [zoom])
 
+  // A click on a bar, point or slice picks it for the editor's Series tab.
+  useEffect(() => {
+    if (!controller || !chartId || !chart) return
+    const onClick = (params: { seriesName?: string; dataIndex?: number; componentType?: string }) => {
+      if (params.componentType !== 'series' || params.dataIndex === undefined) return
+      controller.pickPoint(chartId, params.seriesName ?? '', params.dataIndex)
+    }
+    chart.on('click', onClick)
+    return () => {
+      chart.off('click', onClick)
+    }
+  }, [controller, chartId, chart])
+
   // The controller needs the instance for "Download PNG".
   useEffect(() => {
     if (!controller || !chartId || !chart) return
