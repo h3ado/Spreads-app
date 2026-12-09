@@ -107,7 +107,7 @@ Implemented here because Univer lacks them (12): `FORECAST.ETS`, `FORECAST.ETS.C
 
 Registered over Univer's own implementation to correct its results (16): `ANCHORARRAY`, `AVERAGE`, `BYCOL`, `BYROW`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `LINEST`, `MAP`, `POWER`, `REDUCE`, `SCAN`, `T.DIST`, `VALUETOTEXT`, `YEARFRAC`.
 
-Not Excel functions, added for this app (1): `SQL`.
+Not Excel functions, added for this app (2): `AI`, `SQL`.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).

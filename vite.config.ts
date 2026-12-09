@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { aiProxyPlugin } from './server/vite-plugin.mjs'
 
 const CSP = [
   "default-src 'self'",
@@ -26,7 +27,8 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   // Relative asset paths so the same build works on the web and inside the desktop shell.
   base: './',
-  plugins: [react(), contentSecurityPolicy()],
+  // The AI proxy keeps API credentials in the server process; the page calls it at /api/ai/*.
+  plugins: [react(), contentSecurityPolicy(), aiProxyPlugin()],
   server: { port: 5173, strictPort: true },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 6000 },

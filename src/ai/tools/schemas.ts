@@ -1,0 +1,285 @@
+/**
+ * The tools Claude may call, as sent to the API. Read tools run as soon as Claude
+ * asks; write tools only describe a change, which the user approves first.
+ *
+ * Kept byte-stable on purpose: tools render first in the prompt, so any change to
+ * this list (order, wording, key order) invalidates the whole prompt cache. The list
+ * is sorted by name and built once. Schemas avoid the keywords strict tool use does
+ * not support (numeric and length limits); those limits are checked in the executors.
+ */
+import type Anthropic from '@anthropic-ai/sdk'
+import { CHART_TYPES } from '../../charts/catalog'
+
+export interface Schema {
+  type?: string | string[]
+  description?: string
+  properties?: Record<string, Schema>
+  required?: string[]
+  additionalProperties?: false
+  items?: Schema
+  enum?: readonly (string | number | boolean | null)[]
+}
+
+export const READ_TOOLS = [
+  'describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'query_data_table', 'read_range',
+  'trace_dependents', 'trace_precedents',
+] as const
+export const WRITE_TOOLS = [
+  'add_conditional_format', 'add_sheet', 'create_chart', 'create_pivot', 'define_name', 'delete_columns', 'delete_rows',
+  'format_range', 'insert_columns', 'insert_rows', 'rename_sheet', 'sort_range', 'write_range',
+] as const
+
+export type ReadToolName = typeof READ_TOOLS[number]
+export type WriteToolName = typeof WRITE_TOOLS[number]
+export type ToolName = ReadToolName | WriteToolName
+
+export function isReadTool(name: string): name is ReadToolName {
+  return (READ_TOOLS as readonly string[]).includes(name)
+}
+
+export function isWriteTool(name: string): name is WriteToolName {
+  return (WRITE_TOOLS as readonly string[]).includes(name)
+}
+
+const str = (description: string): Schema => ({ type: 'string', description })
+const int = (description: string): Schema => ({ type: 'integer', description })
+const bool = (description: string): Schema => ({ type: 'boolean', description })
+const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
+  type: 'object', properties, required, additionalProperties: false,
+})
+
+const RANGE = 'A1 reference, optionally with a sheet name: "B2", "A1:C10", "Model!A1:F40", "\'My sheet\'!B:B". Without a sheet name the sheet in view is used.'
+const SHEET = 'Sheet name. Omit for the sheet in view.'
+const COLOR = 'CSS hex colour such as "#1f6feb".'
+
+interface Definition {
+  name: ToolName
+  description: string
+  schema: Schema
+  /** False where the schema needs union types or many optional fields (see TOOLS). */
+  strict: boolean
+}
+
+const DEFINITIONS: Definition[] = [
+  // ------------------------------------------------------------------ read
+  {
+    name: 'list_sheets',
+    description: 'Lists the workbook\'s sheets in order with each one\'s used range, and the charts, pivot tables and tables on it, plus the workbook\'s data tables (queried with query_data_table). Call this first when you do not yet know the workbook\'s layout.',
+    schema: obj({}),
+    strict: true,
+  },
+  {
+    name: 'read_range',
+    description: 'Reads cells: each non-empty cell\'s value, and optionally its formula and number format. Returns at most 2,000 cells per call; when truncated the result says which range to request next. Read before writing, and read again after a change to check results.',
+    schema: obj({
+      range: str(RANGE),
+      include_formulas: bool('Include formula text for formula cells. Default true.'),
+      include_formats: bool('Include number formats. Default false.'),
+    }, ['range']),
+    strict: true,
+  },
+  {
+    name: 'find',
+    description: 'Finds cells whose value (or formula text) contains or equals the query, across the workbook or within a sheet or range. Returns up to 200 matches with addresses.',
+    schema: obj({
+      query: str('Text or number to look for (case-insensitive).'),
+      sheet: str('Limit the search to this sheet.'),
+      range: str(`Limit the search to this range. ${RANGE}`),
+      match: { type: 'string', enum: ['contains', 'exact'], description: 'Default contains.' },
+      look_in: { type: 'string', enum: ['values', 'formulas'], description: 'Search shown values or formula text. Default values.' },
+    }, ['query']),
+    strict: true,
+  },
+  {
+    name: 'describe_selection',
+    description: 'Describes what the user has selected: the sheet, the selected range and active cell, and the cells in and around it (values and formulas). Use when the user says "this", "here" or "the selection".',
+    schema: obj({}),
+    strict: true,
+  },
+  {
+    name: 'list_names',
+    description: 'Lists the workbook\'s defined names with what they refer to, their scope and comment.',
+    schema: obj({}),
+    strict: true,
+  },
+  {
+    name: 'trace_precedents',
+    description: 'Lists the cells and ranges a formula cell reads (its precedents). Direct ones by default, or every level.',
+    schema: obj({ cell: str(`One cell. ${RANGE}`), all_levels: bool('Follow precedents of precedents. Default false.') }, ['cell']),
+    strict: true,
+  },
+  {
+    name: 'trace_dependents',
+    description: 'Lists the formula cells that read a cell (its dependents). Direct ones by default, or every level.',
+    schema: obj({ cell: str(`One cell. ${RANGE}`), all_levels: bool('Follow dependents of dependents. Default false.') }, ['cell']),
+    strict: true,
+  },
+  {
+    name: 'evaluate_formula',
+    description: 'Steps through the calculation of the formula in one cell, as Excel\'s Evaluate Formula does: each step shows the formula with one more part replaced by its value. Use it to explain a formula or find where an error comes from.',
+    schema: obj({ cell: str(`One cell holding a formula. ${RANGE}`) }, ['cell']),
+    strict: true,
+  },
+  {
+    name: 'query_data_table',
+    description: 'Runs one read-only SQL SELECT (DuckDB dialect) against the workbook\'s data tables (listed by list_sheets) and returns up to 200 rows. Use for large imported data that is not in the grid.',
+    schema: obj({ sql: str('A single SELECT or WITH ... SELECT statement. Refer to data tables by name.') }, ['sql']),
+    strict: true,
+  },
+  // ------------------------------------------------------------------ write (proposals)
+  {
+    name: 'write_range',
+    description: 'Proposes writing values and/or formulas into a range. The user reviews and approves every write before anything changes; the result tells you what was applied and the recalculated values. `values` is a grid of rows matching the range\'s shape (or starting at its top-left cell). Text starting with "=" is a formula; null or "" clears a cell.',
+    schema: obj({
+      range: str(RANGE),
+      values: {
+        type: 'array',
+        description: 'Rows of cell values.',
+        items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } },
+      },
+    }, ['range', 'values']),
+    strict: false,
+  },
+  {
+    name: 'format_range',
+    description: 'Proposes formatting a range: number format, bold, italic, font and fill colour, horizontal alignment, borders. Only the given properties change. Needs the user\'s approval.',
+    schema: obj({
+      range: str(RANGE),
+      number_format: str('Excel number format code such as "#,##0.00", "0%", "yyyy-mm-dd", "$#,##0".'),
+      bold: bool('Bold on or off.'),
+      italic: bool('Italic on or off.'),
+      font_color: str(COLOR),
+      fill_color: str(`Background colour. ${COLOR}`),
+      horizontal_alignment: { type: 'string', enum: ['left', 'center', 'right'] },
+      borders: { type: 'string', enum: ['all', 'outside', 'bottom', 'none'], description: 'Thin borders to draw.' },
+    }, ['range']),
+    strict: false,
+  },
+  {
+    name: 'insert_rows',
+    description: 'Proposes inserting empty rows above a row. Needs the user\'s approval.',
+    schema: obj({ sheet: str(SHEET), before_row: int('1-based row number; the new rows go above it.'), count: int('How many rows (1-1000).') }, ['before_row', 'count']),
+    strict: true,
+  },
+  {
+    name: 'insert_columns',
+    description: 'Proposes inserting empty columns to the left of a column. Needs the user\'s approval.',
+    schema: obj({ sheet: str(SHEET), before_column: str('Column letter, e.g. "C"; the new columns go to its left.'), count: int('How many columns (1-100).') }, ['before_column', 'count']),
+    strict: true,
+  },
+  {
+    name: 'delete_rows',
+    description: 'Proposes deleting rows. Needs the user\'s approval.',
+    schema: obj({ sheet: str(SHEET), start_row: int('1-based first row to delete.'), count: int('How many rows.') }, ['start_row', 'count']),
+    strict: true,
+  },
+  {
+    name: 'delete_columns',
+    description: 'Proposes deleting columns. Needs the user\'s approval.',
+    schema: obj({ sheet: str(SHEET), start_column: str('First column letter to delete.'), count: int('How many columns.') }, ['start_column', 'count']),
+    strict: true,
+  },
+  {
+    name: 'add_sheet',
+    description: 'Proposes adding a new empty sheet at the end. Needs the user\'s approval.',
+    schema: obj({ name: str('Name of the new sheet.') }, ['name']),
+    strict: true,
+  },
+  {
+    name: 'rename_sheet',
+    description: 'Proposes renaming a sheet. Needs the user\'s approval.',
+    schema: obj({ sheet: str('Current sheet name.'), new_name: str('New sheet name.') }, ['sheet', 'new_name']),
+    strict: true,
+  },
+  {
+    name: 'create_chart',
+    description: 'Proposes a chart of a range (first row or column as labels, like Excel). Needs the user\'s approval.',
+    schema: obj({
+      chart_type: { type: 'string', enum: CHART_TYPES },
+      source_range: str(RANGE),
+      title: str('Chart title. Omit for none.'),
+    }, ['chart_type', 'source_range']),
+    strict: true,
+  },
+  {
+    name: 'create_pivot',
+    description: 'Proposes a pivot table summarising a range whose first row holds column headers. Fields are named by those headers. Needs the user\'s approval.',
+    schema: obj({
+      source_range: str(RANGE),
+      rows: { type: 'array', items: { type: 'string' }, description: 'Header names to group by in rows.' },
+      columns: { type: 'array', items: { type: 'string' }, description: 'Header names to spread across columns.' },
+      values: {
+        type: 'array',
+        description: 'Fields to summarise.',
+        items: obj({
+          column: str('Header name.'),
+          aggregate: { type: 'string', enum: ['sum', 'count', 'average', 'min', 'max', 'countDistinct', 'median'] },
+        }, ['column', 'aggregate']),
+      },
+      destination: str('Top-left cell for the pivot, e.g. "Summary!A1". Omit to put it on a new sheet.'),
+    }, ['source_range', 'rows', 'columns', 'values']),
+    strict: true,
+  },
+  {
+    name: 'define_name',
+    description: 'Proposes a workbook-level defined name (or changes one with the same name). Needs the user\'s approval.',
+    schema: obj({
+      name: str('Name such as "TaxRate".'),
+      refers_to: str('What it refers to, starting with "=": a range ("=Model!$B$2") or a formula.'),
+      comment: str('Optional description.'),
+    }, ['name', 'refers_to']),
+    strict: true,
+  },
+  {
+    name: 'add_conditional_format',
+    description: 'Proposes a conditional formatting rule on a range. Comparison rules use `value` (and `value2` for between) and colour the cell with fill_color/font_color; color_scale and data_bar need no values. Needs the user\'s approval.',
+    schema: obj({
+      range: str(RANGE),
+      rule: { type: 'string', enum: ['greater_than', 'less_than', 'between', 'equal_to', 'text_contains', 'duplicate_values', 'top_n', 'color_scale', 'data_bar'] },
+      value: str('Comparison value (a number or text), or N for top_n.'),
+      value2: str('Upper bound for between.'),
+      fill_color: str(COLOR),
+      font_color: str(COLOR),
+    }, ['range', 'rule']),
+    strict: false,
+  },
+  {
+    name: 'sort_range',
+    description: 'Proposes sorting the rows of a range by one or more columns. Needs the user\'s approval.',
+    schema: obj({
+      range: str(RANGE),
+      has_header: bool('Whether the first row is a header that stays on top.'),
+      keys: {
+        type: 'array',
+        description: 'Sort keys, most important first.',
+        items: obj({ column: str('Column letter inside the range.'), ascending: bool('Ascending (A-Z, smallest first).') }, ['column', 'ascending']),
+      },
+    }, ['range', 'has_header', 'keys']),
+    strict: true,
+  },
+]
+
+export function schemaOf(name: string): Schema | null {
+  return DEFINITIONS.find((d) => d.name === name)?.schema ?? null
+}
+
+/**
+ * Strict tool use is limited per request (as documented when this was written: 20 strict
+ * tools, 24 optional parameters across them), so the two write tools with many optional
+ * fields are not strict; every input is validated in the loop either way.
+ *
+ * The tool list sent with every request. Built once and frozen, sorted by name.
+ * `eager_input_streaming` streams large inputs (a big write_range) as they are
+ * generated; the loop validates every parsed input against its schema before use.
+ */
+export const TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(
+  [...DEFINITIONS]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((d): Anthropic.Beta.BetaTool => ({
+      name: d.name,
+      description: d.description,
+      input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema,
+      ...(d.strict ? { strict: true } : {}),
+      eager_input_streaming: true,
+    })),
+)

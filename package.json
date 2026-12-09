@@ -12,9 +12,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "desktop": "vite build && electron .",
-    "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\""
+    "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
+    "serve": "node server/index.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
     "@univerjs/engine-formula": "1.6.3",
     "@univerjs/preset-sheets-conditional-formatting": "^1.6.3",
