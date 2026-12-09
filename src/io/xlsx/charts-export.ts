@@ -317,7 +317,6 @@ function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, na
       } else {
         groups.push(`<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ys.map((ref, i) => serXml({ idx: i, spec, ref, refs: local, kind: 'scatter', scatterLines: subtype === 'lines' })).join('')}${primary}</c:scatterChart>`)
       }
-      if (spec.options.trendline && !bubble) ctx.report.approximated(PART, `Chart "${name}": the trendline was not exported`)
       axes.push(valAxXml(111, 222, 'b', spec.axes.x, 'autoZero', 'midCat'), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'midCat'))
       break
     }

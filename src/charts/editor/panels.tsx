@@ -108,13 +108,6 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
       </Section>
     )
   }
-  if (spec.type === 'scatter') {
-    return (
-      <Section title={title}>
-        <Checkbox label="Linear trendline with equation and R²" checked={options.trendline} onChange={(trendline) => update(withOptions({ trendline }))} />
-      </Section>
-    )
-  }
   if (spec.type === 'stock') {
     return (
       <Section title={title}>

@@ -6,7 +6,7 @@
 import type { ChartTable, TableSeries } from '../data'
 import { pointCount } from '../data'
 import { axisFormatter, formatValue } from '../format'
-import type { AxisSpec, ChartSpec, PaletteId, SeriesOverride } from '../model'
+import { type AxisSpec, type ChartSpec, DISPLAY_UNIT_FACTORS, DISPLAY_UNIT_LABELS, type PaletteId, type SeriesOverride } from '../model'
 
 export type Dict = Record<string, unknown>
 
@@ -127,6 +127,8 @@ export function resolveTitle(spec: ChartSpec, table: ChartTable): string {
 export interface Env {
   width: number
   height: number
+  /** Numbers of the ranges the spec refers to (custom error bars), read by the controller. */
+  refs?: Record<string, Array<number | null>>
 }
 
 export const DEFAULT_ENV: Env = { width: 480, height: 300 }
@@ -230,8 +232,9 @@ export function gridOf(box: Frame['box']): Dict {
   return { ...box, outerBoundsMode: 'same', outerBoundsContain: 'all' }
 }
 
-const axisLabelStyle = { color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font }
-const axisNameStyle = { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font }
+// Functions, not constants: the theme can change between builds (dark mode).
+const axisLabelStyle = () => ({ color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font })
+const axisNameStyle = () => ({ color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font })
 
 export interface CategoryAxisInit {
   labels: string[]
@@ -259,28 +262,42 @@ export function shouldSlant(labels: ReadonlyArray<string>, room: number | undefi
 }
 
 export function categoryAxis({ labels, axis, vertical = false, boundaryGap = true, room }: CategoryAxisInit): Dict {
-  const slant = !vertical && shouldSlant(labels, room)
+  const slant = !vertical && axis.labelRotation === null && shouldSlant(labels, room)
+  const rotate = axis.labelRotation ?? (slant ? 35 : 0)
+  const ticks = axisTicks(axis)
   return {
     type: 'category',
     data: labels,
     boundaryGap,
-    inverse: vertical,
+    // Bars list top to bottom; "categories in reverse order" flips that, as in Excel.
+    inverse: vertical !== axis.reverse,
     name: axis.title || undefined,
     nameLocation: 'middle',
-    nameGap: vertical ? 12 : slant ? 12 : 30,
-    nameTextStyle: axisNameStyle,
+    nameGap: vertical ? 12 : rotate ? 12 : 30,
+    nameTextStyle: axisNameStyle(),
     axisLine: { lineStyle: { color: THEME.axis } },
-    axisTick: { show: false },
+    axisTick: { ...ticks.axisTick, alignWithLabel: true },
     // Labels that would collide are thinned by the axis rather than drawn on top of each other.
     axisLabel: {
-      ...axisLabelStyle,
+      ...axisLabelStyle(),
       hideOverlap: true,
-      interval: slant ? 0 : 'auto',
-      rotate: slant ? 35 : 0,
-      width: vertical ? 120 : slant ? 96 : undefined,
+      interval: rotate ? 0 : 'auto',
+      rotate,
+      width: vertical ? 120 : rotate ? 96 : undefined,
       overflow: 'truncate',
     },
     splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
+  }
+}
+
+/** Tick marks and minor gridlines of an axis (all off unless asked for). */
+export function axisTicks(axis: AxisSpec): Dict & { axisTick: Dict } {
+  const major = axis.majorTicks ?? 'none'
+  const minor = axis.minorTicks ?? 'none'
+  return {
+    axisTick: { show: major !== 'none', inside: major === 'in', length: major === 'cross' ? 8 : 4, lineStyle: { color: THEME.axis } },
+    minorTick: { show: minor !== 'none' || axis.minorGridlines === true, splitNumber: 5, length: minor === 'none' ? 0 : 3, lineStyle: { color: THEME.axis } },
+    minorSplitLine: { show: axis.minorGridlines === true, lineStyle: { color: THEME.grid, opacity: 0.6 } },
   }
 }
 
@@ -297,22 +314,29 @@ export interface ValueAxisInit {
 }
 
 export function valueAxis({ axis, format, maxAbs, horizontal = false, secondary = false, percent = false, fit = false }: ValueAxisInit): Dict {
-  const formatter = percent ? (value: number) => `${value}%` : axisFormatter(axis.format ?? format, maxAbs)
+  const factor = DISPLAY_UNIT_FACTORS[axis.displayUnits ?? 'none'] ?? 1
+  const base = percent ? (value: number) => `${value}%` : axisFormatter(axis.format ?? format, maxAbs / factor)
+  // Display units divide the labels only; the data keeps its own values.
+  const formatter = factor === 1 ? base : (value: number) => base(value / factor)
+  const unitLabel = factor === 1 ? '' : DISPLAY_UNIT_LABELS[axis.displayUnits]
+  const name = [axis.title, unitLabel && (axis.title ? `(${unitLabel})` : unitLabel)].filter(Boolean).join(' ')
   return {
     type: axis.log ? 'log' : 'value',
+    logBase: axis.log ? axis.logBase ?? 10 : undefined,
     // A log axis cannot start at zero or below; let it pick its own floor unless told otherwise.
     min: axis.min ?? (percent ? 0 : undefined),
     max: axis.max ?? (percent ? 100 : undefined),
+    inverse: axis.reverse === true || undefined,
     scale: fit,
-    name: axis.title || undefined,
+    name: name || undefined,
     nameLocation: 'middle',
     nameGap: horizontal ? 30 : 12,
     nameRotate: horizontal ? 0 : secondary ? -90 : 90,
-    nameTextStyle: axisNameStyle,
+    nameTextStyle: axisNameStyle(),
     position: secondary ? (horizontal ? 'top' : 'right') : undefined,
     axisLine: { show: false },
-    axisTick: { show: false },
-    axisLabel: { ...axisLabelStyle, hideOverlap: true, formatter },
+    ...axisTicks(axis),
+    axisLabel: { ...axisLabelStyle(), hideOverlap: true, formatter, rotate: axis.labelRotation ?? 0 },
     splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
   }
 }

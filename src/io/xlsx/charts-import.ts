@@ -300,7 +300,7 @@ function kindOf(groups: Element[], list: SeriesIn[], ctx: ImportContext, name: s
 
 function axisSpec(axis: AxisIn | undefined, base: ChartSpec['axes']['x']): ChartSpec['axes']['x'] {
   if (!axis) return base
-  return { title: axis.title ?? '', min: axis.min, max: axis.max, log: axis.log, format: axis.format, gridlines: axis.gridlines }
+  return { ...base, title: axis.title ?? '', min: axis.min, max: axis.max, log: axis.log, format: axis.format, gridlines: axis.gridlines }
 }
 
 async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpec | null> {
@@ -388,10 +388,6 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
 
   const hole = numAttr(child(groups[0], 'holeSize'), 'val')
   if (type === 'pie' && subtype === 'doughnut' && hole) spec.options.holeSize = Math.min(90, Math.max(10, hole))
-  if (descendants(plotArea, 'trendline').length) {
-    if (type === 'scatter') spec.options.trendline = true
-    else ctx.report.approximated(PART, `Chart "${name}": trendlines are only drawn on scatter charts`)
-  }
   // Pies colour each slice anyway; elsewhere per-point colours are lost.
   if (type !== 'pie' && descendants(plotArea, 'dPt').length) ctx.report.approximated(PART, `Chart "${name}": individually coloured points use the series colour`)
   if (descendants(plotArea, 'errBars').length) ctx.report.approximated(PART, `Chart "${name}": error bars are not drawn`)
