@@ -34,6 +34,7 @@ const GALLERY: Array<{ label: string; items: Array<[ChartType, string]> }> = [
   { label: 'Stock', items: [['stock', 'ohlc'], ['stock', 'hlc']] },
   { label: 'Statistical', items: [['histogram', 'histogram'], ['histogram', 'pareto'], ['boxplot', 'default']] },
   { label: 'Other', items: [['combo', 'default'], ['waterfall', 'default'], ['funnel', 'default'], ['treemap', 'default'], ['sunburst', 'default'], ['heatmap', 'default'], ['gauge', 'default']] },
+  { label: 'Map', items: [['map', 'world'], ['map', 'us']] },
 ]
 
 const withOptions = (change: Partial<ChartOptions>) => (spec: ChartSpec): ChartSpec => ({ ...spec, options: { ...spec.options, ...change } })
@@ -219,6 +220,26 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
         />
         <Checkbox label="Show outliers as points" checked={options.outliers} onChange={(outliers) => update(withOptions({ outliers }))} />
         <Checkbox label="Show mean markers" checked={options.meanMarker} onChange={(meanMarker) => update(withOptions({ meanMarker }))} />
+      </Section>
+    )
+  }
+  if (spec.type === 'map') {
+    return (
+      <Section title={title}>
+        <Select
+          label="Map"
+          value={spec.subtype}
+          options={[{ value: 'world', label: 'Countries of the world' }, { value: 'us', label: 'US states' }]}
+          onChange={(subtype) => update({ subtype })}
+        />
+        <Select
+          label="Colours"
+          value={options.mapScale}
+          options={[{ value: 'sequential', label: 'Sequential (one colour, light to dark)' }, { value: 'diverging', label: 'Diverging (two colours around a midpoint)' }]}
+          onChange={(mapScale) => update(withOptions({ mapScale }))}
+        />
+        {options.mapScale === 'diverging' && <NumberField label="Midpoint" value={options.mapMid} placeholder="0" onCommit={(mapMid) => update(withOptions({ mapMid }))} />}
+        <p className="sc-editor__note">Regions are matched by name or by ISO code (countries) or postal code (states).</p>
       </Section>
     )
   }

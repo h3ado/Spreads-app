@@ -35,6 +35,7 @@ export const CHART_SUBTYPES: Record<ChartType, readonly string[]> = {
   combo: ['default'],
   heatmap: ['default'],
   gauge: ['default'],
+  map: ['world', 'us'],
 }
 
 export interface CellRange {
@@ -180,6 +181,10 @@ export interface ChartOptions {
   meanMarker: boolean
   /** Category names of waterfall totals; follow the data when rows move. */
   totalLabels: string[]
+  /** Map charts: one-hue scale for magnitudes, or two hues around a midpoint. */
+  mapScale: 'sequential' | 'diverging'
+  /** Diverging midpoint; `null` is zero. */
+  mapMid: number | null
 }
 
 export interface ChartSpec {
@@ -266,6 +271,8 @@ export function defaultOptions(): ChartOptions {
     overlap: 0,
     meanMarker: true,
     totalLabels: [],
+    mapScale: 'sequential',
+    mapMid: null,
   }
 }
 
@@ -566,6 +573,8 @@ export function migrateSpec(input: unknown): ChartSpec | null {
       overlap: finite(options.overlap) ? Math.min(100, Math.max(-100, options.overlap)) : defaults.overlap,
       meanMarker: typeof options.meanMarker === 'boolean' ? options.meanMarker : defaults.meanMarker,
       totalLabels: Array.isArray(options.totalLabels) ? options.totalLabels.filter((v): v is string => typeof v === 'string') : [],
+      mapScale: options.mapScale === 'diverging' ? 'diverging' : 'sequential',
+      mapMid: finite(options.mapMid) ? options.mapMid : null,
     },
     titleRef: typeof raw.titleRef === 'string' && raw.titleRef.trim() ? raw.titleRef.trim() : null,
     chartArea: migrateFill(raw.chartArea),
@@ -609,6 +618,8 @@ export const SUBTYPE_LABELS: Record<string, string> = {
   'combo/default': 'Combo',
   'heatmap/default': 'Heatmap',
   'gauge/default': 'Gauge',
+  'map/world': 'Filled map (countries)',
+  'map/us': 'Filled map (US states)',
 }
 
 export function subtypeLabel(type: ChartType, subtype: string): string {

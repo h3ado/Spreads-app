@@ -25,6 +25,8 @@ import {
 import { type ChartTheme, setChartTheme } from './options/common'
 import { type ChartThemeSetting, resolveTheme } from './theme'
 import { guessTotals } from './options/waterfall'
+import { loadMap, mapState, type MapState, registerMapData } from './maps/load'
+import { guessMap, type MapId } from './maps/regions'
 import {
   insertColumns, insertRows, moveColumns, moveRows, parseSourceRef, rangesIntersect, removeColumns, removeRows, sameRange,
 } from './ranges'
@@ -706,6 +708,7 @@ export class ChartController {
     const { table } = this.read(unitId, spec)
     const picked = choice ?? recommendChart(table)
     spec = changeType(spec, picked.type, picked.subtype)
+    if (spec.type === 'map' && !choice?.subtype) spec = { ...spec, subtype: guessMap(table.categories) }
     if (spec.type === 'waterfall') {
       spec.options.totals = guessTotals(table.categories)
       spec.options.totalLabels = spec.options.totals.map((i) => table.categories[i])
@@ -824,6 +827,28 @@ export class ChartController {
   // ---------------------------------------------------- selection & editor
 
   getSelectedId = (): string | null => this.selectedId
+
+  /**
+   * Outlines of a map chart's map. The first call starts loading them; charts
+   * redraw when they arrive. The same object is returned until that happens.
+   */
+  mapStateOf = (subtype: string): MapState | null => {
+    const id: MapId = subtype === 'us' ? 'us' : 'world'
+    const known = mapState(id)
+    if (known) return known
+    void loadMap(id).then(() => {
+      for (const refs of this.index.values()) this.invalidate(refs.filter((c) => c.spec.type === 'map').map((c) => c.id))
+      this.bump()
+    })
+    return null
+  }
+
+  /** Registers map outlines directly (custom GeoJSON, tests, console). */
+  registerMap(id: MapId, geojson: unknown): void {
+    registerMapData(id, geojson)
+    for (const refs of this.index.values()) this.invalidate(refs.filter((c) => c.spec.type === 'map').map((c) => c.id))
+    this.bump()
+  }
 
   private picked: PickedPoint | null = null
 

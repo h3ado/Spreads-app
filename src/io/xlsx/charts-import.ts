@@ -1,6 +1,7 @@
 import type { ICellData } from '@univerjs/presets'
 import { type ChartSpec, type ChartType, createSpec, type LegendPosition, type SeriesOverride } from '../../charts/model'
 import { paletteColor } from '../../charts/options/common'
+import { guessMap } from '../../charts/maps/regions'
 import type { ImportContext, ImportSheet } from './context'
 import { splitSheetRef } from './context'
 import { DRAWING_TYPE_DOM, drawingPosition, type FrameImport, type UniverDrawing } from './drawings'
@@ -482,6 +483,7 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
 
 const CHARTEX_TYPES: Record<string, ChartType> = {
   waterfall: 'waterfall', funnel: 'funnel', treemap: 'treemap', sunburst: 'sunburst', clusteredColumn: 'histogram', paretoLine: 'histogram', boxWhisker: 'boxplot',
+  regionMap: 'map',
 }
 
 async function chartExChart(input: FrameImport, doc: Document): Promise<ChartSpec | null> {
@@ -526,7 +528,13 @@ async function chartExChart(input: FrameImport, doc: Document): Promise<ChartSpe
     return null
   }
   for (const note of layout.approximations) ctx.report.approximated(PART, `Chart "${name}": ${note}`)
-  const subtype = layouts.includes('paretoLine') ? 'pareto' : type === 'histogram' ? 'histogram' : 'default'
+  let subtype = layouts.includes('paretoLine') ? 'pareto' : type === 'histogram' ? 'histogram' : 'default'
+  if (type === 'map') {
+    // Excel's filled map: the region names cached in the chart tell a US-states map from a world map.
+    const names = descendants(child(root, 'chartData'), 'strDim').flatMap((dim) => descendants(dim, 'pt').map((pt) => text(pt)))
+    subtype = guessMap(names)
+    ctx.report.info(PART, `Chart "${name}": Excel's filled map was imported as a map chart`)
+  }
   const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range } })
   spec.orientation = layout.orientation
   spec.headers = layout.headers

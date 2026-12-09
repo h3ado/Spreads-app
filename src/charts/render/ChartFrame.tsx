@@ -65,6 +65,7 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   // Univer sizes the chart's box by the sheet zoom. The chart is laid out at its 100% size and
   // scaled to fit, so text and marks zoom with the cells instead of being squeezed into a small box.
   const zoom = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && unitId ? controller.zoomOf(unitId, chartId) : 1))
+  const mapInfo = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && spec?.type === 'map' ? controller.mapStateOf(spec.subtype) : null))
   const theme = useSyncExternalStore(controller?.subscribeState ?? noop, () => controller?.getAppliedTheme() ?? 'light')
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
@@ -140,10 +141,10 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
       ? emptyOption('This chart could not be read.')
       : chartData.error
         ? emptyOption(chartData.error)
-        : buildOption(spec, chartData.table, { ...size, refs: chartData.refs, linkedTitle: chartData.linkedTitle })
+        : buildOption(spec, chartData.table, { ...size, refs: chartData.refs, linkedTitle: chartData.linkedTitle, regions: mapInfo?.regions, mapError: mapInfo?.error })
     // Replace the previous option on the same instance: no re-creation, no stale series left behind.
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
-  }, [chart, spec, chartData, size, theme])
+  }, [chart, spec, chartData, size, theme, mapInfo])
 
   const openEditor = useCallback(() => {
     if (controller && chartId) {

@@ -174,6 +174,9 @@ export interface Env {
   refs?: Record<string, Array<number | null>>
   /** Text of the title cell when the title is linked to one (`titleRef`). */
   linkedTitle?: string
+  /** Map charts: region lookup of the loaded map, or why it could not load. */
+  regions?: ReadonlyMap<string, string>
+  mapError?: string
 }
 
 export const DEFAULT_ENV: Env = { width: 480, height: 300 }

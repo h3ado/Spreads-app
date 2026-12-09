@@ -5,22 +5,22 @@
  * chunk.
  */
 import {
-  BarChart, BoxplotChart, CandlestickChart, CustomChart, FunnelChart, GaugeChart, HeatmapChart, LineChart, PieChart,
+  BarChart, BoxplotChart, CandlestickChart, CustomChart, FunnelChart, GaugeChart, HeatmapChart, LineChart, MapChart, PieChart,
   RadarChart, ScatterChart, SunburstChart, TreemapChart,
 } from 'echarts/charts'
 import {
-  AxisPointerComponent, GridComponent, LegendComponent, LegendScrollComponent, RadarComponent, TitleComponent,
-  TooltipComponent, VisualMapComponent,
+  AxisPointerComponent, GeoComponent, GraphicComponent, GridComponent, LegendComponent, LegendScrollComponent, MarkLineComponent,
+  RadarComponent, TitleComponent, TooltipComponent, VisualMapComponent,
 } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { LabelLayout } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([
-  BarChart, BoxplotChart, CandlestickChart, CustomChart, FunnelChart, GaugeChart, HeatmapChart, LineChart, PieChart,
+  BarChart, BoxplotChart, CandlestickChart, CustomChart, FunnelChart, GaugeChart, HeatmapChart, LineChart, MapChart, PieChart,
   RadarChart, ScatterChart, SunburstChart, TreemapChart,
-  AxisPointerComponent, GridComponent, LegendComponent, LegendScrollComponent, RadarComponent, TitleComponent,
-  TooltipComponent, VisualMapComponent,
+  AxisPointerComponent, GeoComponent, GraphicComponent, GridComponent, LegendComponent, LegendScrollComponent, MarkLineComponent,
+  RadarComponent, TitleComponent, TooltipComponent, VisualMapComponent,
   LabelLayout,
   CanvasRenderer,
 ])

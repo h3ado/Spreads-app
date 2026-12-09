@@ -9,6 +9,7 @@ import { buildGauge } from './gauge'
 import { buildHeatmap } from './heatmap'
 import { buildHierarchy } from './hierarchy'
 import { buildHistogram } from './histogram'
+import { buildMap } from './map'
 import { buildPie } from './pie'
 import { buildRadar } from './radar'
 import { buildScatter } from './scatter'
@@ -36,6 +37,7 @@ const BUILDERS: Record<ChartType, Builder> = {
   boxplot: buildBoxplot,
   heatmap: buildHeatmap,
   gauge: buildGauge,
+  map: buildMap,
 }
 
 export function buildOption(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_ENV): ChartOption {

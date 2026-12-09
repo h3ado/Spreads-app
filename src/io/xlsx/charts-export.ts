@@ -320,7 +320,13 @@ function linkedTitle(ctx: ExportContext, spec: ChartSpec): { ref: string; text: 
   return { ref, text: v === null || v === undefined ? '' : String(v) }
 }
 
-function classicChartXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: string): string | null {
+function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs, name: string): string | null {
+  let spec = original
+  if (spec.type === 'map') {
+    // Excel's filled maps are drawn by Bing's map service, which a file cannot carry: a column chart of the same data instead.
+    ctx.report.approximated(PART, `Chart "${name}": Excel's filled map needs Bing map services, so the map was exported as a column chart of the same data`)
+    spec = { ...spec, type: 'column', subtype: 'clustered' }
+  }
   const shown = refs.series.filter((s) => !spec.series[String(s.index)]?.hidden)
   if (!shown.length) return null
   const { type, subtype } = spec
