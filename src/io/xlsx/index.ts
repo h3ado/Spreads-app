@@ -20,6 +20,7 @@ import { exportWhatIf, formulaFilter, importWhatIf } from './whatif'
 import { exportSparklines, importSparklines } from './sparklines'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
+import { exportSolver, importSolver } from './solver'
 import { packageForExcelJS } from './exceljs-input'
 import { REL, workbookPartOf, XlsxPackage } from './package'
 import { FileReport } from './report'
@@ -75,6 +76,7 @@ type ExportStep = (ctx: ExportContext) => Promise<void> | void
 const importSteps: ImportStep[] = [
   importSheetFormat,
   importDefinedNames,
+  importSolver,
   importConditionalFormatting,
   importDataValidation,
   importComments,
@@ -102,6 +104,7 @@ const exportSteps: ExportStep[] = [
   exportPrint,
   exportWhatIf,
   exportSparklines,
+  exportSolver,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
