@@ -258,3 +258,66 @@ export function buildTable(input: RangeInput, options: TableOptions = {}): Chart
 export function pointCount(table: ChartTable): number {
   return table.rowCount * Math.max(1, table.series.length)
 }
+
+/**
+ * Joins the areas of a multi-area (Ctrl-selected) source into one range, as
+ * Excel does: areas of the same height sit side by side (A1:A5 and C1:C5 are
+ * read as two adjacent columns), areas of the same width are stacked; any other
+ * mix keeps the first area only.
+ */
+export function combineAreas(areas: ReadonlyArray<RangeInput>): { input: RangeInput; combined: boolean } {
+  if (areas.length <= 1) return { input: areas[0] ?? { values: [] }, combined: false }
+  const heights = areas.map((a) => a.values.length)
+  const widths = areas.map((a) => a.values.reduce((max, row) => Math.max(max, row.length), 0))
+  const sameHeight = heights.every((h) => h === heights[0])
+  const sameWidth = widths.every((w) => w === widths[0])
+  if (!sameHeight && !sameWidth) return { input: areas[0], combined: false }
+  const offsetsOf = (sizes: number[]) => {
+    const offsets: number[] = []
+    let total = 0
+    for (const size of sizes) {
+      offsets.push(total)
+      total += size
+    }
+    return offsets
+  }
+  const locate = (offsets: number[], i: number): [number, number] => {
+    let k = offsets.length - 1
+    while (k > 0 && offsets[k] > i) k -= 1
+    return [k, i - offsets[k]]
+  }
+  if (sameHeight) {
+    // Side by side: row r is the rows r of every area, one after the other.
+    const offsets = offsetsOf(widths)
+    const values = Array.from({ length: heights[0] }, (_, r) => areas.flatMap((a, k) => Array.from({ length: widths[k] }, (_, c) => a.values[r]?.[c] ?? null)))
+    const hiddenColumns = new Set<number>()
+    areas.forEach((a, k) => a.hiddenColumns?.forEach((c) => hiddenColumns.add(offsets[k] + c)))
+    return {
+      combined: true,
+      input: {
+        values,
+        hiddenRows: areas[0].hiddenRows,
+        hiddenColumns,
+        formatAt: (r, c) => {
+          const [k, local] = locate(offsets, c)
+          return areas[k].formatAt?.(r, local)
+        },
+      },
+    }
+  }
+  const offsets = offsetsOf(heights)
+  const hiddenRows = new Set<number>()
+  areas.forEach((a, k) => a.hiddenRows?.forEach((r) => hiddenRows.add(offsets[k] + r)))
+  return {
+    combined: true,
+    input: {
+      values: areas.flatMap((a) => a.values),
+      hiddenRows,
+      hiddenColumns: areas[0].hiddenColumns,
+      formatAt: (r, c) => {
+        const [k, local] = locate(offsets, r)
+        return areas[k].formatAt?.(local, c)
+      },
+    },
+  }
+}

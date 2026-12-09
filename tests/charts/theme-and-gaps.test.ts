@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildOption, setChartTheme } from '../../src/charts/options'
 import { paletteColor, THEME } from '../../src/charts/options/common'
 import { totalIndexes } from '../../src/charts/options/waterfall'
+import { buildTable, combineAreas } from '../../src/charts/data'
+import { resolveTheme } from '../../src/charts/theme'
 import { REGIONS, specOf, tableOf } from './helpers'
 
 afterEach(() => setChartTheme('light'))
@@ -44,5 +46,36 @@ describe('waterfall totals by category', () => {
     expect(totalIndexes(spec, ['Start', 'Sales', 'Total'])).toEqual([2])
     expect(totalIndexes(spec, ['Start', 'New row', 'Sales', 'Total'])).toEqual([3])
     expect(totalIndexes(specOf('waterfall', 'default', { options: { totals: [1], totalLabels: [] } as never }), ['a', 'b'])).toEqual([1])
+  })
+})
+
+describe('theme setting', () => {
+  it('follows the OS only when set to system, light by default', () => {
+    expect(resolveTheme('light', true)).toBe('light')
+    expect(resolveTheme('system', true)).toBe('dark')
+    expect(resolveTheme('system', false)).toBe('light')
+    expect(resolveTheme('dark', false)).toBe('dark')
+  })
+})
+
+describe('multi-area sources', () => {
+  it('puts areas of the same height side by side, like Excel', () => {
+    const names = { values: [['Region'], ['North'], ['South']] }
+    const q2 = { values: [['Q2'], [5], [7]], formatAt: () => '0.0' }
+    const { input, combined } = combineAreas([names, q2])
+    expect(combined).toBe(true)
+    expect(input.values).toEqual([['Region', 'Q2'], ['North', 5], ['South', 7]])
+    expect(input.formatAt?.(1, 1)).toBe('0.0')
+    const table = buildTable(input)
+    expect(table.categories).toEqual(['North', 'South'])
+    expect(table.series.map((s) => s.name)).toEqual(['Q2'])
+  })
+  it('stacks areas of the same width, and keeps only the first otherwise', () => {
+    const top = { values: [['a', 1], ['b', 2]], hiddenRows: new Set([1]) }
+    const bottom = { values: [['c', 3]], hiddenRows: new Set([0]) }
+    const { input } = combineAreas([top, bottom])
+    expect(input.values).toEqual([['a', 1], ['b', 2], ['c', 3]])
+    expect([...(input.hiddenRows ?? [])]).toEqual([1, 2])
+    expect(combineAreas([{ values: [[1, 2]] }, { values: [[1], [2], [3]] }]).combined).toBe(false)
   })
 })

@@ -11,6 +11,7 @@
   --sc-text: var(--univer-gray-900, #1b1c1f);
   --sc-muted: var(--univer-gray-400, #7d8698);
   --sc-danger: var(--univer-red-500, #f05252);
+  --sc-surface: #fff;
 
   display: flex;
   flex-direction: column;
@@ -92,7 +93,7 @@
 }
 
 .sc-tabs__tab--active {
-  background: #fff;
+  background: var(--sc-surface);
   color: var(--sc-text);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(27, 28, 31, 0.12);
@@ -123,7 +124,7 @@
   padding: 0;
   border: 1px solid var(--sc-border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--sc-surface);
   cursor: pointer;
 }
 
@@ -181,7 +182,7 @@
   padding: 0 8px;
   border: 1px solid var(--sc-border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--sc-surface);
   color: var(--sc-text);
   font: inherit;
 }
@@ -251,7 +252,7 @@
   padding: 0 10px;
   border: 1px solid var(--sc-border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--sc-surface);
   color: var(--sc-text);
   font: inherit;
   white-space: nowrap;
@@ -377,7 +378,7 @@
   padding: 0 10px;
   border: 1px solid var(--sc-border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--sc-surface);
   color: var(--sc-text);
   font: inherit;
   cursor: pointer;
@@ -403,4 +404,22 @@
   width: 14px;
   height: 14px;
   border-radius: 3px;
+}
+
+/*
+ * Dark mode (controller.setTheme('dark' | 'system')). The grid itself is light
+ * today, so this applies only when the app asks for it; values follow the chart
+ * dark tokens (surface #191919, ink #efefef, secondary #9c9c9c).
+ */
+.sc-editor--dark {
+  --sc-accent: #6f8cff;
+  --sc-accent-soft: rgba(111, 140, 255, 0.16);
+  --sc-border: #3a3a3a;
+  --sc-fill: #2a2a2a;
+  --sc-text: #efefef;
+  --sc-muted: #9c9c9c;
+  --sc-danger: #ff7b7b;
+  --sc-surface: #191919;
+  background: var(--sc-surface);
+  color-scheme: dark;
 }
