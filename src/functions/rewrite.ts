@@ -28,6 +28,7 @@
  * Pure: no engine, no DOM.
  */
 import { type Node, parseFormula, tokenize } from '../audit/formula/parse'
+import { type CellRange, parseRange } from '../io/a1'
 
 type Term =
   /** Text passed through as it is: numbers, strings, references, array constants. */
@@ -313,8 +314,70 @@ export function rewriteLambdas(formula: string): string {
   }
 }
 
+const NEEDS_INTERSECTION_REWRITE = /[A-Za-z0-9$)]\s+[A-Za-z$'(]/
+
+/** Sheet (lower-cased, '' when none) and cells of a plain reference node, or null for anything else. */
+function plainRange(node: Node): { sheet: string; range: CellRange } | null {
+  let text: string
+  if (node.kind === 'ref') text = node.text
+  else if (node.kind === 'binary' && node.op === ':' && node.left.kind === 'ref' && node.right.kind === 'ref') text = `${node.left.text}:${node.right.text}`
+  else return null
+  const bang = text.lastIndexOf('!')
+  const sheet = bang < 0 ? '' : text.slice(0, bang).replace(/^'|'$/g, '').toLowerCase()
+  const range = parseRange(text.slice(bang + 1).replace(/\$/g, ''))
+  return range ? { sheet, range } : null
+}
+
+/**
+ * The intersection operator on two plain ranges that share no cell gives #NULL!
+ * in Excel; Univer 1.6.3 answers #REF!. Only that case is rewritten (to the
+ * error literal): intersections that do overlap, and anything that is not two
+ * plain A1 ranges on the same sheet, go to the engine as written.
+ */
+export function rewriteIntersections(formula: string): string {
+  if (!NEEDS_INTERSECTION_REWRITE.test(formula)) return formula
+  let root: Node
+  try {
+    root = parseFormula(formula)
+  } catch {
+    return formula
+  }
+  const spans: Array<[number, number]> = []
+  const visit = (node: Node | null): void => {
+    if (!node) return
+    if (node.kind === 'binary' && node.op === ' ') {
+      const a = plainRange(node.left)
+      const b = plainRange(node.right)
+      if (a && b && a.sheet === b.sheet) {
+        const overlap = a.range.startRow <= b.range.endRow && b.range.startRow <= a.range.endRow
+          && a.range.startColumn <= b.range.endColumn && b.range.startColumn <= a.range.endColumn
+        if (!overlap) {
+          spans.push([node.start, node.end])
+          return
+        }
+      }
+    }
+    switch (node.kind) {
+      case 'call': node.args.forEach(visit); break
+      case 'invoke': visit(node.callee); node.args.forEach(visit); break
+      case 'unary': case 'postfix': visit(node.operand); break
+      case 'binary': visit(node.left); visit(node.right); break
+      case 'paren': visit(node.inner); break
+    }
+  }
+  visit(root)
+  if (!spans.length) return formula
+  let out = ''
+  let at = 0
+  for (const [start, end] of spans) {
+    out += `${formula.slice(at, start)}#NULL!`
+    at = end
+  }
+  return out + formula.slice(at)
+}
+
 /** What the engine is given in place of `formula`. The same text when nothing needs rewriting. */
 export function rewriteForEngine(formula: string): string {
   if (typeof formula !== 'string' || formula.length < 3) return formula
-  return rewriteLambdas(rewriteSpillOperator(formula))
+  return rewriteLambdas(rewriteIntersections(rewriteSpillOperator(formula)))
 }

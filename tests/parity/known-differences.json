@@ -1,8 +1,1 @@
-[
-  {
-    "formula": "=SUM(C2:C4 D5:D6)",
-    "excel": "#NULL!",
-    "actual": "#REF!",
-    "note": "The intersection (space) operator on ranges that do not intersect gives #REF! instead of #NULL!. Still an error, of a different kind. Could be fixed like the spill operator (rewrite to a registered function), which was judged not worth the risk to intersections that work."
-  }
-]
+[]

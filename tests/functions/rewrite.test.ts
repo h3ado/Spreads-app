@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { rewriteForEngine, rewriteLambdas, rewriteSpillOperator } from '../../src/functions/rewrite'
+import { rewriteForEngine, rewriteLambdas, rewriteIntersections, rewriteSpillOperator } from '../../src/functions/rewrite'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 
 describe('spill operator rewrite (text)', () => {
@@ -204,5 +204,18 @@ describe('rewrites on the engine', () => {
     await engine.set({ X2: shifted, Y1: formula.moveFormulaRefOffset('=SUM(D1#)', 1, 0) })
     expect(sheet.getRange('Y1').getFormula()).toBe('=SUM(E1#)')
     expect([engine.get('X1'), engine.get('X2')]).toEqual([20, 30])
+  })
+})
+
+describe('rewriteIntersections', () => {
+  it('turns two plain ranges that share no cell into #NULL!', () => {
+    expect(rewriteIntersections('=SUM(C2:C4 D5:D6)')).toBe('=SUM(#NULL!)')
+    expect(rewriteIntersections('=A1 B2+1')).toBe('=#NULL!+1')
+    expect(rewriteIntersections("=SUM('My Sheet'!A1:A3 'my sheet'!C1:C3)")).toBe('=SUM(#NULL!)')
+  })
+  it('leaves overlapping ranges, other sheets, names and text alone', () => {
+    for (const f of ['=SUM(C2:C4 C3:D3)', '=SUM(Sheet1!A1 Sheet2!B2)', '=SUM(Sales Q1)', '="A1 B2"', '=SUM(A1, B2)', '=SUM(A:A 1:1)']) {
+      expect(rewriteIntersections(f)).toBe(f)
+    }
   })
 })
