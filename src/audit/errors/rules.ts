@@ -220,6 +220,12 @@ export interface Checker {
 export interface CheckerOptions {
   /** Numbers the hard-coded rule lets through; default PLAIN_NUMBERS. */
   plainNumbers?: ReadonlySet<number>
+  /**
+   * Inconsistent formulas judged by runs (the finance model check): a formula that follows the
+   * pattern of its row is not flagged for differing from the rows above and below, and the other
+   * way round. In a model laid out as line items by period, neighbouring line items differ by design.
+   */
+  runAware?: boolean
 }
 
 /** A checker for one sheet. It remembers intermediate results, so make a new one after the sheet changes. */
@@ -300,8 +306,14 @@ export function createChecker(sheet: RuleSheet, enabled: Record<RuleId, boolean>
       const own = relativeOf(row, column)
       // Excel's rule: the two neighbours on either side agree with each other and this cell differs from them.
       const differs = (a: string | null, b: string | null) => a !== null && a === b && a !== own
-      const horizontal = differs(relativeOf(row, column - 1), relativeOf(row, column + 1))
-      const vertical = differs(relativeOf(row - 1, column), relativeOf(row + 1, column))
+      const left = relativeOf(row, column - 1)
+      const right = relativeOf(row, column + 1)
+      const above = relativeOf(row - 1, column)
+      const below = relativeOf(row + 1, column)
+      const inRow = left === own || right === own
+      const inColumn = above === own || below === own
+      const horizontal = differs(left, right) && !(options.runAware && inColumn)
+      const vertical = differs(above, below) && !(options.runAware && inRow)
       if (!horizontal && !vertical) return null
       return {
         title: 'Inconsistent Formula',

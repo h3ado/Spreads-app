@@ -5,7 +5,8 @@
  *
  *  - circular references (as the engine reported them after the last calculation);
  *  - inconsistent formulas: the R1C1 form differs from both neighbours in its row
- *    or column run (Excel's "inconsistent formula" rule);
+ *    or column run (Excel's "inconsistent formula" rule), where a formula that
+ *    follows its row's pattern is not compared with the line items above and below;
  *  - totals that omit adjacent cells (Excel's "formula omits adjacent cells");
  *  - hard-coded numbers inside formulas, with a configurable allow-list;
  *  - numbers stored as text;
@@ -114,6 +115,7 @@ export function runModelCheck(sheets: ModelSheet[], circular: GraphCell[], optio
   const bySheet = new Map(sheets.map((s) => [s.sheetId, s]))
   if (on('circular')) {
     for (const cell of circular) {
+      if (!bySheet.has(cell.sheetId)) continue
       const info = bySheet.get(cell.sheetId)?.sheet.cell(cell.row, cell.column) ?? null
       if (add({ rule: 'circular', sheetId: cell.sheetId, row: cell.row, column: cell.column, reason: reasonFor('circular', info), formula: info?.formula ?? null })) return { findings, truncated: true }
     }
@@ -125,7 +127,7 @@ export function runModelCheck(sheets: ModelSheet[], circular: GraphCell[], optio
   const textEnabled = { ...enabled, inconsistentFormula: false, omittedCells: false, hardCoded: false, emptyReference: false }
 
   for (const { sheetId, sheet, formulas, texts } of sheets) {
-    const checker = createChecker(sheet, enabled, { plainNumbers: plain })
+    const checker = createChecker(sheet, enabled, { plainNumbers: plain, runAware: true })
     for (const [row, column] of formulas) {
       for (const issue of checker.checkAll(row, column)) {
         const rule = issue.rule as ModelRule
