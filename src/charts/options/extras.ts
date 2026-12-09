@@ -171,15 +171,19 @@ export function trendLayer(points: ReadonlyArray<readonly [number, number]>, tre
       // A fitted line is a model, not data: dashed, thinner, and it never takes the pointer.
       lineStyle: { width: 1.5, type: [6, 4], color },
       itemStyle: { color },
-      symbol: 'none',
-      showSymbol: false,
+      // A near-invisible symbol: ECharts only draws point labels (the equation) where a symbol is shown.
+      symbol: 'circle',
+      symbolSize: 0.01,
+      showSymbol: true,
       smooth: false,
       silent: true,
       z: 3,
       tooltip: { show: false },
       label: {
         show: false,
-        position: 'top',
+        // Left of the last point and above it, so the text stays inside the plot.
+        position: 'left',
+        verticalAlign: 'bottom',
         align: 'right',
         distance: 6,
         color: THEME.ink,

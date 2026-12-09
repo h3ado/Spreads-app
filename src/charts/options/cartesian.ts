@@ -224,7 +224,10 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
         if (kinds[i] === 'column' && !dateAxis) {
           const stackKeys = [...columnStacks]
           const k = stackKeys.indexOf(stackOf(i) ?? `#${i}`)
-          shift = (k - (stackKeys.length - 1) / 2) * (customSpacing ? spacing.step : spacing.barFraction * 1.12)
+          // ECharts' own spacing when the chart keeps its default: 20% category gap, bars 12% apart.
+          const n = stackKeys.length
+          const defaultStep = (0.8 / (n + (n - 1) * 0.12)) * 1.12
+          shift = (k - (n - 1) / 2) * (customSpacing ? spacing.step : defaultStep)
         }
         overlays.push(errorBarSeries(`${name} error bars`, triples, bars, 'y', {
           horizontal,
