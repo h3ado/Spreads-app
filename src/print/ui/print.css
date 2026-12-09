@@ -129,7 +129,16 @@
 
 .pr-row .pr-input,
 .pr-row .pr-select {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
+}
+
+.pr-group .pr-row > span:first-child {
+  flex-basis: 104px;
+}
+
+.pr-sections .pr-input {
+  width: 100%;
 }
 
 .pr-input:focus,
@@ -180,6 +189,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* Fieldsets are min-content wide by default, which lets long rows push past the panel. */
+  min-width: 0;
   margin: 0;
   padding: 8px 10px 10px;
   border: 1px solid #e3e5e8;

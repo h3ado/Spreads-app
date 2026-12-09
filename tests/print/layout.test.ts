@@ -78,6 +78,16 @@ describe('page layout', () => {
     expect(texts(page)[0].font.size).toBe(5.5)
   })
 
+  it('draws sparklines in their (otherwise empty) cells', () => {
+    const source = fakeSheet({ cells: { A1: 'x' }, used: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 } })
+    source.sparkline = (row, column, width, height) => (row === 1 && column === 1
+      ? { lines: [[[0, height], [width / 2, 0], [width, height / 2]]], lineColor: '#376092', lineWidth: 1, bars: [], markers: [{ x: width, y: height / 2, color: '#d00000' }], markerRadius: 2, axisY: null, axisColor: '#000' }
+      : null)
+    const [page] = layAll(source, {})
+    expect(page.items.find((item) => item.t === 'poly')).toMatchObject({ color: '#376092', points: [[98.4, 84], [122.4, 69], [146.4, 76.5]] })
+    expect(page.items.find((item) => item.t === 'dot')).toMatchObject({ x: 146.4, y: 76.5, color: '#d00000' })
+  })
+
   it('lays out the header and footer with fields filled in', () => {
     const [page] = layAll(filled(5, 0), { headerFooter: { oddHeader: '&C&BReport', oddFooter: '&RPage &P of &N' } })
     const hf = page.items.filter((item) => item.t === 'hf')

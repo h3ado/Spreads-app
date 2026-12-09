@@ -309,19 +309,23 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
   }
 }
 
-/** True when keyboard focus is in the spreadsheet (not in a dialog, the formula bar or another app panel). */
+/**
+ * True when keyboard focus is in the spreadsheet (the grid or Univer's cell
+ * editor), not in a form field, a dialog or another app panel.
+ */
 function gridHasFocus(api: FUniver): boolean {
   const fWorkbook = api.getActiveWorkbook()
   const canvas = fWorkbook ? document.getElementById(`univer-sheet-main-canvas_${fWorkbook.getId()}`) : null
   const focused = document.activeElement as HTMLElement | null
   if (!canvas || !focused) return false
   if (focused === document.body) return true
-  if (focused.closest('[role="dialog"], .univer-dialog, input, textarea, select')) {
-    // Univer's own cell editor is a contenteditable inside the workbench; a real form field is not the grid.
-    if (focused.matches('input, textarea, select')) return false
+  if (focused.matches('input, textarea, select') || focused.closest('[role="dialog"]')) return false
+  // Univer's container is the element the grid was mounted in: the parent of the outermost
+  // "univer-" element above the canvas. The cell editor lives there too, beside the workbench.
+  let root: HTMLElement = canvas
+  for (let node = canvas.parentElement; node && node !== document.body; node = node.parentElement) {
+    if ([...node.classList].some((name) => name.startsWith('univer-'))) root = node
   }
-  // The grid's editor and canvas live inside the same workbench as the canvas.
-  const workbench = canvas.closest('.univer-workbench, [class*="univer-workbench"]') ?? canvas.parentElement?.parentElement?.parentElement
-  return !!workbench && workbench.contains(focused)
+  const container = root.parentElement
+  return !!container && container !== document.body && container.contains(focused)
 }
-

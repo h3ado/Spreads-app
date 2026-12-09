@@ -150,7 +150,9 @@ export class PrintController {
     this.dialogHost = host
     this.dialogRoot = createRoot(host)
     this.dialogRoot.render(createElement(PrintDialog, { controller: this, mode, initialTab: tab ?? 'page', onClose: () => this.closeDialog() }))
-    this.markShown(this.job('sheet', { drawings: false }))
+    // As in Excel, the sheet shows its page breaks once it has been previewed.
+    const sheetId = fWorkbook.getActiveSheet()?.getSheetId()
+    if (sheetId) this.layer.markShown(fWorkbook.getId(), sheetId)
   }
 
   closeDialog(): void {

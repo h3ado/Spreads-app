@@ -314,7 +314,7 @@ export class PageBreakLayer {
       }
       for (const line of lines) parts.push(lineMarkup(line, BLUE, 2.5, line.manual ? undefined : '8 5'))
     } else {
-      for (const line of lines) parts.push(lineMarkup(line, line.manual ? '#404040' : '#6b6b6b', 1, line.manual ? '6 2' : '3 3'))
+      for (const line of lines) parts.push(lineMarkup(line, line.manual ? '#1f1f1f' : '#3c3c3c', 1.5, line.manual ? '8 3' : '4 3'))
     }
     const drag = this.drag
     if (drag) {

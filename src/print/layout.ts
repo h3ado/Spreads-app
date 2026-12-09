@@ -294,6 +294,11 @@ export function layoutPage(source: SheetSource, settings: PrintSettings, page: P
           const clip = intersect(box, region)
           if (!clip) continue
           gridEdges(r, c, merge)
+          // Sparklines are drawn by the cell they live in, which is often otherwise empty.
+          if (source.sparkline && !merge) {
+            const shapes = source.sparkline(r, c, cw, rh)
+            if (shapes) sparkItems(shapes, box.x, box.y, clip)
+          }
           if (!cell) continue
           if (cell.style.fill) fills.push({ t: 'rect', x: box.x, y: box.y, w: box.width, h: box.height, fill: cell.style.fill, clip })
           if (cell.dataBar) {
@@ -317,10 +322,6 @@ export function layoutPage(source: SheetSource, settings: PrintSettings, page: P
             }
           }
           if (cell.text && !cell.hideText) texts.push(textItem(cell, box, region, r, merge ? merge.endColumn : c, merge ? merge.startColumn : c, cb, merge !== undefined, indent))
-          if (source.sparkline && !merge) {
-            const shapes = source.sparkline(r, c, cw, rh)
-            if (shapes) sparkItems(shapes, box.x, box.y, clip)
-          }
         }
       }
       // Pictures and charts print once, over the page's own cells (not over repeated titles).
