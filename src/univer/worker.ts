@@ -13,7 +13,8 @@ const { univerAPI } = createUniver({
   presets: [UniverSheetsCoreWorkerPreset({ formula: { function: customFunctions } }), UniverSheetsFilterWorkerPreset()],
 })
 
-installFormulaExtensions({ univerAPI, thread: 'worker' })
+// VITE_RECALC_PERF=off (dev server env) leaves out the recalculation speed-ups, to time the stock engine.
+installFormulaExtensions({ univerAPI, thread: 'worker', perf: import.meta.env.VITE_RECALC_PERF !== 'off' })
 // What-if analysis evaluates trial inputs here, next to the engine, and answers the UI thread over RPC.
 installWhatIfWorker(univerAPI)
 // Formula auditing reads the engine's reference data here and evaluates sub-expressions for Evaluate Formula.

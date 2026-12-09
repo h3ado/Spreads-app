@@ -12,6 +12,7 @@ import { Gamma, TDist } from './gamma'
 import { Linest } from './linest'
 import { Power } from './power'
 import { installFormulaRewrites } from './rewrite-install'
+import { installRecalcPerf } from './perf'
 import { ValueToText } from './valuetotext'
 import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
@@ -106,16 +107,20 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
 export interface FormulaExtensionContext {
   univerAPI: FUniver
   thread: 'main' | 'worker'
+  /** Recalculation speed-ups (src/functions/perf), on the calculating thread only. Default on; off for before/after measurements. */
+  perf?: boolean
 }
 
 /** Runs once per thread after the engine starts, for anything that needs the live API. */
-export function installFormulaExtensions({ univerAPI, thread }: FormulaExtensionContext): void {
+export function installFormulaExtensions({ univerAPI, thread, perf = true }: FormulaExtensionContext): void {
   // On both threads: the worker calculates cell formulas, but either side may evaluate one.
   installEngineGuard(univerAPI)
   // Constructs Excel accepts and Univer's parser does not (A1#, a LAMBDA named by LET…) are rewritten on the way in.
   installFormulaRewrites(univerAPI)
   // IF("FALSE",…) and IF("",…): text conditions as Excel reads them.
   installIfTextCondition(univerAPI)
+  // Cell formulas calculate in the worker; that is where recalculation is made faster.
+  if (thread === 'worker' && perf) installRecalcPerf(univerAPI)
   // =SQL() in the worker reaches the database (owned by the UI thread) over a port it is handed.
   if (thread === 'worker') installSqlWorkerBridge()
   // =AI() in the worker sends its questions to the UI thread, which holds the consent and call-cap rules.
