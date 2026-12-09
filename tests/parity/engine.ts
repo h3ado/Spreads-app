@@ -47,6 +47,8 @@ const SCRATCH_COLUMN = 52
 export interface HeadlessEngineOptions {
   /** Set to false to run the stock engine without this repo's guard and functions (for reproducing engine bugs). */
   extensions?: boolean
+  /** Set to false to leave out the recalculation speed-ups (src/functions/perf), for before/after comparisons. */
+  perf?: boolean
   workbook?: Partial<IWorkbookData>
 }
 
@@ -81,7 +83,7 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
       UniverSheetsFormulaPlugin,
     ],
   })
-  if (extensions) installFormulaExtensions({ univerAPI, thread: 'worker' })
+  if (extensions) installFormulaExtensions({ univerAPI, thread: 'worker', perf: options.perf !== false })
   // IMAGE() asks the grid to repaint once a picture has been measured; there is no grid here.
   const injector = (univerAPI as unknown as { _injector: Injector })._injector
   univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, () => {
