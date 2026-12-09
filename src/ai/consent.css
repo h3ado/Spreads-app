@@ -1,0 +1,34 @@
+/* The notice shown when an opened workbook contains =AI() formulas. Loaded with src/ai/index.ts. */
+.ai-consent {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid #d97706;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  padding: 10px 14px;
+  font-size: 13px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 640px;
+}
+
+.ai-consent button {
+  font: inherit;
+  border: 1px solid #d0d7de;
+  background: #fff;
+  border-radius: 6px;
+  padding: 3px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ai-consent .ai-consent__enable {
+  background: #1f6feb;
+  border-color: #1f6feb;
+  color: #fff;
+}

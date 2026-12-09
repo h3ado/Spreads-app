@@ -1,0 +1,270 @@
+import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { getAssistant } from '../current'
+import type { Item, Proposal } from '../loop'
+import { type Block, type Inline, parseMarkdown } from '../markdown'
+import type { Effort } from '../request'
+import type { AssistantController } from '../runtime'
+import { formatUsage } from '../usage'
+import './panel.css'
+
+const QUICK_ACTIONS: Array<[label: string, prompt: string]> = [
+  ['Explain this formula', 'Explain the formula in the selected cell: what it calculates, step by step, and anything that looks wrong.'],
+  ['Find errors in this sheet', 'Check this sheet for errors: formula errors, broken references, inconsistent formulas in a row or column, and hard-coded numbers where a formula is expected. List what you find; do not change anything yet.'],
+  ['Build a chart of the selection', 'Build a suitable chart of the selected data.'],
+  ['Summarise this table', 'Summarise the table around the selection: what it contains, totals and notable patterns.'],
+  ['Clean this data', 'Look at the selected data and propose clean-up: trim spaces, fix inconsistent capitalisation and number formats, and flag duplicates or blanks.'],
+]
+
+// ---------------------------------------------------------------- markdown (React elements only, never HTML)
+
+function InlineView({ nodes }: { nodes: Inline[] }) {
+  return (
+    <>
+      {nodes.map((node, i) => {
+        switch (node.type) {
+          case 'text': return <Fragment key={i}>{node.text}</Fragment>
+          case 'strong': return <strong key={i}><InlineView nodes={node.children} /></strong>
+          case 'em': return <em key={i}><InlineView nodes={node.children} /></em>
+          case 'code': return <code key={i}>{node.text}</code>
+          case 'link': return <a key={i} href={node.href} target="_blank" rel="noopener noreferrer"><InlineView nodes={node.children} /></a>
+        }
+      })}
+    </>
+  )
+}
+
+function Markdown({ text }: { text: string }) {
+  const blocks: Block[] = parseMarkdown(text)
+  return (
+    <div className="ai-md">
+      {blocks.map((block, i) => {
+        switch (block.type) {
+          case 'paragraph': return <p key={i}><InlineView nodes={block.children} /></p>
+          case 'heading': return <p key={i} className="ai-md__heading"><InlineView nodes={block.children} /></p>
+          case 'code': return <pre key={i}><code>{block.text}</code></pre>
+          case 'list': {
+            const items = block.items.map((item, j) => <li key={j}><InlineView nodes={item} /></li>)
+            return block.ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>
+          }
+          case 'table': return (
+            <table key={i}>
+              <thead><tr>{block.header.map((cell, j) => <th key={j}><InlineView nodes={cell} /></th>)}</tr></thead>
+              <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((cell, j) => <td key={j}><InlineView nodes={cell} /></td>)}</tr>)}</tbody>
+            </table>
+          )
+        }
+      })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- proposal card
+
+function ProposalCard({ controller, proposal }: { controller: AssistantController; proposal: Proposal }) {
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(proposal.changes.map((c) => c.id)))
+  const [note, setNote] = useState('')
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const pending = proposal.status === 'pending'
+  const toggle = (set: Set<string>, id: string) => {
+    const next = new Set(set)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  }
+  const statusText: Record<Proposal['status'], string> = {
+    pending: 'Waiting for your approval',
+    applied: proposal.auto ? 'Applied automatically' : 'Applied',
+    partial: 'Partly applied',
+    rejected: 'Rejected',
+    stopped: 'Stopped, nothing changed',
+  }
+  return (
+    <div className={`ai-proposal ai-proposal--${proposal.status}`}>
+      <div className="ai-proposal__head">
+        <span>{proposal.changes.length === 1 ? 'Proposed change' : `${proposal.changes.length} proposed changes`}</span>
+        <span className="ai-proposal__status">{statusText[proposal.status]}</span>
+      </div>
+      <ul className="ai-proposal__list">
+        {proposal.changes.map((change) => (
+          <li key={change.id}>
+            <div className="ai-proposal__row">
+              {pending && (
+                <input type="checkbox" aria-label={`Include: ${change.summary}`} checked={checked.has(change.id)} onChange={() => setChecked((s) => toggle(s, change.id))} />
+              )}
+              <button type="button" className="ai-link" onClick={() => change.targets[0] && controller.reveal(change.targets[0])} title="Show on the grid">{change.summary}</button>
+            </div>
+            {proposal.outcome[change.id] && <div className="ai-proposal__outcome">{proposal.outcome[change.id]}</div>}
+            {(change.lines.length > 0 || change.cells) && (
+              <button type="button" className="ai-proposal__more" onClick={() => setOpen((s) => toggle(s, change.id))}>
+                {open.has(change.id) ? 'Hide details' : 'Details'}
+              </button>
+            )}
+            {open.has(change.id) && (
+              <div className="ai-proposal__detail">
+                {change.lines.map((line, i) => <div key={i}>{line}</div>)}
+                {change.cells && (
+                  <table>
+                    <thead><tr><th>Cell</th><th>Before</th><th>After</th></tr></thead>
+                    <tbody>
+                      {change.cells.map((cell) => (
+                        <tr key={cell.address}><td>{cell.address}</td><td>{cell.before}</td><td className={cell.after.startsWith('=') ? 'ai-formula' : undefined}>{cell.after}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {!change.cells && change.tool === 'write_range' && <div>Too many cells to list one by one.</div>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {pending && (
+        <div className="ai-proposal__actions">
+          <input className="ai-proposal__note" placeholder="Note for Claude if you reject (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="ai-proposal__buttons">
+            <button type="button" onClick={() => controller.decide(proposal.id, { approved: [], note: note.trim() || undefined })}>Reject</button>
+            {checked.size !== proposal.changes.length && checked.size > 0 && (
+              <button type="button" onClick={() => controller.decide(proposal.id, { approved: [...checked], note: note.trim() || undefined })}>Apply selected</button>
+            )}
+            <button type="button" className="ai-primary" onClick={() => controller.decide(proposal.id, { approved: proposal.changes.map((c) => c.id) })}>Apply all</button>
+          </div>
+          <div className="ai-hint">Applying is one undo step (Cmd/Ctrl+Z).</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- conversation
+
+function ItemView({ controller, item }: { controller: AssistantController; item: Item }): ReactNode {
+  switch (item.kind) {
+    case 'user': return <div className="ai-msg ai-msg--user">{item.text}</div>
+    case 'text': return item.text ? <div className="ai-msg ai-msg--assistant"><Markdown text={item.text} /></div> : null
+    case 'thinking': return (
+      <details className="ai-thinking">
+        <summary>{item.done ? 'Thought' : 'Thinking…'}</summary>
+        {item.text ? <div className="ai-thinking__text">{item.text}</div> : <div className="ai-thinking__text">(no summary)</div>}
+      </details>
+    )
+    case 'step': return (
+      <div className={`ai-step ai-step--${item.status}`} title={item.detail}>
+        <span className="ai-step__dot" />{item.label}{item.status === 'running' ? '…' : ''}{item.status === 'error' && item.detail ? `: ${item.detail}` : ''}
+      </div>
+    )
+    case 'proposal': return <ProposalCard controller={controller} proposal={item.proposal} />
+    case 'notice': return <div className={`ai-notice ai-notice--${item.tone}`}>{item.text}</div>
+  }
+}
+
+function Setup({ controller, error }: { controller: AssistantController; error: boolean }) {
+  return (
+    <div className="ai-setup">
+      <p><strong>Connect Claude to use the assistant.</strong></p>
+      <p>{error ? 'The app\'s server did not answer. Start the app with npm run dev (or npm run serve) and try again.' : 'The server has no Claude API credentials yet. Your key stays on the server and is never entered here.'}</p>
+      <ol>
+        <li>Sign in from a terminal: <code>ant auth login</code></li>
+        <li>Or put <code>ANTHROPIC_API_KEY=...</code> in a file named <code>.env.local</code> in the project folder.</li>
+        <li>Restart <code>npm run dev</code>, then check again.</li>
+      </ol>
+      <button type="button" onClick={() => void controller.refreshStatus()}>Check again</button>
+    </div>
+  )
+}
+
+function Chat({ controller, fake }: { controller: AssistantController; fake: boolean }) {
+  const session = controller.session
+  const state = useSyncExternalStore(session.subscribe, session.getState)
+  const [input, setInput] = useState(controller.draft)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    controller.focusInput = () => inputRef.current?.focus()
+    return () => {
+      controller.focusInput = null
+    }
+  }, [controller])
+  useEffect(() => {
+    const list = listRef.current
+    if (list) list.scrollTop = list.scrollHeight
+  }, [state.items])
+
+  const send = (text = input) => {
+    if (!text.trim() || state.busy) return
+    setInput('')
+    void session.send(text.trim())
+  }
+
+  return (
+    <div className="ai-chat">
+      <div className="ai-toolbar">
+        <button type="button" onClick={() => controller.newConversation()} disabled={!state.items.length}>New conversation</button>
+        <label title="How much Claude thinks before answering">
+          Effort{' '}
+          <select value={state.effort} onChange={(e) => session.setEffort(e.target.value as Effort)}>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label title="Apply proposed changes without asking. Off by default; lasts for this session only.">
+          <input type="checkbox" checked={state.autoApply} onChange={(e) => session.setAutoApply(e.target.checked)} /> Auto-apply
+        </label>
+      </div>
+      {fake && <div className="ai-notice ai-notice--info">Development stand-in (AI_FAKE=1): replies are scripted, not from Claude.</div>}
+      <div className="ai-list" ref={listRef}>
+        {!state.items.length && (
+          <div className="ai-empty">
+            Ask about this workbook, or ask Claude to change it. Every change is shown here for your approval before anything in the workbook changes.
+          </div>
+        )}
+        {state.items.map((item) => <ItemView key={item.id} controller={controller} item={item} />)}
+        {state.busy && !state.items.some((i) => i.kind === 'proposal' && i.proposal.status === 'pending') && <div className="ai-working">Working…</div>}
+      </div>
+      <div className="ai-composer">
+        <div className="ai-quick">
+          {QUICK_ACTIONS.map(([label, prompt]) => (
+            <button key={label} type="button" disabled={state.busy} onClick={() => { setInput(prompt); inputRef.current?.focus() }}>{label}</button>
+          ))}
+        </div>
+        <div className="ai-input">
+          <textarea
+            ref={inputRef}
+            value={input}
+            placeholder="Ask Claude about this workbook…"
+            rows={3}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              // Keep the grid from reacting to keys typed here.
+              e.stopPropagation()
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                send()
+              }
+            }}
+          />
+          {state.busy
+            ? <button type="button" className="ai-stop" onClick={() => session.stop()}>Stop</button>
+            : <button type="button" className="ai-primary" disabled={!input.trim()} onClick={() => send()}>Send</button>}
+        </div>
+        <div className="ai-usage" title="Input, output and cache-read tokens for this conversation, priced at list rates">{formatUsage(state.usage)}</div>
+        <div className="ai-hint">The conversation is kept in memory only: it is not saved in the file and is cleared when you open or start another workbook.</div>
+      </div>
+    </div>
+  )
+}
+
+export function AssistantPanel() {
+  const controller = getAssistant()
+  const status = useSyncExternalStore(controller?.subscribeStatus ?? (() => () => {}), controller?.getStatus ?? (() => 'error' as const))
+  if (!controller) return <div className="ai-panel">The assistant is not available.</div>
+  return (
+    <div className="ai-panel">
+      {status === 'loading' && <div className="ai-empty">Checking the connection…</div>}
+      {status === 'error' && <Setup controller={controller} error />}
+      {typeof status === 'object' && !status.configured && <Setup controller={controller} error={false} />}
+      {typeof status === 'object' && status.configured && <Chat controller={controller} fake={status.fake} />}
+    </div>
+  )
+}
