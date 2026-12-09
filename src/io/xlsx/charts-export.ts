@@ -1,7 +1,7 @@
 import type { ICellData, IStyleData } from '@univerjs/presets'
 import { columnName } from '../a1'
 import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
-import { type AxisSpec, type ChartSpec, migrateSpec, tableOptionsOf } from '../../charts/model'
+import { type AxisSpec, type ChartSpec, dataTableShown, migrateSpec, tableOptionsOf } from '../../charts/model'
 import { boxData } from '../../charts/options/boxplot'
 import { seriesColor, THEME } from '../../charts/options/common'
 import { histogramBins, paretoItems } from '../../charts/options/histogram'
@@ -276,11 +276,23 @@ function valAxXml(id: number, cross: number, position: string, axis: AxisSpec, c
 
 function legendXml(spec: ChartSpec, seriesCount: number, hiddenEntries: number[] = []): string {
   const show = spec.legend.show === 'auto' ? seriesCount > 1 || spec.type === 'pie' : spec.legend.show
-  if (!show) return ''
+  // A data table with legend keys stands in for the legend, as drawn in the app.
+  if (!show || (dataTableShown(spec) && spec.dataTable.showLegendKeys)) return ''
   const pos = { top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]
   // Series left out of the legend (Excel: select the legend entry and delete it).
   const entries = hiddenEntries.map((i) => `<c:legendEntry><c:idx val="${i}"/><c:delete val="1"/></c:legendEntry>`).join('')
   return `<c:legend><c:legendPos val="${pos}"/>${entries}<c:overlay val="0"/></c:legend>`
+}
+
+/**
+ * Excel's data table under the plot (CT_DTable). In CT_PlotArea it follows the
+ * axes and comes before the plot area's spPr.
+ */
+export function dataTableXml(spec: ChartSpec): string {
+  if (!dataTableShown(spec)) return ''
+  const { horizontalBorders, verticalBorders, outline, showLegendKeys } = spec.dataTable
+  const flag = (on: boolean) => (on ? '1' : '0')
+  return `<c:dTable><c:showHorzBorder val="${flag(horizontalBorders)}"/><c:showVertBorder val="${flag(verticalBorders)}"/><c:showOutline val="${flag(outline)}"/><c:showKeys val="${flag(showLegendKeys)}"/></c:dTable>`
 }
 
 /** The title Excel shows: none for an automatic title over several series, the series name for one. */
@@ -439,7 +451,7 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
   if (spec.extraRanges?.length) ctx.report.approximated(PART, `Chart "${name}": only the first area of its multi-area source was exported`)
   const hidden = shown.flatMap((ref, i) => (spec.series[String(ref.index)]?.legendHidden ? [i] : []))
   const linked = linkedTitle(ctx, spec)
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
 }
 
 // ------------------------------------------------------------------ chartEx

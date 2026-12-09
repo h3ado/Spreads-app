@@ -1,5 +1,5 @@
 import type { ICellData } from '@univerjs/presets'
-import { type ChartSpec, type ChartType, createSpec, type LegendPosition, type SeriesOverride } from '../../charts/model'
+import { type ChartSpec, type ChartType, createSpec, type LegendPosition, type SeriesOverride, supportsDataTable } from '../../charts/model'
 import { paletteColor } from '../../charts/options/common'
 import { guessMap } from '../../charts/maps/regions'
 import type { ImportContext, ImportSheet } from './context'
@@ -466,6 +466,14 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   spec.chartArea = readFill(child(doc.documentElement, 'spPr'), readColor)
   const titleRef = text(path(chartEl, 'title', 'tx', 'strRef', 'f')).trim()
   if (titleRef) spec.titleRef = titleRef.startsWith('=') ? titleRef : `=${titleRef}`
+  // Excel's data table under the plot. Each flag defaults to off when its element is missing (CT_DTable).
+  const dTable = child(plotArea, 'dTable')
+  if (dTable) {
+    // CT_Boolean: a present element without `val` means true.
+    const flag = (name: string) => { const el = child(dTable, name); return el ? boolAttr(el, 'val', true) : false }
+    spec.dataTable = { show: true, horizontalBorders: flag('showHorzBorder'), verticalBorders: flag('showVertBorder'), outline: flag('showOutline'), showLegendKeys: flag('showKeys') }
+    if (!supportsDataTable(type)) ctx.report.approximated(PART, `Chart "${name}": the data table is not drawn on this chart type`)
+  }
   const secondaryGroup = groups.find((g, i) => i > 0 && children(g, 'axId').map((el) => val(el)).join() !== primaryAxes.join())
   if (secondaryGroup) spec.axes.y2 = axisSpec(groupAxes(secondaryGroup).find(isValue), spec.axes.y2)
   if ([xAxis, yAxis].some((axis) => axis?.deleted)) ctx.report.approximated(PART, `Chart "${name}": hidden axes are shown`)
