@@ -33,7 +33,7 @@ export class AssistantController {
   constructor(private readonly engine: { univer: Univer; univerAPI: FUniver }) {
     const api = engine.univerAPI
     const injector = engine.univer.__getInjector()
-    const features = appFeatures(api, injector.get(ICommandService))
+    const features = appFeatures(api, injector.get(ICommandService), () => this.reopen())
     this.transport = httpTransport()
     this.session = new AssistantSession({
       transport: this.transport,
@@ -77,6 +77,12 @@ export class AssistantController {
       })
     }
     setTimeout(() => this.focusInput?.(), 50)
+  }
+
+  /** Opens the panel again after another feature's panel took the sidebar (Univer shows one at a time). */
+  reopen(): void {
+    this.sidebar = null
+    this.open()
   }
 
   toggle(): void {

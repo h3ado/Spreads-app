@@ -22,7 +22,11 @@ async function waitFor<T>(get: () => T | null | undefined, timeoutMs = 8000): Pr
   }
 }
 
-export function appFeatures(api: FUniver, commands: ICommandService): Features {
+/**
+ * `restorePanel` brings the assistant back after a feature opened its own side panel in its place
+ * (inserting a chart opens the chart editor; a pivot opens its field list).
+ */
+export function appFeatures(api: FUniver, commands: ICommandService, restorePanel: () => void = () => {}): Features {
   const unitId = () => api.getActiveWorkbook()?.getId() ?? ''
 
   const dataController = async () => {
@@ -95,6 +99,8 @@ export function appFeatures(api: FUniver, commands: ICommandService): Features {
       }
       if (!controller || !id) throw new ToolError('The chart could not be inserted.')
       if (title) controller.updateChart(id, { title })
+      controller.closeEditor()
+      restorePanel()
       return id
     },
     async createPivot(request) {
@@ -109,6 +115,7 @@ export function appFeatures(api: FUniver, commands: ICommandService): Features {
         },
       )
       if (!id) throw new ToolError('The pivot table could not be created.')
+      restorePanel()
       return `pivot ${id}`
     },
   }

@@ -1,4 +1,4 @@
-import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
+import { IconManager, IMenuManagerService, IShortcutService, KeyCode, MenuItemType, MetaKeys } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IConfigService } from '@univerjs/presets'
 import { createElement } from 'react'
@@ -10,6 +10,7 @@ type Controller = import('./runtime').AssistantController
 
 const ICON_KEY = 'ai-assistant-icon'
 const TOGGLE_COMMAND = 'ai-assistant.toggle'
+const OPEN_COMMAND = 'ai-assistant.open'
 /** How long a credentials check is trusted before =AI() asks the server again. */
 const STATUS_TTL_MS = 30_000
 /** A formula that calls AI(...), not a cell like AI1 or a name ending in AI. */
@@ -75,18 +76,37 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
       return true
     },
   }))
+  // Its own group at the front of the Start tab: the tab's later groups spill into the overflow
+  // menu at normal window widths, and the assistant should always be in view.
   injector.get(IMenuManagerService).mergeMenu({
     'ribbon.start': {
-      'ribbon.start.others': {
+      'ribbon.start.assistant': {
+        order: -1,
         [TOGGLE_COMMAND]: {
-          order: 100,
+          order: 0,
           menuItemFactory: () => ({ id: TOGGLE_COMMAND, type: MenuItemType.BUTTON, icon: ICON_KEY, title: 'Assistant', tooltip: 'Ask Claude about this workbook (Cmd/Ctrl+K)' }),
         },
       },
     },
   })
   // Univer binds Cmd/Ctrl+K to Insert Link; the assistant takes the key (links stay on the ribbon and the
-  // context menu). Listening in the capture phase on the window runs before Univer's own handler.
+  // context menu). Inside the grid Univer's shortcut service sees the key first, so the assistant registers
+  // the same binding there with a higher priority; elsewhere (the panel, the formula bar) a window listener
+  // in the capture phase catches it. Both only open the panel, so it does not matter if both run.
+  disposables.push(injector.get(ICommandService).registerCommand({
+    id: OPEN_COMMAND,
+    type: CommandType.COMMAND,
+    handler: () => {
+      void load().then((c) => c?.open())
+      return true
+    },
+  }))
+  disposables.push(injector.get(IShortcutService).registerShortcut({
+    id: OPEN_COMMAND,
+    binding: KeyCode.K | MetaKeys.CTRL_COMMAND,
+    priority: 1000,
+    preconditions: () => true,
+  }))
   const onKeyDown = (event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return
     event.preventDefault()

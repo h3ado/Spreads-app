@@ -186,8 +186,10 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
     }
   }, [controller])
   useEffect(() => {
-    const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    // The sidebar is the scrolling box (the input sticks to its bottom); keep the newest item in view.
+    let box: HTMLElement | null = listRef.current
+    while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement
+    if (box) box.scrollTop = box.scrollHeight
   }, [state.items])
 
   const send = (text = input) => {

@@ -89,8 +89,7 @@ export function fakeReply(params) {
     ? { input_tokens: 350, cache_read_input_tokens: 2800 + assistantTurns * 400, cache_creation_input_tokens: 400 }
     : { input_tokens: 350, cache_read_input_tokens: 0, cache_creation_input_tokens: 2800 }
   const results = Array.isArray(last.content) ? last.content.filter((b) => b && b.type === 'tool_result') : []
-  // The opening request of a conversation decides the scenario; later requests continue it.
-  const firstUser = textOf(messages.find((m) => m.role === 'user')?.content).toLowerCase()
+  // The user's latest typed message (not a tool-result message) decides the scenario.
   const lastUser = [...messages].reverse().find((m) => m.role === 'user' && textOf(m.content).trim())
   const prompt = textOf(lastUser?.content).toLowerCase()
   const delayMs = prompt.includes('slow') ? 120 : 25
@@ -103,7 +102,7 @@ export function fakeReply(params) {
   if (results.length) {
     const rejected = results.some((r) => r.is_error || JSON.stringify(r.content).includes('"rejected"'))
     const lastTool = /** @type {any} */ (messages[messages.length - 2])?.content?.find?.((/** @type {any} */ b) => b.type === 'tool_use')
-    if (lastTool?.name === 'read_range' && !rejected && firstUser.includes('fill')) {
+    if (lastTool?.name === 'read_range' && !rejected && prompt.includes('fill')) {
       return {
         content: [
           { type: 'thinking', thinking: 'Column A holds numbers; doubling them into column C needs three formulas.' },
@@ -130,6 +129,23 @@ export function fakeReply(params) {
       stop_reason: 'end_turn',
       usage: { ...usage, iterations: [{ type: 'message', input_tokens: 10, output_tokens: 0 }, { type: 'fallback_message', input_tokens: 350, output_tokens: 20 }] },
       delayMs,
+    }
+  }
+  // Scenarios for trying the feature-backed tools by hand: they expect data in A1:B4 of the sheet in view.
+  if (prompt.includes('chart')) {
+    return { content: [{ type: 'tool_use', id: `toolu_fake_${++counter}`, name: 'create_chart', input: { chart_type: 'column', source_range: 'A1:B4', title: 'Scripted chart' } }], stop_reason: 'tool_use', usage, delayMs }
+  }
+  if (prompt.includes('pivot')) {
+    return { content: [{ type: 'tool_use', id: `toolu_fake_${++counter}`, name: 'create_pivot', input: { source_range: 'A1:B4', rows: ['Item'], columns: [], values: [{ column: 'Amount', aggregate: 'sum' }] } }], stop_reason: 'tool_use', usage, delayMs }
+  }
+  if (prompt.includes('trace')) {
+    return {
+      content: [
+        { type: 'tool_use', id: `toolu_fake_${++counter}`, name: 'trace_precedents', input: { cell: 'B5' } },
+        { type: 'tool_use', id: `toolu_fake_${++counter}`, name: 'evaluate_formula', input: { cell: 'B5' } },
+        { type: 'tool_use', id: `toolu_fake_${++counter}`, name: 'list_sheets', input: {} },
+      ],
+      stop_reason: 'tool_use', usage, delayMs,
     }
   }
   if (prompt.includes('fill')) {
