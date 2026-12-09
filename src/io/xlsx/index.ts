@@ -17,6 +17,7 @@ import { applyCellProtection, type CellProtection, exportProtection, importProte
 import { exportPrint, importPrint } from './print'
 import { exportView, importView, readDefaultFont } from './view'
 import { exportWhatIf, formulaFilter, importWhatIf } from './whatif'
+import { exportSparklines, importSparklines } from './sparklines'
 import { exportDynamicArrays } from './dynamic-arrays'
 import { exportDefinedNames, importDefinedNames, writeDefinedNames } from './names'
 import { packageForExcelJS } from './exceljs-input'
@@ -84,6 +85,7 @@ const importSteps: ImportStep[] = [
   importOutline,
   importPrint,
   importWhatIf,
+  importSparklines,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -99,6 +101,7 @@ const exportSteps: ExportStep[] = [
   exportProtection,
   exportPrint,
   exportWhatIf,
+  exportSparklines,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]

@@ -13,7 +13,7 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  * - Scenarios (SHEET_WHATIF_PLUGIN `scenarios`) <-> the worksheet's <scenarios>.
  * - Watch Window (SHEET_AUDIT_PLUGIN `watches`) <-> the worksheet's <cellWatches>,
  *   which Excel itself uses for its Watch Window.
- * - Pivot tables, slicers, sparklines, external links, VBA: imported as their values
+ * - Pivot tables, slicers, external links, VBA (sparklines: sparklines.ts): imported as their values
  *   or left out, each with a report line; app pivots export as their values.
  * - =SQL() formulas (this app only) export as their current values.
  */
@@ -21,7 +21,6 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
 const WHATIF_RESOURCE = 'SHEET_WHATIF_PLUGIN'
 const AUDIT_RESOURCE = 'SHEET_AUDIT_PLUGIN'
 const DATA_RESOURCE = 'SHEET_DATA_PLUGIN'
-const SPARKLINE_EXT = '{05C60535-1F16-4fd2-B633-F4F36F0B64E0}'
 
 interface CellRef { sheetId: string; row: number; column: number }
 interface WhatIfTable { id: string; range: { startRow: number; endRow: number; startColumn: number; endColumn: number }; rowInput?: CellRef; columnInput?: CellRef }
@@ -82,9 +81,6 @@ export async function importWhatIf(ctx: ImportContext): Promise<void> {
     if ((await ctx.pkg.relsOfType(sheet.path, REL.pivotTable)).length) {
       ctx.report.approximated('Pivot tables', `Pivot table(s) on ${sheet.name} were imported as their values (rebuild them with Insert > Pivot table to make them live)`)
     }
-    const sparkExt = children(path(root, 'extLst'), 'ext').find((el) => attr(el, 'uri') === SPARKLINE_EXT)
-    const sparkCount = descendants(sparkExt, 'sparkline').length
-    if (sparkCount) ctx.report.dropped('Sparklines', `${sparkCount} sparkline(s) on ${sheet.name} were left out (this app has no sparklines yet)`)
     if (descendants(path(root, 'extLst'), 'slicerList').length || descendants(path(root, 'extLst'), 'timelineRefs').length) {
       ctx.report.dropped('Slicers', `Slicers or timelines on ${sheet.name} were left out`)
     }

@@ -23,7 +23,7 @@ describe('what-if, watch window and things Excel holds differently', () => {
     // External reference: the formula and its cached value are kept.
     expect(sheet.cellData![3][5]).toMatchObject({ f: '=[1]Rates!$A$1', v: 0.05 })
     const lines = book.report.items.map((item) => `${item.part}: ${item.message}`)
-    expect(lines.some((line) => line.startsWith('Sparklines: 1 sparkline(s) on Plan were left out'))).toBe(true)
+    expect(lines.some((line) => line === 'Sparklines: 1 sparkline(s) on Plan were imported')).toBe(true)
     expect(lines.some((line) => line.startsWith('External links: 1 link(s) to other workbooks'))).toBe(true)
     expect(lines.some((line) => line.startsWith('Protection'))).toBe(false)
   })
