@@ -47,9 +47,6 @@ export async function extractLinear(problem: Problem): Promise<Extracted> {
 
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0)
 
-/** Excel prints this for "no limit" in reports. */
-export const EXCEL_INFINITY = 1e30
-
 export async function solveLinear(problem: Problem, options: SolverOptions, control: Control, highsInstance?: Highs): Promise<SolveResult> {
   const fail = (status: SolverStatus): SolveResult => ({ status, x: problem.start.slice(), objective: null, iterations: 0, subproblems: 0, feasible: false })
   const extracted = await extractLinear(problem)
