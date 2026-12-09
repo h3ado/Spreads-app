@@ -60,7 +60,7 @@ export function createProvider(options = {}) {
       if (weekday > 4) continue
       const r = path.next
       const open = path.close * (1 + (r() - 0.5) * 0.01)
-      const close = Math.max(1, open * (1 + (r() - 0.49) * 0.04))
+      const close = Math.max(1, open * (1 + (r() - 0.4985) * 0.03))
       const high = Math.max(open, close) * (1 + r() * 0.01)
       const low = Math.min(open, close) * (1 - r() * 0.01)
       path.close = close

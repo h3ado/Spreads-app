@@ -11,8 +11,9 @@
  *   quote(symbol)                         -> Promise<Quote>
  *
  * Arguments arrive validated: `symbol` is upper case (`MSFT` or `XNAS:MSFT`),
- * `start`/`end` are `YYYY-MM-DD` with start <= end, `interval` is 0 (daily),
- * 1 (weekly) or 2 (monthly). A provider that only has daily bars can pass them
+ * `start`/`end` are `YYYY-MM-DD` with start <= end (for weekly and monthly data
+ * STOCKHISTORY has already moved `start` to the first day of its week or month),
+ * `interval` is 0 (daily), 1 (weekly) or 2 (monthly). A provider that only has daily bars can pass them
  * through `aggregate()` below to get Excel's weekly and monthly rows.
  *
  * Failures are thrown as MarketError with one of the codes below; anything else

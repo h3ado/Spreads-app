@@ -213,7 +213,9 @@ export function createMarketProxy(options) {
     try {
       sendJson(res, 200, { ok: true, data: await answer(kind, key) })
     } catch (error) {
-      if (error instanceof MarketError && error.code in ERROR_STATUS) sendError(res, error.code, error.message)
+      // By shape, not instanceof: the dev server's config bundle has its own copy of provider.mjs.
+      const code = /** @type {{ code?: unknown }} */ (error)?.code
+      if (typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code) && error instanceof Error) sendError(res, /** @type {keyof typeof ERROR_STATUS} */ (code), error.message)
       else {
         // Raw provider errors can carry URLs with keys in them: log the class of problem, show a generic message.
         console.warn('[market] provider error:', error instanceof Error ? error.name : typeof error)

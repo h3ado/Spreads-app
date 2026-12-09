@@ -372,7 +372,7 @@ export function createAuditEngine(injector: Injector): AuditEngine {
       const { graph } = await graphOf(request.unitId)
       const started = performance.now()
       const sheets = readModelSheets(injector, request.unitId, graph.entries, request.sheetIds)
-      const { findings, truncated } = runModelCheck(sheets, circularCells(injector, request.unitId), request)
+      const { findings, truncated } = runModelCheck(sheets, request.circular ?? circularCells(injector, request.unitId), request)
       return { findings, truncated, formulas: sheets.reduce((n, sheet) => n + sheet.formulas.length, 0), ms: performance.now() - started }
     },
     evaluate: ({ unitId, cell, expressions }) => service._executionQueue.run(async () => {

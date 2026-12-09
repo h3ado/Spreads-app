@@ -71,6 +71,12 @@ export interface ModelCheckRequest extends ModelCheckOptions {
   unitId: string
   /** Sheets to check; every sheet by default. */
   sheetIds?: string[]
+  /**
+   * Cells in circular references, when the caller knows them. In the app the engine reports
+   * loops to the UI thread's formula data, not the worker's, so the UI passes them in;
+   * on a single thread (tests) they are read from the engine when this is left out.
+   */
+  circular?: GraphCell[]
 }
 
 export interface ModelCheckResult {

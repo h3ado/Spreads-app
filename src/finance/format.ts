@@ -52,12 +52,12 @@ export function cellKind(cell: Nullable<ICellData>, formula: string | null): Cel
   return typeof cell.v === 'number' && cell.t !== 1 && cell.t !== 4 ? 'input' : null
 }
 
-/** The selection, or the used part of the sheet when the selection is one cell. Whole rows and columns are cut to the used area. */
-export function targetRanges(worksheet: Worksheet, selection: IRange[]): IRange[] {
+/** The selection, or (with `expandSingle`) the used part of the sheet when the selection is one cell. Whole rows and columns are cut to the used area. */
+export function targetRanges(worksheet: Worksheet, selection: IRange[], expandSingle = true): IRange[] {
   const used = worksheet.getCellMatrix().getDataRange()
   const usedRange: IRange = { startRow: 0, startColumn: 0, endRow: Math.max(0, used.endRow), endColumn: Math.max(0, used.endColumn) }
   const single = selection.length === 1 && selection[0].startRow === selection[0].endRow && selection[0].startColumn === selection[0].endColumn
-  const ranges = !selection.length || single ? [usedRange] : selection
+  const ranges = !selection.length || (single && expandSingle) ? [usedRange] : selection
   // Whole rows and columns (anything longer than these) stop at the last used row or column.
   const clip = (start: number, end: number, usedEnd: number, limit: number) => (end - start + 1 > limit ? Math.max(start, Math.min(end, usedEnd)) : end)
   return ranges.map((range) => ({

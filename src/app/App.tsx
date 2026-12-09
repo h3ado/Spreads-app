@@ -2,10 +2,12 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
+import { TEMPLATE_CATALOG, templateCommandId } from '../finance/templates/catalog'
 import { baseName, decodeFile, encodeFile, FileReport, formatOf, PasswordRequiredError, WrongPasswordError, type FileFormat } from '../io'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
+import { setDocumentOpener } from './documents'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 
 interface DocumentState {
@@ -34,6 +36,7 @@ export function App() {
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
   const [status, setStatus] = useState<Status>(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   // What the last import or export could not carry over exactly.
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
@@ -94,6 +97,22 @@ export function App() {
       spills: format === 'xlsx' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
     })
+  }, [])
+
+  // Features (finance templates) open workbooks as new, unsaved documents through this.
+  useEffect(() => {
+    setDocumentOpener((data, name) => {
+      if (!confirmDiscard()) return false
+      loadWorkbook(data, { name, ref: null })
+      setStatus({ kind: 'info', text: `New workbook from the ${name} template` })
+      return true
+    })
+    return () => setDocumentOpener(null)
+  }, [confirmDiscard, loadWorkbook])
+
+  const handleNewFromTemplate = useCallback((id: string) => {
+    setTemplatesOpen(false)
+    void engineRef.current?.univerAPI.executeCommand(templateCommandId(id))
   }, [])
 
   const handleNew = useCallback(() => {
@@ -236,6 +255,18 @@ export function App() {
         </div>
         <nav className="app-bar__actions">
           <button type="button" onClick={handleNew}>New</button>
+          <div className="app-bar__menu">
+            <button type="button" aria-haspopup="menu" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((open) => !open)}>
+              New from Template ▾
+            </button>
+            {templatesOpen && (
+              <div className="app-bar__popup" role="menu" onMouseLeave={() => setTemplatesOpen(false)}>
+                {TEMPLATE_CATALOG.map((template) => (
+                  <button key={template.id} type="button" role="menuitem" onClick={() => handleNewFromTemplate(template.id)}>{template.title}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <button type="button" onClick={() => void handleOpen()}>Open</button>
           <button type="button" onClick={() => void handleSave()}>Save</button>
           <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
