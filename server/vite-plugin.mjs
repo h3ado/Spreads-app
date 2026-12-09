@@ -1,14 +1,16 @@
 // @ts-check
 import { createAiProxy } from './ai-proxy.mjs'
 import { loadServerEnv } from './env.mjs'
+import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 
 /**
- * Mounts the AI proxy on the Vite dev and preview servers. Runs in the Vite (Node)
+ * Mounts the AI proxy and the market-data proxy on the Vite dev and preview servers. Runs in the Vite (Node)
  * process only; nothing here is bundled into the page.
  *
  * AI_FAKE=1 replaces the Claude API with a scripted stream (server/fake.mjs) so the
  * assistant can be tried without credentials. It is honoured by the dev server only,
- * never by `vite preview` or the production server.
+ * never by `vite preview` or the production server. MARKET_FAKE=1 does the same for
+ * market data (server/market/providers/fake.mjs).
  *
  * @returns {import('vite').Plugin}
  */
@@ -18,12 +20,14 @@ export function aiProxyPlugin() {
     loadServerEnv(process.cwd())
     const fake = dev && process.env.AI_FAKE === '1' ? await import('./fake.mjs') : null
     if (fake) console.warn('[ai] AI_FAKE=1: the assistant answers with a scripted stand-in, not Claude.')
+    const extraHosts = process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim()).filter(Boolean)
     const proxy = createAiProxy({
       fake: fake ? { reply: fake.fakeReply, events: fake.scriptEvents } : null,
-      extraHosts: process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim()).filter(Boolean),
+      extraHosts,
     })
+    const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
     server.middlewares.use((req, res, next) => {
-      proxy.handle(req, res).then((handled) => {
+      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => {
         if (!handled) next()
       }, (error) => {
         console.error('[ai]', error instanceof Error ? error.message : error)

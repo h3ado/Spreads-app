@@ -13,15 +13,15 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 |---|---:|
 | Excel functions on Microsoft's alphabetical list | 533 |
 | ... implemented by stock Univer | 497 (93.2%) |
-| ... implemented in this app (Univer + `src/functions`) | 508 (95.3%) |
-| ... not supported, on purpose | 25 |
+| ... implemented in this app (Univer + `src/functions`) | 509 (95.5%) |
+| ... not supported, on purpose | 24 |
 | ... not supported, no reason recorded (must be 0) | 0 |
 | Function names Univer declares (excluding 7 internal operator names) | 533 |
 | ... of which are Excel functions | 516 |
 | ... of which are not in Excel (Google Sheets style and Univer's own) | 17 |
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
-| Excel functions added by this repo | 12 |
+| Excel functions added by this repo | 13 |
 | Univer functions replaced by this repo (corrected behaviour) | 16 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
@@ -38,7 +38,7 @@ Of those, 1 are implemented here.
 | Date and time | 25 | 25 | 25 |
 | Dot function | 9 | 0 | 0 |
 | Engineering | 54 | 54 | 54 |
-| Financial | 56 | 55 | 55 |
+| Financial | 56 | 55 | 56 |
 | Information | 21 | 19 | 21 |
 | Logical | 19 | 19 | 19 |
 | Lookup and reference | 42 | 37 | 39 |
@@ -68,7 +68,7 @@ Not declared by Univer and unknown to its engine.
 | `.SetFields` | Dot function | 365 | not supported |
 | `.SetIcon` | Dot function | 365 | not supported |
 | `.SetNumberFormat` | Dot function | 365 | not supported |
-| `STOCKHISTORY` | Financial | 365 | not supported |
+| `STOCKHISTORY` | Financial | 365 | implemented in `src/functions` |
 | `TRANSLATE` | Text | 365 | not supported |
 | `TRIMRANGE` | Lookup and reference | 365 | implemented in `src/functions` |
 | `USDOLLAR` | Text | pre-2007 | implemented in `src/functions` |
@@ -103,11 +103,11 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 ## What this repo adds
 
-Implemented here because Univer lacks them (12): `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
+Implemented here because Univer lacks them (13): `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
 Registered over Univer's own implementation to correct its results (16): `ANCHORARRAY`, `AVERAGE`, `BYCOL`, `BYROW`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `LINEST`, `MAP`, `POWER`, `REDUCE`, `SCAN`, `T.DIST`, `VALUETOTEXT`, `YEARFRAC`.
 
-Not Excel functions, added for this app (2): `AI`, `SQL`.
+Not Excel functions, added for this app (3): `AI`, `SQL`, `STOCKQUOTE`.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -139,7 +139,6 @@ stopping recalculation for the whole workbook (see the comment at the top of tha
 | `.SetFields` | Dot function | Method of an entity value; this app has no entity cell values. |
 | `.SetIcon` | Dot function | Method of an entity value; this app has no entity cell values. |
 | `.SetNumberFormat` | Dot function | Method of an entity value; this app has no entity cell values. |
-| `STOCKHISTORY` | Financial | Needs a market-data provider. Planned for the finance phase of the roadmap, not faked here. |
 | `TRANSLATE` | Text | Calls the Microsoft Translator service; there is no translation service behind this app yet (candidate for the AI phase). |
 | `COPILOT` | Text | Calls Microsoft 365 Copilot. The roadmap has its own =AI() function for this. |
 | `IMPORTTEXT` | Lookup and reference | Reads a file from disk or a URL into the grid; planned with the big-data import work, not as a formula yet. |

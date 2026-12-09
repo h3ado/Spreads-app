@@ -1,0 +1,189 @@
+import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
+import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
+import { CommandType, ICommandService, IConfigService } from '@univerjs/presets'
+import { createElement } from 'react'
+import { FINANCE_FORMATS } from './format'
+import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
+import { MarketDataHost } from './market/host'
+import { FinanceStore } from './store'
+import { TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+
+type Controller = import('./runtime').FinanceController
+
+/**
+ * Finance: market data (STOCKHISTORY, STOCKQUOTE), the model check, templates,
+ * finance number formats and colour by type, on a Finance ribbon tab.
+ * Called once on the UI thread after the grid starts. Workbooks are replaced when the
+ * user opens a file or starts a new one, so everything here follows the active
+ * workbook rather than capture it.
+ *
+ * Eager: the store (its resource must be in place before a workbook loads), the
+ * market-data host (formulas calculate without any tool being opened) and the ribbon.
+ * The panel, the templates and the formatting commands are a separate chunk
+ * (`runtime.tsx`), loaded on first use.
+ *
+ * @returns a function that removes everything this installed.
+ */
+export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): () => void {
+  const { univerAPI } = engine
+  const injector = engine.univer.__getInjector()
+  const disposables: IDisposable[] = []
+  const store = new FinanceStore(injector)
+  let disposed = false
+  let controller: Controller | null = null
+  let loading: Promise<Controller | null> | null = null
+
+  // ---- market data: answers the formula worker, keeps answers with the workbook
+  let recalcTimer = 0
+  const recalculate = () => {
+    clearTimeout(recalcTimer)
+    // Answers arrive one by one; one recalculation shows a burst of them.
+    recalcTimer = window.setTimeout(() => univerAPI.getFormula().executeCalculation(), 250)
+  }
+  disposables.push({ dispose: () => clearTimeout(recalcTimer) })
+  const host = new MarketDataHost({
+    store,
+    onProblem: (message) => univerAPI.showMessage({ content: message, type: 'warning' as never, duration: 8000 }),
+  })
+  const worker = (injector.get(IConfigService).getConfig('rpc.main-thread.config') as { workerURL?: unknown } | undefined)?.workerURL
+  const link: MarketWorkerLink = typeof Worker !== 'undefined' && worker instanceof Worker
+    ? attachMarketWorker(worker, host, recalculate)
+    : setLocalMarketHost(host, recalculate)
+  host.connect(link)
+  disposables.push({ dispose: () => host.dispose() })
+  // A workbook opened from a file brings its saved market data: hand it to the worker before it asks.
+  disposables.push({ dispose: store.subscribe((event) => {
+    if (event.type === 'loaded') host.prime(event.unitId)
+  }) })
+  // Selecting a cell whose market data failed says why (a cell can only hold #N/A).
+  let lastProblem = ''
+  disposables.push(univerAPI.addEvent(univerAPI.Event.SelectionChanged, () => {
+    const fWorkbook = univerAPI.getActiveWorkbook()
+    const fSheet = fWorkbook?.getActiveSheet()
+    const cell = fSheet?.getSelection()?.getCurrentCell()
+    if (!fWorkbook || !fSheet || !cell) return
+    const problem = host.problemAt(fWorkbook.getId(), fSheet.getSheetId(), cell.actualRow, cell.actualColumn)
+    const id = problem ? `${fSheet.getSheetId()}|${cell.actualRow}|${cell.actualColumn}|${problem}` : ''
+    if (problem && id !== lastProblem) univerAPI.showMessage({ content: problem, type: 'warning' as never, duration: 6000 })
+    lastProblem = id
+  }))
+
+  const load = (): Promise<Controller | null> => {
+    loading ??= import('./runtime').then((runtime) => {
+      if (!disposed) controller = runtime.startFinance(engine, store, host)
+      return controller
+    })
+    return loading
+  }
+
+  // ---- ribbon
+  const icons = injector.get(IconManager)
+  const icon = (key: string, draw: () => ReturnType<typeof createElement>) => disposables.push(icons.register(key, draw))
+  const svg = (...children: ReturnType<typeof createElement>[]) =>
+    createElement('svg', { viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, ...children)
+  const glyph = (text: string) => () => svg(createElement('text', { x: 8, y: 11.5, fontSize: text.length > 2 ? 7 : 11, textAnchor: 'middle', fill: 'currentColor', stroke: 'none', fontFamily: 'system-ui, sans-serif', fontWeight: 600 }, text))
+  icon('finance-icon-refresh', () => svg(createElement('path', { d: 'M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5' }), createElement('path', { d: 'M5 10l2-2.5 1.5 1.5L11 6', strokeWidth: 1 })))
+  icon('finance-icon-check', () => svg(createElement('path', { d: 'M2.5 2.5h11v11h-11z' }), createElement('path', { d: 'M5 8l2 2 4-4.5' })))
+  icon('finance-icon-template', () => svg(createElement('path', { d: 'M3 1.5h7l3 3v10H3z' }), createElement('path', { d: 'M5 7h6M5 9.5h6M5 12h4' })))
+  icon('finance-icon-colour', () => svg(
+    createElement('path', { key: 'a', d: 'M3 12.5h3', stroke: '#0000FF', strokeWidth: 2.4 }),
+    createElement('path', { key: 'b', d: 'M6.5 12.5h3', stroke: 'currentColor', strokeWidth: 2.4 }),
+    createElement('path', { key: 'c', d: 'M10 12.5h3', stroke: '#008000', strokeWidth: 2.4 }),
+    createElement('path', { key: 'd', d: 'M5 9.5l3-7 3 7M6.2 7h3.6' }),
+  ))
+  const formatGlyphs: Record<string, string> = { accounting: '$', 'accounting-plain': '#.0', thousands: 'K', millions: 'M', multiple: 'x', percent: '%', 'negative-parens': '(1)' }
+  for (const format of FINANCE_FORMATS) icon(`finance-icon-format-${format.id}`, glyph(formatGlyphs[format.id] ?? '#'))
+
+  const commands = injector.get(ICommandService)
+  const register = (id: string, run: (c: Controller) => unknown) => {
+    disposables.push(commands.registerCommand({
+      id,
+      type: CommandType.COMMAND,
+      handler: () => {
+        void load().then((loaded) => loaded && loaded.guard(() => run(loaded)))
+        return true
+      },
+    }))
+    return id
+  }
+  const button = (id: string, order: number, title: string, tooltip: string, iconKey?: string) => ({
+    [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title, tooltip, icon: iconKey }) },
+  })
+
+  const refreshAll = register('finance.refresh-market-data', (c) => c.refreshMarketData())
+  const refreshSelection = register('finance.refresh-selected-market-data', (c) => c.refreshSelection())
+  const modelCheck = register('finance.model-check', (c) => c.openModelCheck())
+  const colour = register('finance.colour-by-type', (c) => c.colourByType())
+  const formats = FINANCE_FORMATS.map((format) => register(`finance.format.${format.id}`, (c) => c.applyFormat(format.id)))
+  const templates = TEMPLATE_CATALOG.map((template) => register(templateCommandId(template.id), (c) => c.openTemplate(template.id)))
+
+  const menus = injector.get(IMenuManagerService)
+  menus.mergeMenu({
+    ribbon: {
+      'ribbon.finance': {
+        order: 4.5,
+        title: 'Finance',
+        'ribbon.finance.market': {
+          order: 0,
+          title: 'Market data',
+          'finance.menu.refresh': {
+            order: 0,
+            menuItemFactory: () => ({ id: 'finance.menu.refresh', type: MenuItemType.SUBITEMS, title: 'Refresh Market Data', tooltip: 'Fetch STOCKHISTORY and STOCKQUOTE results again (results are kept with the workbook until you refresh)', icon: 'finance-icon-refresh' }),
+            ...button(refreshAll, 0, 'Refresh All', 'Refresh every market-data formula in this workbook'),
+            ...button(refreshSelection, 1, 'Refresh Selected Cells', 'Refresh the market-data formulas in the selection'),
+          },
+        },
+        'ribbon.finance.audit': {
+          order: 1,
+          title: 'Model',
+          ...button(modelCheck, 0, 'Model Check', 'List hard-coded numbers, inconsistent formulas, omitted cells, circular references, numbers stored as text and references to empty cells', 'finance-icon-check'),
+          ...button(colour, 1, 'Colour by Type', 'Colour typed-in numbers blue, formulas black and links to other sheets green (the selection, or the whole sheet when one cell is selected)', 'finance-icon-colour'),
+        },
+        'ribbon.finance.templates': {
+          order: 2,
+          title: 'Templates',
+          'finance.menu.templates': {
+            order: 0,
+            menuItemFactory: () => ({ id: 'finance.menu.templates', type: MenuItemType.SUBITEMS, title: 'Templates', tooltip: 'Start a new workbook from a finance template', icon: 'finance-icon-template' }),
+            ...Object.assign({}, ...templates.map((id, i) => button(id, i, TEMPLATE_CATALOG[i].title, TEMPLATE_CATALOG[i].title))),
+          },
+        },
+        'ribbon.finance.number': {
+          order: 3,
+          title: 'Number format',
+          ...Object.assign({}, ...formats.map((id, i) => button(id, i, FINANCE_FORMATS[i].label, FINANCE_FORMATS[i].tooltip, `finance-icon-format-${FINANCE_FORMATS[i].id}`))),
+        },
+      },
+    },
+  })
+  // Next to Excel's own auditing tools too.
+  menus.mergeMenu({
+    'ribbon.formulas': {
+      'ribbon.formulas.auditing': {
+        ...button(modelCheck, 8, 'Model Check', 'Check the workbook for common modelling mistakes', 'finance-icon-check'),
+      },
+    },
+  })
+
+  // Handle for automated tests and console use in development builds, next to `window.__sheet`.
+  if (import.meta.env.DEV) {
+    (window as unknown as { __finance?: unknown }).__finance = new Proxy({}, {
+      get: (_target, name: string) => async (...args: unknown[]) => {
+        const loaded = await load()
+        if (!loaded) throw new Error('The spreadsheet has been closed.')
+        const member = (loaded.api as unknown as Record<string, unknown>)[name]
+        if (typeof member !== 'function') throw new Error(`window.__finance has no "${name}". Try: ${Object.keys(loaded.api).join(', ')}`)
+        return (member as (...a: unknown[]) => unknown)(...args)
+      },
+    })
+  }
+
+  return () => {
+    disposed = true
+    controller?.dispose()
+    controller = null
+    disposables.forEach((d) => d.dispose())
+    store.dispose()
+    if (import.meta.env.DEV) delete (window as unknown as { __finance?: unknown }).__finance
+  }
+}

@@ -1,0 +1,106 @@
+// @ts-check
+/**
+ * The contract between the market-data proxy (server/market-proxy.mjs) and a
+ * provider, plus helpers any provider can use.
+ *
+ * A provider is one file, `server/market/providers/<name>.mjs`, selected by
+ * MARKET_PROVIDER in `.env.local` (its key, if it needs one, in MARKET_API_KEY).
+ * It exports `createProvider(options)` returning an object with:
+ *
+ *   history(symbol, start, end, interval) -> Promise<History>
+ *   quote(symbol)                         -> Promise<Quote>
+ *
+ * Arguments arrive validated: `symbol` is upper case (`MSFT` or `XNAS:MSFT`),
+ * `start`/`end` are `YYYY-MM-DD` with start <= end (for weekly and monthly data
+ * STOCKHISTORY has already moved `start` to the first day of its week or month),
+ * `interval` is 0 (daily), 1 (weekly) or 2 (monthly). A provider that only has daily bars can pass them
+ * through `aggregate()` below to get Excel's weekly and monthly rows.
+ *
+ * Failures are thrown as MarketError with one of the codes below; anything else
+ * thrown is reported to the browser as `upstream` with a generic message, so a
+ * provider never leaks its key or raw error text into a cell.
+ */
+
+/**
+ * @typedef {{ date: string, open: number, high: number, low: number, close: number, volume: number }} Bar
+ * @typedef {{ symbol: string, name: string, currency: string, rows: Bar[] }} History
+ * @typedef {{ symbol: string, name: string, currency: string, price: number, change: number,
+ *   changePercent: number, volume: number, marketCap: number | null, asOf: string }} Quote
+ * @typedef {{
+ *   name: string,
+ *   history(symbol: string, start: string, end: string, interval: 0 | 1 | 2): Promise<History>,
+ *   quote(symbol: string): Promise<Quote>,
+ * }} MarketProvider
+ * @typedef {{ apiKey?: string, env: Record<string, string | undefined>, fetch?: typeof fetch }} ProviderOptions
+ */
+
+/** HTTP status for each error code the proxy reports. */
+export const ERROR_STATUS = {
+  'invalid-request': 400,
+  'not-found': 404,
+  'no-data': 404,
+  'rate-limited': 429,
+  'not-configured': 503,
+  upstream: 502,
+}
+
+/** @typedef {keyof typeof ERROR_STATUS} MarketErrorCode */
+
+export class MarketError extends Error {
+  /** @param {MarketErrorCode} code @param {string} message */
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+export const NOT_CONFIGURED_MESSAGE = 'Market data provider not configured — see docs/market-data.md'
+
+const DAY_MS = 86_400_000
+
+/** @param {string} iso @returns {number} days since 1970-01-01 */
+export const dayNumber = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS)
+/** @param {number} day @returns {string} */
+export const isoDate = (day) => new Date(day * DAY_MS).toISOString().slice(0, 10)
+
+/**
+ * The first day of the period (week from Monday, or calendar month) that contains `iso`.
+ * @param {string} iso @param {0 | 1 | 2} interval
+ */
+export function periodStart(iso, interval) {
+  if (interval === 2) return `${iso.slice(0, 7)}-01`
+  if (interval === 1) {
+    const day = dayNumber(iso)
+    // 1970-01-01 was a Thursday; Monday is weekday 0 here.
+    const weekday = (day + 3) % 7
+    return isoDate(day - weekday)
+  }
+  return iso
+}
+
+/**
+ * Daily bars (oldest first) to Excel's weekly or monthly rows: the date is the first
+ * trading day of the week, or the first day of the month; open is the first open, close
+ * the last close, high and low the extremes, volume the sum.
+ * @param {Bar[]} daily @param {0 | 1 | 2} interval @returns {Bar[]}
+ */
+export function aggregate(daily, interval) {
+  if (interval === 0) return daily
+  /** @type {Bar[]} */
+  const out = []
+  let key = ''
+  for (const bar of daily) {
+    const period = periodStart(bar.date, interval)
+    const last = out[out.length - 1]
+    if (period !== key || !last) {
+      key = period
+      out.push({ ...bar, date: interval === 2 ? period : bar.date })
+    } else {
+      last.close = bar.close
+      last.high = Math.max(last.high, bar.high)
+      last.low = Math.min(last.low, bar.low)
+      last.volume += bar.volume
+    }
+  }
+  return out
+}

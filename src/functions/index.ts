@@ -1,6 +1,7 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
+import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -61,6 +62,9 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [Jis, 'JIS'],
   [PivotBy, 'PIVOTBY'],
   [Sql, 'SQL'],
+  // Market data through the app's server; the provider is chosen there (docs/market-data.md).
+  [StockHistory, 'STOCKHISTORY'],
+  [StockQuote, 'STOCKQUOTE'],
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
@@ -94,6 +98,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   aiDescription,
   ...groupPivotDescriptions,
   sqlDescription,
+  ...marketDescriptions,
   trimRangeDescription,
   usDollarDescription,
 ]
@@ -115,4 +120,6 @@ export function installFormulaExtensions({ univerAPI, thread }: FormulaExtension
   if (thread === 'worker') installSqlWorkerBridge()
   // =AI() in the worker sends its questions to the UI thread, which holds the consent and call-cap rules.
   if (thread === 'worker') installAiWorkerBridge()
+  // STOCKHISTORY/STOCKQUOTE in the worker ask the UI thread, which fetches from the server and keeps the saved data.
+  if (thread === 'worker') installMarketWorkerBridge()
 }
