@@ -1,5 +1,6 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
 import type { Ctor, FUniver } from '@univerjs/presets'
+import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -55,6 +56,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   // Excel functions Univer does not know at all.
   // ANCHORARRAY is what the spill operator (A1#) is rewritten to; see rewrite.ts.
   [AnchorArray, 'ANCHORARRAY'],
+  // =AI(): asks Claude through the app's server; the rules live in src/ai/formula-policy.ts.
+  [AiFunction, 'AI'],
   [Jis, 'JIS'],
   [PivotBy, 'PIVOTBY'],
   [Sql, 'SQL'],
@@ -88,6 +91,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   webServiceDescription,
   jisDescription,
   anchorArrayDescription,
+  aiDescription,
   ...groupPivotDescriptions,
   sqlDescription,
   trimRangeDescription,
@@ -109,4 +113,6 @@ export function installFormulaExtensions({ univerAPI, thread }: FormulaExtension
   installIfTextCondition(univerAPI)
   // =SQL() in the worker reaches the database (owned by the UI thread) over a port it is handed.
   if (thread === 'worker') installSqlWorkerBridge()
+  // =AI() in the worker sends its questions to the UI thread, which holds the consent and call-cap rules.
+  if (thread === 'worker') installAiWorkerBridge()
 }
