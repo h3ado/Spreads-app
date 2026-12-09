@@ -9,7 +9,7 @@ export const CHART_COMPONENT_KEY = 'sheet-chart'
 
 export const CHART_TYPES = [
   'column', 'bar', 'line', 'area', 'pie', 'scatter', 'bubble', 'radar', 'stock',
-  'waterfall', 'funnel', 'treemap', 'sunburst', 'histogram', 'boxplot', 'combo', 'heatmap', 'gauge',
+  'waterfall', 'funnel', 'treemap', 'sunburst', 'histogram', 'boxplot', 'combo', 'heatmap', 'gauge', 'map',
 ] as const
 
 export type ChartType = typeof CHART_TYPES[number]
@@ -34,4 +34,5 @@ export const CHART_LABELS: Record<ChartType, string> = {
   combo: 'Combo',
   heatmap: 'Heatmap',
   gauge: 'Gauge',
+  map: 'Map',
 }

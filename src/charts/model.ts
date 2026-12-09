@@ -5,8 +5,13 @@
  */
 
 import { CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
+import type { ErrorBarType, ErrorDirection, TrendType } from './trend'
 
-export const CHART_SPEC_VERSION = 1
+/**
+ * 1: first release. 2: per-series trendlines, error bars, labels, markers and
+ * lines, per-point overrides, axis and layout extras, theme-free fills.
+ */
+export const CHART_SPEC_VERSION = 2
 
 export { CHART_COMPONENT_KEY, CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
 
@@ -30,6 +35,7 @@ export const CHART_SUBTYPES: Record<ChartType, readonly string[]> = {
   combo: ['default'],
   heatmap: ['default'],
   gauge: ['default'],
+  map: ['world', 'us'],
 }
 
 export interface CellRange {
@@ -44,6 +50,15 @@ export type SeriesKind = 'column' | 'line' | 'area'
 export type PaletteId = 'default' | 'aqua' | 'sunset' | 'violet' | 'forest'
 export type BinRule = 'auto' | 'scott' | 'count' | 'width'
 
+export type DisplayUnits = 'none' | 'hundreds' | 'thousands' | 'millions' | 'billions'
+export type TickMark = 'none' | 'out' | 'in' | 'cross'
+export type MarkerSymbol = 'auto' | 'none' | 'circle' | 'square' | 'diamond' | 'triangle' | 'x' | 'plus' | 'dash'
+export type LineDash = 'solid' | 'dash' | 'dot' | 'dashDot' | 'longDash'
+export type LabelPosition = 'auto' | 'center' | 'insideEnd' | 'insideBase' | 'outsideEnd' | 'above' | 'below' | 'left' | 'right' | 'bestFit'
+
+export const DISPLAY_UNIT_FACTORS: Record<DisplayUnits, number> = { none: 1, hundreds: 100, thousands: 1e3, millions: 1e6, billions: 1e9 }
+export const DISPLAY_UNIT_LABELS: Record<DisplayUnits, string> = { none: 'None', hundreds: 'Hundreds', thousands: 'Thousands', millions: 'Millions', billions: 'Billions' }
+
 export interface AxisSpec {
   title: string
   /** `null` lets the chart pick the bound from the data. */
@@ -53,6 +68,59 @@ export interface AxisSpec {
   /** Number format pattern (Excel syntax). `null` reuses the format of the first data cell. */
   format: string | null
   gridlines: boolean
+  minorGridlines: boolean
+  /** Where the other axis crosses this one, in this axis's values; `null` is automatic. */
+  crossesAt: number | null
+  reverse: boolean
+  displayUnits: DisplayUnits
+  majorTicks: TickMark
+  minorTicks: TickMark
+  logBase: number
+  /** Label angle in degrees (−90…90); `null` is automatic. */
+  labelRotation: number | null
+  /** Category axis only: `auto` uses a time scale when the categories are dates. */
+  kind: 'auto' | 'date' | 'text'
+}
+
+export interface TrendlineSpec {
+  type: TrendType
+  order: number
+  period: number
+  forward: number
+  backward: number
+  /** `null` fits the intercept. */
+  intercept: number | null
+  showEquation: boolean
+  showR2: boolean
+  /** Legend text; empty uses Excel's default ("Linear (Sales)"). */
+  name: string
+}
+
+export interface ErrorBarSpec {
+  type: ErrorBarType
+  value: number
+  direction: ErrorDirection
+  cap: boolean
+  /** Custom: `Sheet!A1:A9` references for the plus and minus amounts. */
+  plus: string
+  minus: string
+}
+
+export interface LabelSpec {
+  value: boolean
+  category: boolean
+  series: boolean
+  percent: boolean
+  position: LabelPosition
+  /** `null` follows the chart's label format. */
+  format: string | null
+}
+
+/** A per-point override (Excel's c:dPt). */
+export interface PointOverride {
+  color?: string
+  /** Pie slice pulled out, as a percentage of the radius. */
+  explode?: number
 }
 
 /** Per-series settings. Only what the user changed is stored. */
@@ -67,6 +135,24 @@ export interface SeriesOverride {
   labels?: boolean
   secondary?: boolean
   hidden?: boolean
+  /** Per-series label settings; `labels` stays the on/off switch. */
+  label?: LabelSpec
+  marker?: { symbol: MarkerSymbol; size: number }
+  lineWidth?: number
+  dash?: LineDash
+  /** Keyed by point index. */
+  points?: Record<string, PointOverride>
+  invertIfNegative?: boolean
+  trendline?: TrendlineSpec
+  errorBars?: { x?: ErrorBarSpec; y?: ErrorBarSpec }
+  /** Shown in the chart but not listed in the legend. */
+  legendHidden?: boolean
+}
+
+export interface FillSpec {
+  /** `null` keeps the default. */
+  fill: string | null
+  border: string | null
 }
 
 export interface ChartOptions {
@@ -80,12 +166,25 @@ export interface ChartOptions {
   outliers: boolean
   /** Category indexes drawn as totals (from zero) in a waterfall. */
   totals: number[]
-  trendline: boolean
   /** Volume bars under a stock chart, when the data has a volume column. */
   volume: boolean
   gaugeMin: number
   /** `null` picks a round maximum above the value. */
   gaugeMax: number | null
+  /** Histogram bins: Excel's `(a, b]` (right-closed) or `[a, b)`. */
+  binClosed: 'right' | 'left'
+  /** Bars and columns: space between categories, % of a bar (Excel 0–500). */
+  gapWidth: number
+  /** Bars and columns: overlap of the series in a category, % (−100…100). */
+  overlap: number
+  /** Box plots: show the mean marker. */
+  meanMarker: boolean
+  /** Category names of waterfall totals; follow the data when rows move. */
+  totalLabels: string[]
+  /** Map charts: one-hue scale for magnitudes, or two hues around a midpoint. */
+  mapScale: 'sequential' | 'diverging'
+  /** Diverging midpoint; `null` is zero. */
+  mapMid: number | null
 }
 
 export interface ChartSpec {
@@ -112,6 +211,14 @@ export interface ChartSpec {
   labelFormat: string | null
   palette: PaletteId
   options: ChartOptions
+  /** `=Sheet1!A1`: the title follows that cell. Takes precedence over `title`. */
+  titleRef: string | null
+  chartArea: FillSpec
+  plotArea: FillSpec
+  /** Excel's data table under the plot (category charts only). */
+  dataTable: boolean
+  /** Further source ranges (Ctrl-selected), each adding its series to the first. */
+  extraRanges: CellRange[]
 }
 
 /**
@@ -129,7 +236,22 @@ export function tableOptionsOf(spec: ChartSpec): Pick<ChartSpec, 'orientation' |
 }
 
 export function defaultAxis(): AxisSpec {
-  return { title: '', min: null, max: null, log: false, format: null, gridlines: true }
+  return {
+    title: '', min: null, max: null, log: false, format: null, gridlines: true, minorGridlines: false, crossesAt: null, reverse: false,
+    displayUnits: 'none', majorTicks: 'none', minorTicks: 'none', logBase: 10, labelRotation: null, kind: 'auto',
+  }
+}
+
+export function defaultTrendline(type: TrendType = 'linear'): TrendlineSpec {
+  return { type, order: 2, period: 2, forward: 0, backward: 0, intercept: null, showEquation: false, showR2: false, name: '' }
+}
+
+export function defaultErrorBars(type: ErrorBarType = 'fixed'): ErrorBarSpec {
+  return { type, value: type === 'percent' ? 5 : 1, direction: 'both', cap: true, plus: '', minus: '' }
+}
+
+export function defaultLabel(): LabelSpec {
+  return { value: true, category: false, series: false, percent: false, position: 'auto', format: null }
 }
 
 export function defaultOptions(): ChartOptions {
@@ -141,10 +263,16 @@ export function defaultOptions(): ChartOptions {
     quartiles: 'exclusive',
     outliers: true,
     totals: [],
-    trendline: false,
     volume: true,
     gaugeMin: 0,
     gaugeMax: null,
+    binClosed: 'right',
+    gapWidth: 150,
+    overlap: 0,
+    meanMarker: true,
+    totalLabels: [],
+    mapScale: 'sequential',
+    mapMid: null,
   }
 }
 
@@ -166,6 +294,11 @@ export function createSpec(init: Pick<ChartSpec, 'id' | 'type' | 'source'> & Par
     labelFormat: null,
     palette: 'default',
     options: defaultOptions(),
+    titleRef: null,
+    chartArea: { fill: null, border: null },
+    plotArea: { fill: null, border: null },
+    dataTable: false,
+    extraRanges: [],
     ...init,
   }
 }
@@ -186,8 +319,9 @@ export function changeType(spec: ChartSpec, type: ChartType, subtype?: string): 
     if (type !== 'combo') {
       delete kept.kind
       delete kept.secondary
-      delete kept.stack
     }
+    // Stack groups only mean something on category charts.
+    if (!['column', 'bar', 'line', 'area', 'combo'].includes(type)) delete kept.stack
     if (Object.keys(kept).length) series[key] = kept
   }
   return { ...spec, type, subtype: nextSubtype, series }
@@ -211,7 +345,71 @@ function migrateAxis(raw: unknown, fallback: AxisSpec): AxisSpec {
     log: raw.log === true,
     format: typeof raw.format === 'string' && raw.format ? raw.format : null,
     gridlines: typeof raw.gridlines === 'boolean' ? raw.gridlines : fallback.gridlines,
+    minorGridlines: raw.minorGridlines === true,
+    crossesAt: finite(raw.crossesAt) ? raw.crossesAt : null,
+    reverse: raw.reverse === true,
+    displayUnits: pick(raw.displayUnits, ['none', 'hundreds', 'thousands', 'millions', 'billions'] as const, 'none'),
+    majorTicks: pick(raw.majorTicks, ['none', 'out', 'in', 'cross'] as const, fallback.majorTicks),
+    minorTicks: pick(raw.minorTicks, ['none', 'out', 'in', 'cross'] as const, fallback.minorTicks),
+    logBase: finite(raw.logBase) && raw.logBase >= 2 && raw.logBase <= 1000 ? raw.logBase : 10,
+    labelRotation: finite(raw.labelRotation) ? Math.max(-90, Math.min(90, raw.labelRotation)) : null,
+    kind: pick(raw.kind, ['auto', 'date', 'text'] as const, 'auto'),
   }
+}
+
+const TREND_TYPES = ['linear', 'exponential', 'logarithmic', 'polynomial', 'power', 'movingAverage'] as const
+const ERROR_TYPES = ['fixed', 'percent', 'stddev', 'stderr', 'custom'] as const
+const COLOR = /^#[0-9a-f]{6}$/i
+
+export function migrateTrendline(raw: unknown): TrendlineSpec | undefined {
+  if (!isObject(raw)) return undefined
+  const type = pick<TrendType | null>(raw.type, TREND_TYPES, null)
+  if (!type) return undefined
+  const base = defaultTrendline(type)
+  const int = (value: unknown, min: number, max: number, fallback: number) => (finite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback)
+  return {
+    type,
+    order: int(raw.order, 2, 6, base.order),
+    period: int(raw.period, 2, 255, base.period),
+    forward: finite(raw.forward) && raw.forward >= 0 ? raw.forward : 0,
+    backward: finite(raw.backward) && raw.backward >= 0 ? raw.backward : 0,
+    intercept: finite(raw.intercept) ? raw.intercept : null,
+    showEquation: raw.showEquation === true,
+    showR2: raw.showR2 === true,
+    name: typeof raw.name === 'string' ? raw.name : '',
+  }
+}
+
+export function migrateErrorBars(raw: unknown): ErrorBarSpec | undefined {
+  if (!isObject(raw)) return undefined
+  const type = pick<ErrorBarType | null>(raw.type, ERROR_TYPES, null)
+  if (!type) return undefined
+  return {
+    type,
+    value: finite(raw.value) ? Math.abs(raw.value) : defaultErrorBars(type).value,
+    direction: pick(raw.direction, ['both', 'plus', 'minus'] as const, 'both'),
+    cap: raw.cap !== false,
+    plus: typeof raw.plus === 'string' ? raw.plus : '',
+    minus: typeof raw.minus === 'string' ? raw.minus : '',
+  }
+}
+
+function migrateLabel(raw: unknown): LabelSpec | undefined {
+  if (!isObject(raw)) return undefined
+  return {
+    value: raw.value !== false,
+    category: raw.category === true,
+    series: raw.series === true,
+    percent: raw.percent === true,
+    position: pick(raw.position, ['auto', 'center', 'insideEnd', 'insideBase', 'outsideEnd', 'above', 'below', 'left', 'right', 'bestFit'] as const, 'auto'),
+    format: typeof raw.format === 'string' && raw.format ? raw.format : null,
+  }
+}
+
+function migrateFill(raw: unknown): FillSpec {
+  const fill = isObject(raw) && typeof raw.fill === 'string' && COLOR.test(raw.fill) ? raw.fill : null
+  const border = isObject(raw) && typeof raw.border === 'string' && COLOR.test(raw.border) ? raw.border : null
+  return { fill, border }
 }
 
 function migrateSeries(raw: unknown): Record<string, SeriesOverride> {
@@ -228,6 +426,36 @@ function migrateSeries(raw: unknown): Record<string, SeriesOverride> {
     if (typeof value.labels === 'boolean') override.labels = value.labels
     if (typeof value.secondary === 'boolean') override.secondary = value.secondary
     if (typeof value.hidden === 'boolean') override.hidden = value.hidden
+    const label = migrateLabel(value.label)
+    if (label) override.label = label
+    if (isObject(value.marker)) {
+      override.marker = {
+        symbol: pick(value.marker.symbol, ['auto', 'none', 'circle', 'square', 'diamond', 'triangle', 'x', 'plus', 'dash'] as const, 'auto'),
+        size: finite(value.marker.size) ? Math.min(72, Math.max(2, value.marker.size)) : 7,
+      }
+    }
+    if (finite(value.lineWidth) && value.lineWidth > 0) override.lineWidth = Math.min(20, value.lineWidth)
+    if (value.dash === 'solid' || value.dash === 'dash' || value.dash === 'dot' || value.dash === 'dashDot' || value.dash === 'longDash') override.dash = value.dash
+    if (isObject(value.points)) {
+      const points: Record<string, PointOverride> = {}
+      for (const [index, point] of Object.entries(value.points)) {
+        if (!/^\d+$/.test(index) || !isObject(point)) continue
+        const next: PointOverride = {}
+        if (typeof point.color === 'string' && COLOR.test(point.color)) next.color = point.color
+        if (finite(point.explode) && point.explode > 0) next.explode = Math.min(400, point.explode)
+        if (Object.keys(next).length) points[index] = next
+      }
+      if (Object.keys(points).length) override.points = points
+    }
+    if (typeof value.invertIfNegative === 'boolean') override.invertIfNegative = value.invertIfNegative
+    const trendline = migrateTrendline(value.trendline)
+    if (trendline) override.trendline = trendline
+    if (isObject(value.errorBars)) {
+      const x = migrateErrorBars(value.errorBars.x)
+      const y = migrateErrorBars(value.errorBars.y)
+      if (x || y) override.errorBars = { ...(x ? { x } : {}), ...(y ? { y } : {}) }
+    }
+    if (value.legendHidden === true) override.legendHidden = true
     if (Object.keys(override).length) series[key] = override
   }
   return series
@@ -260,6 +488,23 @@ const UPGRADES: Record<number, (raw: Json) => Json> = {
     delete next.sheetId
     delete next.range
     delete next.stacked
+    return next
+  },
+  // The chart-wide linear trendline of scatter charts became a per-series trendline showing equation and R².
+  1: (raw) => {
+    const next: Json = { ...raw, version: 2 }
+    const options = isObject(raw.options) ? { ...raw.options } : {}
+    if (options.trendline === true && raw.type === 'scatter') {
+      const series: Json = isObject(raw.series) ? { ...raw.series } : {}
+      // Series count is not known here; 32 covers any chart (unknown indexes are ignored when drawing).
+      for (let i = 0; i < 32; i++) {
+        const key = String(i)
+        series[key] = { ...(isObject(series[key]) ? series[key] as Json : {}), trendline: { ...defaultTrendline('linear'), showEquation: true, showR2: true } }
+      }
+      next.series = series
+    }
+    delete options.trendline
+    next.options = options
     return next
   },
 }
@@ -320,11 +565,22 @@ export function migrateSpec(input: unknown): ChartSpec | null {
       quartiles: pick(options.quartiles, ['inclusive', 'exclusive'] as const, defaults.quartiles),
       outliers: typeof options.outliers === 'boolean' ? options.outliers : defaults.outliers,
       totals: Array.isArray(options.totals) ? options.totals.filter((n): n is number => Number.isInteger(n) && n >= 0) : [],
-      trendline: options.trendline === true,
       volume: typeof options.volume === 'boolean' ? options.volume : defaults.volume,
       gaugeMin: finite(options.gaugeMin) ? options.gaugeMin : defaults.gaugeMin,
       gaugeMax: finite(options.gaugeMax) ? options.gaugeMax : null,
+      binClosed: options.binClosed === 'left' ? 'left' : 'right',
+      gapWidth: finite(options.gapWidth) ? Math.min(500, Math.max(0, options.gapWidth)) : defaults.gapWidth,
+      overlap: finite(options.overlap) ? Math.min(100, Math.max(-100, options.overlap)) : defaults.overlap,
+      meanMarker: typeof options.meanMarker === 'boolean' ? options.meanMarker : defaults.meanMarker,
+      totalLabels: Array.isArray(options.totalLabels) ? options.totalLabels.filter((v): v is string => typeof v === 'string') : [],
+      mapScale: options.mapScale === 'diverging' ? 'diverging' : 'sequential',
+      mapMid: finite(options.mapMid) ? options.mapMid : null,
     },
+    titleRef: typeof raw.titleRef === 'string' && raw.titleRef.trim() ? raw.titleRef.trim() : null,
+    chartArea: migrateFill(raw.chartArea),
+    plotArea: migrateFill(raw.plotArea),
+    dataTable: raw.dataTable === true,
+    extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
   }
 }
 
@@ -362,6 +618,8 @@ export const SUBTYPE_LABELS: Record<string, string> = {
   'combo/default': 'Combo',
   'heatmap/default': 'Heatmap',
   'gauge/default': 'Gauge',
+  'map/world': 'Filled map (countries)',
+  'map/us': 'Filled map (US states)',
 }
 
 export function subtypeLabel(type: ChartType, subtype: string): string {

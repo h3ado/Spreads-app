@@ -24,7 +24,7 @@ describe('createSpec', () => {
       expect(CHART_SUBTYPES[type].length).toBeGreaterThan(0)
       for (const subtype of CHART_SUBTYPES[type]) expect(subtypeLabel(type, subtype)).toBeTruthy()
     }
-    expect(CHART_TYPES).toHaveLength(18)
+    expect(CHART_TYPES).toHaveLength(19)
   })
 })
 

@@ -8,14 +8,18 @@ const scores = tableOf([['Score'], ...Array.from({ length: 100 }, (_, i) => [i +
 describe('histogram', () => {
   it('bins the first number column automatically on clean edges', () => {
     const bins = histogramBins(specOf('histogram'), scores)
-    expect(bins.map((bin) => bin.label)).toEqual(['0 – 20', '20 – 40', '40 – 60', '60 – 80', '80 – 100'])
-    expect(bins.map((bin) => bin.count)).toEqual([19, 20, 20, 20, 21])
+    // Excel's (a, b] bins: 20 is in the first bin, 100 in the last.
+    expect(bins.map((bin) => bin.label)).toEqual(['[0, 20]', '(20, 40]', '(40, 60]', '(60, 80]', '(80, 100]'])
+    expect(bins.map((bin) => bin.count)).toEqual([20, 20, 20, 20, 20])
+    const left = histogramBins(specOf('histogram', 'histogram', { options: { binClosed: 'left' } as never }), scores)
+    expect(left.map((bin) => bin.label)).toEqual(['[0, 20)', '[20, 40)', '[40, 60)', '[60, 80)', '[80, 100]'])
+    expect(left.map((bin) => bin.count)).toEqual([19, 20, 20, 20, 21])
   })
 
   it('draws touching bars of counts', () => {
     const option = buildOption(specOf('histogram'), scores)
     expect(option.series.map((s) => s.type)).toEqual(['bar'])
-    expect(option.series[0].data).toEqual([19, 20, 20, 20, 21])
+    expect(option.series[0].data).toEqual([20, 20, 20, 20, 20])
     expect(option.series[0].barCategoryGap).toBe('6%')
     expect(axis(option, 'xAxis').data).toHaveLength(5)
     expect(Array.isArray(option.yAxis)).toBe(false)
@@ -28,7 +32,7 @@ describe('histogram', () => {
     expect(byCount.map((bin) => bin.count)).toEqual([25, 25, 25, 25])
     expect(byCount[0]).toMatchObject({ from: 1, to: 25.75 })
     const byWidth = histogramBins(specOf('histogram', 'histogram', { options: { binRule: 'width', binWidth: 50 } as never }), scores)
-    expect(byWidth.map((bin) => [bin.from, bin.to, bin.count])).toEqual([[0, 50, 49], [50, 100, 51]])
+    expect(byWidth.map((bin) => [bin.from, bin.to, bin.count])).toEqual([[0, 50, 50], [50, 100, 50]])
   })
 
   it('ignores a category column and skips gaps', () => {
@@ -40,7 +44,7 @@ describe('histogram', () => {
   it('labels fractional edges with enough decimals', () => {
     const table = tableOf([['v'], [0.11], [0.12], [0.13], [0.19], [0.21], [0.27], [0.3], [0.34]])
     const bins = histogramBins(specOf('histogram', 'histogram', { options: { binRule: 'width', binWidth: 0.1 } as never }), table)
-    expect(bins.map((bin) => bin.label)).toEqual(['0.1 – 0.2', '0.2 – 0.3', '0.3 – 0.4'])
+    expect(bins.map((bin) => bin.label)).toEqual(['[0.1, 0.2]', '(0.2, 0.3]', '(0.3, 0.4]'])
   })
 
   it('shows a message without numbers', () => {
@@ -67,8 +71,8 @@ describe('pareto', () => {
 
   it('ranks histogram bins when there are only numbers', () => {
     const items = paretoItems(specOf('histogram', 'pareto'), scores)
-    expect(items.map((item) => item.value)).toEqual([21, 20, 20, 20, 19])
-    expect(items[0].label).toBe('80 – 100')
+    expect(items.map((item) => item.value)).toEqual([20, 20, 20, 20, 20])
+    expect(items[0].label).toBe('[0, 20]')
     expect(items[4].cumulative).toBeCloseTo(100, 10)
   })
 })

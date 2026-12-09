@@ -128,6 +128,11 @@ export interface BinOptions {
   rule: 'auto' | 'scott' | 'count' | 'width'
   count?: number
   width?: number
+  /**
+   * `left`: bins are [a, b), the last [a, b]. `right` (Excel's own): bins are
+   * (a, b], the first [a, b], so a value on an edge counts in the lower bin.
+   */
+  closed?: 'left' | 'right'
 }
 
 /** Hard cap so a tiny bin width on a wide range cannot ask for millions of bars. */
@@ -174,10 +179,12 @@ export function histogram(values: ReadonlyArray<number>, options: BinOptions = {
   }
 
   const counts = new Array<number>(bins).fill(0)
+  const right = options.closed === 'right'
   for (const value of data) {
-    // The small nudge keeps a value that sits on an edge (0.3 with width 0.1) from falling a bin short through float error.
-    const index = Math.min(bins - 1, Math.max(0, Math.floor((value - start) / width + 1e-9)))
-    counts[index] += 1
+    // The small nudge keeps a value that sits on an edge (0.3 with width 0.1) from falling a bin off through float error.
+    const position = (value - start) / width
+    const index = right ? Math.ceil(position - 1e-9) - 1 : Math.floor(position + 1e-9)
+    counts[Math.min(bins - 1, Math.max(0, index))] += 1
   }
   const edges = Array.from({ length: bins + 1 }, (_, i) => Number((start + i * width).toPrecision(12)))
   return { edges, counts, width }

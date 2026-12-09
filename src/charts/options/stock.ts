@@ -47,6 +47,19 @@ export function stockColumns(spec: ChartSpec, table: ChartTable): StockColumns |
     : { open: null, high: first, low: second, close: third, volume: fourth ?? null }
 }
 
+/** `[index, low, high, close]` per period with all three prices, for the high-low-close series. */
+export function hlcData(high: TableSeries, low: TableSeries, close: TableSeries, rows: number): number[][] {
+  const out: number[][] = []
+  for (let r = 0; r < rows; r++) {
+    const h = high.values[r]
+    const l = low.values[r]
+    const c = close.values[r]
+    if (h === null || l === null || c === null) continue
+    out.push([r, l, h, c])
+  }
+  return out
+}
+
 export function buildStock(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_ENV): ChartOption {
   const columns = stockColumns(spec, table)
   if (!columns || table.rowCount === 0) {
@@ -78,9 +91,10 @@ export function buildStock(spec: ChartSpec, table: ChartTable, env: Env = DEFAUL
   const priceAxis = valueAxis({ axis: spec.axes.y, format: close.format, maxAbs: maxAbsOf([high]), fit: true })
   const yAxes: Dict[] = [{ ...priceAxis, gridIndex: 0 }]
 
-  const series: SeriesOption[] = [{
+  const hlcColor = THEME.increase
+  const series: SeriesOption[] = open ? [{
     type: 'candlestick',
-    name: open ? 'Price' : 'High-low-close',
+    name: 'Price',
     data: candles,
     xAxisIndex: 0,
     yAxisIndex: 0,
@@ -90,7 +104,30 @@ export function buildStock(spec: ChartSpec, table: ChartTable, env: Env = DEFAUL
       color0: THEME.decrease,
       borderColor: THEME.increase,
       borderColor0: THEME.decrease,
-      borderWidth: open ? 1 : 2,
+      borderWidth: 1,
+    },
+  }] : [{
+    // High-low-close as Excel draws it: a high-low line per period with a tick to the right at the close.
+    type: 'custom',
+    name: 'High-low-close',
+    data: hlcData(high, low, close, table.rowCount),
+    xAxisIndex: 0,
+    yAxisIndex: 0,
+    encode: { x: 0, y: [1, 2, 3] },
+    renderItem: (_params: unknown, api: { value(i: number): number; coord(p: number[]): number[]; size(p: number[]): number[] }) => {
+      const x = api.value(0)
+      const top = api.coord([x, api.value(2)])
+      const bottom = api.coord([x, api.value(1)])
+      const closeAt = api.coord([x, api.value(3)])
+      const tick = Math.max(3, Math.min(7, api.size([1, 0])[0] * 0.3))
+      const style = { stroke: hlcColor, lineWidth: 1.5 }
+      return {
+        type: 'group',
+        children: [
+          { type: 'line', shape: { x1: top[0], y1: top[1], x2: bottom[0], y2: bottom[1] }, style },
+          { type: 'line', shape: { x1: closeAt[0], y1: closeAt[1], x2: closeAt[0] + tick, y2: closeAt[1] }, style },
+        ],
+      }
     },
   }]
 

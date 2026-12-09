@@ -6,7 +6,7 @@
 import type { ChartTable, TableSeries } from '../data'
 import { pointCount } from '../data'
 import { axisFormatter, formatValue } from '../format'
-import type { AxisSpec, ChartSpec, PaletteId, SeriesOverride } from '../model'
+import { type AxisSpec, type ChartSpec, DISPLAY_UNIT_FACTORS, DISPLAY_UNIT_LABELS, type PaletteId, type SeriesOverride } from '../model'
 
 export type Dict = Record<string, unknown>
 
@@ -46,18 +46,60 @@ export const PALETTE_LABELS: Record<PaletteId, string> = {
 /** One-hue ramp, light to dark, for magnitude (heatmaps) and ordered stages (funnels). */
 export const SEQUENTIAL = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e']
 
-export const THEME = {
-  surface: '#ffffff',
-  ink: '#191919',
-  inkSecondary: '#666666',
-  grid: '#e7e7e7',
-  axis: '#c2c2c2',
+export type ChartTheme = 'light' | 'dark'
+
+interface ThemeTokens {
+  mode: ChartTheme
+  surface: string
+  ink: string
+  inkSecondary: string
+  grid: string
+  axis: string
+  /** Hairline ring of a tooltip or popover. */
+  border: string
+  /** Hover band behind a category. */
+  wash: string
   /** Rise and fall: a warm/cool pair that stays distinct for colour-blind readers (ΔE 23 under protan). */
-  increase: '#257de0',
-  decrease: '#ec4647',
-  total: '#7d848f',
-  font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-} as const
+  increase: string
+  decrease: string
+  total: string
+  font: string
+}
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
+
+/** Chrome and ink per mode (the dataviz reference palette: light and dark are each selected, not flipped). */
+export const THEMES: Record<ChartTheme, ThemeTokens> = {
+  light: {
+    mode: 'light', surface: '#ffffff', ink: '#191919', inkSecondary: '#666666', grid: '#e7e7e7', axis: '#c2c2c2',
+    border: 'rgba(11,11,11,0.10)', wash: 'rgba(11,11,11,0.04)', increase: '#257de0', decrease: '#ec4647', total: '#7d848f', font: FONT,
+  },
+  dark: {
+    mode: 'dark', surface: '#191919', ink: '#efefef', inkSecondary: '#9c9c9c', grid: '#303030', axis: '#474747',
+    border: 'rgba(255,255,255,0.10)', wash: 'rgba(255,255,255,0.06)', increase: '#338ced', decrease: '#eb6263', total: '#8f96a1', font: FONT,
+  },
+}
+
+/**
+ * The tokens charts are built with. One object for the whole app, switched in
+ * place by `setChartTheme`, so every builder reads the current mode.
+ */
+export const THEME: ThemeTokens = { ...THEMES.light }
+
+/** Each light palette hue and its step for the dark surface (same hue, validated against #191919). */
+export const DARK_STEPS: Record<string, string> = {
+  '#257de0': '#338ced', '#f47230': '#e76624', '#00b894': '#00a888', '#f2a600': '#d28e05',
+  '#ee7fac': '#e24d8b', '#008a17': '#0aac23', '#6a4ce2': '#9887ef', '#ec4647': '#eb6263',
+}
+
+export function setChartTheme(mode: ChartTheme): void {
+  Object.assign(THEME, THEMES[mode])
+}
+
+/** A palette hue as drawn in the current mode. User-picked colours are kept as they are. */
+export function themed(color: string): string {
+  return THEME.mode === 'dark' ? DARK_STEPS[color.toLowerCase()] ?? color : color
+}
 
 /** Above this many points charts turn off animation and symbols and let ECharts sample. */
 export const LARGE_THRESHOLD = 5000
@@ -80,7 +122,8 @@ export function paletteColor(palette: PaletteId, index: number): string {
   const colors = PALETTES[palette] ?? PALETTES.default
   const base = colors[index % colors.length]
   const lap = Math.floor(index / colors.length) % 3
-  return lap === 0 ? base : lap === 1 ? mix(base, 255, 0.45) : mix(base, 0, 0.35)
+  const hue = themed(base)
+  return lap === 0 ? hue : lap === 1 ? mix(hue, 255, 0.45) : mix(hue, 0, 0.35)
 }
 
 export function seriesOverride(spec: ChartSpec, index: number): SeriesOverride {
@@ -127,6 +170,13 @@ export function resolveTitle(spec: ChartSpec, table: ChartTable): string {
 export interface Env {
   width: number
   height: number
+  /** Numbers of the ranges the spec refers to (custom error bars), read by the controller. */
+  refs?: Record<string, Array<number | null>>
+  /** Text of the title cell when the title is linked to one (`titleRef`). */
+  linkedTitle?: string
+  /** Map charts: region lookup of the loaded map, or why it could not load. */
+  regions?: ReadonlyMap<string, string>
+  mapError?: string
 }
 
 export const DEFAULT_ENV: Env = { width: 480, height: 300 }
@@ -211,8 +261,8 @@ export function tooltipBase(trigger: 'axis' | 'item'): Dict {
     trigger,
     // The chart is a small floating box: keep the tooltip inside it instead of clipping at its edge.
     confine: true,
-    backgroundColor: '#ffffff',
-    borderColor: 'rgba(11,11,11,0.10)',
+    backgroundColor: THEME.surface,
+    borderColor: THEME.border,
     borderWidth: 1,
     padding: [8, 10],
     textStyle: { color: THEME.ink, fontSize: 12, fontFamily: THEME.font },
@@ -230,8 +280,9 @@ export function gridOf(box: Frame['box']): Dict {
   return { ...box, outerBoundsMode: 'same', outerBoundsContain: 'all' }
 }
 
-const axisLabelStyle = { color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font }
-const axisNameStyle = { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font }
+// Functions, not constants: the theme can change between builds (dark mode).
+const axisLabelStyle = () => ({ color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font })
+const axisNameStyle = () => ({ color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font })
 
 export interface CategoryAxisInit {
   labels: string[]
@@ -259,28 +310,42 @@ export function shouldSlant(labels: ReadonlyArray<string>, room: number | undefi
 }
 
 export function categoryAxis({ labels, axis, vertical = false, boundaryGap = true, room }: CategoryAxisInit): Dict {
-  const slant = !vertical && shouldSlant(labels, room)
+  const slant = !vertical && axis.labelRotation === null && shouldSlant(labels, room)
+  const rotate = axis.labelRotation ?? (slant ? 35 : 0)
+  const ticks = axisTicks(axis)
   return {
     type: 'category',
     data: labels,
     boundaryGap,
-    inverse: vertical,
+    // Bars list top to bottom; "categories in reverse order" flips that, as in Excel.
+    inverse: vertical !== axis.reverse,
     name: axis.title || undefined,
     nameLocation: 'middle',
-    nameGap: vertical ? 12 : slant ? 12 : 30,
-    nameTextStyle: axisNameStyle,
+    nameGap: vertical ? 12 : rotate ? 12 : 30,
+    nameTextStyle: axisNameStyle(),
     axisLine: { lineStyle: { color: THEME.axis } },
-    axisTick: { show: false },
+    axisTick: { ...ticks.axisTick, alignWithLabel: true },
     // Labels that would collide are thinned by the axis rather than drawn on top of each other.
     axisLabel: {
-      ...axisLabelStyle,
+      ...axisLabelStyle(),
       hideOverlap: true,
-      interval: slant ? 0 : 'auto',
-      rotate: slant ? 35 : 0,
-      width: vertical ? 120 : slant ? 96 : undefined,
+      interval: rotate ? 0 : 'auto',
+      rotate,
+      width: vertical ? 120 : rotate ? 96 : undefined,
       overflow: 'truncate',
     },
     splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
+  }
+}
+
+/** Tick marks and minor gridlines of an axis (all off unless asked for). */
+export function axisTicks(axis: AxisSpec): Dict & { axisTick: Dict } {
+  const major = axis.majorTicks ?? 'none'
+  const minor = axis.minorTicks ?? 'none'
+  return {
+    axisTick: { show: major !== 'none', inside: major === 'in', length: major === 'cross' ? 8 : 4, lineStyle: { color: THEME.axis } },
+    minorTick: { show: minor !== 'none' || axis.minorGridlines === true, splitNumber: 5, length: minor === 'none' ? 0 : 3, lineStyle: { color: THEME.axis } },
+    minorSplitLine: { show: axis.minorGridlines === true, lineStyle: { color: THEME.grid, opacity: 0.6 } },
   }
 }
 
@@ -297,22 +362,29 @@ export interface ValueAxisInit {
 }
 
 export function valueAxis({ axis, format, maxAbs, horizontal = false, secondary = false, percent = false, fit = false }: ValueAxisInit): Dict {
-  const formatter = percent ? (value: number) => `${value}%` : axisFormatter(axis.format ?? format, maxAbs)
+  const factor = DISPLAY_UNIT_FACTORS[axis.displayUnits ?? 'none'] ?? 1
+  const base = percent ? (value: number) => `${value}%` : axisFormatter(axis.format ?? format, maxAbs / factor)
+  // Display units divide the labels only; the data keeps its own values.
+  const formatter = factor === 1 ? base : (value: number) => base(value / factor)
+  const unitLabel = factor === 1 ? '' : DISPLAY_UNIT_LABELS[axis.displayUnits]
+  const name = [axis.title, unitLabel && (axis.title ? `(${unitLabel})` : unitLabel)].filter(Boolean).join(' ')
   return {
     type: axis.log ? 'log' : 'value',
+    logBase: axis.log ? axis.logBase ?? 10 : undefined,
     // A log axis cannot start at zero or below; let it pick its own floor unless told otherwise.
     min: axis.min ?? (percent ? 0 : undefined),
     max: axis.max ?? (percent ? 100 : undefined),
+    inverse: axis.reverse === true || undefined,
     scale: fit,
-    name: axis.title || undefined,
+    name: name || undefined,
     nameLocation: 'middle',
     nameGap: horizontal ? 30 : 12,
     nameRotate: horizontal ? 0 : secondary ? -90 : 90,
-    nameTextStyle: axisNameStyle,
+    nameTextStyle: axisNameStyle(),
     position: secondary ? (horizontal ? 'top' : 'right') : undefined,
     axisLine: { show: false },
-    axisTick: { show: false },
-    axisLabel: { ...axisLabelStyle, hideOverlap: true, formatter },
+    ...axisTicks(axis),
+    axisLabel: { ...axisLabelStyle(), hideOverlap: true, formatter, rotate: axis.labelRotation ?? 0 },
     splitLine: { show: axis.gridlines, lineStyle: { color: THEME.grid } },
   }
 }

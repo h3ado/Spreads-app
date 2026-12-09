@@ -95,6 +95,19 @@ export function buildBoxplot(spec: ChartSpec, table: ChartTable, env: Env = DEFA
       maxAbs = Math.max(maxAbs, Math.abs(box.low), Math.abs(box.high), ...box.outliers.map(Math.abs))
       for (const value of box.outliers) points.push({ value: [i, value], itemStyle: { color: colorAt(i) } })
     })
+    // Excel marks the mean with an x inside the box. Grouped boxes sit off-centre, where a marker could not follow them.
+    if (spec.options.meanMarker !== false && !data.grouped) {
+      series.push({
+        type: 'scatter',
+        name: 'Mean',
+        data: boxes.flatMap((b, i) => (b ? [{ value: [i, b.mean], itemStyle: { color: colorAt(i) } }] : [])),
+        symbol: 'path://M1,0L5,4L9,0L10,1L6,5L10,9L9,10L5,6L1,10L0,9L4,5L0,1Z',
+        symbolSize: 8,
+        silent: true,
+        tooltip: { show: false },
+        z: 5,
+      })
+    }
     if (points.length) {
       series.push({
         type: 'scatter',

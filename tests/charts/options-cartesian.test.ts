@@ -170,9 +170,13 @@ describe('category labels', () => {
   it('thins dates instead of slanting them', () => {
     const rows = Array.from({ length: 24 }, (_, i) => [45000 + i * 30, i])
     const dated = tableOf([['Month', 'Value'], ...rows], {}, { 0: 'mmmm yyyy' })
-    const label = (axis(buildOption(specOf('line'), dated), 'xAxis').axisLabel as unknown as { rotate: number; interval: number | string })
+    const spec = specOf('line')
+    spec.axes.x = { ...spec.axes.x, kind: 'text' }
+    const label = (axis(buildOption(spec, dated), 'xAxis').axisLabel as unknown as { rotate: number; interval: number | string })
     expect(label.rotate).toBe(0)
     expect(label.interval).toBe('auto')
+    // By default dates get a time scale, which never slants.
+    expect(axis(buildOption(specOf('line'), dated), 'xAxis').type).toBe('time')
   })
 
   it('decides slanting from the room each label has', () => {

@@ -149,6 +149,17 @@ function draw(type: ChartType, subtype: string): ReactNode {
         <path key="t" d="M8 24 A14 14 0 0 1 36 24" fill="none" stroke="#cce3fd" strokeWidth={4} strokeLinecap="round" />,
         <path key="v" d="M8 24 A14 14 0 0 1 29 11.9" fill="none" stroke={A} strokeWidth={4} strokeLinecap="round" />,
       ]
+    case 'map': {
+      // A few shaded regions: a stylised continent block (world) or a grid of states (US).
+      const shades = ['#cce3fd', '#84b9f3', '#257de0', '#0f4a96', '#519ced', '#b6d5f8']
+      if (subtype === 'us') return shades.map((fill, i) => <rect key={i} x={6 + (i % 3) * 11} y={6 + Math.floor(i / 3) * 10} width={10} height={9} rx={1} fill={fill} />)
+      return [
+        <path key="a" d="M5 8 L14 6 L17 12 L12 20 L7 16 Z" fill={shades[2]} />,
+        <path key="b" d="M19 6 L30 5 L35 11 L28 14 L21 12 Z" fill={shades[1]} />,
+        <path key="c" d="M22 15 L29 16 L27 25 L21 23 Z" fill={shades[3]} />,
+        <path key="d" d="M31 18 L38 19 L37 24 L32 24 Z" fill={shades[4]} />,
+      ]
+    }
     default:
       return null
   }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildOption } from '../../src/charts/options'
 import { LARGE_THRESHOLD } from '../../src/charts/options/common'
-import { bubbleScale, trendEquation, trendLabel, xyData } from '../../src/charts/options/scatter'
+import { defaultTrendline, migrateSpec } from '../../src/charts/model'
+import { bubbleScale, xyData } from '../../src/charts/options/scatter'
+import { trendEquation } from '../../src/charts/trend'
 import { tableOptionsOf } from '../../src/charts/model'
 import { axis, emptyMessage, seriesOfType, specOf, tableOf } from './helpers'
 
@@ -59,26 +61,28 @@ describe('scatter charts', () => {
   })
 
   it('adds a regression line with its equation and R²', () => {
-    const option = buildOption(specOf('scatter', 'markers', { options: { trendline: true } as never }), xy)
+    const option = buildOption(specOf('scatter', 'markers', { series: { 1: { trendline: { ...defaultTrendline('linear'), showEquation: true, showR2: true } } } }), xy)
     expect(option.series.map((s) => s.type)).toEqual(['scatter', 'line'])
-    const trend = option.series[1] as unknown as { name: string; data: unknown[]; trend: { slope: number; intercept: number; r2: number; label: string } }
-    expect(trend.name).toBe('Weight trend')
-    expect(trend.trend.slope).toBeCloseTo(0.9, 12)
-    expect(trend.trend.intercept).toBeCloseTo(1.3, 12)
+    const trend = option.series[1] as unknown as { name: string; data: unknown[]; trend: { coefficients: number[]; r2: number; label: string } }
+    expect(trend.name).toBe('Linear (Weight)')
+    expect(trend.trend.coefficients[1]).toBeCloseTo(0.9, 12)
+    expect(trend.trend.coefficients[0]).toBeCloseTo(1.3, 12)
     expect(trend.trend.r2).toBeCloseTo(0.81, 12)
-    expect(trend.trend.label).toBe('y = 0.9x + 1.3   R² = 0.810')
+    expect(trend.trend.label).toBe('y = 0.9x + 1.3\nR² = 0.8100')
     // The line runs from the smallest to the largest X.
     const [x0, y0] = trend.data[0] as number[]
-    const [x1, y1] = trend.data[2] as number[]
+    const [x1, y1] = (trend.data[1] as { value: number[] }).value
     expect([x0, x1]).toEqual([1, 5])
     expect(y0).toBeCloseTo(2.2, 12)
     expect(y1).toBeCloseTo(5.8, 12)
   })
 
-  it('writes negative intercepts with a minus sign', () => {
-    expect(trendEquation({ slope: 2, intercept: -3.5, r2: 1, n: 3 })).toBe('y = 2x − 3.5')
-    expect(trendLabel({ slope: -0.123456, intercept: 1000, r2: 0.5, n: 3 })).toBe('y = -0.1235x + 1,000   R² = 0.500')
+  it('reads the old chart-wide trendline as a per-series one', () => {
+    const old = migrateSpec({ version: 1, type: 'scatter', source: { sheetId: 's', range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 } }, options: { trendline: true } })!
+    expect(old.series[0].trendline).toMatchObject({ type: 'linear', showEquation: true, showR2: true })
+    expect(trendEquation({ type: 'linear', coefficients: [-3.5, 2], r2: 1, n: 3, at: () => 0 })).toBe('y = 2x − 3.5')
   })
+
 
   it('draws large clouds in one pass', () => {
     const rows = Array.from({ length: LARGE_THRESHOLD + 10 }, (_, i) => [i * 1.5, (i * 7) % 13])
@@ -119,8 +123,8 @@ describe('bubble charts', () => {
     expect(data.series[1].points[0]).toEqual([1, 4, 5])
   })
 
-  it('ignores the trendline option', () => {
-    const option = buildOption(specOf('bubble', 'default', { options: { trendline: true } as never }), table)
+  it('ignores trendlines', () => {
+    const option = buildOption(specOf('bubble', 'default', { series: { 0: { trendline: defaultTrendline() } } }), table)
     expect(option.series).toHaveLength(1)
   })
 })

@@ -3,6 +3,7 @@ import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { CHART_COMPONENT_KEY, CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
+import { installSparklines } from './sparklines/install'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').ChartController
@@ -114,7 +115,11 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
     if (drawings.includes(`"componentKey":"${CHART_COMPONENT_KEY}"`)) void load()
   }))
 
+  // Sparklines are cell content, not drawings: their store and painter start with the grid.
+  const stopSparklines = installSparklines(engine)
+
   return () => {
+    stopSparklines()
     disposed = true
     controller?.dispose()
     controller = null

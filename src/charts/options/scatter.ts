@@ -2,17 +2,19 @@
 import { type ChartTable, looksLikeYears, type TableSeries } from '../data'
 import { formatGeneral, formatValue } from '../format'
 import type { ChartSpec } from '../model'
-import { linearRegression, type Regression } from '../stats'
 import {
   baseOption, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf, LARGE_THRESHOLD,
-  seriesColor, seriesName, type SeriesOption, THEME, tooltipBase, tooltipRow, valueAxis, valueFormat,
+  seriesColor, seriesName, seriesOverride, type SeriesOption, THEME, tooltipBase, tooltipRow, valueAxis, valueFormat,
   visibleSeries,
 } from './common'
+import { dashArray, errorBarData, errorBarSeries, labelPosition, labelText, markerSymbol, seriesLabelSpec, trendLayer } from './extras'
 
 export interface XYSeries {
   source: TableSeries
   /** `[x, y]` or, for bubbles, `[x, y, size]`. Rows missing X or Y are left out. */
   points: number[][]
+  /** Source row of each point, for per-point settings (which Excel keys by point index). */
+  rows: number[]
 }
 
 export interface XYData {
@@ -52,6 +54,7 @@ export function xyData(spec: ChartSpec, table: ChartTable): XYData {
     const y = rest[i]
     const size = bubble ? rest[i + 1] : undefined
     const points: number[][] = []
+    const rows: number[] = []
     for (let r = 0; r < table.rowCount; r++) {
       const px = x[r]
       const py = y.values[r]
@@ -61,21 +64,11 @@ export function xyData(spec: ChartSpec, table: ChartTable): XYData {
         if (ps === null || ps <= 0) continue
         points.push([px, py, ps])
       } else points.push([px, py])
+      rows.push(r)
     }
-    series.push({ source: y, points })
+    series.push({ source: y, points, rows })
   }
   return { xName, xFormat, series }
-}
-
-/** `y = 2.5x + 10`, with the coefficients rounded for reading. */
-export function trendEquation(fit: Regression): string {
-  const number = (value: number) => formatGeneral(Number(value.toPrecision(4)))
-  const sign = fit.intercept < 0 ? '−' : '+'
-  return `y = ${number(fit.slope)}x ${sign} ${number(Math.abs(fit.intercept))}`
-}
-
-export function trendLabel(fit: Regression): string {
-  return `${trendEquation(fit)}   R² = ${formatValue(fit.r2, '0.000')}`
 }
 
 /** Bubble diameters in pixels: area, not diameter, is proportional to the value. */
@@ -104,71 +97,84 @@ export function buildScatter(spec: ChartSpec, table: ChartTable, env: Env = DEFA
   const yFormat = valueFormat(spec, data.series[0].source)
 
   const series: SeriesOption[] = []
+  const overlays: SeriesOption[] = []
   const legendNames: string[] = []
-  data.series.forEach(({ source, points }) => {
+  data.series.forEach(({ source, points, rows }) => {
+    const override = seriesOverride(spec, source.index)
     const color = seriesColor(spec, source.index)
     const name = seriesName(spec, source)
-    legendNames.push(name)
+    if (!override.legendHidden) legendNames.push(name)
+    const label = seriesLabelSpec(spec, override)
+    const pointColors = override.points ?? {}
+    const pointsData = Object.keys(pointColors).length
+      ? points.map((p, i) => {
+        const c = pointColors[String(rows[i])]?.color
+        return c ? { value: p, itemStyle: { color: c } } : p
+      })
+      : points
+    const width = override.lineWidth ?? 2
     const marks: Dict = {
       name,
-      data: points,
-      symbol: 'circle',
+      data: pointsData,
+      symbol: markerSymbol(override.marker?.symbol),
       itemStyle: bubble
         // Overlapping bubbles stay readable: translucent fill, ring of surface.
         ? { color, opacity: 0.6, borderColor: THEME.surface, borderWidth: 1.5 }
         : { color, borderColor: THEME.surface, borderWidth: large ? 0 : 1 },
       emphasis: { focus: 'series', scale: 1.15 },
       label: {
-        show: spec.dataLabels && !large,
-        position: 'top',
+        show: !!label && !large,
+        position: labelPosition(label?.position ?? 'auto', 'point', false),
         color: THEME.inkSecondary,
         fontSize: 11,
-        formatter: (item: { value: number[] }) => formatValue(item.value[1], yFormat),
+        fontFamily: THEME.font,
+        formatter: (item: { value: number[]; dataIndex: number }) => (label
+          ? labelText(label, { value: item.value[1], category: formatValue(item.value[0], xFormat), series: name }, yFormat)
+          : ''),
       },
     }
     if (lines) {
-      series.push({ ...marks, type: 'line', symbolSize: 7, showSymbol: !large, lineStyle: { width: 2, color }, sampling: large ? 'lttb' : undefined })
+      series.push({
+        ...marks,
+        type: 'line',
+        symbolSize: override.marker?.size ?? 7,
+        showSymbol: !large && override.marker?.symbol !== 'none',
+        smooth: override.smooth ? 0.35 : undefined,
+        lineStyle: { width, color, type: dashArray(override.dash, width) },
+        sampling: large ? 'lttb' : undefined,
+      })
     } else {
       series.push({
         ...marks,
         type: 'scatter',
-        symbolSize: bubble ? (value: number[]) => scale(value[2]) : 9,
+        symbolSize: bubble ? (value: number[]) => scale(value[2]) : override.marker?.size ?? 9,
         // Tens of thousands of dots are drawn in one pass instead of one element each.
         large: large && !bubble,
         largeThreshold: LARGE_THRESHOLD,
       })
     }
 
-    if (spec.options.trendline && !bubble) {
-      const fit = linearRegression(points.map((p) => [p[0], p[1]] as const))
-      if (fit) {
-        let minX = Infinity
-        let maxX = -Infinity
-        for (const [px] of points) {
-          if (px < minX) minX = px
-          if (px > maxX) maxX = px
-        }
-        const at = (px: number) => [px, fit.slope * px + fit.intercept]
-        const label = trendLabel(fit)
-        legendNames.push(`${name} trend`)
-        series.push({
-          type: 'line',
-          name: `${name} trend`,
-          data: [at(minX), { value: at((minX + maxX) / 2), label: { show: true, formatter: label } }, at(maxX)],
-          // A fitted line is a model, not data: dashed, and it never takes the pointer.
-          lineStyle: { width: 1.5, type: [6, 4], color },
-          itemStyle: { color },
-          symbol: 'circle',
-          symbolSize: 0.01,
-          silent: true,
-          tooltip: { show: false },
-          label: { show: false, position: fit.slope >= 0 ? 'insideTopLeft' : 'insideTopRight', distance: 6, color: THEME.ink, fontSize: 11, fontFamily: THEME.font, backgroundColor: 'rgba(255,255,255,0.85)', padding: [2, 4], borderRadius: 3 },
-          // Kept on the series so tests and the editor can read the fit without redoing it.
-          trend: { slope: fit.slope, intercept: fit.intercept, r2: fit.r2, label },
-        })
+    if (override.trendline && !bubble) {
+      const layer = trendLayer(points.map((p) => [p[0], p[1]] as const), override.trendline, color, name)
+      if (layer) {
+        if (!override.legendHidden) legendNames.push(layer.name)
+        overlays.push(layer.series as SeriesOption)
       }
     }
+    const reader = env.refs ? (ref: string) => env.refs?.[ref] ?? null : undefined
+    for (const axisKey of ['y', 'x'] as const) {
+      const bars = override.errorBars?.[axisKey]
+      if (!bars) continue
+      // Custom amounts are listed per source row; keep the ones of the plotted points.
+      const pick = (ref: string) => {
+        const all = reader?.(ref)
+        return all ? rows.map((r) => all[r] ?? null) : null
+      }
+      const triples = errorBarData({ x: points.map((p) => p[0]), y: points.map((p) => p[1]) }, bars, axisKey, pick)
+      overlays.push(errorBarSeries(`${name} ${axisKey.toUpperCase()} error bars`, triples, bars, axisKey, { color: THEME.ink }) as SeriesOption)
+    }
   })
+  series.push(...overlays)
 
   let xMax = 0
   let yMax = 0

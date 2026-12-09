@@ -9,20 +9,26 @@
  * source ranges when rows and columns are inserted or deleted, and the
  * commands behind the menus and the editor.
  */
-import type { FUniver, ICommandInfo, IDisposable, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import type { FUniver, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import { SheetInterceptorService } from '@univerjs/preset-sheets-core'
 import { CommandType, ICommandService, IUniverInstanceService } from '@univerjs/presets'
 import type { ISheetFloatDom } from '@univerjs/preset-sheets-drawing'
 import {
   DrawingApplyType, IDrawingManagerService, InsertSheetDrawingCommand, ISheetDrawingService, RemoveSheetDrawingCommand,
   SetDrawingApplyMutation, SetSheetDrawingCommand,
 } from '@univerjs/preset-sheets-drawing'
-import { buildTable, type CellValue, type ChartTable, emptyTable } from './data'
+import { buildTable, type CellValue, type ChartTable, combineAreas, emptyTable, type RangeInput } from './data'
+import { formatValue } from './format'
 import {
   CHART_COMPONENT_KEY, type CellRange, type ChartSpec, type ChartType, changeType, createSpec, migrateSpec, tableOptionsOf,
 } from './model'
+import { type ChartTheme, setChartTheme } from './options/common'
+import { type ChartThemeSetting, resolveTheme } from './theme'
 import { guessTotals } from './options/waterfall'
+import { loadMap, mapState, type MapState, registerMapData } from './maps/load'
+import { guessMap, type MapId } from './maps/regions'
 import {
-  insertColumns, insertRows, moveColumns, moveRows, rangesIntersect, removeColumns, removeRows, sameRange,
+  insertColumns, insertRows, moveColumns, moveRows, parseSourceRef, rangesIntersect, removeColumns, removeRows, sameRange,
 } from './ranges'
 import { recommendChart } from './recommend'
 
@@ -31,6 +37,10 @@ export interface ChartData {
   table: ChartTable
   /** Set when the source cannot be read, e.g. its sheet was deleted. */
   error: string | null
+  /** Numbers of the other ranges the spec refers to (custom error bars), by reference text. */
+  refs?: Record<string, Array<number | null>>
+  /** Text of the linked title cell. */
+  linkedTitle?: string
 }
 
 export interface ChartRef {
@@ -39,6 +49,14 @@ export interface ChartRef {
   /** Sheet the chart floats on. */
   sheetId: string
   spec: ChartSpec
+}
+
+export interface PickedPoint {
+  chartId: string
+  /** Series name as drawn (overrides applied). */
+  seriesName: string
+  /** Index of the mark within its drawn series. */
+  dataIndex: number
 }
 
 export interface EditorState {
@@ -148,9 +166,86 @@ export class ChartController {
     this.disposables.push({ dispose: () => focus.unsubscribe() })
     window.addEventListener('keydown', this.onKeyDown, true)
     this.disposables.push({ dispose: () => window.removeEventListener('keydown', this.onKeyDown, true) })
+    // Cut and paste of a chart's data moves its source with it, in the same undo step.
+    if (injector.has(SheetInterceptorService)) {
+      this.disposables.push(injector.get(SheetInterceptorService).interceptCommand({ getMutations: (command) => this.followCutPaste(command) }))
+    }
+  }
+
+  // ---------------------------------------------------------------- theme
+
+  private theme: ChartThemeSetting = 'light'
+  private media: MediaQueryList | null = null
+  private readonly onMedia = () => this.applyTheme()
+
+  /**
+   * Light (the default, matching the grid), dark, or `system` to follow the
+   * operating system's `prefers-color-scheme`. Applies to every chart and the editor.
+   */
+  setTheme(theme: ChartThemeSetting): void {
+    this.theme = theme
+    this.media?.removeEventListener('change', this.onMedia)
+    this.media = theme === 'system' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+    this.media?.addEventListener('change', this.onMedia)
+    this.applyTheme()
+  }
+
+  getTheme = (): ChartThemeSetting => this.theme
+
+  /** The mode charts are drawn in now: `system` resolved against the OS setting. */
+  getAppliedTheme = (): ChartTheme => resolveTheme(this.theme, this.media?.matches ?? false)
+
+  private applyTheme(): void {
+    setChartTheme(this.getAppliedTheme())
+    for (const refs of this.index.values()) this.invalidate(refs.map((chart) => chart.id))
+    this.bump()
+  }
+
+  /** The chart-source half of a cut-paste (`sheet.command.move-range`) as drawing mutations with their undo. */
+  private followCutPaste(command: ICommandInfo): { redos: IMutationInfo[]; undos: IMutationInfo[] } {
+    const none = { redos: [], undos: [] }
+    if (command.id !== 'sheet.command.move-range') return none
+    const params = command.params as { fromRange?: CellRange; toRange?: CellRange; fromUnitId?: string; fromSubUnitId?: string; toSubUnitId?: string } | undefined
+    const workbook = this.api.getActiveWorkbook()
+    if (!params?.fromRange || !params.toRange || !workbook) return none
+    const unitId = params.fromUnitId ?? workbook.getId()
+    const fromSheet = params.fromSubUnitId ?? workbook.getActiveSheet().getSheetId()
+    const toSheet = params.toSubUnitId ?? fromSheet
+    const { fromRange, toRange } = params
+    const inside = (r: CellRange) => r.startRow >= fromRange.startRow && r.endRow <= fromRange.endRow && r.startColumn >= fromRange.startColumn && r.endColumn <= fromRange.endColumn
+    const dr = toRange.startRow - fromRange.startRow
+    const dc = toRange.startColumn - fromRange.startColumn
+    const moved = (r: CellRange): CellRange => ({ startRow: r.startRow + dr, endRow: r.endRow + dr, startColumn: r.startColumn + dc, endColumn: r.endColumn + dc })
+    const bySheet = new Map<string, ISheetFloatDom[]>()
+    for (const chart of this.charts(unitId)) {
+      const { source } = chart.spec
+      if (source.sheetId !== fromSheet || !inside(source.range)) continue
+      const drawing = this.drawing(chart)
+      if (!drawing) continue
+      const extras = chart.spec.extraRanges ?? []
+      const spec: ChartSpec = {
+        ...chart.spec,
+        source: { sheetId: toSheet, range: moved(source.range) },
+        // Further areas move only when the whole selection moved with the first one.
+        extraRanges: extras.every(inside) ? extras.map(moved) : extras,
+      }
+      const list = bySheet.get(chart.sheetId) ?? []
+      list.push({ ...drawing, data: payload(spec) })
+      bySheet.set(chart.sheetId, list)
+    }
+    const redos: IMutationInfo[] = []
+    const undos: IMutationInfo[] = []
+    for (const drawings of bySheet.values()) {
+      const { redo, undo, objects, unitId: unit, subUnitId } = this.drawingService.getBatchUpdateOp(drawings)
+      if (!redo || !undo) continue
+      redos.push({ id: SetDrawingApplyMutation.id, params: { unitId: unit, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE } })
+      undos.push({ id: SetDrawingApplyMutation.id, params: { unitId: unit, subUnitId, op: undo, objects, type: DrawingApplyType.UPDATE } })
+    }
+    return { redos, undos }
   }
 
   dispose(): void {
+    this.media?.removeEventListener('change', this.onMedia)
     if (this.frame) cancelAnimationFrame(this.frame)
     this.frame = 0
     this.closeEditor()
@@ -230,15 +325,10 @@ export class ChartController {
 
   // ------------------------------------------------------------------ data
 
-  /** Reads the source range into a tidy table. Hidden rows and columns are left out, as in Excel. */
-  private read(unitId: string, spec: ChartSpec): ChartData {
-    const workbook = this.workbook(unitId)
-    const sheet = workbook?.getSheetBySheetId(spec.source.sheetId)
-    if (!workbook || !sheet) return { table: emptyTable(), error: 'The sheet this chart reads from was deleted.' }
-
-    const range = clampRange(spec.source.range, sheet)
-    if (!range) return { table: emptyTable(), error: 'The source range is outside the sheet.' }
-    const styles = workbook.getStyles()
+  /** One source area as raw values. Hidden rows and columns are marked, as Excel leaves them out. */
+  private readArea(sheet: Worksheet, styles: ReturnType<Workbook['getStyles']>, area: CellRange): RangeInput | null {
+    const range = clampRange(area, sheet)
+    if (!range) return null
     const rows = range.endRow - range.startRow + 1
     const columns = range.endColumn - range.startColumn + 1
     const values: CellValue[][] = new Array(rows)
@@ -257,13 +347,80 @@ export class ChartController {
       }
       values[r] = line
     }
-    const table = buildTable({
+    return {
       values,
       hiddenRows,
       hiddenColumns,
       formatAt: (r, c) => styles.getStyleByCell(sheet.getCellRaw(range.startRow + r, range.startColumn + c))?.n?.pattern ?? null,
-    }, tableOptionsOf(spec))
-    return { table, error: null }
+    }
+  }
+
+  /** Cells a spec refers to besides its data: the linked title and custom error bar amounts. */
+  private references(spec: ChartSpec): string[] {
+    const refs = new Set<string>()
+    if (spec.titleRef) refs.add(spec.titleRef)
+    for (const override of Object.values(spec.series)) {
+      for (const bars of [override.errorBars?.x, override.errorBars?.y]) {
+        if (bars?.type === 'custom') {
+          if (bars.plus) refs.add(bars.plus)
+          if (bars.minus) refs.add(bars.minus)
+        }
+      }
+    }
+    return [...refs]
+  }
+
+  /** A `Sheet!A1:B9` reference (the chart's source sheet when it names none) as a sheet id and range. */
+  resolveRef(unitId: string, spec: ChartSpec, ref: string): { sheetId: string; range: CellRange } | null {
+    const parsed = parseSourceRef(ref)
+    if (!parsed) return null
+    const sheetId = parsed.sheet ? this.sheetIdByName(unitId, parsed.sheet) : spec.source.sheetId
+    return sheetId ? { sheetId, range: parsed.range } : null
+  }
+
+  private readRefs(unitId: string, spec: ChartSpec): { refs: Record<string, Array<number | null>>; title: string | undefined } {
+    const workbook = this.workbook(unitId)
+    const refs: Record<string, Array<number | null>> = {}
+    let title: string | undefined
+    for (const ref of this.references(spec)) {
+      const target = this.resolveRef(unitId, spec, ref)
+      const sheet = target && workbook?.getSheetBySheetId(target.sheetId)
+      if (!target || !sheet) {
+        if (ref === spec.titleRef) title = '#REF!'
+        continue
+      }
+      const { startRow, endRow, startColumn, endColumn } = target.range
+      const numbers: Array<number | null> = []
+      for (let r = startRow; r <= Math.min(endRow, startRow + 10_000); r++) {
+        for (let c = startColumn; c <= endColumn; c++) {
+          const v = sheet.getCellRaw(r, c)?.v
+          numbers.push(typeof v === 'number' && Number.isFinite(v) ? v : null)
+        }
+      }
+      refs[ref] = numbers
+      if (ref === spec.titleRef) {
+        const cell = sheet.getCellRaw(startRow, startColumn)
+        const style = workbook?.getStyles().getStyleByCell(cell)
+        const v = cell?.v
+        title = v === null || v === undefined ? '' : typeof v === 'number' ? formatValue(v, style?.n?.pattern ?? null) : String(v)
+      }
+    }
+    return { refs, title }
+  }
+
+  /** Reads the source range (and any further areas) into a tidy table. Hidden rows and columns are left out, as in Excel. */
+  private read(unitId: string, spec: ChartSpec): ChartData {
+    const workbook = this.workbook(unitId)
+    const sheet = workbook?.getSheetBySheetId(spec.source.sheetId)
+    if (!workbook || !sheet) return { table: emptyTable(), error: 'The sheet this chart reads from was deleted.' }
+    const styles = workbook.getStyles()
+    const main = this.readArea(sheet, styles, spec.source.range)
+    if (!main) return { table: emptyTable(), error: 'The source range is outside the sheet.' }
+    const extra = (spec.extraRanges ?? []).map((area) => this.readArea(sheet, styles, area)).filter((a): a is RangeInput => a !== null)
+    const { input } = combineAreas([main, ...extra])
+    const table = buildTable(input, tableOptionsOf(spec))
+    const { refs, title } = this.readRefs(unitId, spec)
+    return { table, error: null, refs, linkedTitle: title }
   }
 
   /**
@@ -273,7 +430,7 @@ export class ChartController {
    */
   getData(unitId: string, spec: ChartSpec | null): ChartData {
     if (!spec) return emptyData
-    const signature = JSON.stringify([unitId, spec.source, tableOptionsOf(spec)])
+    const signature = JSON.stringify([unitId, spec.source, spec.extraRanges, tableOptionsOf(spec), this.references(spec)])
     const cached = this.cache.get(spec.id)
     if (cached && cached.signature === signature) return cached
     const fresh: CachedData = { ...this.read(unitId, spec), signature }
@@ -397,17 +554,30 @@ export class ChartController {
     const sheetId = params.subUnitId
     if (!sheetId) return
     const sourced = charts.filter((chart) => chart.spec.source.sheetId === sheetId)
-    if (!sourced.length) return
+    if (!sourced.length && command.id !== 'sheet.mutation.set-range-values') return
 
     if (command.id === 'sheet.mutation.set-range-values') {
       const bounds = matrixBounds((command.params as { cellValue?: Record<string, Record<string, unknown>> }).cellValue)
-      // Only charts whose source touches the edited cells are redrawn.
-      if (bounds) this.invalidate(sourced.filter((chart) => rangesIntersect(chart.spec.source.range, bounds)).map((chart) => chart.id))
+      // Only charts whose source (or linked title, or error bar ranges) touches the edited cells are redrawn.
+      if (bounds) {
+        this.invalidate(charts.filter((chart) => this.touches(unitId, chart.spec, sheetId, bounds)).map((chart) => chart.id))
+      }
       return
     }
     if (STRUCTURE_MUTATIONS.has(command.id)) this.followStructure(command, unitId, sheetId, sourced)
     // Hiding, filtering, sorting and the like: anything else on the sheet may change what is visible.
     this.invalidate(sourced.map((chart) => chart.id))
+  }
+
+  private touches(unitId: string, spec: ChartSpec, sheetId: string, bounds: CellRange): boolean {
+    if (spec.source.sheetId === sheetId) {
+      if (rangesIntersect(spec.source.range, bounds)) return true
+      if ((spec.extraRanges ?? []).some((area) => rangesIntersect(area, bounds))) return true
+    }
+    return this.references(spec).some((ref) => {
+      const target = this.resolveRef(unitId, spec, ref)
+      return !!target && target.sheetId === sheetId && rangesIntersect(target.range, bounds)
+    })
   }
 
   /**
@@ -418,7 +588,18 @@ export class ChartController {
    */
   private followStructure(command: ICommandInfo, unitId: string, sheetId: string, charts: ChartRef[]): void {
     const params = command.params as { range?: CellRange; sourceRange?: CellRange; targetRange?: CellRange }
-    const updates: Array<{ chart: ChartRef; range: CellRange }> = []
+    const updates: Array<{ chart: ChartRef; range: CellRange; extra: CellRange[] }> = []
+    // Further areas of a multi-area source follow the same way (without the undo memory: a deleted area is dropped).
+    const shift = (area: CellRange): CellRange | null => {
+      const { range, sourceRange, targetRange } = params
+      if (command.id === 'sheet.mutation.insert-row' && range) return insertRows(area, range.startRow, range.endRow - range.startRow + 1)
+      if (command.id === 'sheet.mutation.insert-col' && range) return insertColumns(area, range.startColumn, range.endColumn - range.startColumn + 1)
+      if (command.id === 'sheet.mutation.remove-rows' && range) return removeRows(area, range.startRow, range.endRow - range.startRow + 1)
+      if (command.id === 'sheet.mutation.remove-col' && range) return removeColumns(area, range.startColumn, range.endColumn - range.startColumn + 1)
+      if (command.id === 'sheet.mutation.move-rows' && sourceRange && targetRange) return moveRows(area, sourceRange.startRow, sourceRange.endRow - sourceRange.startRow + 1, targetRange.startRow)
+      if (command.id === 'sheet.mutation.move-columns' && sourceRange && targetRange) return moveColumns(area, sourceRange.startColumn, sourceRange.endColumn - sourceRange.startColumn + 1, targetRange.startColumn)
+      return area
+    }
     for (const chart of charts) {
       const current = chart.spec.source.range
       let next: CellRange | null = current
@@ -443,10 +624,13 @@ export class ChartController {
       } else if (command.id === 'sheet.mutation.move-columns' && sourceRange && targetRange) {
         next = moveColumns(current, sourceRange.startColumn, sourceRange.endColumn - sourceRange.startColumn + 1, targetRange.startColumn)
       }
-      if (next && !sameRange(next, current)) updates.push({ chart, range: next })
+      const extras = chart.spec.extraRanges ?? []
+      const extra = extras.map(shift).filter((area): area is CellRange => area !== null)
+      const extraChanged = extra.length !== extras.length || extra.some((area, i) => !sameRange(area, extras[i]))
+      if ((next && !sameRange(next, current)) || extraChanged) updates.push({ chart, range: next ?? current, extra })
     }
-    for (const { chart, range } of updates) {
-      this.applySilently(chart, { ...chart.spec, source: { ...chart.spec.source, range } })
+    for (const { chart, range, extra } of updates) {
+      this.applySilently(chart, { ...chart.spec, source: { ...chart.spec.source, range }, extraRanges: extra })
     }
   }
 
@@ -506,18 +690,29 @@ export class ChartController {
     if (!fWorkbook || !fSheet || !active) return null
 
     let { startRow, endRow, startColumn, endColumn } = active.getRange()
-    if (startRow === endRow && startColumn === endColumn) {
+    // Ctrl-selected areas: the first is the source, the others are added to it as in Excel.
+    const areas = (fSheet.getSelection()?.getActiveRangeList() ?? []).map((r) => {
+      const { startRow: a, endRow: b, startColumn: c, endColumn: d } = r.getRange()
+      return { startRow: a, endRow: b, startColumn: c, endColumn: d }
+    })
+    const extraRanges = areas.length > 1 ? areas.slice(1) : []
+    if (extraRanges.length) ({ startRow, endRow, startColumn, endColumn } = areas[0])
+    if (!extraRanges.length && startRow === endRow && startColumn === endColumn) {
       const region = active.getDataRegion().getRange()
       ;({ startRow, endRow, startColumn, endColumn } = region)
     }
     const unitId = fWorkbook.getId()
     const sheetId = fSheet.getSheetId()
     const id = newId()
-    let spec = createSpec({ id, type: 'column', source: { sheetId, range: { startRow, endRow, startColumn, endColumn } } })
+    let spec = createSpec({ id, type: 'column', source: { sheetId, range: { startRow, endRow, startColumn, endColumn } }, extraRanges })
     const { table } = this.read(unitId, spec)
     const picked = choice ?? recommendChart(table)
     spec = changeType(spec, picked.type, picked.subtype)
-    if (spec.type === 'waterfall') spec.options.totals = guessTotals(table.categories)
+    if (spec.type === 'map' && !choice?.subtype) spec = { ...spec, subtype: guessMap(table.categories) }
+    if (spec.type === 'waterfall') {
+      spec.options.totals = guessTotals(table.categories)
+      spec.options.totalLabels = spec.options.totals.map((i) => table.categories[i])
+    }
 
     const position = this.placement(fSheet.getSheet(), { startRow, endRow, startColumn, endColumn })
     const result = fSheet.addFloatDomToPosition({
@@ -632,6 +827,38 @@ export class ChartController {
   // ---------------------------------------------------- selection & editor
 
   getSelectedId = (): string | null => this.selectedId
+
+  /**
+   * Outlines of a map chart's map. The first call starts loading them; charts
+   * redraw when they arrive. The same object is returned until that happens.
+   */
+  mapStateOf = (subtype: string): MapState | null => {
+    const id: MapId = subtype === 'us' ? 'us' : 'world'
+    const known = mapState(id)
+    if (known) return known
+    void loadMap(id).then(() => {
+      for (const refs of this.index.values()) this.invalidate(refs.filter((c) => c.spec.type === 'map').map((c) => c.id))
+      this.bump()
+    })
+    return null
+  }
+
+  /** Registers map outlines directly (custom GeoJSON, tests, console). */
+  registerMap(id: MapId, geojson: unknown): void {
+    registerMapData(id, geojson)
+    for (const refs of this.index.values()) this.invalidate(refs.filter((c) => c.spec.type === 'map').map((c) => c.id))
+    this.bump()
+  }
+
+  private picked: PickedPoint | null = null
+
+  /** The mark last clicked in a chart (the editor's Series tab follows it). */
+  getPickedPoint = (): PickedPoint | null => this.picked
+
+  pickPoint(chartId: string, seriesName: string, dataIndex: number): void {
+    this.picked = { chartId, seriesName, dataIndex }
+    this.bump()
+  }
 
   private setSelected(chartId: string | null): void {
     if (this.selectedId === chartId) return

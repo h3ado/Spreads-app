@@ -107,3 +107,26 @@
   margin: 4px 0;
   background: #e3e5e8;
 }
+
+/* Dark mode: the chart surface and its small menus (see controller.setTheme). */
+.sc-chart--dark {
+  background: #191919;
+  border-color: #3a3a3a;
+  color: #efefef;
+}
+
+.sc-chart--dark .sc-chart__toolbar,
+.sc-chart-menu--dark {
+  background: #232323;
+  border-color: #3a3a3a;
+}
+
+.sc-chart--dark .sc-chart__toolbar button,
+.sc-chart-menu--dark button {
+  color: #efefef;
+}
+
+.sc-chart--dark .sc-chart__toolbar button:hover,
+.sc-chart-menu--dark button:hover {
+  background: #303030;
+}

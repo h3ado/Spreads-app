@@ -65,6 +65,8 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   // Univer sizes the chart's box by the sheet zoom. The chart is laid out at its 100% size and
   // scaled to fit, so text and marks zoom with the cells instead of being squeezed into a small box.
   const zoom = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && unitId ? controller.zoomOf(unitId, chartId) : 1))
+  const mapInfo = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && spec?.type === 'map' ? controller.mapStateOf(spec.subtype) : null))
+  const theme = useSyncExternalStore(controller?.subscribeState ?? noop, () => controller?.getAppliedTheme() ?? 'light')
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   // Draw at the zoomed resolution so a chart at 200% is as sharp as one at 100%.
@@ -107,6 +109,19 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
     }
   }, [zoom])
 
+  // A click on a bar, point or slice picks it for the editor's Series tab.
+  useEffect(() => {
+    if (!controller || !chartId || !chart) return
+    const onClick = (params: { seriesName?: string; dataIndex?: number; componentType?: string }) => {
+      if (params.componentType !== 'series' || params.dataIndex === undefined) return
+      controller.pickPoint(chartId, params.seriesName ?? '', params.dataIndex)
+    }
+    chart.on('click', onClick)
+    return () => {
+      chart.off('click', onClick)
+    }
+  }, [controller, chartId, chart])
+
   // The controller needs the instance for "Download PNG".
   useEffect(() => {
     if (!controller || !chartId || !chart) return
@@ -126,10 +141,10 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
       ? emptyOption('This chart could not be read.')
       : chartData.error
         ? emptyOption(chartData.error)
-        : buildOption(spec, chartData.table, size)
+        : buildOption(spec, chartData.table, { ...size, refs: chartData.refs, linkedTitle: chartData.linkedTitle, regions: mapInfo?.regions, mapError: mapInfo?.error })
     // Replace the previous option on the same instance: no re-creation, no stale series left behind.
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
-  }, [chart, spec, chartData, size])
+  }, [chart, spec, chartData, size, theme, mapInfo])
 
   const openEditor = useCallback(() => {
     if (controller && chartId) {
@@ -143,7 +158,7 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   return (
     <div
       ref={frameRef}
-      className={`sc-chart${selected ? ' sc-chart--selected' : ''}`}
+      className={`sc-chart${selected ? ' sc-chart--selected' : ''}${theme === 'dark' ? ' sc-chart--dark' : ''}`}
       onDoubleClick={openEditor}
       // Univer forwards pointer events on the chart to the grid, where a right press opens the
       // cell menu. The chart has its own menu, so the right press stops here.
@@ -237,7 +252,7 @@ function ChartMenu({ controller, chartId, position, onClose }: ChartMenuProps) {
   return createPortal(
     <div
       ref={ref}
-      className="sc-chart-menu"
+      className={`sc-chart-menu${controller.getAppliedTheme() === 'dark' ? ' sc-chart-menu--dark' : ''}`}
       role="menu"
       style={{ left, top }}
       onKeyDown={onKeyDown}

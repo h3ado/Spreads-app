@@ -8,11 +8,13 @@ import { type KeyboardEvent, useCallback, useRef, useState, useSyncExternalStore
 import { getController } from '../current'
 import { type ChartSpec, subtypeLabel } from '../model'
 import { DataPanel, ElementsPanel, type PanelProps, StylePanel, TypePanel } from './panels'
+import { SeriesPanel } from './series'
 import './editor.css'
 
 const TABS = [
   { id: 'type', label: 'Type', Panel: TypePanel },
   { id: 'data', label: 'Data', Panel: DataPanel },
+  { id: 'series', label: 'Series', Panel: SeriesPanel },
   { id: 'elements', label: 'Elements', Panel: ElementsPanel },
   { id: 'style', label: 'Style', Panel: StylePanel },
 ] as const
@@ -20,6 +22,10 @@ const TABS = [
 type TabId = typeof TABS[number]['id']
 
 const noop = () => () => {}
+
+export function editorClass(controller: { getAppliedTheme(): string } | null): string {
+  return controller?.getAppliedTheme() === 'dark' ? 'sc-editor sc-editor--dark' : 'sc-editor'
+}
 
 export function ChartEditor() {
   const controller = getController()
@@ -36,7 +42,7 @@ export function ChartEditor() {
   }, [controller, chartId])
 
   if (!controller || !chart) {
-    return <div className="sc-editor"><p className="sc-editor__empty">Select a chart to edit it.</p></div>
+    return <div className={editorClass(controller)}><p className="sc-editor__empty">Select a chart to edit it.</p></div>
   }
 
   const { table, error } = controller.getData(chart.unitId, chart.spec)
@@ -71,7 +77,7 @@ export function ChartEditor() {
   }
 
   return (
-    <div className="sc-editor" onKeyDown={onKeyDown}>
+    <div className={editorClass(controller)} onKeyDown={onKeyDown}>
       <div className="sc-editor__summary">{subtypeLabel(chart.spec.type, chart.spec.subtype)}</div>
       <div ref={tabs} className="sc-tabs" role="tablist" aria-label="Chart settings" onKeyDown={onTabKey}>
         {TABS.map((entry) => (
