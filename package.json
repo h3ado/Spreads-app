@@ -37,6 +37,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "echarts": "^6.1.0",
     "exceljs": "^4.4.0",
+    "highs": "1.16.0",
     "jszip": "^3.10.2",
     "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
