@@ -1,0 +1,76 @@
+// @ts-check
+/**
+ * Checks market-data requests from the browser before anything reaches a provider.
+ * Only these shapes pass; everything else is a 400:
+ *
+ *   history: { symbol, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', interval: 0 | 1 | 2 }
+ *   quote:   { symbol }
+ *
+ * A symbol is a ticker of letters, digits and . - = ^ (at most 20), optionally behind a
+ * four-letter ISO market identifier and a colon (`XNAS:MSFT`), as STOCKHISTORY takes it.
+ * Ranges are capped so one cell cannot ask a provider for decades of daily bars.
+ */
+import { dayNumber } from './provider.mjs'
+
+export const MAX_MARKET_BODY_BYTES = 4096
+const SYMBOL = /^(?:[A-Z]{4}:)?[A-Z0-9^][A-Z0-9.\-=^]{0,19}$/
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+/** Longest span per interval, in days: 20 years daily, 50 weekly, 100 monthly. */
+export const MAX_SPAN_DAYS = /** @type {const} */ ([366 * 20, 366 * 50, 366 * 100])
+
+/**
+ * @typedef {{ ok: true, value: string } | { ok: false, message: string }} Check
+ * @typedef {{ ok: true, params: { symbol: string, start: string, end: string, interval: 0 | 1 | 2 } } | { ok: false, message: string }} HistoryCheck
+ */
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** @param {unknown} raw @returns {Check} */
+export function checkSymbol(raw) {
+  if (typeof raw !== 'string') return { ok: false, message: 'symbol must be text.' }
+  const symbol = raw.trim().toUpperCase()
+  if (!SYMBOL.test(symbol)) return { ok: false, message: 'Not a valid ticker symbol.' }
+  return { ok: true, value: symbol }
+}
+
+/** @param {unknown} raw @returns {Check} */
+export function checkDate(raw) {
+  if (typeof raw !== 'string') return { ok: false, message: 'Dates must be YYYY-MM-DD.' }
+  const match = DATE.exec(raw)
+  if (!match) return { ok: false, message: 'Dates must be YYYY-MM-DD.' }
+  const year = Number(match[1])
+  const day = dayNumber(raw)
+  if (year < 1900 || year > 2200 || !Number.isFinite(day) || new Date(day * 86_400_000).toISOString().slice(0, 10) !== raw) return { ok: false, message: 'Not a valid date.' }
+  return { ok: true, value: raw }
+}
+
+/** @param {unknown} body @returns {HistoryCheck} */
+export function validateHistoryRequest(body) {
+  if (!isObject(body)) return { ok: false, message: 'The request body must be a JSON object.' }
+  for (const key of Object.keys(body)) if (!['symbol', 'start', 'end', 'interval'].includes(key)) return { ok: false, message: `Field "${key}" is not accepted.` }
+  const symbol = checkSymbol(body.symbol)
+  if (!symbol.ok) return symbol
+  const start = checkDate(body.start)
+  if (!start.ok) return start
+  const end = checkDate(body.end ?? body.start)
+  if (!end.ok) return end
+  const interval = body.interval ?? 0
+  if (interval !== 0 && interval !== 1 && interval !== 2) return { ok: false, message: 'interval must be 0, 1 or 2.' }
+  if (start.value > end.value) return { ok: false, message: 'The start date is after the end date.' }
+  if (dayNumber(end.value) - dayNumber(start.value) > MAX_SPAN_DAYS[interval]) {
+    return { ok: false, message: `The date range is too long for this interval (at most ${Math.round(MAX_SPAN_DAYS[interval] / 366)} years).` }
+  }
+  return { ok: true, params: { symbol: symbol.value, start: start.value, end: end.value, interval } }
+}
+
+/** @param {unknown} body @returns {{ ok: true, params: { symbol: string } } | { ok: false, message: string }} */
+export function validateQuoteRequest(body) {
+  if (!isObject(body)) return { ok: false, message: 'The request body must be a JSON object.' }
+  for (const key of Object.keys(body)) if (key !== 'symbol') return { ok: false, message: `Field "${key}" is not accepted.` }
+  const symbol = checkSymbol(body.symbol)
+  return symbol.ok ? { ok: true, params: { symbol: symbol.value } } : symbol
+}
+
+/** Provider names are file names in server/market/providers/. @param {string} name */
+export const isProviderName = (name) => /^[a-z][a-z0-9-]{0,40}$/.test(name)

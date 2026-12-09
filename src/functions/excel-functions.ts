@@ -166,7 +166,6 @@ export const NOT_SUPPORTED: Record<string, string> = {
   RTD: 'Reads from a COM real-time data server installed on Windows.',
   CALL: 'Calls a procedure in a native DLL.',
   'REGISTER.ID': 'Registers a procedure in a native DLL.',
-  STOCKHISTORY: 'Needs a market-data provider. Planned for the finance phase of the roadmap, not faked here.',
   ENTITY: 'Creates a linked data type (entity) value; this app has no entity cell values.',
   FIELDVALUE: 'Reads a field of a linked data type (entity) value; this app has no entity cell values.',
   FORMATNUMBER: 'Returns a value carrying its own number format; cell values here cannot carry a format.',

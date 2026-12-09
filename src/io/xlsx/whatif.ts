@@ -15,7 +15,7 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  *   which Excel itself uses for its Watch Window.
  * - Pivot tables, slicers, external links, VBA (sparklines: sparklines.ts): imported as their values
  *   or left out, each with a report line; app pivots export as their values.
- * - =SQL() formulas (this app only) export as their current values.
+ * - =SQL() and =STOCKQUOTE() formulas (this app only) export as their current values.
  */
 
 const WHATIF_RESOURCE = 'SHEET_WHATIF_PLUGIN'
@@ -185,7 +185,7 @@ export function hasExternalReference(formula: string): boolean {
 
 /**
  * Formulas Excel could not take as they are, written as their current values instead:
- * =SQL() (this app's own function) and references to other workbooks (the links to
+ * =SQL() and =STOCKQUOTE() (this app's own functions) and references to other workbooks (the links to
  * those files are not part of the export, and a formula pointing at a missing link
  * makes Excel repair the file).
  */
@@ -193,6 +193,10 @@ export function formulaFilter(report: ExportContext['report']): (formula: string
   return (formula) => {
     if (/(^|[^A-Za-z0-9_.])SQL\s*\(/i.test(formula)) {
       report.approximated('Formulas', '=SQL() formulas were exported as their current values (Excel has no SQL function)')
+      return null
+    }
+    if (/(^|[^A-Za-z0-9_.])STOCKQUOTE\s*\(/i.test(formula)) {
+      report.approximated('Formulas', '=STOCKQUOTE() formulas were exported as their current values (Excel has no STOCKQUOTE function; it uses the Stocks data type)')
       return null
     }
     if (hasExternalReference(formula)) {

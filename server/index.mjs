@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * Production server: serves the built app from dist/ and the AI proxy on the same
- * origin (`npm run build && npm run serve`). Listens on 127.0.0.1 only unless HOST
+ * Production server: serves the built app from dist/, the AI proxy and the market-data
+ * proxy on the same origin (`npm run build && npm run serve`). Listens on 127.0.0.1 only unless HOST
  * is set, because the proxy spends the signed-in user's API credits.
  */
 import { createReadStream, existsSync, statSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAiProxy } from './ai-proxy.mjs'
 import { loadServerEnv } from './env.mjs'
+import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'dist')
@@ -33,7 +34,9 @@ const TYPES = {
 
 loadServerEnv(root)
 if (process.env.AI_FAKE) console.warn('[ai] AI_FAKE is ignored by the production server.')
-const proxy = createAiProxy({ extraHosts: process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim()).filter(Boolean) })
+const extraHosts = process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim()).filter(Boolean)
+const proxy = createAiProxy({ extraHosts })
+const market = createMarketProxy({ provider: providerFromEnv({ dev: false }), extraHosts })
 
 /** Maps a URL path to a file inside dist/ (the app shell for unknown paths), or null when it would leave dist/. @param {string} pathname */
 function fileFor(pathname) {
@@ -50,7 +53,7 @@ function fileFor(pathname) {
 }
 
 const server = createServer((req, res) => {
-  proxy.handle(req, res).then((handled) => {
+  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => {
     if (handled) return
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end()

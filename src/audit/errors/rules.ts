@@ -110,7 +110,7 @@ export function hasTwoDigitYear(text: string): boolean {
 }
 
 /** Numbers that are conventions rather than assumptions: nothing, one, a percentage base, months and days in a year. */
-const PLAIN_NUMBERS = new Set([0, 1, -1, 100, 12, 365])
+export const PLAIN_NUMBERS: ReadonlySet<number> = new Set([0, 1, -1, 100, 12, 365])
 
 /**
  * Arguments that are by convention written as a literal: digits to round to, a position in a
@@ -138,8 +138,11 @@ function literalArgument(name: string, index: number): boolean {
   return rule.some((position) => (position < 0 ? index >= -position : position === index))
 }
 
-/** Numeric literals in a formula that look like assumptions typed into it. Empty for text that does not parse. */
-export function hardCodedNumbers(formula: string): number[] {
+/**
+ * Numeric literals in a formula that look like assumptions typed into it. Empty for text that does not parse.
+ * `plain` is the allow-list of numbers that never count (the finance model check lets the user set it).
+ */
+export function hardCodedNumbers(formula: string, plain: ReadonlySet<number> = PLAIN_NUMBERS): number[] {
   let root: Node
   try {
     root = parseFormula(formula)
@@ -150,14 +153,14 @@ export function hardCodedNumbers(formula: string): number[] {
   const visit = (node: Node, exempt: boolean, sign: number) => {
     if (node.kind === 'number') {
       const value = sign * Number(node.text)
-      if (!exempt && !PLAIN_NUMBERS.has(value)) found.push(value)
+      if (!exempt && !plain.has(value)) found.push(value)
       return
     }
     if (node.kind === 'array') {
       if (exempt) return
       // Every number in an array constant; text inside it is skipped by the tokenizer.
       for (const token of tokenize(node.text.slice(1, -1))) {
-        if (token.kind === 'number' && !PLAIN_NUMBERS.has(Number(token.text))) found.push(Number(token.text))
+        if (token.kind === 'number' && !plain.has(Number(token.text))) found.push(Number(token.text))
       }
       return
     }
@@ -214,8 +217,13 @@ export interface Checker {
   checkAll(row: number, column: number): Issue[]
 }
 
+export interface CheckerOptions {
+  /** Numbers the hard-coded rule lets through; default PLAIN_NUMBERS. */
+  plainNumbers?: ReadonlySet<number>
+}
+
 /** A checker for one sheet. It remembers intermediate results, so make a new one after the sheet changes. */
-export function createChecker(sheet: RuleSheet, enabled: Record<RuleId, boolean>): Checker {
+export function createChecker(sheet: RuleSheet, enabled: Record<RuleId, boolean>, options: CheckerOptions = {}): Checker {
   const relative = new Map<string, string | null>()
   const relativeOf = (row: number, column: number): string | null => {
     if (row < 0 || column < 0 || row >= sheet.rowCount || column >= sheet.columnCount) return null
@@ -356,7 +364,7 @@ export function createChecker(sheet: RuleSheet, enabled: Record<RuleId, boolean>
 
     hardCoded(_row, _column, info) {
       if (!info.formula) return null
-      const numbers = hardCodedNumbers(info.formula)
+      const numbers = hardCodedNumbers(info.formula, options.plainNumbers)
       if (!numbers.length) return null
       const list = [...new Set(numbers)].slice(0, 5).join(', ')
       return { title: 'Hard-Coded Number in Formula', detail: `The formula contains the number${numbers.length > 1 ? 's' : ''} ${list} typed into it. In a model, inputs belong in their own cells so they can be seen and changed.` }

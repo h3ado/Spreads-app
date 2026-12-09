@@ -46,6 +46,7 @@ import {
   IFormulaRuntimeService,
 } from '@univerjs/engine-formula'
 import { type FormulaEntry, type GraphCell, type GraphRange, ReferenceGraph, type SpillEntry, type TraceResult } from './graph'
+import { circularCells, type ModelCheckRequest, type ModelCheckResult, readModelSheets, runModelCheck } from './model-check'
 
 export interface TraceRequest {
   unitId: string
@@ -101,6 +102,8 @@ export interface AuditEngine {
   /** Builds the index if it is stale and reports its size. */
   stats(request: { unitId: string }): Promise<GraphStats>
   evaluate(request: EvaluateRequest): Promise<EvalValue[]>
+  /** The finance model check over every formula in the graph (model-check.ts). */
+  modelCheck(request: ModelCheckRequest): Promise<ModelCheckResult>
 }
 
 interface AstNodeLike {
@@ -364,6 +367,13 @@ export function createAuditEngine(injector: Injector): AuditEngine {
     },
     async stats({ unitId }) {
       return { ...(await graphOf(unitId)).stats }
+    },
+    async modelCheck(request) {
+      const { graph } = await graphOf(request.unitId)
+      const started = performance.now()
+      const sheets = readModelSheets(injector, request.unitId, graph.entries, request.sheetIds)
+      const { findings, truncated } = runModelCheck(sheets, circularCells(injector, request.unitId), request)
+      return { findings, truncated, formulas: sheets.reduce((n, sheet) => n + sheet.formulas.length, 0), ms: performance.now() - started }
     },
     evaluate: ({ unitId, cell, expressions }) => service._executionQueue.run(async () => {
       try {
