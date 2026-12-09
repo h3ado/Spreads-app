@@ -156,6 +156,8 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
         barMaxWidth: customSpacing || hasErrorBars ? undefined : 24,
         barGap: customSpacing ? spacing.barGap : '12%',
         barCategoryGap: customSpacing ? spacing.barCategoryGap : undefined,
+        // On a date axis a column is one day wide; across months that is a hairline, so keep it readable.
+        barMinWidth: dateAxis ? 4 : undefined,
         itemStyle: { color, borderRadius: radius, borderColor: stack ? THEME.surface : undefined, borderWidth: stack ? 1 : 0 },
         large,
         label: labelConfig(horizontal ? 'bar' : 'column'),
