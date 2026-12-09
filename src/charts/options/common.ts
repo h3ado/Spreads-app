@@ -46,18 +46,60 @@ export const PALETTE_LABELS: Record<PaletteId, string> = {
 /** One-hue ramp, light to dark, for magnitude (heatmaps) and ordered stages (funnels). */
 export const SEQUENTIAL = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e']
 
-export const THEME = {
-  surface: '#ffffff',
-  ink: '#191919',
-  inkSecondary: '#666666',
-  grid: '#e7e7e7',
-  axis: '#c2c2c2',
+export type ChartTheme = 'light' | 'dark'
+
+interface ThemeTokens {
+  mode: ChartTheme
+  surface: string
+  ink: string
+  inkSecondary: string
+  grid: string
+  axis: string
+  /** Hairline ring of a tooltip or popover. */
+  border: string
+  /** Hover band behind a category. */
+  wash: string
   /** Rise and fall: a warm/cool pair that stays distinct for colour-blind readers (ΔE 23 under protan). */
-  increase: '#257de0',
-  decrease: '#ec4647',
-  total: '#7d848f',
-  font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-} as const
+  increase: string
+  decrease: string
+  total: string
+  font: string
+}
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
+
+/** Chrome and ink per mode (the dataviz reference palette: light and dark are each selected, not flipped). */
+export const THEMES: Record<ChartTheme, ThemeTokens> = {
+  light: {
+    mode: 'light', surface: '#ffffff', ink: '#191919', inkSecondary: '#666666', grid: '#e7e7e7', axis: '#c2c2c2',
+    border: 'rgba(11,11,11,0.10)', wash: 'rgba(11,11,11,0.04)', increase: '#257de0', decrease: '#ec4647', total: '#7d848f', font: FONT,
+  },
+  dark: {
+    mode: 'dark', surface: '#191919', ink: '#efefef', inkSecondary: '#9c9c9c', grid: '#303030', axis: '#474747',
+    border: 'rgba(255,255,255,0.10)', wash: 'rgba(255,255,255,0.06)', increase: '#338ced', decrease: '#eb6263', total: '#8f96a1', font: FONT,
+  },
+}
+
+/**
+ * The tokens charts are built with. One object for the whole app, switched in
+ * place by `setChartTheme`, so every builder reads the current mode.
+ */
+export const THEME: ThemeTokens = { ...THEMES.light }
+
+/** Each light palette hue and its step for the dark surface (same hue, validated against #191919). */
+export const DARK_STEPS: Record<string, string> = {
+  '#257de0': '#338ced', '#f47230': '#e76624', '#00b894': '#00a888', '#f2a600': '#d28e05',
+  '#ee7fac': '#e24d8b', '#008a17': '#0aac23', '#6a4ce2': '#9887ef', '#ec4647': '#eb6263',
+}
+
+export function setChartTheme(mode: ChartTheme): void {
+  Object.assign(THEME, THEMES[mode])
+}
+
+/** A palette hue as drawn in the current mode. User-picked colours are kept as they are. */
+export function themed(color: string): string {
+  return THEME.mode === 'dark' ? DARK_STEPS[color.toLowerCase()] ?? color : color
+}
 
 /** Above this many points charts turn off animation and symbols and let ECharts sample. */
 export const LARGE_THRESHOLD = 5000
@@ -80,7 +122,8 @@ export function paletteColor(palette: PaletteId, index: number): string {
   const colors = PALETTES[palette] ?? PALETTES.default
   const base = colors[index % colors.length]
   const lap = Math.floor(index / colors.length) % 3
-  return lap === 0 ? base : lap === 1 ? mix(base, 255, 0.45) : mix(base, 0, 0.35)
+  const hue = themed(base)
+  return lap === 0 ? hue : lap === 1 ? mix(hue, 255, 0.45) : mix(hue, 0, 0.35)
 }
 
 export function seriesOverride(spec: ChartSpec, index: number): SeriesOverride {
@@ -129,6 +172,8 @@ export interface Env {
   height: number
   /** Numbers of the ranges the spec refers to (custom error bars), read by the controller. */
   refs?: Record<string, Array<number | null>>
+  /** Text of the title cell when the title is linked to one (`titleRef`). */
+  linkedTitle?: string
 }
 
 export const DEFAULT_ENV: Env = { width: 480, height: 300 }
@@ -213,8 +258,8 @@ export function tooltipBase(trigger: 'axis' | 'item'): Dict {
     trigger,
     // The chart is a small floating box: keep the tooltip inside it instead of clipping at its edge.
     confine: true,
-    backgroundColor: '#ffffff',
-    borderColor: 'rgba(11,11,11,0.10)',
+    backgroundColor: THEME.surface,
+    borderColor: THEME.border,
     borderWidth: 1,
     padding: [8, 10],
     textStyle: { color: THEME.ink, fontSize: 12, fontFamily: THEME.font },

@@ -38,11 +38,25 @@ describe('pie and doughnut charts', () => {
     const slices = pieSlices(specOf('pie'), tableOf([['k', 'v'], ...rows]))
     expect(slices).toHaveLength(MAX_SLICES)
     expect(slices.slice(0, 7).map((slice) => slice.value)).toEqual([12, 11, 10, 9, 8, 7, 6])
-    expect(slices[7]).toEqual({ name: 'Other', value: 5 + 4 + 3 + 2 + 1, color: OTHER_COLOR })
+    expect(slices[7]).toEqual({ name: 'Other', value: 5 + 4 + 3 + 2 + 1, color: OTHER_COLOR, index: -1 })
     expect(new Set(slices.map((slice) => slice.color)).size).toBe(MAX_SLICES)
   })
 
   it('shows a message when nothing can be a share', () => {
     expect(emptyMessage(buildOption(specOf('pie'), tableOf([['k', 'v'], ['a', -1], ['b', 0]])))).toMatch(/positive/)
+  })
+})
+
+describe('pie per-point settings', () => {
+  it('colours and pulls out single slices, and labels from the series settings', () => {
+    const pie = tableOf([['Item', 'Value'], ['A', 30], ['B', 50], ['C', 20]])
+    const spec = specOf('pie', 'pie', { series: { 0: { points: { 1: { color: '#123456', explode: 20 } }, labels: true, label: { value: false, category: true, series: false, percent: true, position: 'auto', format: null } } } })
+    const option = buildOption(spec, pie)
+    const series = option.series[0] as unknown as { data: Array<{ itemStyle: { color: string }; selected?: boolean }>; selectedMode: string; selectedOffset: number; label: { formatter(item: { name: string; value: number }): string } }
+    expect(series.data[1]).toMatchObject({ itemStyle: { color: '#123456' }, selected: true })
+    expect(series.data[0].selected).toBeUndefined()
+    expect(series.selectedMode).toBe('multiple')
+    expect(series.selectedOffset).toBeGreaterThan(0)
+    expect(series.label.formatter({ name: 'B', value: 50 })).toBe('B, 50%')
   })
 })

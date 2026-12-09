@@ -28,9 +28,14 @@ export function histogramBins(spec: ChartSpec, table: ChartTable): Bin[] {
   const values = (source?.values ?? []).filter((value): value is number => value !== null)
   if (!values.length) return []
   const { binRule, binCount, binWidth } = spec.options
-  const { edges, counts, width } = histogram(values, { rule: binRule, count: binCount, width: binWidth })
+  const closed = spec.options.binClosed ?? 'right'
+  const { edges, counts, width } = histogram(values, { rule: binRule, count: binCount, width: binWidth, closed })
   const edge = edgeFormatter(width, spec.axes.x.format ?? source.format)
-  return counts.map((count, i) => ({ label: `${edge(edges[i])} – ${edge(edges[i + 1])}`, count, from: edges[i], to: edges[i + 1] }))
+  const last = counts.length - 1
+  // Interval notation as Excel writes it: [0, 20], (20, 40] … or, left-closed, [0, 20), … [80, 100].
+  const open = (i: number) => (closed === 'right' ? (i === 0 ? '[' : '(') : '[')
+  const shut = (i: number) => (closed === 'right' ? ']' : i === last ? ']' : ')')
+  return counts.map((count, i) => ({ label: `${open(i)}${edge(edges[i])}, ${edge(edges[i + 1])}${shut(i)}`, count, from: edges[i], to: edges[i + 1] }))
 }
 
 /**
@@ -111,7 +116,7 @@ export function buildHistogram(spec: ChartSpec, table: ChartTable, env: Env = DE
     grid: gridOf(box),
     tooltip: {
       ...tooltipBase('axis'),
-      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(11,11,11,0.04)' } },
+      axisPointer: { type: 'shadow', shadowStyle: { color: THEME.wash } },
       formatter: (input: Array<{ dataIndex: number }> | { dataIndex: number }) => {
         const i = (Array.isArray(input) ? input[0] : input)?.dataIndex
         if (i === undefined) return ''

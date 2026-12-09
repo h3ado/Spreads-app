@@ -7,7 +7,7 @@ import {
 } from '../model'
 import { comboKind } from '../options/cartesian'
 import { PALETTE_LABELS, PALETTES, seriesColor, visibleSeries } from '../options/common'
-import { guessTotals } from '../options/waterfall'
+import { guessTotals, totalIndexes } from '../options/waterfall'
 import { formatSourceRef, parseSourceRef } from '../ranges'
 import { Checkbox, ColorField, NUMBER_FORMATS, NumberField, Section, Select, Slider, TextField } from './fields'
 import { Thumbnail } from './thumbnails'
@@ -60,7 +60,8 @@ export function TypePanel({ chart, table, update }: PanelProps) {
     const next = changeType(current, type, subtype)
     // A waterfall with rows named "Total" starts with them drawn as totals.
     if (type === 'waterfall' && current.type !== 'waterfall' && !next.options.totals.length) {
-      return { ...next, options: { ...next.options, totals: guessTotals(table.categories) } }
+      const totals = guessTotals(table.categories)
+      return { ...next, options: { ...next.options, totals, totalLabels: totals.map((i) => table.categories[i]) } }
     }
     return next
   })
@@ -163,6 +164,7 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
   }
   if (spec.type === 'waterfall') {
     const shown = table.categories.slice(0, 60)
+    const current = totalIndexes(spec, table.categories)
     return (
       <Section title="Totals">
         <p className="sc-editor__note">Ticked columns are drawn from zero as totals instead of as a change.</p>
@@ -171,10 +173,12 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
             <Checkbox
               key={i}
               label={label || `Row ${i + 1}`}
-              checked={options.totals.includes(i)}
-              onChange={(checked) => update(withOptions({
-                totals: checked ? [...options.totals, i].sort((a, b) => a - b) : options.totals.filter((n) => n !== i),
-              }))}
+              checked={current.includes(i)}
+              onChange={(checked) => {
+                // Totals are stored by category name so they stay on their rows when rows are inserted.
+                const totals = checked ? [...current, i].sort((a, b) => a - b) : current.filter((n) => n !== i)
+                update(withOptions({ totals, totalLabels: totals.map((n) => table.categories[n]) }))
+              }}
             />
           ))}
         </div>

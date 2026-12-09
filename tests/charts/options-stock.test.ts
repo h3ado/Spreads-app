@@ -37,11 +37,18 @@ describe('stock charts', () => {
     expect(buildOption(specOf('stock', 'ohlc'), noVolume).series).toHaveLength(1)
   })
 
-  it('draws high-low-close bars with the body collapsed onto the close', () => {
+  it('draws high-low-close as high-low lines with a close tick', () => {
     const option = buildOption(specOf('stock', 'hlc'), prices)
-    const candles = option.series[0].data as number[][]
-    expect(candles[0]).toEqual([108, 108, 95, 110])
-    expect(candles[3]).toEqual([114, 114, 106, 115])
+    expect(option.series[0].type).toBe('custom')
+    const bars = option.series[0].data as number[][]
+    // [period, low, high, close]
+    expect(bars[0]).toEqual([0, 95, 110, 108])
+    const render = (option.series[0] as unknown as { renderItem(p: unknown, api: unknown): { children: Array<{ shape: Record<string, number> }> } }).renderItem
+    const api = { value: (i: number) => bars[0][i], coord: ([x, y]: number[]) => [x * 50, 200 - y], size: () => [50, 0] }
+    const [line, tick] = render(null, api).children
+    expect(line.shape).toEqual({ x1: 0, y1: 90, x2: 0, y2: 105 })
+    expect(tick.shape).toMatchObject({ x1: 0, y1: 92, y2: 92 })
+    expect(tick.shape.x2).toBeGreaterThan(0)
   })
 
   it('finds columns by header name in any order', () => {

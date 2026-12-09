@@ -31,14 +31,14 @@ describe('box and whisker charts', () => {
 
   it('plots outliers as points over their box', () => {
     const option = buildOption(specOf('boxplot'), columns)
-    const points = seriesOfType(option, 'scatter')
+    const points = seriesOfType(option, 'scatter').filter((s) => s.name !== 'Mean')
     expect(points).toHaveLength(1)
     expect((points[0].data as Array<{ value: number[] }>).map((point) => point.value)).toEqual([[1, 100]])
   })
 
   it('extends the whiskers instead when outliers are off', () => {
     const option = buildOption(specOf('boxplot', 'default', { options: { outliers: false } as never }), columns)
-    expect(seriesOfType(option, 'scatter')).toHaveLength(0)
+    expect(seriesOfType(option, 'scatter').filter((s) => s.name !== 'Mean')).toHaveLength(0)
     expect((seriesOfType(option, 'boxplot')[0].data as Box[])[1].value[4]).toBe(100)
   })
 
@@ -61,5 +61,15 @@ describe('box and whisker charts', () => {
 
   it('shows a message without numbers', () => {
     expect(emptyMessage(buildOption(specOf('boxplot'), tableOf([['a'], ['b']])))).toMatch(/at least one column/)
+  })
+})
+
+describe('box plot mean marker', () => {
+  it('marks the mean of each box with an x, unless turned off', () => {
+    const table = tableOf([['A', 'B'], [1, 10], [2, 20], [3, 30], [10, 40]])
+    const option = buildOption(specOf('boxplot'), table)
+    const mean = option.series.find((s) => s.name === 'Mean') as unknown as { data: Array<{ value: number[] }> }
+    expect(mean.data.map((d) => d.value)).toEqual([[0, 4], [1, 25]])
+    expect(buildOption(specOf('boxplot', 'default', { options: { meanMarker: false } as never }), table).series.some((s) => s.name === 'Mean')).toBe(false)
   })
 })

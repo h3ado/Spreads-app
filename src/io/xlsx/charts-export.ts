@@ -6,6 +6,7 @@ import { boxData } from '../../charts/options/boxplot'
 import { seriesColor, THEME } from '../../charts/options/common'
 import { histogramBins, paretoItems } from '../../charts/options/histogram'
 import { waterfall } from '../../charts/stats'
+import { totalIndexes } from '../../charts/options/waterfall'
 import { type ExportContext, type ExportSheet, quoteSheetName } from './context'
 import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
 import { placementForExport } from './drawings'
@@ -399,13 +400,13 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
   const layoutPr = (): string => {
     switch (spec.type) {
       case 'waterfall':
-        return spec.options.totals.length ? `<cx:layoutPr><cx:subtotals>${spec.options.totals.map((i) => `<cx:idx val="${i}"/>`).join('')}</cx:subtotals></cx:layoutPr>` : ''
+        return totalIndexes(spec, refs.table.categories).length ? `<cx:layoutPr><cx:subtotals>${totalIndexes(spec, refs.table.categories).map((i) => `<cx:idx val="${i}"/>`).join('')}</cx:subtotals></cx:layoutPr>` : ''
       case 'histogram': {
         if (aggregated) return '<cx:layoutPr><cx:aggregation/></cx:layoutPr>'
         const rule = spec.options.binRule
         const inner = rule === 'count' ? `<cx:binCount val="${spec.options.binCount}"/>` : rule === 'width' ? `<cx:binSize val="${spec.options.binWidth}"/>` : ''
         if (rule === 'scott') ctx.report.approximated(PART, `Chart "${name}": Scott's bin rule is exported as Excel's automatic bins`)
-        return `<cx:layoutPr><cx:binning intervalClosed="r">${inner}</cx:binning></cx:layoutPr>`
+        return `<cx:layoutPr><cx:binning intervalClosed="${spec.options.binClosed === 'left' ? 'l' : 'r'}">${inner}</cx:binning></cx:layoutPr>`
       }
       case 'boxplot':
         return `<cx:layoutPr><cx:visibility meanLine="0" meanMarker="1" nonoutliers="0" outliers="${spec.options.outliers ? 1 : 0}"/><cx:statistics quartileMethod="${spec.options.quartiles}"/></cx:layoutPr>`
@@ -426,7 +427,7 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
     let fill = ''
     let points = ''
     if (!minimal && spec.type === 'waterfall') {
-      points = waterfall(ref.values, spec.options.totals).map((step, k) => (step ? `<cx:dataPt idx="${k}">${solid(THEME[step.kind])}</cx:dataPt>` : '')).join('')
+      points = waterfall(ref.values, totalIndexes(spec, refs.table.categories)).map((step, k) => (step ? `<cx:dataPt idx="${k}">${solid(THEME[step.kind])}</cx:dataPt>` : '')).join('')
     } else if (!minimal && spec.type !== 'treemap' && spec.type !== 'sunburst') {
       fill = solid(seriesColor(spec, ref.index))
     }
@@ -582,7 +583,7 @@ export function classicStandIn(ctx: ExportContext, spec: ChartSpec, refs: DataRe
     }
     case 'waterfall': {
       fixed()
-      const steps = waterfall(first.values, spec.options.totals)
+      const steps = waterfall(first.values, totalIndexes(spec, refs.table.categories))
       const base: Array<number | null> = []
       const up: Array<number | null> = []
       const down: Array<number | null> = []

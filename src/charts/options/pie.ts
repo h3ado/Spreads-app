@@ -6,6 +6,7 @@ import {
   baseOption, type ChartOption, DEFAULT_ENV, emptyOption, type Env, frame, paletteColor, seriesName, THEME,
   tooltipBase, tooltipRow, tooltipTitle, valueFormat, visibleSeries,
 } from './common'
+import { labelText } from './extras'
 
 /** More slices than this are unreadable and run out of distinct colours: the smallest are folded together. */
 export const MAX_SLICES = 8
@@ -15,6 +16,10 @@ export interface Slice {
   name: string
   value: number
   color: string
+  /** Row of the source data; `-1` for the folded "Other" slice. */
+  index: number
+  /** Pulled out, % of the radius. */
+  explode?: number
 }
 
 /**
@@ -25,17 +30,24 @@ export interface Slice {
 export function pieSlices(spec: ChartSpec, table: ChartTable): Slice[] {
   const series = visibleSeries(spec, table)[0]
   if (!series) return []
+  const points = spec.series[String(series.index)]?.points ?? {}
   const items = series.values
-    .map((value, i) => ({ name: table.categories[i] || `Item ${i + 1}`, value: value ?? 0 }))
+    .map((value, i) => ({ name: table.categories[i] || `Item ${i + 1}`, value: value ?? 0, index: i }))
     .filter((item) => item.value > 0)
-  if (items.length <= MAX_SLICES) return items.map((item, i) => ({ ...item, color: paletteColor(spec.palette, i) }))
+  // A colour set on a slice (Excel's data point fill) wins over the palette slot.
+  const dress = (item: { name: string; value: number; index: number }, slot: number): Slice => ({
+    ...item,
+    color: points[String(item.index)]?.color ?? paletteColor(spec.palette, slot),
+    explode: points[String(item.index)]?.explode,
+  })
+  if (items.length <= MAX_SLICES) return items.map(dress)
 
   const keep = new Set([...items].sort((a, b) => b.value - a.value).slice(0, MAX_SLICES - 1))
   const kept = items.filter((item) => keep.has(item))
   const other = items.filter((item) => !keep.has(item)).reduce((sum, item) => sum + item.value, 0)
   return [
-    ...kept.map((item, i) => ({ ...item, color: paletteColor(spec.palette, i) })),
-    { name: 'Other', value: other, color: OTHER_COLOR },
+    ...kept.map(dress),
+    { name: 'Other', value: other, color: OTHER_COLOR, index: -1 },
   ]
 }
 
@@ -49,6 +61,13 @@ export function buildPie(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_
   const share = (value: number) => `${formatValue((value / total) * 100, '0.#')}%`
   const { title, legend, box } = frame(spec, table, slices.map((slice) => slice.name), true, env)
   const doughnut = spec.subtype === 'doughnut'
+  const override = spec.series[String(source.index)] ?? {}
+  const label = override.label ?? null
+  const showValues = override.labels ?? spec.dataLabels
+  const name = seriesName(spec, source)
+  // ECharts pulls all selected slices out by one distance: the largest explosion asked for, as pixels of the radius.
+  const explode = Math.max(0, ...slices.map((slice) => slice.explode ?? 0))
+  const radiusPx = (Math.min(env.width - box.left - box.right, env.height - box.top - box.bottom) / 2) * 0.76
   const outer = 76
   const inner = doughnut ? Math.round((outer * spec.options.holeSize) / 100) : 0
 
@@ -74,16 +93,22 @@ export function buildPie(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_
       itemStyle: { borderColor: THEME.surface, borderWidth: 2 },
       label: {
         show: true,
-        position: 'outside',
+        position: label?.position === 'center' ? 'inside' : label?.position === 'insideEnd' ? 'inside' : 'outside',
         color: THEME.inkSecondary,
         fontSize: 11,
         fontFamily: THEME.font,
-        formatter: (item: { name: string; value: number }) =>
-          (spec.dataLabels ? `${formatValue(item.value, format)} (${share(item.value)})` : share(item.value)),
+        formatter: (item: { name: string; value: number }) => {
+          if (label && showValues !== false) {
+            return labelText(label, { value: item.value, category: item.name, series: name, percent: (item.value / total) * 100 }, format)
+          }
+          return showValues ? `${formatValue(item.value, format)} (${share(item.value)})` : share(item.value)
+        },
       },
       labelLine: { length: 8, length2: 8, lineStyle: { color: THEME.axis } },
       emphasis: { scale: true, scaleSize: 4 },
-      data: slices.map((slice) => ({ name: slice.name, value: slice.value, itemStyle: { color: slice.color } })),
+      selectedMode: explode ? 'multiple' : false,
+      selectedOffset: Math.round((radiusPx * explode) / 100),
+      data: slices.map((slice) => ({ name: slice.name, value: slice.value, itemStyle: { color: slice.color }, selected: (slice.explode ?? 0) > 0 || undefined })),
     }],
   }
 }

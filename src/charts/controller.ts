@@ -517,7 +517,10 @@ export class ChartController {
     const { table } = this.read(unitId, spec)
     const picked = choice ?? recommendChart(table)
     spec = changeType(spec, picked.type, picked.subtype)
-    if (spec.type === 'waterfall') spec.options.totals = guessTotals(table.categories)
+    if (spec.type === 'waterfall') {
+      spec.options.totals = guessTotals(table.categories)
+      spec.options.totalLabels = spec.options.totals.map((i) => table.categories[i])
+    }
 
     const position = this.placement(fSheet.getSheet(), { startRow, endRow, startColumn, endColumn })
     const result = fSheet.addFloatDomToPosition({

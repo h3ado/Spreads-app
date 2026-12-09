@@ -322,7 +322,7 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
     tooltip: {
       ...tooltipBase('axis'),
       axisPointer: kinds.includes('column')
-        ? { type: 'shadow', shadowStyle: { color: 'rgba(11,11,11,0.04)' } }
+        ? { type: 'shadow', shadowStyle: { color: THEME.wash } }
         : { type: 'line', lineStyle: { color: THEME.axis, type: 'solid' } },
       formatter: (input: TooltipParam | TooltipParam[]) => {
         const items = (Array.isArray(input) ? input : [input]).filter((item) => item.seriesIndex < shown.length)

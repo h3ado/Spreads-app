@@ -470,6 +470,7 @@ async function chartExChart(input: FrameImport, doc: Document): Promise<ChartSpe
     const size = numAttr(child(binning, 'binSize'), 'val')
     if (count) { spec.options.binRule = 'count'; spec.options.binCount = count }
     else if (size) { spec.options.binRule = 'width'; spec.options.binWidth = size }
+    spec.options.binClosed = attr(binning, 'intervalClosed') === 'l' ? 'left' : 'right'
     if (child(binning, 'underflow') || child(binning, 'overflow')) ctx.report.approximated(PART, `Chart "${name}": histogram overflow/underflow bins are not drawn`)
   }
   if (type === 'boxplot') {

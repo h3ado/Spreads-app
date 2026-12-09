@@ -8,17 +8,28 @@ import {
   seriesName, type SeriesOption, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
 
-const COLORS: Record<WaterfallStep['kind'], string> = {
-  increase: THEME.increase,
-  decrease: THEME.decrease,
-  total: THEME.total,
-}
+/** Read at build time: the theme can change between builds. */
+const colorOf = (kind: WaterfallStep['kind']): string => (kind === 'increase' ? THEME.increase : kind === 'decrease' ? THEME.decrease : THEME.total)
 
 const LABELS: Record<WaterfallStep['kind'], string> = { increase: 'Increase', decrease: 'Decrease', total: 'Total' }
 
 /** Categories that read like totals ("Total", "Net income", "Closing balance") start out marked as totals. */
 export function guessTotals(categories: ReadonlyArray<string>): number[] {
   return categories.flatMap((label, i) => (/^(sub\s*|grand\s*)?total\b|^net\b|\b(ending|closing|opening|starting)\b/i.test(label.trim()) ? [i] : []))
+}
+
+/**
+ * Rows drawn as totals. Totals are kept by category name, so inserting or
+ * sorting rows does not move them onto other rows; charts from before that
+ * (and files that only give positions) fall back to row positions.
+ */
+export function totalIndexes(spec: ChartSpec, categories: ReadonlyArray<string>): number[] {
+  const labels = spec.options.totalLabels ?? []
+  if (labels.length) {
+    const wanted = new Set(labels)
+    return categories.flatMap((label, i) => (wanted.has(label) ? [i] : []))
+  }
+  return spec.options.totals
 }
 
 interface RenderApi {
@@ -31,7 +42,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
   const source = visibleSeries(spec, table)[0]
   if (!source || table.rowCount === 0) return emptyOption('A waterfall chart needs one column of numbers.')
 
-  const steps = waterfall(source.values, spec.options.totals)
+  const steps = waterfall(source.values, totalIndexes(spec, table.categories))
   const format = valueFormat(spec, source)
   const signed = (step: WaterfallStep) =>
     (step.kind === 'total' || step.value < 0 ? '' : '+') + formatValue(step.value, format)
@@ -47,7 +58,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
     name: seriesName(spec, source),
     // [category index, bar start, bar end, cell value]; both ends feed the axis range.
     data: steps.map((step, i) => (step
-      ? { value: [i, step.start, step.end, step.value], itemStyle: { color: COLORS[step.kind] }, kind: step.kind }
+      ? { value: [i, step.start, step.end, step.value], itemStyle: { color: colorOf(step.kind) }, kind: step.kind }
       : { value: [i, null, null, null] })),
     encode: { x: 0, y: [1, 2] },
     renderItem: (_params: unknown, api: RenderApi) => {
@@ -65,7 +76,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
       const children: Dict[] = [{
         type: 'rect',
         shape: { x: start[0] - width / 2, y: top, width, height, r: 2 },
-        style: { fill: step ? COLORS[step.kind] : THEME.total },
+        style: { fill: step ? colorOf(step.kind) : THEME.total },
       }]
       // A hairline carries each bar's level across to the next one.
       if (index < last && steps[index + 1]) {
@@ -99,7 +110,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
   }
 
   // Empty series whose only job is to put Increase / Decrease / Total in the legend.
-  const keys: SeriesOption[] = kinds.map((kind) => ({ type: 'bar', name: LABELS[kind], data: [], itemStyle: { color: COLORS[kind] } }))
+  const keys: SeriesOption[] = kinds.map((kind) => ({ type: 'bar', name: LABELS[kind], data: [], itemStyle: { color: colorOf(kind) } }))
 
   return {
     ...baseOption(table),
@@ -112,7 +123,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
         const step = steps[item.dataIndex]
         if (!step) return ''
         return tooltipTitle(table.categories[item.dataIndex] ?? '')
-          + tooltipRow(COLORS[step.kind], LABELS[step.kind], signed(step))
+          + tooltipRow(colorOf(step.kind), LABELS[step.kind], signed(step))
           + (step.kind === 'total' ? '' : tooltipRow(null, 'Running total', formatValue(step.end, format)))
       },
     },
