@@ -201,7 +201,7 @@ function Solver({ controller, context }: { controller: AnalysisController; conte
             setView('constraint')
           }}
         >
-          {constraints.map((constraint, i) => <option key={i} value={i}>{constraintText(constraint)}</option>)}
+          {constraints.map((constraint, i) => <option key={i} value={i} onClick={() => setSelected(i)}>{constraintText(constraint)}</option>)}
         </select>
         <div className="wi-side">
           <Button onClick={() => { setEditing({ index: null, constraint: { left: '', relation: '<=', right: '' } }); setView('constraint') }}>Add</Button>
