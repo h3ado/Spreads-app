@@ -1,6 +1,6 @@
 import type { FUniver, Injector } from '@univerjs/presets'
 import { warnOnce } from './log'
-
+import { installParseCache } from './parse-cache'
 
 /**
  * Recalculation speed-ups for the formula engine (docs/recalc-performance.md).
@@ -17,7 +17,7 @@ import { warnOnce } from './log'
 
 type Patch = (injector: Injector) => boolean
 
-const PATCHES: Array<[string, Patch]> = []
+const PATCHES: Array<[string, Patch]> = [['parse cache', installParseCache]]
 
 /** Installs every patch on the engine behind `univerAPI` (the thread that calculates). Safe to call more than once. */
 export function installRecalcPerf(univerAPI: FUniver): void {
