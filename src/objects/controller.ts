@@ -330,7 +330,7 @@ export class ObjectsController {
   }
 
   /** A linked picture of `formula`, or of the selection when none is given. */
-  insertLinkedPicture(formula?: string, box?: Box): string | null {
+  insertLinkedPicture(formula?: string, box?: Box | { left: number; top: number }): string | null {
     const fWorkbook = this.api.getActiveWorkbook()
     if (!fWorkbook) return null
     let source = formula
@@ -340,13 +340,12 @@ export class ObjectsController {
       source = `=${quoteSheetName(fWorkbook.getActiveSheet().getSheetName())}!${absolute(range)}`
     }
     const spec = createPicture(source, nextName('Picture', this.names(fWorkbook.getId())))
-    let place = box
-    if (!place) {
-      const layout = this.pictureLayout(fWorkbook.getId(), fWorkbook.getActiveSheet().getSheetId(), spec)
-      const size = layout ? { width: layout.width / 0.75, height: layout.height / 0.75 } : defaultSize(spec)
-      place = { ...this.defaultBox(spec), width: Math.max(20, size.width), height: Math.max(12, size.height) }
-    }
-    return this.insert(spec, place)
+    if (box && 'width' in box) return this.insert(spec, box)
+    // The size of the source range, as Excel's camera does.
+    const layout = this.pictureLayout(fWorkbook.getId(), fWorkbook.getActiveSheet().getSheetId(), spec)
+    const size = layout ? { width: layout.width / 0.75, height: layout.height / 0.75 } : defaultSize(spec)
+    const at = box ?? this.defaultBox(spec)
+    return this.insert(spec, { left: at.left, top: at.top, width: Math.max(20, size.width), height: Math.max(12, size.height) })
   }
 
   /**

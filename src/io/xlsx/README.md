@@ -20,6 +20,8 @@ the app.
 | `tables.ts` | tables (ListObjects) |
 | `filters.ts` | AutoFilter and sort state |
 | `drawings.ts`, `charts-import.ts`, `charts-export.ts` | pictures, chart anchors, charts and chartEx |
+| `shapes.ts` | shapes, text boxes, connectors, groups (read ungrouped), linked (camera) pictures |
+| `controls.ts` | form controls: VML shapes (shared with notes), ctrlProps, `<controls>`, a14 drawing shapes |
 | `outline.ts` | row/column groups |
 | `protection.ts` | sheet/workbook protection |
 | `print.ts` | print settings |
@@ -81,6 +83,9 @@ Ranges are `{ startRow, endRow, startColumn, endColumn, rangeType? }`, zero-base
   Pictures: `drawingType: 0, imageSourceType: 'URL', source: 'data:image/png;base64,...'`.
   Charts: `drawingType: 8, componentKey: 'sheet-chart', data: { spec: ChartSpec }`.
   Slicers: `componentKey: 'sheet-data-slicer'`.
+  Shapes, text boxes, form controls and linked pictures: `drawingType: 8, componentKey:
+  'sheet-object', data: { object: ObjectSpec }` (src/objects/model.ts); rotation is
+  `transform.angle`.
 - **Sheet protection** — `SHEET_WORKSHEET_PROTECTION_PLUGIN` keyed by *unit id*:
   `{ [unitId]: [{ permissionId, unitType: 2, unitId, subUnitId, viewState, editState }] }`;
   `SHEET_RANGE_PROTECTION_PLUGIN`: `{ [sheetId]: [{ ranges, permissionId, id, unitType:

@@ -100,12 +100,10 @@ export function installObjects(engine: { univer: Univer; univerAPI: FUniver }): 
       c.insertLinkedPicture(copied)
       return
     }
-    // At the active cell, the size of the source range.
+    // At the active cell, the size of the source range (one undo step).
     const left = skeleton.rowHeaderWidth + (range.startColumn > 0 ? skeleton.columnWidthAccumulation[range.startColumn - 1] : 0)
     const top = skeleton.columnHeaderHeight + (range.startRow > 0 ? skeleton.rowHeightAccumulation[range.startRow - 1] : 0)
-    const id = c.insertLinkedPicture(copied)
-    const box = id ? c.box(id) : null
-    if (id && box) c.setBox(id, { left, top })
+    c.insertLinkedPicture(copied, { left, top })
   }))
   const format = register('objects.format-panel', () => withController((c) => c.openPanel()))
 
