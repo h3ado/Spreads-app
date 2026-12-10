@@ -10,7 +10,9 @@ import { exportTables, importTables, prepareTables } from './tables'
 import { exportFilters, importFilters } from './filters'
 import { chartAnchor } from './charts-export'
 import { importChart } from './charts-import'
-import { exportDrawings, importDrawings, setChartExporter, setChartImporter } from './drawings'
+import { exportDrawings, importDrawings, setChartExporter, setChartImporter, setObjectExporter, setShapeImporter } from './drawings'
+import { importShape, objectAnchor } from './shapes'
+import { exportControls, importControls } from './controls'
 import { exportSheetFormat, importSheetFormat } from './layout'
 import { exportOutline, importOutline } from './outline'
 import { applyCellProtection, type CellProtection, exportProtection, importProtection } from './protection'
@@ -68,6 +70,8 @@ export interface XlsxExportOptions {
 
 setChartImporter(importChart)
 setChartExporter(chartAnchor)
+setShapeImporter(importShape)
+setObjectExporter(objectAnchor)
 
 /** One import step per part, run in this order after cells and styles. */
 type ImportStep = (ctx: ImportContext) => Promise<void> | void
@@ -84,6 +88,7 @@ const importSteps: ImportStep[] = [
   importTables,
   importFilters,
   importDrawings,
+  importControls,
   importOutline,
   importPrint,
   importWhatIf,
@@ -99,6 +104,8 @@ const exportSteps: ExportStep[] = [
   exportTables,
   exportFilters,
   exportDrawings,
+  // After comments and drawings: controls share the notes' VML part and add to the drawing part.
+  exportControls,
   exportOutline,
   exportProtection,
   exportPrint,

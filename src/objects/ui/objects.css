@@ -1,0 +1,205 @@
+.so-object {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+  font-size: 11px;
+  color: #000;
+  user-select: none;
+}
+.so-zoom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  transform-origin: 100% 100%;
+}
+.so-turn { position: absolute; inset: 0; }
+.so-shape {
+  position: absolute;
+  pointer-events: none;
+}
+.so-shape svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.so-rotate {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid #217346;
+  cursor: grab;
+  pointer-events: auto;
+}
+.so-text-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4px 7px;
+  border: 1px dashed #217346;
+  background: rgba(255, 255, 255, 0.85);
+  resize: none;
+  outline: none;
+  overflow: hidden;
+}
+
+/* form controls */
+.so-button {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #8a8a8a;
+  border-radius: 2px;
+  background: linear-gradient(#fafafa, #e8e8e8);
+  font: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.so-button:active { background: #dcdcdc; }
+.so-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 0 2px;
+  box-sizing: border-box;
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.so-box, .so-radio {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+  position: relative;
+}
+.so-radio { border-radius: 50%; }
+.so-box.so-checked::after {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 0.5px;
+  width: 3.5px;
+  height: 7.5px;
+  border: solid #000;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.so-box.so-mixed::after {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  background: #777;
+}
+.so-radio.so-checked::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: #000;
+}
+.so-label { overflow: hidden; text-overflow: ellipsis; }
+.so-group {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #a0a0a0;
+  pointer-events: none;
+}
+.so-group legend { padding: 0 3px; margin-left: 6px; font-size: 11px; }
+.so-text-label { width: 100%; height: 100%; display: flex; align-items: center; overflow: hidden; }
+.so-select {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+}
+.so-list {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+  overflow-y: auto;
+}
+.so-item { padding: 1px 4px; line-height: 14px; white-space: nowrap; cursor: default; }
+.so-item.so-chosen { background: #0078d7; color: #fff; }
+.so-spin, .so-scroll {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid #a0a0a0;
+  background: #f0f0f0;
+}
+.so-spin { flex-direction: column; }
+.so-spin button, .so-scroll button {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #c4c4c4;
+  background: #e6e6e6;
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+.so-scroll.so-v { flex-direction: column; }
+.so-scroll button { flex: none; width: 16px; }
+.so-scroll.so-v button { width: auto; height: 16px; }
+.so-scroll input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  accent-color: #7a7a7a;
+}
+.so-scroll.so-v input { writing-mode: vertical-lr; }
+
+/* linked pictures */
+.so-picture {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  box-sizing: border-box;
+}
+.so-picture.so-broken {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a00;
+  border: 1px dashed #a00;
+}
+
+/* format panel */
+.so-panel { padding: 4px 12px 16px; font-size: 12px; color: #1f1f1f; }
+.so-panel h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: #444; }
+.so-panel .so-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+.so-panel .so-row > label:first-child { width: 92px; flex: none; color: #555; }
+.so-panel input[type='text'], .so-panel input[type='number'], .so-panel select { flex: 1; min-width: 0; font: inherit; padding: 2px 4px; }
+.so-panel input[type='number'] { width: 64px; flex: none; }
+.so-panel input[type='color'] { width: 36px; height: 22px; padding: 0; border: 1px solid #bbb; }
+.so-panel .so-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.so-panel button { font: inherit; padding: 3px 8px; }
+.so-panel .so-hint { color: #777; font-size: 11px; margin: 4px 0; }
+.so-gallery { display: grid; grid-template-columns: repeat(6, 32px); gap: 4px; }
+.so-gallery button { width: 32px; height: 28px; padding: 2px; display: flex; align-items: center; justify-content: center; }

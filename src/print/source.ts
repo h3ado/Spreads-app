@@ -12,6 +12,7 @@ import { echarts } from '../charts/render/echarts'
 import { layoutSparkline } from '../charts/sparklines/layout'
 import { getSparklineService } from '../charts/sparklines/render'
 import { readCell } from './cells'
+import { isObjectDrawing, objectPicture } from '../objects/print'
 import type { PrintDrawing, SheetSource, SparkShapesPt } from './layout'
 import { liveMetrics } from './metrics'
 import { POINTS_PER_PIXEL } from './model'
@@ -93,6 +94,14 @@ export function sheetSource(injector: Injector | null, workbook: Workbook, works
         src = chartImage(unitId, placement.drawing, placement.width / POINTS_PER_PIXEL, placement.height / POINTS_PER_PIXEL)
       } else if (d.drawingType === 0 && typeof d.source === 'string' && d.source && d.imageSourceType !== 'UUID') {
         src = d.imageSourceType === 'BASE64' && !d.source.startsWith('data:') ? `data:image/png;base64,${d.source}` : d.source
+      } else if (isObjectDrawing(d)) {
+        // Shapes, form controls and linked pictures (src/objects), drawn as SVG with room for outlines.
+        const picture = objectPicture(injector, workbook, sheetId, placement.drawing, placement.width / POINTS_PER_PIXEL, placement.height / POINTS_PER_PIXEL)
+        if (picture) {
+          const bleed = picture.bleed * POINTS_PER_PIXEL
+          drawings.push({ id: placement.id, kind, x: placement.x - bleed, y: placement.y - bleed, width: placement.width + bleed * 2, height: placement.height + bleed * 2, src: picture.src })
+        }
+        continue
       }
       if (src) drawings.push({ id: placement.id, kind, x: placement.x, y: placement.y, width: placement.width, height: placement.height, src })
     }
