@@ -12,7 +12,9 @@ import { chain, distinctFormulas, lookups, sharedFormulas } from './workbooks'
  *
  * RECALC_BENCH_SIZE scales the formula count (default 50,000). RECALC_BENCH_ONLY=a,b,c,d
  * picks workbooks. RECALC_BENCH_STOCK=1 runs without the perf patches (src/functions/perf)
- * for a before/after comparison on the same build.
+ * for a before/after comparison on the same build; RECALC_BENCH_FAST=off leaves out the fast
+ * SUMIFS/XLOOKUP/… (src/functions/fast). RECALC_BENCH_FORMULAS sets (c)'s formula count and
+ * RECALC_BENCH_RUNS how many times each edit is timed (default 3).
  *
  * Each workbook is timed for: first load and calculation; one input edit feeding one
  * formula; one feeding about 1,000; a forced full recalculation. Each edit is the median of
@@ -23,6 +25,12 @@ import { chain, distinctFormulas, lookups, sharedFormulas } from './workbooks'
 const SIZE = Number(process.env.RECALC_BENCH_SIZE ?? 50_000)
 const ONLY = (process.env.RECALC_BENCH_ONLY ?? 'a,b,c,d').split(',')
 const STOCK = !!process.env.RECALC_BENCH_STOCK
+/** RECALC_BENCH_FAST=off registers Univer's own SUMIFS/XLOOKUP/… instead of src/functions/fast. */
+const FAST = process.env.RECALC_BENCH_FAST !== 'off'
+/** Times each edit is repeated (median); RECALC_BENCH_RUNS=1 for very slow stock runs. */
+const RUNS = Number(process.env.RECALC_BENCH_RUNS ?? 3)
+/** (c) only: number of formulas (default SIZE / 10). */
+const LOOKUP_FORMULAS = process.env.RECALC_BENCH_FORMULAS ? Number(process.env.RECALC_BENCH_FORMULAS) : undefined
 
 interface Row {
   workbook: string
@@ -51,7 +59,7 @@ afterEach(() => {
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 
-async function timeIt(run: () => Promise<void>, times = 3): Promise<number> {
+async function timeIt(run: () => Promise<void>, times = RUNS): Promise<number> {
   const out: number[] = []
   for (let i = 0; i < times; i++) {
     const started = performance.now()
@@ -67,7 +75,7 @@ async function bench(name: string, workbook: Partial<IWorkbookData>, formulas: n
   check?: (e: HeadlessEngine) => void
 }): Promise<void> {
   const started = performance.now()
-  engine = createHeadlessEngine({ workbook, perf: !STOCK })
+  engine = createHeadlessEngine({ workbook, perf: !STOCK, fast: FAST })
   const formula = engine.univerAPI.getFormula()
   await formula.onCalculationResultApplied(600_000)
   const load = performance.now() - started
@@ -83,14 +91,14 @@ async function bench(name: string, workbook: Partial<IWorkbookData>, formulas: n
   const full = await timeIt(async () => {
     formula.executeCalculation()
     await formula.onCalculationResultApplied(600_000)
-  }, 2)
+  }, Math.min(2, RUNS))
   edits.check?.(engine)
   const heap = heapMb()
   rows.push({ workbook: name, formulas, load, edit1, edit1000, full, heap })
   console.info(`[recalc] ${name}: load ${load.toFixed(0)} ms, 1-formula edit ${edit1.toFixed(0)} ms, ~1,000-formula edit ${edit1000.toFixed(0)} ms, full ${full.toFixed(0)} ms, heap ${heap} MB`)
 }
 
-describe.runIf(process.env.RECALC_BENCH)(`recalculation benchmark (${STOCK ? 'stock' : 'patched'})`, () => {
+describe.runIf(process.env.RECALC_BENCH)(`recalculation benchmark (${STOCK ? 'stock' : 'patched'}${FAST ? '' : ', stock lookups'})`, () => {
   it.runIf(ONLY.includes('a'))('(a) distinct formulas', async () => {
     const r = Math.round(SIZE / 1.1)
     // Row 40000's B feeds A40000 and, through G, every tenth row below it (~1,000 at 50k).
@@ -110,13 +118,13 @@ describe.runIf(process.env.RECALC_BENCH)(`recalculation benchmark (${STOCK ? 'st
   }, 900_000)
 
   it.runIf(ONLY.includes('c'))('(c) SUMIFS/XLOOKUP over a value sheet', async () => {
-    const formulas = Math.round(SIZE / 10)
+    const formulas = LOOKUP_FORMULAS ?? Math.round(SIZE / 10)
     await bench('(c) lookups', lookups(SIZE, formulas), formulas, {
       one: (i) => ['s1', 'B3', 10 + i],
       // Every formula reads Data!C, so one data edit feeds all of them (5,000 at the default size).
       thousand: (i) => ['data', 'C100', 5 + i],
     })
-  }, 900_000)
+  }, 3_600_000)
 
   it.runIf(ONLY.includes('d'))('(d) dependency chain', async () => {
     const length = Math.max(2000, Math.round(SIZE / 5))

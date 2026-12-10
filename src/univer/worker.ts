@@ -3,10 +3,12 @@ import coreEnUS from '@univerjs/preset-sheets-core/locales/en-US'
 import { UniverSheetsFilterWorkerPreset } from '@univerjs/preset-sheets-filter/worker'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { installAuditWorker } from '../audit/worker'
-import { customFunctions, installFormulaExtensions } from '../functions'
+import { formulaFunctions, installFormulaExtensions } from '../functions'
 import { installWhatIfWorker } from '../whatif/worker'
 
 // Formula engine instance that lives in a Web Worker.
+// VITE_FAST_LOOKUPS=off (dev server env) registers Univer's own SUMIFS/XLOOKUP/… instead of src/functions/fast.
+const customFunctions = formulaFunctions({ fast: import.meta.env.VITE_FAST_LOOKUPS !== 'off' })
 const { univerAPI } = createUniver({
   locale: LocaleType.EN_US,
   locales: { [LocaleType.EN_US]: mergeLocales(coreEnUS) },
