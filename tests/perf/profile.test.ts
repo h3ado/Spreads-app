@@ -10,6 +10,7 @@ import { chain, distinctFormulas, lookups, sharedFormulas } from './workbooks'
  *
  *   RECALC_PROFILE=a RECALC_PROFILE_OUT=/some/dir npx vitest run tests/perf/profile.test.ts --silent=false
  *
+ * RECALC_BENCH_STOCK=1 / RECALC_BENCH_FAST=off profile without the speed-ups, as in bench.test.ts.
  * RECALC_PROFILE picks the workbook (a, b, c, d as in bench.test.ts) and RECALC_PROFILE_PHASE
  * what to profile: `edit` (one input edit feeding one formula, default), `full` or `load`.
  * Writes a .cpuprofile (open in Chrome DevTools) and prints the top functions by self time
@@ -61,7 +62,7 @@ it.runIf(process.env.RECALC_PROFILE)('profiles one recalculation', async () => {
   await session.post('Profiler.enable')
   await session.post('Profiler.setSamplingInterval', { interval: 200 })
   if (phase === 'load') await session.post('Profiler.start')
-  const engine = createHeadlessEngine({ workbook, perf: !process.env.RECALC_BENCH_STOCK })
+  const engine = createHeadlessEngine({ workbook, perf: !process.env.RECALC_BENCH_STOCK, fast: process.env.RECALC_BENCH_FAST !== 'off' })
   const formula = engine.univerAPI.getFormula()
   await formula.onCalculationResultApplied(600_000)
   const sheet = engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!

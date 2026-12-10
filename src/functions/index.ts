@@ -7,6 +7,7 @@ import { Average } from './average'
 import { Db } from './db'
 import { Dollar } from './dollar'
 import { installEngineGuard } from './engine-guard'
+import { fastFunctions } from './fast'
 import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
 import { Gamma, TDist } from './gamma'
 import { Linest } from './linest'
@@ -85,7 +86,19 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [TDist, 'T.DIST'],
   [ValueToText, 'VALUETOTEXT'],
   [YearFrac, 'YEARFRAC'],
+  // Faster SUMIFS/COUNTIFS/…/XLOOKUP/MATCH/VLOOKUP over large ranges, same results (src/functions/fast).
+  ...fastFunctions,
 ]
+
+/**
+ * The functions to register on a thread. `fast: false` leaves out the fast lookup replacements
+ * (src/functions/fast), so the stock Univer versions calculate, for before/after comparisons.
+ */
+export function formulaFunctions({ fast = true }: { fast?: boolean } = {}): Array<[Ctor<BaseFunction>, IFunctionNames]> {
+  if (fast) return customFunctions
+  const replaced = new Set(fastFunctions.map(([ctor]) => ctor))
+  return customFunctions.filter(([ctor]) => !replaced.has(ctor))
+}
 
 /** Help text shown in formula autocomplete and the function picker (UI thread only). */
 export const customFunctionDescriptions: IFunctionInfo[] = [

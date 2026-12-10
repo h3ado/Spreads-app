@@ -4,7 +4,7 @@ import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import { ImageFormulaCellInterceptorController, UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import sheetsEnUS from '@univerjs/sheets/locale/en-US'
-import { customFunctions, installFormulaExtensions } from '../../src/functions'
+import { formulaFunctions, installFormulaExtensions } from '../../src/functions'
 import { readSpills } from '../../src/functions/spills'
 
 import '@univerjs/sheets/facade'
@@ -49,6 +49,8 @@ export interface HeadlessEngineOptions {
   extensions?: boolean
   /** Set to false to leave out the recalculation speed-ups (src/functions/perf), for before/after comparisons. */
   perf?: boolean
+  /** Set to false to register Univer's own SUMIFS/XLOOKUP/… instead of the fast versions (src/functions/fast). */
+  fast?: boolean
   workbook?: Partial<IWorkbookData>
 }
 
@@ -79,7 +81,7 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
     presets: [],
     plugins: [
       UniverSheetsPlugin,
-      [UniverFormulaEnginePlugin, { function: extensions ? customFunctions : [] }],
+      [UniverFormulaEnginePlugin, { function: extensions ? formulaFunctions({ fast: options.fast !== false }) : [] }],
       UniverSheetsFormulaPlugin,
     ],
   })

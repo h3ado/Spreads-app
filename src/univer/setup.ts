@@ -27,7 +27,7 @@ import { installAudit } from '../audit'
 import { installCharts } from '../charts'
 import { installData } from '../data'
 import { installFinance } from '../finance'
-import { customFunctionDescriptions, customFunctions, installFormulaExtensions } from '../functions'
+import { customFunctionDescriptions, formulaFunctions, installFormulaExtensions } from '../functions'
 import { installPrintSettings } from '../io/print-settings'
 import { installPrint } from '../print'
 import { installDataTools } from '../tools'
@@ -77,7 +77,7 @@ export function createSpreadsheet(container: HTMLElement) {
       UniverSheetsCorePreset({
         container,
         workerURL: formulaWorker,
-        formula: { function: customFunctions, description: customFunctionDescriptions },
+        formula: { function: formulaFunctions({ fast: import.meta.env.VITE_FAST_LOOKUPS !== 'off' }), description: customFunctionDescriptions },
       }),
       UniverSheetsConditionalFormattingPreset(),
       UniverSheetsDataValidationPreset(),

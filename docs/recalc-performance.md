@@ -7,12 +7,13 @@ Univer `@univerjs/engine-formula` 1.6.3.
 
 - Headless (the real engine, same plugins and extensions as the formula worker):
   `RECALC_BENCH=1 npx vitest run tests/perf/bench.test.ts --silent=false`.
-  `RECALC_BENCH_STOCK=1` runs without the speed-ups in `src/functions/perf/`;
+  `RECALC_BENCH_STOCK=1` runs without the speed-ups in `src/functions/perf/`, `RECALC_BENCH_FAST=off`
+  without the fast lookups in `src/functions/fast/`;
   `RECALC_BENCH_ONLY=a,b` picks workbooks; `RECALC_BENCH_SIZE` scales them.
 - Profile: `RECALC_PROFILE=a RECALC_PROFILE_PHASE=edit|full|load RECALC_PROFILE_OUT=<dir> npx vitest run tests/perf/profile.test.ts --silent=false`
   prints the top functions by self and inclusive time and writes a `.cpuprofile`.
 - Browser (formula worker + UI thread): start a dev server (`npx vite --port 5185 --strictPort`;
-  add `VITE_RECALC_PERF=off` to time the stock engine), then in the page's console:
+  add `VITE_RECALC_PERF=off` / `VITE_FAST_LOOKUPS=off` to time the stock engine), then in the page's console:
   `const { runBrowserBench } = await import('/tests/perf/browser-bench.ts'); await runBrowserBench('a')`.
   It replaces the open workbook.
 
@@ -25,7 +26,7 @@ Workbooks (`tests/perf/workbooks.ts`, seeded):
 | (c) | 50,000-row value sheet (200k cells); 5,000 formulas, half `SUMIFS` with two criteria, half `XLOOKUP`, over whole columns of it | 5,000 |
 | (d) | `=A{n-1}+1` chain | 9,999 |
 
-(c) is unchanged by the patch (its 5,000 formulas fit the stock cache); its run-to-run spread is
+(c) is unchanged by the parse-cache patch (its 5,000 formulas fit the stock cache; see "Fast lookups" for what did change it); its run-to-run spread is
 large (38-62 s for the many-formula edit, stock and patched alike) because another agent was
 using the machine during the later runs. Heap is `heapUsed` after a forced GC with the workbook loaded.
 
@@ -46,6 +47,7 @@ Times are medians in ms; headless times include applying the results to the work
 | (b) patched | 1,315 | **262** | – | **932** | 279 MB |
 | (c) stock | 42,188 | 294 | 38,250 | 41,942 | 169 MB |
 | (c) patched | 47,266 | 297 | 48,950 | 66,523 | 169 MB |
+| (c) fast lookups (2026-12-10) | **831** | 228 | **471** | **477** | 174 MB |
 | (d) stock | 379 | 153 | 159 | 354 | |
 | (d) patched | 333 | **56** | **63** | **186** | 143 MB |
 
@@ -136,6 +138,122 @@ ids in `STALE_TREES`. `VITE_RECALC_PERF=off` turns the speed-ups off in a dev bu
 - `tests/perf/install.test.ts`: installed limit, `perf: false`, and the fail-safe path.
 - Full suite, parity included (903 Excel cases, no known differences).
 
+## Fast lookups (SUMIFS, XLOOKUP and siblings), 2026-12-10
+
+`src/functions/fast/` replaces SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS, MINIFS, SUMIF, COUNTIF,
+AVERAGEIF, XLOOKUP, XMATCH, MATCH (so INDEX/MATCH), VLOOKUP and HLOOKUP with subclasses of
+Univer's own classes that change only how matching cells are found. Registered on both threads
+from `src/functions/index.ts`; `VITE_FAST_LOOKUPS=off` (dev server), `createHeadlessEngine({ fast: false })`
+(tests) and `RECALC_BENCH_FAST=off` (benchmark, profile) register the stock functions instead.
+
+### Where the time went (stock, (c), full recalculation, 49 s)
+
+From the CPU profile: 32 s inside the 2,500 SUMIFS (`getPairedRangeAndCriteriaResult`: for each
+formula and criterion, a comparison value object per row, `filterSameValueObjectResult` per row,
+`booleanObjectIntersection`, `pick`), 4.4 s inside the 2,500 XLOOKUP linear scans (`_isExactMatch`
+per row), 10.5 s garbage collection of those per-row objects. Reading the ranges was not the cost:
+the engine already builds each range array once per calculation (`toArrayValueObject`, 0.3 s).
+So the time was in the functions, not the dependency machinery.
+
+### Results
+
+Headless, (c), ms (medians; stock 200k runs timed once, `RECALC_BENCH_RUNS=1`):
+
+| (c) | formulas | load + calc | edit → 1 | edit → all formulas | full recalc | heap |
+|---|---|---|---|---|---|---|
+| 50k rows, stock | 5,000 | 48,149 | 287 | 48,343 | 50,770 | 169 MB |
+| 50k rows, fast | 5,000 | **831** | **228** | **471** | **477** | 174 MB |
+| 200k rows, stock | 5,000 | 196,195 | 1,115 | 198,133 | 189,807 | 240 MB |
+| 200k rows, fast | 5,000 | **2,005** | **831** | **1,517** | **1,863** | 244 MB |
+| 200k rows, fast | 20,000 (`RECALC_BENCH_SIZE=200000`) | 3,262 | 874 | 2,209 | 2,271 | 338 MB |
+
+About 100x on the many-formula edit and the full recalculation at both sizes. The stock run at
+`RECALC_BENCH_SIZE=200000` (20,000 formulas) was not timed: it would be about 4 x 196 s per step.
+What remains at 50k (~470 ms) is the engine building the four 50,000-row range arrays once per
+calculation (~250 ms, half of it parsing untyped text cells as possible numbers in
+`stringIsNumberPattern`), the per-edit preparation floor described above, and ~1 µs of work per
+formula. "Edit → 1" at 200k is mostly the first use of each 200,000-row range in a calculation.
+
+Browser (dev build, formula worker; applied / settled, ms), (c) at 50k:
+
+| | load + calc | edit → 1 | edit → all formulas | full recalc |
+|---|---|---|---|---|
+| stock (`VITE_FAST_LOOKUPS=off`) | 28,577 | 210 / 214 | 28,869 / 28,875 | 31,281 / 31,287 |
+| fast | 918 | 185 / 187 | 418 / 422 | 401 / 406 |
+
+The probe cell (D3) matched between the two; about 70x in the browser (the stock worker run is
+faster than headless stock, which includes more GC pressure from the test process).
+
+### How it works
+
+- **Freshness.** Every cache is a `WeakMap` keyed by the range *array object* the engine hands
+  out (`pass-cache.ts`). The engine caches one array per range per calculation and drops it when
+  the calculation ends, between iterations of a circular group and before the second pass over
+  spilled array formulas; arrays are never changed in place. So cached data is exactly as fresh as
+  the array the stock function would read; no invalidation logic of our own. An array is indexed
+  on its first use when it is a reference read through the engine cache (*IFS ranges), otherwise
+  on its second use in a calculation (`fastTuning.minSightings`), and only from 256 cells.
+- **\*IFS** (`range-values.ts`, `criteria.ts`, `aggregate.ts`, `ifs.ts`): each range is grouped by
+  distinct value (id per row, rows per value). Each criterion is decided once per *distinct value*
+  by Univer's own criteria test: SUMIF's `_handleSingleObject` runs the engine's
+  `valueObjectCompare` + `filterSameValueObjectResult` on an array we give it and hands the
+  true/false mask to a stand-in sum range that records it (`stock-match.ts`). So operators,
+  wildcards and `~`, numbers stored as text, blanks, dates, logical values and errors follow the
+  stock rules by construction. Plain equality criteria go through an equality index with the keys
+  of Univer's own (`getEqualityValueKeys`: case-folded text, rounded numbers, text read as a
+  number), each candidate confirmed by the stock test. Verdicts are cached per range and
+  criterion (64 MB budget per range). Several criteria are intersected starting from the one
+  with the fewest matching rows. SUM/COUNT/AVERAGE run on a numeric copy of the target range
+  with the stock rules (row-major order, first error among matched rows wins, overflow `#NUM!`);
+  MAX/MIN call the stock `max()`/`min()` on the matched cells.
+- **Lookups** (`lookup-index.ts`, `lookups.ts`): a value → positions index per lookup array
+  (rounded numbers, case-folded text, logical values); each candidate is confirmed, in order, by
+  the function's own stock comparison (`_isExactMatch` for XLOOKUP, the `orderSearch` rule for
+  MATCH, cell `=` for XMATCH/VLOOKUP/HLOOKUP). Each class overrides only the stock search method
+  (`_findPosition`, `_getResult`, `_handleSingleObject`, `equalSearch`), so argument handling,
+  array lookup values and errors stay Univer's.
+
+Left to the stock code (unchanged results, stock speed): criteria given as arrays or multi-cell
+ranges (array results), ranges of different shapes (`#VALUE!`, SUMIF's stretched sum range),
+non-reference ranges, computed (non-reference) arrays used once; approximate, binary and wildcard
+lookups; date lookup values; and for XMATCH/VLOOKUP/HLOOKUP, lookup values that compare equal to
+a blank cell there (blank, 0, "", FALSE).
+
+**A stock inconsistency, and which side the fast code takes.** Univer 1.6.3 answers `range = value`
+from a per-calculation inverted index once some earlier formula of the same calculation has
+scanned that column, and cell by cell before that. The two disagree in corners: a blank criterion
+cell against cells holding "" (the index counts them, cell by cell does not), numbers equal only
+after Univer's 12-digit rounding (cell by cell equal, index not), numbers stored as text in XMATCH
+(index equal to the number, cell by cell not). Stock results there depend on formula order. The
+fast functions always follow the cell-by-cell rules. Neither side is Excel in the blank-criterion
+case (Excel reads a blank criterion cell as 0).
+
+Engine internals used (re-check before upgrading Univer): `Sumif.prototype._handleSingleObject`
+and its `pick(mask)` call (self-checked at first use; if it misbehaves the fast *IFS stay off);
+`Xlookup._findPosition`/`_isExactMatch`, `Xmatch._getResult`, `Match._handleSingleObject`,
+`BaseFunction.equalSearch`; `ArrayValueObject.usesInvertedIndexCache`; and the per-calculation
+array cache described above.
+
+### Correctness checks
+
+- `tests/functions/fast/ifs.test.ts`, `lookups.test.ts`: random workbooks of awkward values
+  (numbers, numbers as text, mixed case, wildcard characters, "", blanks, logical values, errors,
+  dates) and 160-200 random formulas per seed over all thirteen functions (every match/search
+  mode, 2-D, whole-column, offset and mismatched ranges, criteria from cells), fast engine vs stock
+  engine cell by cell, then six rounds of random edits. Thresholds lowered so everything that can
+  take the fast path does (asserted). Both engines run with the inverted-index shortcut off so
+  the stock side is deterministic (see above).
+- `tests/functions/fast/semantics.test.ts`: named Excel cases (numeric text, case, wildcards,
+  `~`, "", "=", "<>", errors on matched rows only, first/last match…), each checked to take the
+  fast path and to equal stock; the unusual forms checked to fall through.
+- `tests/perf/lookup-equivalence.test.ts` (the stale-cache guard): a 3,000-row data sheet and 240
+  random formulas, fast vs unmodified stock engine, fourteen random steps per seed (data edits
+  changing types, criteria and lookup-value edits, rows inserted/deleted, a column cleared, many
+  rows set to one key, the sheet renamed), compared after every step, then against a full
+  recalculation. Made deliberately stale (cache keyed by shape instead of array identity) it fails
+  on the first data edit.
+- Full suite (2,417 tests), parity suite with no known differences.
+
 ## What's left, and would a fork be needed
 
 - The per-edit floor (~260 ms at 50,000 formulas, linear) is the engine re-preparing every
@@ -148,12 +266,7 @@ ids in `STALE_TREES`. `VITE_RECALC_PERF=off` turns the speed-ups off in a dev bu
   not enough for that; it would be in practice a fork of `engine-formula`, with a high risk of
   stale-dependency bugs. Not needed for the 1-second target at 50,000 formulas; worth it only if
   workbooks of several hundred thousand formulas matter.
-- Heavy aggregate functions ((c)): the cost is inside `SUMIFS`/`XLOOKUP`, not in scheduling.
-  A replacement `SUMIFS`/`COUNTIFS`/`AVERAGEIFS` that tests criteria on raw cell values (and
-  memoises the criterion mask per range and criterion within one calculation) and an exact-match
-  index for `XLOOKUP` per range per calculation would likely give 10x+ on (c). They are function
-  replacements like those already in `src/functions/` (no fork), but need careful Excel criteria
-  semantics (wildcards, operators, numbers stored as text, blanks, errors) and parity cases.
+- Heavy aggregate functions ((c)): done, see "Fast lookups" below (about 90x on (c)).
 - Full recalculation (~1.6 s at 50,000) is now mostly interpretation (~16 µs per formula, much of
   it creating reference and value objects); improving it is interpreter work inside the engine.
 - `SetArrayFormulaDataMutation` sends the whole spill map of the workbook after every calculation
