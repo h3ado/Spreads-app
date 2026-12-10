@@ -516,6 +516,104 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// 28-29: shapes, form controls and linked pictures (src/objects, src/io/xlsx/shapes.ts and controls.ts).
+{
+  const objects = await server.ssrLoadModule('/src/objects/model.ts')
+  const place = (sheetId, entries) => {
+    const d = {}
+    const o = []
+    for (const [id, spec, left, top, width, height, extra = {}] of entries) {
+      d[id] = { subUnitId: sheetId, drawingId: id, drawingType: 8, componentKey: 'sheet-object', allowTransform: true, data: { object: spec }, transform: { left, top, width, height, angle: 0 }, anchorType: spec.type === 'control' ? '0' : '1', ...extra }
+      o.push(id)
+    }
+    return { name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ [sheetId]: { data: d, order: o } }) }
+  }
+  const shape = (kind, name, patch = {}) => ({ ...objects.createShape(kind, name), ...patch })
+  const withText = (kind, name, value, patch = {}) => shape(kind, name, { text: { ...objects.createShape(kind, name).text, text: value }, ...patch })
+  const control = (kind, name, patch = {}) => ({ ...objects.createControl(kind, name), ...patch })
+  const col = (c) => 46 + c * 64
+  const row = (r) => 20 + r * 20
+  const controlCells = cells([
+    ['Fruit', null, null, null, null, null, null, 'Linked cells'],
+    ['Apple'],
+    ['Pear', null, null, null, null, null, null, 2],
+    ['Plum', null, null, null, null, null, null, 30, 3],
+    [null, null, null, null, null, null, null, 1],
+  ])
+  controlCells[1][7] = { v: 1, t: 3 } // TRUE
+  await write('28-shapes-controls.xlsx', {
+    sheetOrder: ['ob'],
+    sheets: {
+      ob: {
+        id: 'ob',
+        name: 'Objects',
+        defaultColumnWidth: 64,
+        defaultRowHeight: 20,
+        cellData: controlCells,
+      },
+    },
+    resources: [place('ob', [
+      ['rr', withText('roundRect', 'Rounded Rectangle 1', 'Rounded, shadow', { shadow: true }), col(2), row(1), 150, 70],
+      ['el', withText('ellipse', 'Oval 1', 'Oval', { fill: '#70ad47', line: '#507e32' }), col(5), row(1), 110, 70],
+      ['tri', shape('triangle', 'Triangle 1', { fill: '#ffc000', line: '#bc8c00' }), col(2), row(6), 80, 70],
+      ['ra', withText('rightArrow', 'Right Arrow 1', 'Go'), col(4), row(6), 110, 50],
+      ['st', shape('star5', 'Star 1', { fill: '#ed7d31', line: '#ae5a21' }), col(6), row(6), 70, 70, { transform: { left: col(6), top: row(6), width: 70, height: 70, angle: 20 } }],
+      ['co', withText('callout', 'Callout 1', 'A callout'), col(8), row(1), 120, 50],
+      ['tb', withText('textbox', 'TextBox 1', 'A text box with two lines\nof text'), col(8), row(6), 170, 50],
+      ['ln', shape('line', 'Straight Connector 1', { lineWidth: 1.5, dash: 'dash' }), col(2), row(11), 150, 30],
+      ['ar', shape('arrow', 'Straight Arrow Connector 1', { lineWidth: 2 }), col(5), row(11), 150, 40],
+      ['eb', shape('elbow', 'Elbow Connector 1', { lineWidth: 1.5 }), col(8), row(11), 130, 50],
+      ['cb', control('checkbox', 'Check Box 1', { label: 'Show totals', linkedCell: '$H$2', checked: 'checked' }), col(0), row(15), 110, 20],
+      ['dd', control('dropdown', 'Drop Down 1', { inputRange: '$A$2:$A$4', linkedCell: '$H$3', value: 2 }), col(0), row(17), 120, 20],
+      ['sb', control('scrollbar', 'Scroll Bar 1', { linkedCell: '$H$4', min: 0, max: 100, step: 1, page: 10, value: 30, horizontal: true }), col(0), row(19), 160, 18],
+      ['gb', control('groupbox', 'Group Box 1', { label: 'Size' }), col(4), row(15), 150, 90],
+      ['o1', control('option', 'Option Button 1', { label: 'Small', linkedCell: '$H$5' }), col(4) + 10, row(16), 110, 20],
+      ['o2', control('option', 'Option Button 2', { label: 'Large' }), col(4) + 10, row(18), 110, 20],
+      ['bt', control('button', 'Button 1', { label: 'Run', macro: 'Recalculate' }), col(7), row(15), 90, 30],
+      ['sp', control('spinner', 'Spinner 1', { linkedCell: '$I$4', min: 0, max: 10, value: 3 }), col(7), row(18), 20, 34],
+    ])],
+  }, [
+    'Opens without a repair prompt. Shapes on the Objects sheet: a blue rounded rectangle with a shadow and the text "Rounded, shadow"; a green oval "Oval"; a yellow triangle; a blue right arrow "Go"; an orange star turned 20 degrees; a blue rectangular callout "A callout" with its tail pointing down-left; a text box with two lines of black text.',
+    'Row 12: a dashed blue line, a blue arrow (arrow head at the bottom-right end) and an elbow connector with an arrow head.',
+    'Click a shape: Format > Shape Fill/Outline show the same colours; the line weights are 1.5, 2 and 1.5 pt.',
+    'Form controls (Developer tab, right-click > Format Control > Control): Check Box "Show totals" ticked, cell link $H$2 (H2 TRUE); Combo box with input range $A$2:$A$4, cell link $H$3, showing "Pear"; horizontal Scroll Bar 0-100, step 1, page 10, cell link $H$4 at 30; Spin button 0-10 linked to $I$4.',
+    'Group box "Size" around two option buttons "Small" and "Large", both with cell link $H$5; "Small" is selected (H5 = 1). Clicking "Large" puts 2 in H5.',
+    'Button "Run": right-click > Assign Macro shows "Recalculate" (Excel cannot find it; that is expected).',
+    'Clicking the check box toggles H2 between TRUE and FALSE; moving the scroll bar changes H4.',
+  ])
+
+  await write('29-linked-picture.xlsx', {
+    sheetOrder: ['src', 'pic'],
+    sheets: {
+      src: {
+        id: 'src',
+        name: 'Source',
+        defaultColumnWidth: 64,
+        defaultRowHeight: 20,
+        cellData: cells([['Region', 'Sales'], ['North', 120], ['South', 95], ['East', 140]]),
+      },
+      pic: { id: 'pic', name: 'Report', defaultColumnWidth: 64, defaultRowHeight: 20, cellData: cells([['Linked picture of Source!A1:B4 (below) and of C1:D2 on this sheet (right)'], [], [], [], [], [], [], [], [], [], ['x', 'y']]) },
+    },
+    resources: [{
+      name: 'SHEET_DRAWING_PLUGIN',
+      data: JSON.stringify({
+        pic: {
+          data: {
+            lp1: { subUnitId: 'pic', drawingId: 'lp1', drawingType: 8, componentKey: 'sheet-object', data: { object: objects.createPicture('=Source!$A$1:$B$4', 'Picture 1') }, transform: { left: 46 + 64, top: 20 + 40, width: 128, height: 80, angle: 0 }, anchorType: '1' },
+            lp2: { subUnitId: 'pic', drawingId: 'lp2', drawingType: 8, componentKey: 'sheet-object', data: { object: { ...objects.createPicture('=Report!$A$11:$B$11', 'Picture 2'), border: '#000000' } }, transform: { left: 46 + 5 * 64, top: 20 + 40, width: 128, height: 20, angle: 0 }, anchorType: '1' },
+          },
+          order: ['lp1', 'lp2'],
+        },
+      }),
+    }],
+  }, [
+    'Opens without a repair prompt. Report sheet: a linked picture at B3:C6. Click it: the formula bar shows =Source!$A$1:$B$4 and the picture shows the Region/Sales table (it may be blank until Excel redraws it; the file stores a 1x1 placeholder image).',
+    'Change Source!B2 to 999: the picture updates.',
+    'A second linked picture with a black border at G3 shows A11:B11 of the same sheet ("x", "y"); its formula is =$A$11:$B$11.',
+    'If Excel shows plain white pictures that never update, the camera link (a14:cameraTool with spid="0") is not honoured: report it; the app then needs to write the legacy VML picture too.',
+  ])
+}
+
 // The PDF this app prints for the same workbook, through the real engine headless (the same code
 // path as Export PDF, minus charts and pictures, which need a browser).
 {
