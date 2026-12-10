@@ -43,8 +43,8 @@
   margin: 0 0 12px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #fef2f2;
-  color: #b42318;
+  background: var(--dk-surface-fef2f2, #fef2f2);
+  color: var(--dk-text-b42318, #b42318);
 }
 
 .sc-editor__panel {
@@ -62,7 +62,7 @@
   margin: 0 0 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--univer-gray-500, #4e5565);
+  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
 }
 
 /* Tabs */
@@ -83,7 +83,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--univer-gray-500, #4e5565);
+  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
   font: inherit;
   cursor: pointer;
 }
@@ -129,8 +129,8 @@
 }
 
 .sc-gallery__item:hover {
-  border-color: var(--univer-gray-300, #a8b0bd);
-  background: var(--univer-gray-50, #f9fafb);
+  border-color: var(--univer-gray-300, var(--dk-surface-a8b0bd, #a8b0bd));
+  background: var(--univer-gray-50, var(--dk-surface-f9fafb, #f9fafb));
 }
 
 .sc-gallery__item--selected,
@@ -158,7 +158,7 @@
 .sc-field__label {
   display: flex;
   justify-content: space-between;
-  color: var(--univer-gray-500, #4e5565);
+  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
 }
 
 .sc-field__value {
@@ -172,7 +172,7 @@
 }
 
 .sc-field__error {
-  color: #b42318;
+  color: var(--dk-text-b42318, #b42318);
   font-size: 12px;
 }
 
@@ -188,7 +188,7 @@
 }
 
 .sc-input:hover {
-  border-color: var(--univer-gray-300, #a8b0bd);
+  border-color: var(--univer-gray-300, var(--dk-surface-a8b0bd, #a8b0bd));
 }
 
 .sc-input::placeholder {
@@ -260,8 +260,8 @@
 }
 
 .sc-button:hover {
-  background: var(--univer-gray-50, #f9fafb);
-  border-color: var(--univer-gray-300, #a8b0bd);
+  background: var(--univer-gray-50, var(--dk-surface-f9fafb, #f9fafb));
+  border-color: var(--univer-gray-300, var(--dk-surface-a8b0bd, #a8b0bd));
 }
 
 .sc-link {
@@ -385,7 +385,7 @@
 }
 
 .sc-palette:hover {
-  background: var(--univer-gray-50, #f9fafb);
+  background: var(--univer-gray-50, var(--dk-surface-f9fafb, #f9fafb));
 }
 
 .sc-palette--selected,

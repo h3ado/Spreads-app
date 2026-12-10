@@ -32,6 +32,7 @@ import { installPrintSettings } from '../io/print-settings'
 import { installPrint } from '../print'
 import { installDataTools } from '../tools'
 import { installWhatIf } from '../whatif'
+import { installWorkbook } from '../workbook'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -94,7 +95,7 @@ export function createSpreadsheet(container: HTMLElement) {
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installCharts, installData, installDataTools, installWhatIf, installAnalysis, installAudit, installFinance, installPrintSettings, installPrint, installAi].map((install) => install({ univer, univerAPI }))
+  const disposers = [installCharts, installData, installDataTools, installWhatIf, installAnalysis, installAudit, installFinance, installPrintSettings, installPrint, installAi, installWorkbook].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

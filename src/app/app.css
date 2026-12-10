@@ -1,3 +1,42 @@
+:root {
+  /* The app's own colours; dark mode swaps them (data-theme on <html>, see src/app/theme.ts). */
+  --sa-bg: #fff;
+  --sa-surface: #f7f8fa;
+  --sa-text: #1f2329;
+  --sa-muted: #646a73;
+  --sa-border: #e3e5e8;
+  --sa-hover: #e6e8eb;
+  --sa-selected: #e8efff;
+  --sa-accent: #3370ff;
+  --sa-accent-text: #fff;
+  --sa-danger: #c02a2a;
+  --sa-good: #1a7f37;
+  --sa-warn: #9a6700;
+  --sa-input-bg: #fff;
+  --sa-shadow: rgb(0 0 0 / 12%);
+  --sa-overlay: rgb(0 0 0 / 18%);
+  --sa-dot: #8a8f99;
+}
+
+:root[data-theme='dark'] {
+  --sa-bg: #1e1f22;
+  --sa-surface: #26282c;
+  --sa-text: #e6e7e9;
+  --sa-muted: #a0a5ae;
+  --sa-border: #3a3d43;
+  --sa-hover: #33363c;
+  --sa-selected: #243457;
+  --sa-accent: #5b8cff;
+  --sa-accent-text: #fff;
+  --sa-danger: #ff7b72;
+  --sa-good: #56d364;
+  --sa-warn: #e3b341;
+  --sa-input-bg: #17181b;
+  --sa-shadow: rgb(0 0 0 / 45%);
+  --sa-overlay: rgb(0 0 0 / 45%);
+  --sa-dot: #a0a5ae;
+}
+
 html,
 body,
 #root {
@@ -7,8 +46,8 @@ body,
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: #1f2329;
-  background: #fff;
+  color: var(--sa-text);
+  background: var(--sa-bg);
   overflow: hidden;
 }
 
@@ -24,8 +63,8 @@ body {
   gap: 16px;
   height: 40px;
   padding: 0 12px;
-  border-bottom: 1px solid #e3e5e8;
-  background: #f7f8fa;
+  border-bottom: 1px solid var(--sa-border);
+  background: var(--sa-surface);
   flex: none;
   font-size: 13px;
   user-select: none;
@@ -50,7 +89,7 @@ body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #8a8f99;
+  background: var(--sa-dot);
   flex: none;
 }
 
@@ -72,11 +111,11 @@ body {
 }
 
 .app-bar button:hover {
-  background: #e6e8eb;
+  background: var(--sa-hover);
 }
 
 .app-bar button:focus-visible {
-  outline: 2px solid #3370ff;
+  outline: 2px solid var(--sa-accent);
   outline-offset: -2px;
 }
 
@@ -93,10 +132,10 @@ body {
   flex-direction: column;
   min-width: 200px;
   padding: 4px;
-  border: 1px solid #e3e5e8;
+  border: 1px solid var(--sa-border);
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  background: var(--sa-bg);
+  box-shadow: 0 6px 20px var(--sa-shadow);
 }
 
 .app-bar__popup button {
@@ -106,14 +145,14 @@ body {
 .app-bar__status {
   margin-left: auto;
   min-width: 0;
-  color: #646a73;
+  color: var(--sa-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .app-bar__status--error {
-  color: #c02a2a;
+  color: var(--sa-danger);
 }
 
 .app-grid {

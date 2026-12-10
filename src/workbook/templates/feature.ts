@@ -1,0 +1,61 @@
+/**
+ * The template gallery's data: the finance templates, the general ones built
+ * in code, and templates the user saved (kept in IndexedDB on this device).
+ */
+import type { IWorkbookData } from '@univerjs/presets'
+import { documentOpener } from '../../app/documents'
+import { idbAll, idbDelete, idbPut, STORES } from '../idb'
+import { GENERAL_TEMPLATES } from './general'
+
+export interface GalleryTemplate {
+  id: string
+  title: string
+  description: string
+  group: 'General' | 'Finance' | 'My templates'
+  build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
+  /** User templates can be deleted. */
+  removable?: boolean
+  savedAt?: number
+}
+
+interface StoredTemplate {
+  id: string
+  title: string
+  description: string
+  savedAt: number
+  data: string
+}
+
+export async function galleryTemplates(): Promise<GalleryTemplate[]> {
+  const general: GalleryTemplate[] = GENERAL_TEMPLATES.map((t) => ({ ...t, group: 'General' }))
+  const finance: GalleryTemplate[] = (await import('../../finance/templates')).FINANCE_TEMPLATES.map((t) => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: t.build }))
+  let mine: GalleryTemplate[] = []
+  try {
+    const stored = await idbAll<StoredTemplate>(STORES.templates)
+    mine = stored.sort((a, b) => b.savedAt - a.savedAt).map((t) => ({ id: `user:${t.id}`, title: t.title, description: t.description, group: 'My templates', savedAt: t.savedAt, removable: true, build: () => JSON.parse(t.data) as Partial<IWorkbookData> }))
+  } catch {
+    // No browser storage (private mode): no saved templates.
+  }
+  return [...mine, ...general, ...finance]
+}
+
+/** Opens a template as a new, unsaved workbook. False when the user kept the current one. */
+export async function openTemplate(template: GalleryTemplate): Promise<boolean> {
+  const data = await template.build()
+  const open = documentOpener()
+  if (!open) return false
+  return open(JSON.parse(JSON.stringify(data)) as Partial<IWorkbookData>, template.title)
+}
+
+/** Save as Template: the workbook as it is now, on this device. */
+export async function saveTemplate(title: string, description: string, snapshot: Partial<IWorkbookData>): Promise<void> {
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const { id: _unit, ...data } = snapshot as Partial<IWorkbookData> & { id?: string }
+  void _unit
+  await idbPut<StoredTemplate>(STORES.templates, { id, title: title.trim() || 'My template', description: description.trim(), savedAt: Date.now(), data: JSON.stringify({ ...data, name: title.trim() || 'My template' }) })
+}
+
+export async function removeTemplate(template: GalleryTemplate): Promise<void> {
+  if (!template.id.startsWith('user:')) return
+  await idbDelete(STORES.templates, template.id.slice(5))
+}

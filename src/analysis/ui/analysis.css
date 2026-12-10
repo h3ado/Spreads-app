@@ -7,7 +7,7 @@
 .an-section {
   margin: 2px 0 0;
   font-weight: 600;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .an-row {
@@ -34,30 +34,30 @@
 .an-note {
   padding: 8px 10px;
   font-size: 12px;
-  color: #474d57;
-  background: #f6f7f9;
+  color: var(--dk-text-474d57, #474d57);
+  background: var(--dk-surface-f6f7f9, #f6f7f9);
   border-radius: 4px;
 }
 
 .an-message {
   font-weight: 600;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .an-message--bad {
-  color: #b3261e;
+  color: var(--dk-text-b3261e, #b3261e);
 }
 
 .an-tabs {
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid #d0d4db;
+  border-bottom: 1px solid var(--dk-surface-d0d4db, #d0d4db);
 }
 
 .an-tab {
   padding: 5px 12px;
   font: inherit;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   background: none;
   border: 1px solid transparent;
   border-bottom: none;
@@ -66,9 +66,9 @@
 }
 
 .an-tab[aria-selected='true'] {
-  color: #1e222b;
-  background: #fff;
-  border-color: #d0d4db;
+  color: var(--dk-text-1e222b, #1e222b);
+  background: var(--dk-surface-fff, #fff);
+  border-color: var(--dk-surface-d0d4db, #d0d4db);
   margin-bottom: -1px;
 }
 
@@ -86,7 +86,7 @@
 }
 
 .an-progress dt {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .an-progress dd {

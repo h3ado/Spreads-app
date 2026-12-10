@@ -18,10 +18,10 @@
   height: min(820px, calc(100vh - 40px));
   overflow: hidden;
   border-radius: 8px;
-  background: #fff;
+  background: var(--dk-surface-fff, #fff);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .pr-settings {
@@ -30,7 +30,7 @@
   gap: 10px;
   min-height: 0;
   padding: 16px;
-  border-right: 1px solid #e3e5e8;
+  border-right: 1px solid var(--dk-surface-e3e5e8, #e3e5e8);
   overflow-y: auto;
 }
 
@@ -48,7 +48,7 @@
 
 .pr-sheet {
   overflow: hidden;
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -64,16 +64,16 @@
 .pr-dialog button {
   height: 28px;
   padding: 0 10px;
-  border: 1px solid #c9cdd3;
+  border: 1px solid var(--dk-surface-c9cdd3, #c9cdd3);
   border-radius: 4px;
-  background: #fff;
+  background: var(--dk-surface-fff, #fff);
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
 .pr-dialog button:hover:not(:disabled) {
-  background: #f3f5f8;
+  background: var(--dk-surface-f3f5f8, #f3f5f8);
 }
 
 .pr-dialog button:disabled {
@@ -104,7 +104,7 @@
 
 .pr-row > span:first-child {
   flex: 0 0 130px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .pr-line {
@@ -120,9 +120,9 @@
   height: 28px;
   min-width: 0;
   padding: 0 6px;
-  border: 1px solid #c9cdd3;
+  border: 1px solid var(--dk-surface-c9cdd3, #c9cdd3);
   border-radius: 4px;
-  background: #fff;
+  background: var(--dk-surface-fff, #fff);
   color: inherit;
   font: inherit;
 }
@@ -161,7 +161,7 @@
 
 .pr-tabs {
   display: flex;
-  border-bottom: 1px solid #e3e5e8;
+  border-bottom: 1px solid var(--dk-surface-e3e5e8, #e3e5e8);
 }
 
 .pr-dialog button.pr-tab {
@@ -170,12 +170,12 @@
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .pr-dialog button.pr-tab--on {
   border-bottom-color: #1f5fbf;
-  color: #1f5fbf;
+  color: var(--dk-text-1f5fbf, #1f5fbf);
   font-weight: 600;
 }
 
@@ -193,13 +193,13 @@
   min-width: 0;
   margin: 0;
   padding: 8px 10px 10px;
-  border: 1px solid #e3e5e8;
+  border: 1px solid var(--dk-surface-e3e5e8, #e3e5e8);
   border-radius: 6px;
 }
 
 .pr-group legend {
   padding: 0 4px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   font-weight: 600;
 }
 
@@ -210,15 +210,15 @@
 }
 
 .pr-hint {
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
   font-size: 12px;
 }
 
 .pr-status {
   padding: 6px 8px;
   border-radius: 4px;
-  background: #eef4fd;
-  color: #1a3e73;
+  background: var(--dk-surface-eef4fd, #eef4fd);
+  color: var(--dk-text-1a3e73, #1a3e73);
 }
 
 .pr-margins {
@@ -234,7 +234,7 @@
 }
 
 .pr-margin span {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .pr-sections {
@@ -250,7 +250,7 @@
 }
 
 .pr-sections span {
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
   font-size: 12px;
 }
 
@@ -279,7 +279,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #e9ebee;
+  background: var(--dk-surface-e9ebee, #e9ebee);
 }
 
 .pr-stage {
@@ -299,7 +299,7 @@
 
 .pr-empty {
   max-width: 320px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   text-align: center;
 }
 
@@ -316,7 +316,7 @@
   gap: 8px;
   padding: 8px 12px 12px;
   overflow-x: auto;
-  border-top: 1px solid #d4d7dc;
+  border-top: 1px solid var(--dk-surface-d4d7dc, #d4d7dc);
 }
 
 .pr-dialog button.pr-thumb {
@@ -344,13 +344,13 @@
 }
 
 .pr-thumb__label {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   font-size: 11px;
 }
 
 .pr-more {
   align-self: center;
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
 }
 
 .pr-dialog button.pr-close {

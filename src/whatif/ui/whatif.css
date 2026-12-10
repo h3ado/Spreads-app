@@ -6,7 +6,7 @@
   gap: 10px;
   font-size: 13px;
   line-height: 1.4;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .wi-field {
@@ -18,7 +18,7 @@
 
 .wi-label {
   padding-top: 6px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .wi-control {
@@ -28,7 +28,7 @@
 .wi-hint {
   margin-top: 3px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
 }
 
 .wi-input,
@@ -40,8 +40,8 @@
   padding: 0 8px;
   font: inherit;
   color: inherit;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
   outline: none;
 }
@@ -81,11 +81,11 @@
 
 .wi-error {
   min-height: 18px;
-  color: #c62828;
+  color: var(--dk-text-c62828, #c62828);
 }
 
 .wi-note {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .wi-buttons {
@@ -101,19 +101,19 @@
   min-width: 72px;
   padding: 0 12px;
   font: inherit;
-  color: #1e222b;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  color: var(--dk-text-1e222b, #1e222b);
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
   cursor: pointer;
 }
 
 .wi-button:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: var(--dk-surface-f3f4f6, #f3f4f6);
 }
 
 .wi-button:disabled {
-  color: #a0a5ae;
+  color: var(--dk-text-a0a5ae, #a0a5ae);
   cursor: default;
 }
 
@@ -129,8 +129,8 @@
 
 .wi-button--primary:disabled {
   color: #fff;
-  background: #a9b8f8;
-  border-color: #a9b8f8;
+  background: var(--dk-surface-a9b8f8, #a9b8f8);
+  border-color: var(--dk-surface-a9b8f8, #a9b8f8);
 }
 
 /* Goal Seek status */
@@ -142,7 +142,7 @@
 }
 
 .wi-status dt {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .wi-status dd {
@@ -164,7 +164,7 @@
   height: 168px;
   padding: 2px;
   font: inherit;
-  border: 1px solid #d0d4db;
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
 }
 
@@ -182,12 +182,12 @@
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 4px 8px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .wi-details dd {
   margin: 0;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
   overflow-wrap: anywhere;
 }
 
@@ -213,7 +213,7 @@
 .wi-fieldset legend {
   padding: 0;
   margin-bottom: 4px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .wi-inline {
