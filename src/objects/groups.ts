@@ -4,7 +4,7 @@
  * group per sheet. A group shares one linked cell, which holds the 1-based
  * position of the chosen button in the group (in z-order). Pure.
  */
-import type { ControlSpec, ObjectSpec } from './model'
+import { type ControlSpec, OBJECT_COMPONENT_KEY, type ObjectSpec, readObject } from './model'
 
 export interface Box { left: number; top: number; width: number; height: number }
 
@@ -54,4 +54,19 @@ export function optionGroups(objects: Placed[]): OptionGroup[] {
 
 export function groupOf(groups: OptionGroup[], optionId: string): OptionGroup | null {
   return groups.find((group) => group.members.includes(optionId)) ?? null
+}
+
+/** Objects of one sheet with their boxes, bottom first. */
+export function placedObjects(drawings: Record<string, unknown> | undefined, order: string[] | undefined): Placed[] {
+  const out: Placed[] = []
+  const ids = [...new Set([...(order ?? []), ...Object.keys(drawings ?? {})])]
+  for (const id of ids) {
+    const drawing = drawings?.[id] as { componentKey?: string; data?: { object?: unknown }; transform?: { left?: number; top?: number; width?: number; height?: number } } | undefined
+    if (drawing?.componentKey !== OBJECT_COMPONENT_KEY) continue
+    const spec = readObject(drawing.data?.object)
+    if (!spec) continue
+    const t = drawing.transform ?? {}
+    out.push({ id, spec, box: { left: t.left ?? 0, top: t.top ?? 0, width: t.width ?? 0, height: t.height ?? 0 } })
+  }
+  return out
 }

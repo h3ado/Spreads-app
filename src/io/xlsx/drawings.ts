@@ -213,6 +213,22 @@ export function setChartImporter(importer: FrameImporter): void {
   chartImporter = importer
 }
 
+/** Hook for shapes, connectors, groups and linked (camera) pictures (shapes.ts). */
+export interface ShapeImport {
+  ctx: ImportContext
+  sheet: ImportSheet
+  drawingPath: string
+  anchor: Element
+  object: Element
+  geometry: SheetGeometry
+  name: string
+}
+type ShapeImporter = (input: ShapeImport) => Promise<UniverDrawing[]>
+let shapeImporter: ShapeImporter | null = null
+export function setShapeImporter(importer: ShapeImporter): void {
+  shapeImporter = importer
+}
+
 export async function importDrawings(ctx: ImportContext): Promise<void> {
   const out: DrawingResource = {}
   let n = 0
@@ -234,7 +250,10 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
       const object = objects[0]?.localName === 'AlternateContent' ? children(child(objects[0], 'Choice') ?? child(objects[0], 'Fallback'))[0] : objects[0]
       if (!object) continue
       const name = attr(descendants(object, 'cNvPr')[0], 'name') ?? object.localName
-      if (object.localName === 'pic') {
+      const camera = object.localName === 'pic' && descendants(object, 'cameraTool').length > 0
+      if (shapeImporter && (camera || object.localName === 'sp' || object.localName === 'cxnSp' || object.localName === 'grpSp')) {
+        for (const drawing of await shapeImporter({ ctx, sheet, drawingPath: rel.target, anchor, object, geometry, name })) add(drawing)
+      } else if (object.localName === 'pic') {
         const placement = placementOf(anchor, geometry, path(object, 'spPr', 'xfrm'))
         const blip = descendants(object, 'blip')[0]
         const image = await ctx.pkg.rel(rel.target, attrNS(blip, NS.r, 'embed'))
@@ -289,10 +308,10 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
     const cells = ctx.sheets.reduce((count, sheet) => count + descendants(sheet.doc?.documentElement, 'c').filter((c) => c.hasAttribute('vm')).length, 0)
     if (cells) ctx.report.dropped(PART, `${cells} picture(s) placed in cells (Excel's "Place in Cell" or IMAGE()) were left out; the cells show their fallback value`)
   }
-  // Form controls and ActiveX controls live outside the drawing part.
+  // Form controls live outside the drawing part (controls.ts reads them when installed).
   for (const sheet of ctx.sheets) {
     const root = sheet.doc?.documentElement
-    if (descendants(root, 'control').length) ctx.report.dropped('Shapes', `Form or ActiveX controls on ${sheet.name} were left out`)
+    if (!shapeImporter && descendants(root, 'control').length) ctx.report.dropped('Shapes', `Form or ActiveX controls on ${sheet.name} were left out`)
     if (descendants(root, 'oleObject').length) ctx.report.dropped('Shapes', `Embedded OLE objects on ${sheet.name} were left out`)
   }
   if (Object.keys(out).length) ctx.resources[DRAWING_RESOURCE] = out
@@ -321,13 +340,13 @@ export function placementForExport(drawing: UniverDrawing, geometry: SheetGeomet
   return { anchorType: drawing.anchorType ?? '0', from, to, left, top, width, height }
 }
 
-function markerOut(tag: string, marker: Marker): string {
+export function markerOut(tag: string, marker: Marker): string {
   return xml(`xdr:${tag}`, {},
     `<xdr:col>${marker.column}</xdr:col>`, `<xdr:colOff>${Math.round(marker.columnOffset * EMU_PER_PX)}</xdr:colOff>`,
     `<xdr:row>${marker.row}</xdr:row>`, `<xdr:rowOff>${Math.round(marker.rowOffset * EMU_PER_PX)}</xdr:rowOff>`)
 }
 
-function anchorOut(placement: AnchorOut['placement'], object: string): string {
+export function anchorOut(placement: AnchorOut['placement'], object: string): string {
   if (placement.anchorType === '2') {
     return xml('xdr:absoluteAnchor', {},
       xml('xdr:pos', { x: Math.round((placement.left - ROW_HEADER_PX) * EMU_PER_PX), y: Math.round((placement.top - COLUMN_HEADER_PX) * EMU_PER_PX) }),
@@ -377,6 +396,12 @@ export function setChartExporter(exporter: AnchorExporter): void {
   chartExporter = exporter
 }
 
+/** Shapes and linked pictures (shapes.ts). Returns null for objects written elsewhere (form controls). */
+let objectExporter: AnchorExporter | null = null
+export function setObjectExporter(exporter: AnchorExporter): void {
+  objectExporter = exporter
+}
+
 export async function exportDrawings(ctx: ExportContext): Promise<void> {
   const stored = ctx.resources[DRAWING_RESOURCE] as DrawingResource | undefined
   if (!stored) return
@@ -396,6 +421,9 @@ export async function exportDrawings(ctx: ExportContext): Promise<void> {
         const anchor = chartExporter?.(ctx, sheet, drawing, geometry)
         if (anchor) anchors.push(anchor)
         else if (!chartExporter) ctx.report.dropped('Charts', `A chart on ${sheet.name} was left out`)
+      } else if (drawing.componentKey === 'sheet-object' && objectExporter) {
+        const anchor = objectExporter(ctx, sheet, drawing, geometry)
+        if (anchor) anchors.push(anchor)
       } else if (drawing.componentKey === 'sheet-slicer' || /slicer|timeline/i.test(String(drawing.componentKey ?? ''))) {
         ctx.report.dropped('Slicers', `A slicer or timeline on ${sheet.name} has no Excel equivalent in this export and was left out`)
       } else {

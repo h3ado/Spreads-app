@@ -50,15 +50,16 @@ export function wrapLines(text: string, width: number, font: string, measure: Me
       if (line && measure(next.trimEnd(), font) > width) {
         out.push(line.trimEnd())
         line = word.trimStart()
-        // A single word wider than the box is broken by characters.
-        while (line && measure(line, font) > width && line.length > 1) {
-          let cut = line.length - 1
-          while (cut > 1 && measure(line.slice(0, cut), font) > width) cut--
-          out.push(line.slice(0, cut))
-          line = line.slice(cut)
-        }
       } else {
         line = next
+      }
+      // A single word wider than the box is broken by characters.
+      while (line.trim() && measure(line.trimEnd(), font) > width && line.trimEnd().length > 1) {
+        line = line.trimEnd()
+        let cut = line.length - 1
+        while (cut > 1 && measure(line.slice(0, cut), font) > width) cut--
+        out.push(line.slice(0, cut))
+        line = line.slice(cut)
       }
     }
     out.push(line.trimEnd())
