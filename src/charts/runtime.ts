@@ -4,6 +4,7 @@
  * bundle; `index.ts` imports this module the first time a chart is needed.
  */
 import type { FUniver, Univer } from '@univerjs/presets'
+import { resolvedColorScheme } from '../app/theme'
 import { ChartController, EDITOR_COMPONENT_KEY } from './controller'
 import { getController, setController } from './current'
 import { ChartEditor } from './editor/ChartEditor'
@@ -15,6 +16,8 @@ export function startCharts(engine: { univer: Univer; univerAPI: FUniver }): Cha
   const controller = new ChartController(engine.univer, engine.univerAPI)
   const editor = engine.univerAPI.registerComponent(EDITOR_COMPONENT_KEY, ChartEditor)
   setController(controller)
+  // Charts follow the app's colour scheme (src/workbook/darkmode.ts switches them later).
+  controller.setTheme(resolvedColorScheme())
   // Handle for automated tests and console debugging in development builds only, next to `window.__sheet`.
   if (import.meta.env.DEV) (window as unknown as { __charts?: unknown }).__charts = controller
   const dispose = controller.dispose.bind(controller)

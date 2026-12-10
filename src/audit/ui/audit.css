@@ -28,22 +28,22 @@
 
 .au-sheet-icon rect {
   fill: #fff;
-  stroke: #202124;
+  stroke: var(--dk-text-202124, #202124);
   stroke-width: 1;
 }
 
 .au-sheet-icon path {
   fill: none;
-  stroke: #202124;
+  stroke: var(--dk-text-202124, #202124);
   stroke-width: 0.7;
 }
 
 .au-flag {
-  fill: #1e8e3e;
+  fill: var(--dk-text-1e8e3e, #1e8e3e);
 }
 
 .au-flag--model {
-  fill: #b06000;
+  fill: var(--dk-text-b06000, #b06000);
 }
 
 /* The button that appears beside a flagged cell, and its menu. */
@@ -57,8 +57,8 @@
   height: 18px;
   padding: 0;
   font: 700 12px/1 system-ui, sans-serif;
-  color: #7a4f00;
-  background: #fff8e1;
+  color: var(--dk-text-7a4f00, #7a4f00);
+  background: var(--dk-surface-fff8e1, #fff8e1);
   border: 1px solid #e0b252;
   border-radius: 3px;
   cursor: pointer;
@@ -75,9 +75,9 @@
   min-width: 220px;
   padding: 4px 0;
   font-size: 13px;
-  color: #1e222b;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  color: var(--dk-text-1e222b, #1e222b);
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 6px;
   box-shadow: 0 6px 20px rgba(30, 34, 43, 0.16);
 }
@@ -85,7 +85,7 @@
 .au-menu__title {
   padding: 6px 12px;
   font-weight: 600;
-  border-bottom: 1px solid #eceef1;
+  border-bottom: 1px solid var(--dk-surface-eceef1, #eceef1);
 }
 
 .au-menu button {
@@ -102,7 +102,7 @@
 
 .au-menu button:hover,
 .au-menu button:focus-visible {
-  background: #f0f3ff;
+  background: var(--dk-surface-f0f3ff, #f0f3ff);
   outline: none;
 }
 
@@ -121,8 +121,8 @@
   height: 24px;
   padding: 0 10px;
   font: 600 12px/1 system-ui, sans-serif;
-  color: #1e222b;
-  background: #fff8e1;
+  color: var(--dk-text-1e222b, #1e222b);
+  background: var(--dk-surface-fff8e1, #fff8e1);
   border: 1px solid #e0b252;
   border-radius: 12px;
   box-shadow: 0 1px 4px rgba(30, 34, 43, 0.12);
@@ -143,7 +143,7 @@
   gap: 10px;
   font-size: 13px;
   line-height: 1.4;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .au-field {
@@ -155,7 +155,7 @@
 
 .au-label {
   padding-top: 6px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .au-control {
@@ -165,7 +165,7 @@
 .au-hint {
   margin-top: 3px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
 }
 
 .au-input,
@@ -177,8 +177,8 @@
   padding: 0 8px;
   font: inherit;
   color: inherit;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
   outline: none;
 }
@@ -219,11 +219,11 @@
 
 .au-error {
   min-height: 18px;
-  color: #c62828;
+  color: var(--dk-text-c62828, #c62828);
 }
 
 .au-note {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .au-buttons {
@@ -245,19 +245,19 @@
   min-width: 72px;
   padding: 0 12px;
   font: inherit;
-  color: #1e222b;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  color: var(--dk-text-1e222b, #1e222b);
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
   cursor: pointer;
 }
 
 .au-button:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: var(--dk-surface-f3f4f6, #f3f4f6);
 }
 
 .au-button:disabled {
-  color: #a0a5ae;
+  color: var(--dk-text-a0a5ae, #a0a5ae);
   cursor: default;
 }
 
@@ -273,20 +273,20 @@
 
 .au-button--primary:disabled {
   color: #fff;
-  background: #a9b8f8;
-  border-color: #a9b8f8;
+  background: var(--dk-surface-a9b8f8, #a9b8f8);
+  border-color: var(--dk-surface-a9b8f8, #a9b8f8);
 }
 
 .au-group {
   margin: 0;
   padding: 8px 10px 10px;
-  border: 1px solid #e3e6ea;
+  border: 1px solid var(--dk-surface-e3e6ea, #e3e6ea);
   border-radius: 6px;
 }
 
 .au-group legend {
   padding: 0 4px;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .au-columns {
@@ -307,8 +307,8 @@
   padding: 2px;
   font: inherit;
   color: inherit;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
 }
 
@@ -320,7 +320,7 @@
 .au-table-wrap {
   overflow: auto;
   max-height: 260px;
-  border: 1px solid #d0d4db;
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
 }
 
@@ -336,11 +336,11 @@
   top: 0;
   padding: 5px 8px;
   font-weight: 600;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   text-align: left;
   white-space: nowrap;
-  background: #f6f7f9;
-  border-bottom: 1px solid #d0d4db;
+  background: var(--dk-surface-f6f7f9, #f6f7f9);
+  border-bottom: 1px solid var(--dk-surface-d0d4db, #d0d4db);
 }
 
 .au-table td {
@@ -349,7 +349,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-bottom: 1px solid #eceef1;
+  border-bottom: 1px solid var(--dk-surface-eceef1, #eceef1);
 }
 
 .au-table tbody tr {
@@ -357,16 +357,16 @@
 }
 
 .au-table tbody tr:hover {
-  background: #f6f8ff;
+  background: var(--dk-surface-f6f8ff, #f6f8ff);
 }
 
 .au-table tbody tr[aria-selected='true'] {
-  background: #e4eaff;
+  background: var(--dk-surface-e4eaff, #e4eaff);
 }
 
 .au-table__empty td {
   padding: 16px 8px;
-  color: #6b7280;
+  color: var(--dk-text-6b7280, #6b7280);
   text-align: center;
   white-space: normal;
 }
@@ -383,7 +383,7 @@
 .au-evaluate__ref {
   padding-top: 7px;
   overflow: hidden;
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -397,13 +397,13 @@
   font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   word-break: break-all;
   white-space: pre-wrap;
-  background: #fff;
-  border: 1px solid #d0d4db;
+  background: var(--dk-surface-fff, #fff);
+  border: 1px solid var(--dk-surface-d0d4db, #d0d4db);
   border-radius: 4px;
 }
 
 .au-evaluate__row--nested .au-evaluate__box {
-  background: #f8f9fb;
+  background: var(--dk-surface-f8f9fb, #f8f9fb);
 }
 
 .au-evaluate__box u {
@@ -424,7 +424,7 @@
 }
 
 .au-issue__where {
-  color: #474d57;
+  color: var(--dk-text-474d57, #474d57);
 }
 
 .au-issue__formula {
@@ -434,7 +434,7 @@
   font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: #f6f7f9;
+  background: var(--dk-surface-f6f7f9, #f6f7f9);
   border-radius: 4px;
 }
 
@@ -454,8 +454,8 @@
 
 .au-help {
   padding: 8px 10px;
-  background: #f6f8ff;
-  border: 1px solid #d5dcfb;
+  background: var(--dk-surface-f6f8ff, #f6f8ff);
+  border: 1px solid var(--dk-surface-d5dcfb, #d5dcfb);
   border-radius: 4px;
 }
 
@@ -468,7 +468,7 @@
   height: 100%;
   padding: 4px 0 8px;
   font-size: 13px;
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
 }
 
 .au-watch .au-table-wrap {

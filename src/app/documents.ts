@@ -18,3 +18,48 @@ export function setDocumentOpener(next: DocumentOpener | null): void {
 export function documentOpener(): DocumentOpener | null {
   return opener
 }
+
+/** What the shell is showing, for features that keep versions or templates of it. */
+export interface DocumentInfo {
+  name: string
+  dirty: boolean
+  /** True once the document has a native file that Save writes back to. */
+  saved: boolean
+}
+
+/** Shell actions other features (command palette, shortcuts, version history, file handling) can run. */
+export interface AppActions {
+  newWorkbook(): void
+  open(): void
+  save(): void
+  saveAs(): void
+  exportAs(format: 'xlsx' | 'csv'): void
+  /** Opens a file's bytes as if picked in Open (used for files the OS hands the installed app). */
+  openBytes(name: string, bytes: Uint8Array): Promise<void>
+  /** Replaces the open document's contents, keeping its name and file, and marks it unsaved. */
+  replaceContents(data: Partial<IWorkbookData>): boolean
+  info(): DocumentInfo
+}
+
+export type DocumentEvent = { type: 'loaded' | 'saved'; name: string }
+
+let actions: AppActions | null = null
+const documentListeners = new Set<(event: DocumentEvent) => void>()
+
+export function setAppActions(next: AppActions | null): void {
+  actions = next
+}
+
+/** Null when no shell is listening. */
+export function appActions(): AppActions | null {
+  return actions
+}
+
+export function emitDocumentEvent(event: DocumentEvent): void {
+  for (const listener of [...documentListeners]) listener(event)
+}
+
+export function onDocumentEvent(listener: (event: DocumentEvent) => void): () => void {
+  documentListeners.add(listener)
+  return () => documentListeners.delete(listener)
+}

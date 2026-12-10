@@ -2,14 +2,15 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
-import { TEMPLATE_CATALOG, templateCommandId } from '../finance/templates/catalog'
 import { baseName, decodeFile, encodeFile, FileReport, formatOf, PasswordRequiredError, WrongPasswordError, type FileFormat } from '../io'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getPrintActions } from '../print/current'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
-import { setDocumentOpener } from './documents'
+import { getWorkbookActions } from '../workbook'
+import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
+import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall } from './pwa'
 
 interface DocumentState {
   name: string
@@ -37,7 +38,7 @@ export function App() {
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
   const [status, setStatus] = useState<Status>(null)
   const [exportOpen, setExportOpen] = useState(false)
-  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [installable, setInstallable] = useState(installAvailable)
   // What the last import or export could not carry over exactly.
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
@@ -65,6 +66,7 @@ export function App() {
       if (!docRef.current.dirty) setDoc((d) => ({ ...d, dirty: true }))
     })
     setDoc({ ...next, dirty: false })
+    emitDocumentEvent({ type: 'loaded', name: next.name })
   }, [])
 
   // Boot the grid once.
@@ -111,10 +113,6 @@ export function App() {
     return () => setDocumentOpener(null)
   }, [confirmDiscard, loadWorkbook])
 
-  const handleNewFromTemplate = useCallback((id: string) => {
-    setTemplatesOpen(false)
-    void engineRef.current?.univerAPI.executeCommand(templateCommandId(id))
-  }, [])
 
   const handleNew = useCallback(() => {
     if (!confirmDiscard()) return
@@ -162,6 +160,7 @@ export function App() {
       const saved = await saveFileAs(docRef.current.name, bytes, 'sheet')
       if (!saved) return
       setDoc({ name: baseName(saved.name), ref: saved.ref, dirty: false })
+      emitDocumentEvent({ type: 'saved', name: baseName(saved.name) })
       report('info', `Saved ${saved.name}`)
     } catch (error) {
       report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
@@ -174,6 +173,7 @@ export function App() {
     try {
       await saveFile(ref, await snapshot('sheet'))
       setDoc((d) => ({ ...d, dirty: false }))
+      emitDocumentEvent({ type: 'saved', name: docRef.current.name })
       report('info', 'Saved')
     } catch (error) {
       report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
@@ -194,6 +194,37 @@ export function App() {
       report('error', `Could not export: ${error instanceof Error ? error.message : String(error)}`)
     }
   }, [report, snapshot])
+
+  // Shell actions for the command palette, shortcuts, version history and files the OS opens with the installed app.
+  useEffect(() => {
+    setAppActions({
+      newWorkbook: handleNew,
+      open: () => void handleOpen(),
+      save: () => void handleSave(),
+      saveAs: () => void handleSaveAs(),
+      exportAs: (format) => void handleExport(format),
+      openBytes: async (name, bytes) => {
+        if (!confirmDiscard()) return
+        await openDecoded({ name, bytes, ref: null })
+      },
+      replaceContents: (data) => {
+        const { name, ref } = docRef.current
+        loadWorkbook(data, { name, ref })
+        setDoc((d) => ({ ...d, dirty: true }))
+        return true
+      },
+      info: () => ({ name: docRef.current.name, dirty: docRef.current.dirty, saved: docRef.current.ref !== null }),
+    })
+    return () => setAppActions(null)
+  }, [confirmDiscard, handleExport, handleNew, handleOpen, handleSave, handleSaveAs, loadWorkbook, openDecoded])
+
+  useEffect(() => {
+    handleLaunchedFiles(async (name, bytes) => {
+      if (!confirmDiscard()) return
+      await openDecoded({ name, bytes, ref: null })
+    })
+    return onInstallAvailability(() => setInstallable(installAvailable()))
+  }, [confirmDiscard, openDecoded])
 
   // Keyboard shortcuts on the web. The desktop app uses its native menu instead.
   useEffect(() => {
@@ -258,21 +289,11 @@ export function App() {
         </div>
         <nav className="app-bar__actions">
           <button type="button" onClick={handleNew}>New</button>
-          <div className="app-bar__menu">
-            <button type="button" aria-haspopup="menu" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((open) => !open)}>
-              New from Template ▾
-            </button>
-            {templatesOpen && (
-              <div className="app-bar__popup" role="menu" onMouseLeave={() => setTemplatesOpen(false)}>
-                {TEMPLATE_CATALOG.map((template) => (
-                  <button key={template.id} type="button" role="menuitem" onClick={() => handleNewFromTemplate(template.id)}>{template.title}</button>
-                ))}
-              </div>
-            )}
-          </div>
+          <button type="button" onClick={() => getWorkbookActions()?.openTemplates()}>New from Template…</button>
           <button type="button" onClick={() => void handleOpen()}>Open</button>
           <button type="button" onClick={() => void handleSave()}>Save</button>
           <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
+          <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}>Version History</button>
           <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}>Print</button>
           <div className="app-bar__menu">
             <button type="button" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
@@ -286,6 +307,7 @@ export function App() {
               </div>
             )}
           </div>
+          {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}>Install app</button>}
         </nav>
         <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
           {status?.text}

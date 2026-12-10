@@ -1,4 +1,5 @@
 import type ExcelJS from 'exceljs'
+import { protectedRangesXml, type ProtectionState } from '../../workbook/protection/model'
 import type { ExportContext, ImportContext } from './context'
 import { attributesOf, exportExtras, importExtras, sheetExtras } from './extras'
 import { areaOut, parseArea } from './ranges'
@@ -14,8 +15,11 @@ import { child, fragment, insertOrdered, serializeNode, WORKBOOK_ORDER, WORKSHEE
  * password after a round trip. Which cells are unlocked (or have hidden formulas) is
  * kept as ranges with them.
  *
- * The app does not enforce an imported sheet's protection (that would need the
- * password to lift it); it is reported. In the other direction, Univer's own
+ * Once a workbook is open, its protection is owned by the app
+ * (SHEET_EXCEL_PROTECTION_PLUGIN, src/workbook/protection): seeded from these
+ * kept attributes, enforced, and lifted by checking the typed password against
+ * the kept hash. When that resource is present it is what gets exported (a
+ * password set in the app is stored only as Excel's SHA-512 hash). Univer's own
  * worksheet protection becomes Excel sheet protection without a password, and Univer
  * range protection becomes locked cells on a protected sheet whose other used cells
  * are unlocked.
@@ -24,6 +28,13 @@ import { child, fragment, insertOrdered, serializeNode, WORKBOOK_ORDER, WORKSHEE
 const PART = 'Protection'
 const WORKSHEET_PROTECTION = 'SHEET_WORKSHEET_PROTECTION_PLUGIN'
 const RANGE_PROTECTION = 'SHEET_RANGE_PROTECTION_PLUGIN'
+/** The app's protection state (src/workbook/protection/feature.ts). */
+export const EXCEL_PROTECTION_RESOURCE = 'SHEET_EXCEL_PROTECTION_PLUGIN'
+
+function appProtection(resources: Record<string, unknown>): Partial<ProtectionState> | null {
+  const value = resources[EXCEL_PROTECTION_RESOURCE] as Partial<ProtectionState> | undefined
+  return value && typeof value === 'object' ? value : null
+}
 
 export type CellProtection = Map<string, { unlocked: Array<[number, number]>; hidden: Array<[number, number]> }>
 
@@ -59,12 +70,12 @@ export function importProtection(ctx: ImportContext, cells: CellProtection): voi
       if (found?.unlocked.length) extras.unlocked = cellsToRanges(found.unlocked)
       if (found?.hidden.length) extras.hiddenFormulas = cellsToRanges(found.hidden)
       if (extras.protection.sheet === '1' || extras.protection.sheet === 'true') {
-        ctx.report.info(PART, `Sheet protection on ${sheet.name} is kept for export (with its password unchanged) but not enforced in this app`)
+        ctx.report.info(PART, `${sheet.name} is protected; Review > Unprotect Sheet asks for the password set in Excel`)
       }
     }
     if (protectedRanges) {
       sheetExtras(ctx, sheet.id).protectedRanges = serializeNode(protectedRanges)
-      ctx.report.info(PART, `Allow-edit ranges on ${sheet.name} are kept for export but not enforced`)
+      ctx.report.info(PART, `Allow-edit ranges on ${sheet.name} are kept and apply while the sheet is protected`)
     }
   }
   const workbookProtection = child(ctx.workbookDoc?.documentElement, 'workbookProtection')
@@ -72,7 +83,7 @@ export function importProtection(ctx: ImportContext, cells: CellProtection): voi
   const locks = attributesOf(workbookProtection)
   if (workbookProtection && (locks.lockStructure === '1' || locks.lockStructure === 'true' || locks.lockWindows === '1' || locks.lockWindows === 'true' || locks.lockRevision === '1')) {
     importExtras(ctx).workbook.protection = attributesOf(workbookProtection)
-    ctx.report.info(PART, 'Workbook structure protection is kept for export but not enforced in this app')
+    ctx.report.info(PART, 'The workbook structure is protected; Review > Protect Workbook asks for the password set in Excel')
   }
 }
 
@@ -99,7 +110,10 @@ function univerProtection(ctx: { resources: Record<string, unknown> }): { sheets
  * protected sheet, and hides formulas that were hidden.
  */
 export function applyCellProtection(ws: ExcelJS.Worksheet, sheetId: string, resources: Record<string, unknown>, usedCells: Array<[number, number]>): void {
-  const extras = (resources.SHEET_XLSX_EXTRAS_PLUGIN as { sheets?: Record<string, { unlocked?: string[]; hiddenFormulas?: string[] }> } | undefined)?.sheets?.[sheetId]
+  const mine = appProtection(resources)
+  const extras = mine
+    ? { unlocked: mine.sheets?.[sheetId]?.unlocked, hiddenFormulas: mine.sheets?.[sheetId]?.hiddenFormulas }
+    : (resources.SHEET_XLSX_EXTRAS_PLUGIN as { sheets?: Record<string, { unlocked?: string[]; hiddenFormulas?: string[] }> } | undefined)?.sheets?.[sheetId]
   const set = (r: number, c: number, change: Partial<ExcelJS.Protection>) => {
     const cell = ws.getCell(r + 1, c + 1)
     cell.protection = { ...(cell.protection ?? {}), ...change }
@@ -118,7 +132,7 @@ export function applyCellProtection(ws: ExcelJS.Worksheet, sheetId: string, reso
   // Univer range protection without an imported Excel protection: lock the ranges, unlock the rest.
   const { ranges } = univerProtection({ resources })
   const protectedRanges = ranges.get(sheetId)
-  if (protectedRanges?.length && !extras?.unlocked) {
+  if (protectedRanges?.length && !extras?.unlocked?.length) {
     const inside = (r: number, c: number) => protectedRanges.some((range) => r >= range.startRow && r <= range.endRow && c >= range.startColumn && c <= range.endColumn)
     for (const [r, c] of usedCells) if (!inside(r, c)) set(r, c, { locked: false })
   }
@@ -127,8 +141,10 @@ export function applyCellProtection(ws: ExcelJS.Worksheet, sheetId: string, reso
 export function exportProtection(ctx: ExportContext): void {
   const extras = exportExtras(ctx)
   const app = univerProtection(ctx)
+  const mine = appProtection(ctx.resources)
   for (const sheet of ctx.sheets) {
-    const kept = extras.sheets[sheet.id]
+    const own = mine?.sheets?.[sheet.id]
+    const kept = mine ? { protection: own?.attrs ?? undefined, protectedRanges: protectedRangesXml(own?.ranges ?? []) || undefined } : extras.sheets[sheet.id]
     let attrs = kept?.protection
     if (!attrs && (app.sheets.has(sheet.id) || app.ranges.get(sheet.id)?.length)) {
       attrs = { sheet: '1', objects: '1', scenarios: '1' }
@@ -146,8 +162,9 @@ export function exportProtection(ctx: ExportContext): void {
       insertOrdered(sheet.doc.documentElement, el, WORKSHEET_ORDER)
     }
   }
-  if (extras.workbook.protection) {
-    const [el] = fragment(ctx.workbookDoc, xml('workbookProtection', extras.workbook.protection))
+  const bookProtection = mine ? mine.workbook : extras.workbook.protection
+  if (bookProtection) {
+    const [el] = fragment(ctx.workbookDoc, xml('workbookProtection', bookProtection))
     insertOrdered(ctx.workbookDoc.documentElement, el, WORKBOOK_ORDER)
   }
 }

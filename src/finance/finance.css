@@ -1,29 +1,29 @@
 /* Model Check side panel. */
 .fin-panel { display: flex; flex-direction: column; gap: 8px; font-size: 13px; padding: 4px 2px; }
 .fin-panel__bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fin-panel__bar button, .fin-panel__options button { padding: 3px 10px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
+.fin-panel__bar button, .fin-panel__options button { padding: 3px 10px; border: 1px solid var(--dk-surface-c8ccd2, #c8ccd2); border-radius: 4px; background: var(--dk-surface-fff, #fff); cursor: pointer; }
 .fin-panel__bar button:disabled { opacity: 0.6; cursor: default; }
 .fin-panel__bar select { padding: 2px 4px; }
-.fin-panel__toggle { display: flex; align-items: center; gap: 4px; color: #444; }
+.fin-panel__toggle { display: flex; align-items: center; gap: 4px; color: var(--dk-text-444, #444); }
 .fin-panel__summary { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fin-panel__meta { color: #666; font-size: 12px; }
-.fin-panel__error { color: #a40000; }
-.fin-panel__empty { color: #2b6a2b; padding: 8px 0; }
+.fin-panel__meta { color: var(--dk-text-666, #666); font-size: 12px; }
+.fin-panel__error { color: var(--dk-text-a40000, #a40000); }
+.fin-panel__empty { color: var(--dk-text-2b6a2b, #2b6a2b); padding: 8px 0; }
 .fin-badge { display: inline-block; min-width: 46px; text-align: center; border-radius: 9px; padding: 0 6px; font-size: 11px; line-height: 18px; text-transform: capitalize; }
-.fin-badge--high { background: #fde2e1; color: #9b1c1c; }
-.fin-badge--medium { background: #fff1d6; color: #8a5300; }
-.fin-badge--low { background: #e7eef8; color: #2a4d7a; }
-.fin-findings { list-style: none; margin: 0; padding: 0; overflow-y: auto; max-height: calc(100vh - 300px); border-top: 1px solid #e3e5e8; }
-.fin-finding { display: flex; align-items: flex-start; border-bottom: 1px solid #eef0f2; }
+.fin-badge--high { background: var(--dk-surface-fde2e1, #fde2e1); color: var(--dk-text-9b1c1c, #9b1c1c); }
+.fin-badge--medium { background: var(--dk-surface-fff1d6, #fff1d6); color: var(--dk-text-8a5300, #8a5300); }
+.fin-badge--low { background: var(--dk-surface-e7eef8, #e7eef8); color: var(--dk-text-2a4d7a, #2a4d7a); }
+.fin-findings { list-style: none; margin: 0; padding: 0; overflow-y: auto; max-height: calc(100vh - 300px); border-top: 1px solid var(--dk-surface-e3e5e8, #e3e5e8); }
+.fin-finding { display: flex; align-items: flex-start; border-bottom: 1px solid var(--dk-surface-eef0f2, #eef0f2); }
 .fin-finding--ignored { opacity: 0.55; }
 .fin-finding__main { flex: 1; display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; text-align: left; background: none; border: 0; padding: 6px 4px; cursor: pointer; font: inherit; color: inherit; }
-.fin-finding__main:hover, .fin-finding__main:focus-visible { background: #f2f6fc; }
+.fin-finding__main:hover, .fin-finding__main:focus-visible { background: var(--dk-surface-f2f6fc, #f2f6fc); }
 .fin-finding__cell { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.fin-finding__rule { color: #333; }
-.fin-finding__reason { grid-column: 2 / 4; color: #555; font-size: 12px; }
-.fin-finding__ignore { margin: 6px 4px; padding: 1px 8px; font-size: 12px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
-.fin-panel__options summary { cursor: pointer; color: #333; }
+.fin-finding__rule { color: var(--dk-text-333, #333); }
+.fin-finding__reason { grid-column: 2 / 4; color: var(--dk-text-555, #555); font-size: 12px; }
+.fin-finding__ignore { margin: 6px 4px; padding: 1px 8px; font-size: 12px; border: 1px solid var(--dk-surface-c8ccd2, #c8ccd2); border-radius: 4px; background: var(--dk-surface-fff, #fff); cursor: pointer; }
+.fin-panel__options summary { cursor: pointer; color: var(--dk-text-333, #333); }
 .fin-panel__rules { display: grid; gap: 3px; margin: 6px 0; }
 .fin-panel__rules label { display: flex; gap: 6px; align-items: center; }
 .fin-panel__allow { display: grid; gap: 4px; margin: 6px 0; }
-.fin-panel__allow input { padding: 3px 6px; border: 1px solid #c8ccd2; border-radius: 4px; }
+.fin-panel__allow input { padding: 3px 6px; border: 1px solid var(--dk-surface-c8ccd2, #c8ccd2); border-radius: 4px; }

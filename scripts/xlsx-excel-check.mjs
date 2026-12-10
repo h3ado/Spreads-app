@@ -614,6 +614,58 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// Workbook management (src/workbook): a theme chosen in the app, named cell styles, a sheet protected
+// in the app with the password "test" (stored only as Excel's SHA-512 hash), and a custom view.
+{
+  const { THEMES } = await server.ssrLoadModule('/src/workbook/themes/catalog.ts')
+  const { builtinStyles } = await server.ssrLoadModule('/src/workbook/styles/catalog.ts')
+  const { hashPassword, hashAttributes } = await server.ssrLoadModule('/src/workbook/protection/hash.ts')
+  const theme = THEMES.find((t) => t.id === 'green')
+  const named = Object.fromEntries(builtinStyles(theme.palette, theme.majorFont).map((s) => [s.name, s.style]))
+  const mine = { bl: 1, it: 1, cl: { rgb: '#7030A0' }, bg: { rgb: '#FFF2CC' }, bd: { b: { s: 8, cl: { rgb: '#7030A0' } } } }
+  const label = (v, s) => ({ v, t: 1, ...(s ? { s } : {}) })
+  const number = (v, s) => ({ v, t: 2, ...(s ? { s } : {}) })
+  const hash = await hashPassword('test')
+  await write('26-cell-styles-theme.xlsx', {
+    sheetOrder: ['styles', 'locked'],
+    sheets: {
+      styles: {
+        id: 'styles',
+        name: 'Styles',
+        columnData: { 0: { w: 140 }, 1: { w: 120 } },
+        cellData: {
+          0: { 0: label('Styles and theme', named.Title) },
+          2: { 0: label('Good', named.Good), 1: label('Bad', named.Bad) },
+          3: { 0: label('Neutral', named.Neutral), 1: label('Input', named.Input) },
+          4: { 0: label('Accent1', named.Accent1), 1: label('40% - Accent2', named['40% - Accent2']) },
+          5: { 0: label('Heading 1', named['Heading 1']), 1: label('Total', named.Total) },
+          6: { 0: label('My Style', mine), 1: number(1234.5, named.Currency) },
+        },
+      },
+      locked: {
+        id: 'locked',
+        name: 'Locked',
+        cellData: {
+          0: { 0: label('Locked'), 1: label('Unlocked (edit me)'), 2: label('Allow-edit range D1:D3') },
+          1: { 0: number(10), 1: number(20) },
+        },
+      },
+    },
+    resources: [
+      { name: 'SHEET_WORKBOOK_THEME_PLUGIN', data: JSON.stringify({ version: 1, theme }) },
+      { name: 'SHEET_CELL_STYLES_PLUGIN', data: JSON.stringify({ version: 1, custom: [{ name: 'My Style', style: mine, includes: { number: false, alignment: false, font: true, border: true, fill: true } }], used: ['Title', 'Good', 'Bad', 'Neutral', 'Input', 'Accent1', '40% - Accent2', 'Heading 1', 'Total', 'Currency'] }) },
+      { name: 'SHEET_EXCEL_PROTECTION_PLUGIN', data: JSON.stringify({ version: 1, sheets: { locked: { attrs: { sheet: '1', objects: '1', scenarios: '1', formatColumns: '0', ...hashAttributes(hash) }, unlocked: ['B1:B2'], hiddenFormulas: [], ranges: [{ name: 'Notes', sqref: 'D1:D3' }] } }, workbook: null }) },
+      { name: 'SHEET_CUSTOM_VIEWS_PLUGIN', data: JSON.stringify({ version: 1, views: [{ guid: '{6F1C2B3A-4D5E-4F60-8172-93A4B5C6D7E8}', name: 'Zoomed styles', activeSheetId: 'styles', sheets: { styles: { zoom: 1.5, topLeft: { row: 2, column: 0 }, selection: [{ startRow: 6, endRow: 6, startColumn: 0, endColumn: 1 }], activeCell: { row: 6, column: 0 }, frozen: { rows: 1, columns: 0, startRow: 1, startColumn: 0 } }, locked: {} } }] }) },
+    ],
+  }, [
+    'Must open without a repair prompt. Page Layout > Themes shows the "Green" theme selected; Page Layout > Colors shows the Green colour set (accent 1 #549E39) and Fonts show Calibri Light / Calibri.',
+    'Styles sheet: Home > Cell Styles shows a Custom section with "My Style" (bold italic purple on light yellow, medium purple bottom border). Clicking A3 highlights "Good" in the gallery, B3 "Bad", A4 "Neutral", B4 "Input", A5 "Accent1" (green fill, white text), B5 "40% - Accent2", A6 "Heading 1", B6 "Total", A7 "My Style", B7 "Currency" ($1,234.50).',
+    'Changing Page Layout > Themes to "Office" re-colours A5/B5/A6 (they use theme colours in Excel too).',
+    'Locked sheet is protected: typing in A1 or A2 is refused; B1:B2 can be edited; D1:D3 is an allow-edit range ("Notes", Review > Allow Edit Ranges); formatting columns is allowed. Review > Unprotect Sheet asks for a password: "test" works, anything else does not.',
+    'View > Custom Views lists "Zoomed styles"; Show: the Styles sheet at 150%, row 1 frozen, scrolled to row 3, A7:B7 selected.',
+  ])
+}
+
 // The PDF this app prints for the same workbook, through the real engine headless (the same code
 // path as Export PDF, minus charts and pictures, which need a browser).
 {

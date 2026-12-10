@@ -27,7 +27,9 @@ import { packageForExcelJS } from './exceljs-input'
 import { REL, workbookPartOf, XlsxPackage } from './package'
 import { FileReport } from './report'
 import { StyleTable } from './styles'
-import { readTheme } from './theme'
+import { exportTheme, readTheme } from './theme'
+import { exportCellStyles, importCellStyles } from './cell-styles'
+import { exportCustomViews, importCustomViews } from './custom-views'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -93,6 +95,8 @@ const importSteps: ImportStep[] = [
   importPrint,
   importWhatIf,
   importSparklines,
+  importCellStyles,
+  importCustomViews,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -112,6 +116,7 @@ const exportSteps: ExportStep[] = [
   exportWhatIf,
   exportSparklines,
   exportSolver,
+  exportCustomViews,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -241,5 +246,8 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
   await exportView(ctx, options.activeSheetId)
+  // After exportView (which writes an imported file's theme back): the app's theme, then the named styles that use it.
+  await exportTheme(ctx)
+  await exportCellStyles(ctx)
   return pkg.generate()
 }
