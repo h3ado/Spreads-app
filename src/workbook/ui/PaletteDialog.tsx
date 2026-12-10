@@ -97,7 +97,7 @@ export function ShortcutsDialog({ services }: DialogProps) {
         <input data-autofocus placeholder="Filter" value={filter} onChange={(event) => setFilter(event.target.value)} className="wb-list__grow" />
         <span className="wb-muted">{working} of {rows.length} Excel shortcuts work here</span>
       </div>
-      <div style={{ minWidth: 700 }}>
+      <div style={{ minWidth: 'min(700px, 82vw)' }}>
         {categories.map((category) => (
           <section key={category}>
             <div className="wb-section-title">{category}</div>

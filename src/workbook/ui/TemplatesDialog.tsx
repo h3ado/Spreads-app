@@ -139,7 +139,7 @@ export function CustomViewsDialog({ services }: DialogProps) {
         <button type="button" className="wb-primary" disabled={!selected} onClick={show}>Show</button>
       </>
     )}>
-      <div className="wb-list" style={{ minWidth: 440, marginBottom: 10 }}>
+      <div className="wb-list" style={{ minWidth: 'min(440px, 82vw)', marginBottom: 10 }}>
         {!list.length && <div className="wb-list__item wb-muted">No views yet.</div>}
         {list.map((view) => (
           <div key={view.guid} className={`wb-list__item${view.guid === selected ? ' wb-list__item--selected' : ''}`} role="option" aria-selected={view.guid === selected} onClick={() => setSelected(view.guid)} onDoubleClick={() => views.apply(view.guid) && controller.close()} style={{ cursor: 'pointer' }}>

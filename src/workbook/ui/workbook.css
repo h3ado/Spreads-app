@@ -16,7 +16,7 @@
   flex-direction: column;
   max-width: min(92vw, 980px);
   max-height: 84vh;
-  min-width: 360px;
+  min-width: min(360px, 92vw);
   border: 1px solid var(--sa-border);
   border-radius: 10px;
   background: var(--sa-bg);
@@ -349,7 +349,7 @@
 
 /* Command palette */
 .wb-palette {
-  width: 640px;
+  width: min(640px, 92vw);
 }
 
 .wb-palette input {

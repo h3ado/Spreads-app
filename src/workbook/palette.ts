@@ -40,7 +40,7 @@ export function ribbonCommands(injector: Injector): Array<{ commandId: string; t
     return typeof text === 'string' ? text : key
   }
   const out: Array<{ commandId: string; title: string; path: string; params?: unknown }> = []
-  const seen = new Set<string>()
+  const seen = new Map<string, number>()
   const walk = (nodes: MenuNode[], path: string[]) => {
     for (const node of nodes) {
       const item = node.item
@@ -49,10 +49,17 @@ export function ribbonCommands(injector: Injector): Array<{ commandId: string; t
         const commandId = item.commandId ?? item.id
         const title = label || t(item.tooltip)
         const params = typeof item.params === 'function' ? undefined : item.params
-        const key = `${commandId}|${title}|${JSON.stringify(params ?? null)}`
-        if (title && commands.hasCommand(commandId) && !seen.has(key) && !/^\s*$/.test(title)) {
-          seen.add(key)
-          out.push({ commandId, title, path: path.filter(Boolean).join(' › '), params })
+        // One entry per visible button (the grid and the cell editor each have a Bold, for example).
+        const key = `${title}|${path.join('>')}`
+        // doc.* items belong to Univer's document editor and are hidden in a spreadsheet.
+        if (title.trim() && commands.hasCommand(commandId) && !commandId.startsWith('doc.')) {
+          const entry = { commandId, title, path: path.filter(Boolean).join(' › '), params }
+          const at = seen.get(key)
+          // Prefer the grid's command over the cell editor's (doc.*) for the same button.
+          if (at === undefined) {
+            seen.set(key, out.length)
+            out.push(entry)
+          } else if (out[at].commandId.startsWith('doc.') && !commandId.startsWith('doc.')) out[at] = entry
         }
       }
       if (node.children?.length) walk(node.children, item && item.type === MenuItemType.SUBITEMS ? [...path, label] : node.title ? [...path, t(node.title)] : path)

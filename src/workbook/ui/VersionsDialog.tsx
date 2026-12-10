@@ -79,7 +79,7 @@ export function VersionsDialog({ services }: DialogProps) {
     )}>
       <div className="wb-muted" style={{ marginBottom: 8 }}>Versions of this document kept in this browser: every autosave from the last hour, then one per hour for a day, then one per day (50 at most).</div>
       {error && <div className="wb-error">{error}</div>}
-      <div className="wb-list" style={{ minWidth: 620 }}>
+      <div className="wb-list" style={{ minWidth: 'min(620px, 82vw)' }}>
         {entries && !entries.length && <div className="wb-list__item wb-muted">No versions yet. Versions are kept as you work (autosave) and each time you save.</div>}
         {entries?.map((entry) => (
           <div key={entry.id} className="wb-list__item">
@@ -137,7 +137,7 @@ export function SnapshotPreview({ data }: { data: Partial<IWorkbookData> }) {
 export function DiffView({ diff }: { diff: WorkbookDiff }) {
   if (diff.identical) return <div className="wb-muted">No differences in cell values or formulas.</div>
   return (
-    <div style={{ minWidth: 680 }}>
+    <div style={{ minWidth: 'min(680px, 82vw)' }}>
       <div style={{ marginBottom: 8 }}>
         <span className="wb-diff--changed">{diff.counts.changed} changed</span> · <span className="wb-diff--added">{diff.counts.added} added</span> · <span className="wb-diff--removed">{diff.counts.removed} removed</span>
       </div>
@@ -156,9 +156,9 @@ export function DiffView({ diff }: { diff: WorkbookDiff }) {
                 {sheet.changes.map((change) => (
                   <tr key={change.address}>
                     <td>{change.address}</td>
-                    <td className={`wb-diff--${change.kind}`}>{change.kind}{change.kind === 'changed' && change.formulaChanged && !change.valueChanged ? ' (formula)' : ''}</td>
-                    <td title={displayContent(change.before)}>{displayContent(change.before)}</td>
-                    <td title={displayContent(change.after)}>{displayContent(change.after)}</td>
+                    <td className={`wb-diff--${change.kind}`}>{change.kind}{change.kind === 'changed' ? (change.formulaChanged ? ' (formula)' : ' (value)') : ''}</td>
+                    <td title={displayContent(change.before)}>{displayContent(change.before, change.kind === 'changed' && !change.formulaChanged)}</td>
+                    <td title={displayContent(change.after)}>{displayContent(change.after, change.kind === 'changed' && !change.formulaChanged)}</td>
                   </tr>
                 ))}
               </tbody>

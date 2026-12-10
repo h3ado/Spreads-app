@@ -300,9 +300,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       || ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p')
     if (!palette) return
     event.preventDefault()
-    event.stopPropagation()
-    if (controller.dialog?.kind === 'palette') controller.close()
-    else controller.open({ kind: 'palette' })
+    // Univer's shortcut service may have opened it already for the same key press (grid focused).
+    if (controller.dialog?.kind !== 'palette') controller.open({ kind: 'palette' })
   }
   window.addEventListener('keydown', onKeyDown, true)
   disposables.push({ dispose: () => window.removeEventListener('keydown', onKeyDown, true) })

@@ -8,19 +8,33 @@ export interface DialogProps {
 /** A modal frame: Escape and the backdrop close it; focus starts inside. */
 export function Dialog({ title, onClose, children, footer, className, labelledBy }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string; labelledBy?: string }) {
   const ref = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  // Once per opening: Escape closes, focus starts inside.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        onClose()
+        closeRef.current()
       }
     }
     window.addEventListener('keydown', onKey, true)
-    const first = ref.current?.querySelector<HTMLElement>('[data-autofocus], input, select, button.wb-primary, button')
-    first?.focus()
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+    // After the key press that opened the dialog has finished (the grid may take focus back during it).
+    const focus = () => {
+      const root = ref.current
+      if (!root || root.contains(document.activeElement)) return
+      const body = root.querySelector('.wb-dialog__body')
+      const target = root.querySelector<HTMLElement>('[data-autofocus]') ?? body?.querySelector<HTMLElement>('input, select, textarea') ?? root.querySelector<HTMLElement>('button.wb-primary') ?? root.querySelector<HTMLElement>('.wb-dialog__body [tabindex="0"], .wb-dialog__body button')
+      target?.focus()
+    }
+    focus()
+    const timers = [30, 150].map((ms) => setTimeout(focus, ms))
+    return () => {
+      timers.forEach(clearTimeout)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [])
   return (
     <div className="wb-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={ref} className={`wb-dialog${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : labelledBy}>

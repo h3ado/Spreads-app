@@ -6,13 +6,16 @@
  */
 import { IShortcutService, whenSheetEditorFocused } from '@univerjs/preset-sheets-core'
 import type { IDisposable } from '@univerjs/presets'
-import { CommandType, ICommandService } from '@univerjs/presets'
+import { CommandType, ICommandService, LifecycleService, LifecycleStages } from '@univerjs/presets'
 import { appActions } from '../app/documents'
 import { activeCell, scrollIntoView, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import type { WorkbookController } from './controller'
 import { goToReference } from './palette'
 import { bindingFor, SHORTCUTS, type ShortcutEntry, type ShortcutStatus } from './shortcuts'
+
+/** Univer commands bound to an Excel key for a different purpose (Cmd/Ctrl+- zooms the grid out; Excel deletes cells). */
+const OTHER_ACTIONS = new Set(['sheet.command.change-zoom-ratio', 'ui.operation.open-feature-search'])
 
 const MAX_ROW = 1048575
 const MAX_COLUMN = 16383
@@ -198,27 +201,39 @@ export function installShortcuts(controller: WorkbookController): ShortcutsInsta
     filter: () => exec('sheet.command.smart-toggle-filter'),
     table: () => exec('sheet.operation.open-table-selector'),
     chart: () => exec('sheet-chart.ribbon.recommended'),
-    palette: () => controller.open({ kind: 'palette' }),
+    palette: () => {
+      if (controller.dialog?.kind !== 'palette') controller.open({ kind: 'palette' })
+    },
   }
 
   const mac = isMac()
-  /** Bindings some other part of the app registered with Univer (before ours). */
-  const registered = (binding: number) => shortcuts.getAllShortcuts().some((item) => {
-    if (mine.has(item.id)) return false
+  /**
+   * Bindings some other part of the app registered with Univer. Cell-editor
+   * (`doc.*`) keys do not count: they only act while a cell is being edited.
+   */
+  const holders = (binding: number) => shortcuts.getAllShortcuts().filter((item) => {
+    if (mine.has(item.id) || item.id.startsWith('doc.') || item.id === 'nil') return false
     const own = mac && item.mac ? item.mac : !mac && item.win ? item.win : item.binding
     return own === binding
   })
+  /** Something already does Excel's action for the key (a Univer zoom binding does not count). */
+  const registered = (binding: number) => holders(binding).some((item) => !OTHER_ACTIONS.has(item.id))
 
-  for (const entry of SHORTCUTS) {
-    const binding = bindingFor(entry, mac)
-    const run = entry.add ? impl[entry.add] : undefined
-    if (!run || binding === null || entry.browser || registered(binding)) continue
-    const id = `workbook.shortcut.${entry.add}`
-    if (!commands.hasCommand(id)) disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => { run(); return true } }))
-    mine.add(id)
-    // The palette also opens from anywhere in the app (window listener in index.ts); these work in the grid.
-    disposables.push(shortcuts.registerShortcut({ id, binding, preconditions: entry.add === 'palette' ? () => true : whenSheetEditorFocused }))
-  }
+  // Univer registers some of its keys while the grid renders: wait until it has settled.
+  let disposed = false
+  void controller.injector.get(LifecycleService).onStage(LifecycleStages.Steady).then(() => {
+    if (disposed) return
+    for (const entry of SHORTCUTS) {
+      const binding = bindingFor(entry, mac)
+      const run = entry.add ? impl[entry.add] : undefined
+      if (!run || binding === null || entry.browser || registered(binding)) continue
+      const id = `workbook.shortcut.${entry.add}`
+      if (!commands.hasCommand(id)) disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => { run(); return true } }))
+      mine.add(id)
+      // Above Univer's cell-editor bindings of the same keys and its Ctrl+- zoom (Excel deletes cells).
+      disposables.push(shortcuts.registerShortcut({ id, binding, priority: 10, preconditions: entry.add === 'palette' ? () => true : whenSheetEditorFocused }))
+    }
+  })
 
   const rows = () => SHORTCUTS.map((entry) => {
     const binding = bindingFor(entry, mac)
@@ -233,5 +248,11 @@ export function installShortcuts(controller: WorkbookController): ShortcutsInsta
     return { ...entry, status }
   })
 
-  return { rows, dispose: () => disposables.forEach((d) => d.dispose()) }
+  return {
+    rows,
+    dispose: () => {
+      disposed = true
+      disposables.forEach((d) => d.dispose())
+    },
+  }
 }

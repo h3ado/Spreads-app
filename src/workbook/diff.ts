@@ -189,10 +189,10 @@ export function diffWorkbooks(before: Snapshot, after: Snapshot, options: DiffOp
   return { sheets, counts, identical: sheets.every((sheet) => sheet.status === 'unchanged') }
 }
 
-/** A value as the diff list shows it. */
-export function displayContent(content: CellContent | null): string {
+/** A value as the diff list shows it: the formula, or the value when only the value changed (`valueOnly`). */
+export function displayContent(content: CellContent | null, valueOnly = false): string {
   if (!content) return ''
-  if (content.formula && !content.formula.startsWith('=<shared:')) return content.formula
+  if (!valueOnly && content.formula && !content.formula.startsWith('=<shared:')) return content.formula
   if (content.value === null) return content.formula ? '(shared formula)' : ''
   if (typeof content.value === 'boolean') return content.value ? 'TRUE' : 'FALSE'
   return String(content.value)

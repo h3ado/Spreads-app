@@ -16,6 +16,14 @@ export function installColorScheme(api: FUniver): IDisposable {
       // A grid being torn down: nothing to switch.
     }
     getChartController()?.setTheme(scheme)
+    // The grid redraws on its next frame; ask for it so no half-switched frame stays on screen.
+    requestAnimationFrame(() => {
+      try {
+        ;(api.getActiveWorkbook()?.getActiveSheet() as { refreshCanvas?: () => void } | undefined)?.refreshCanvas?.()
+      } catch {
+        // No sheet in view.
+      }
+    })
   }
   apply()
   return { dispose: onColorSchemeChange(apply) }
