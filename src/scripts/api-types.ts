@@ -140,6 +140,12 @@ interface Workbook {
 /** The workbook the script runs on. */
 declare const workbook: Workbook
 
+/**
+ * Only when the workbook allows its scripts to use the network (Scripts > Settings);
+ * otherwise calling it throws.
+ */
+declare function fetch(input: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ ok: boolean; status: number; text(): Promise<string>; json(): Promise<any> }>
+
 /** Writes to the Output pane of the script editor. */
 declare const console: {
   log(...values: unknown[]): void

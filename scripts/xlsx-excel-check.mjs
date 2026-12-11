@@ -614,6 +614,42 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// 30: a macro-enabled workbook (src/scripts, src/io/xlsx/scripts.ts). The VBA project is built by
+// src/scripts/vba/project.ts (compound file + MS-OVBA compression, source only, no p-code), so this
+// also checks that Excel accepts a project this app writes from scratch.
+{
+  const objects = await server.ssrLoadModule('/src/objects/model.ts')
+  const { buildVbaProject } = await server.ssrLoadModule('/src/scripts/vba/project.ts')
+  const vba = buildVbaProject([
+    { name: 'ThisWorkbook', kind: 'workbook', code: '' },
+    { name: 'Sheet1', kind: 'sheet', code: '' },
+    { name: 'Module1', kind: 'standard', code: 'Sub Hello(): MsgBox "Hi": End Sub' },
+  ])
+  const button = { ...objects.createControl('button', 'Button 1'), label: 'Say hello', macro: '[0]!Hello' }
+  const workbook = complete({
+    sheetOrder: ['mac'],
+    sheets: { mac: { id: 'mac', name: 'Sheet1', defaultColumnWidth: 64, defaultRowHeight: 20, cellData: cells([['Click the button (enable macros first)'], [], [], [], ['Also saved: one app script, kept in a custom XML part']]) } },
+    resources: [
+      { name: 'SHEET_XLSX_EXTRAS_PLUGIN', data: JSON.stringify({ version: 1, sheets: { mac: { codeName: 'Sheet1' } }, workbook: { vbaProject: Buffer.from(vba).toString('base64'), workbookPr: { codeName: 'ThisWorkbook' } } }) },
+      { name: 'SHEET_SCRIPTS_PLUGIN', data: JSON.stringify({ version: 1, scripts: [{ id: 'script-1', name: 'AppScript', language: 'javascript', source: "await workbook.getActiveWorksheet().getRange('A1').setValue('from the app')" }] }) },
+      { name: 'SHEET_DRAWING_PLUGIN', data: JSON.stringify({ mac: { data: { bt: { subUnitId: 'mac', drawingId: 'bt', drawingType: 8, componentKey: 'sheet-object', allowTransform: true, data: { object: button }, transform: { left: 46 + 64, top: 20 + 20, width: 110, height: 30, angle: 0 }, anchorType: '0' } }, order: ['bt'] } }) },
+    ],
+  })
+  const report = new io.FileReport()
+  const bytes = await io.encodeFile('xlsm', workbook, { report })
+  writeFileSync(join(out, '30-macro-workbook.xlsm'), bytes)
+  const notes = report.items.filter((item) => item.severity !== 'info').map((item) => `    report: ${item.part}: ${item.message}`)
+  checklist.push(`30-macro-workbook.xlsm\n${[
+    'Opens in Excel 16 without a repair prompt (Excel shows the macro security bar: Enable Content / Enable Macros).',
+    'Tools > Macro > Macros lists "Hello" (shown as Module1.Hello or Hello). Running it shows a message box "Hi".',
+    'Tools > Macro > Visual Basic Editor: the project tree shows VBAProject with ThisWorkbook, Sheet1 (Microsoft Excel Objects) and Module1 (Modules); Module1 holds Sub Hello(): MsgBox "Hi": End Sub.',
+    'Sheet1 has a button "Say hello"; right-click > Assign Macro shows Hello; clicking it (with macros enabled) shows "Hi".',
+    'Save in Excel as .xlsm, then open that file in this app: Developer > Scripts lists AppScript (the custom XML part survived) and VBA (read-only) shows Module1 with the same code.',
+    'If Excel says the VBA project is corrupt or drops it, the hand-built vbaProject.bin is the cause (passthrough of a real one is covered by tests/scripts/xlsm.test.ts): report it.',
+  ].map((line) => `  - ${line}`).join('\n')}${notes.length ? `\n${notes.join('\n')}` : ''}\n`)
+  console.log(`30-macro-workbook.xlsm: ${bytes.length} bytes`)
+}
+
 // Workbook management (src/workbook): a theme chosen in the app, named cell styles, a sheet protected
 // in the app with the password "test" (stored only as Excel's SHA-512 hash), and a custom view.
 {

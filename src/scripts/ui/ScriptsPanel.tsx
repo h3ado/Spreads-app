@@ -7,7 +7,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPoi
 import { onColorSchemeChange, resolvedColorScheme } from '../../app/theme'
 import type { ScriptsController } from '../controller'
 import { DEFAULT_TIMEOUT_SECONDS } from '../model'
-import type { VbaModule, VbaProject } from '../vba/project'
+import { type VbaModule, type VbaProject, visibleSource } from '../vba/project'
 import { monaco, monacoTheme, setupMonaco } from './monaco'
 import './scripts.css'
 
@@ -303,7 +303,8 @@ function ScriptEditor({ controller, scriptId, source, scheme, onRun, handle }: {
 
 function VbaViewer({ module, scheme }: { module: VbaModule; scheme: 'light' | 'dark' }) {
   const host = useRef<HTMLDivElement>(null)
-  const text = useMemo(() => module.source, [module])
+  // As the VB editor shows it: the Attribute header lines are hidden.
+  const text = useMemo(() => visibleSource(module.source), [module])
   useEffect(() => {
     setupMonaco()
     if (!host.current) return

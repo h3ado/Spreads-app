@@ -58,7 +58,8 @@ function formatLiteral(format: FormatSpec): string {
 }
 
 export function generateMacro(steps: MacroStep[], options: MacroOptions): string {
-  const date = (options.date ?? new Date()).toISOString().slice(0, 10)
+  const d = options.date ?? new Date()
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const lines: string[] = []
   const vars = new Map<string, string>([[options.startSheet.id, 'sheet']])
   let counter = 1
