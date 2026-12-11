@@ -32,6 +32,7 @@ import { exportCellStyles, importCellStyles } from './cell-styles'
 import { exportCustomViews, importCustomViews } from './custom-views'
 import { exportScripts, importScripts } from './scripts'
 import { exportConnections, importConnections } from './connections'
+import { exportQueries, importQueries } from './queries'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
@@ -107,6 +108,7 @@ const importSteps: ImportStep[] = [
   importCustomViews,
   importScripts,
   importConnections,
+  importQueries,
   importChecks,
 ]
 const exportSteps: ExportStep[] = [
@@ -129,6 +131,7 @@ const exportSteps: ExportStep[] = [
   exportSolver,
   exportCustomViews,
   exportConnections,
+  exportQueries,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]

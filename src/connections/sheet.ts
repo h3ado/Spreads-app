@@ -22,7 +22,7 @@ import {
 } from '@univerjs/sheets'
 import type { FetchedTable } from './client'
 import { cellOf } from './convert'
-import type { Connection, LoadedArea } from './model'
+import type { LoadedArea } from './model'
 
 export const ADD_TABLE_MUTATION = 'sheet.mutation.add-table'
 export const DELETE_TABLE_MUTATION = 'sheet.mutation.delete-table'
@@ -122,6 +122,23 @@ function tableNameFor(base: string): string {
   return clean || 'Connection'
 }
 
+/**
+ * What is loaded into cells: a connection, or a query (src/query) using the same
+ * writer. Only these fields are read.
+ */
+export interface SheetTarget {
+  id: string
+  name: string
+  destination: { kind: 'sheet'; sheetId: string; row: number; column: number; table: boolean } | { kind: string }
+  area?: LoadedArea | null
+  tableId?: string | null
+  /** Id for a new Univer table (default `conn-table-<id>`). */
+  newTableId?: string
+}
+
+type SheetDestination = Extract<SheetTarget['destination'], { kind: 'sheet' }>
+const sheetDestination = (target: SheetTarget): SheetDestination | null => (target.destination.kind === 'sheet' ? target.destination as SheetDestination : null)
+
 export interface SheetWrite {
   /** The area the result now covers. */
   area: LoadedArea
@@ -136,12 +153,12 @@ export interface SheetWrite {
 export function writeToSheet(
   injector: Injector,
   unitId: string,
-  connection: Connection,
+  connection: SheetTarget,
   table: FetchedTable,
   connectionMutation: (write: SheetWrite) => { redo: IMutationInfo; undo: IMutationInfo },
 ): SheetWrite {
-  const destination = connection.destination
-  if (destination.kind !== 'sheet') throw new Error('Not a sheet destination.')
+  const destination = sheetDestination(connection)
+  if (!destination) throw new Error('Not a sheet destination.')
   const workbook = workbookOf(injector, unitId)
   const sheet = workbook?.getSheetBySheetId(destination.sheetId)
   if (!workbook || !sheet) throw new Error('The destination sheet no longer exists. Edit the connection and pick a sheet.')
@@ -245,7 +262,7 @@ export function writeToSheet(
   // ---- the table
   let tableId: string | null = null
   if (destination.table && manager && table.rows.length > 0 && commands.hasCommand(ADD_TABLE_MUTATION)) {
-    tableId = oldTable?.getId() ?? connection.tableId ?? `conn-table-${connection.id}`
+    tableId = oldTable?.getId() ?? connection.tableId ?? connection.newTableId ?? `conn-table-${connection.id}`
     const name = oldTable ? oldTable.getDisplayName() : manager.getUniqueTableName(unitId, tableNameFor(connection.name))
     const range = { startRow: area.row, endRow: area.row + area.rows - 1, startColumn: area.column, endColumn: area.column + area.columns - 1 }
     add({ id: ADD_TABLE_MUTATION, params: { unitId, subUnitId: area.sheetId, tableId, name, range, header: table.columns.map((c) => c.name), options: oldTable?.toJSON().options ?? { showAutoFilter: true } } },
@@ -267,4 +284,42 @@ export function writeToSheet(
 export function tableConflict(injector: Injector, unitId: string, area: LoadedArea, ownTableId: string | null | undefined): string | null {
   const names = tablesIn(injector, unitId, area, ownTableId)
   return names.length ? `The result would cut into the table ${names.map((n) => `"${n}"`).join(', ')}. Pick another place for it.` : null
+}
+
+export interface CheckedLoadOptions {
+  /** A person asked for it: overwriting other cells is asked about instead of refused. */
+  interactive?: boolean
+  confirm(message: string): boolean
+}
+
+/**
+ * The checks before writing a result into cells, then the write (one undo step):
+ * a result may not cut into another table; overwriting cells that are not the
+ * target's own is asked about (interactive) or refused (automatic refresh).
+ * Shared by data connections and queries.
+ *
+ * @returns 'written', or 'declined' when the user chose not to overwrite
+ * @throws with a message when it cannot be written
+ */
+export function loadIntoSheetChecked(
+  injector: Injector,
+  unitId: string,
+  target: SheetTarget,
+  table: FetchedTable,
+  options: CheckedLoadOptions,
+  record: (write: SheetWrite) => { redo: IMutationInfo; undo: IMutationInfo },
+): 'written' | 'declined' {
+  const destination = sheetDestination(target)
+  if (!destination) throw new Error('Not a sheet destination.')
+  const area = areaOf(destination, table)
+  const clash = tableConflict(injector, unitId, area, target.tableId)
+  if (clash) throw new Error(clash)
+  const overlap = findOverlap(injector, unitId, area, target.area)
+  if (overlap.count) {
+    const where = `${overlap.sample.join(', ')}${overlap.count > overlap.sample.length ? '…' : ''}`
+    if (!options.interactive) throw new Error(`The new result (${areaLabel(area)}) would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of it (${where}). Refresh it by hand to confirm.`)
+    if (!options.confirm(`"${target.name}" now needs ${areaLabel(area)}, which would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of its data (${where}).\n\nOverwrite them?`)) return 'declined'
+  }
+  writeToSheet(injector, unitId, target, table, record)
+  return 'written'
 }

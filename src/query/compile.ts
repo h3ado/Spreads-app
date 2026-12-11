@@ -1,0 +1,794 @@
+/**
+ * Steps -> DuckDB SQL: a chain of CTEs, one per step, over the source's rows.
+ *
+ *   WITH "q0_src" AS (SELECT *, rowid AS "__sa_ord" FROM <source>),
+ *        "q0_1"   AS (SELECT * FROM "q0_src" WHERE ...),
+ *        "q0_2"   AS (...)
+ *   SELECT <columns> FROM "q0_2" ORDER BY "__sa_ord" LIMIT 1000
+ *
+ * Every CTE carries a hidden row-order column (`__sa_ord`), so steps that depend on
+ * row order (fill down, keep top rows, remove duplicates keeping the first) behave
+ * as in a sheet, and the result comes out in a stable order.
+ *
+ * Statement text only ever comes from the fragments written here: column names go
+ * through `ident()` (quoted), values through bound parameters, numbers that cannot
+ * be parameters through `int()`, and custom-column expressions through `expr.ts`.
+ *
+ * The column schema is tracked through the steps without running anything, so the
+ * editor knows the columns after every step, and a step that names a column an
+ * earlier step removed fails with "Column X not found" on that step.
+ *
+ * Pure: needs no database.
+ */
+import { and, ident, int, join, or, type Sql, type SqlValue, sql } from '../data/db/sql'
+import { type Column, kindOfType } from '../data/model'
+import { asNumber, asText, cleanSql, compileExpression, type ExprType, exprTypeOfKind, findColumn, properSql, sqlTypeOf } from './expr'
+import {
+  type Aggregate, DEFAULT_LOCALE, type FilterCondition, type FilterGroup, type ParseLocale, type Query, type Scalar, type Step, stepName, type TargetType,
+} from './model'
+
+/** The hidden row-order column every CTE carries. */
+export const ORD = '__sa_ord'
+const ORD_ID = ident(ORD)
+
+/** Rows of a source: a SELECT giving the columns plus `__sa_ord`. */
+export interface SourceRows {
+  rows: Sql
+  columns: Column[]
+}
+
+export interface CompileContext {
+  /** Rows of a query's (non-query) source, or why they cannot be read. */
+  source(query: Query): SourceRows | string
+  /** Another query of the workbook, by id. */
+  query(id: string): Query | null
+}
+
+export interface StepResult {
+  id: string
+  name: string
+  /** Columns after this step; null when it (or an earlier step) failed. */
+  columns: Column[] | null
+  error: string | null
+  /** An earlier step failed: this one cannot be previewed (its own error, if any, is still shown). */
+  blocked: boolean
+}
+
+export class StepError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'StepError'
+  }
+}
+
+/** Rows of a table, with its row order (DuckDB's insertion-ordered `rowid`). */
+export function tableRows(relation: Sql): Sql {
+  return sql`SELECT *, CAST(rowid AS BIGINT) AS ${ORD_ID} FROM ${relation}`
+}
+
+const col = (name: string): Column => ({ name, type: 'VARCHAR', kind: 'text' })
+const typedColumn = (name: string, type: string): Column => ({ name, type, kind: kindOfType(type) })
+const list = (columns: readonly Column[]) => join(columns.map((c) => ident(c.name)))
+const lower = (name: string) => name.toLowerCase()
+
+function need(columns: readonly Column[], name: string): Column {
+  const found = findColumn(columns, name)
+  if (!found) throw new StepError(`Column "${name}" not found.`)
+  return found
+}
+
+function assertUnique(columns: readonly Column[]): void {
+  const seen = new Set<string>()
+  for (const c of columns) {
+    if (!c.name.trim()) throw new StepError('A column name cannot be empty.')
+    if (c.name.includes('\0')) throw new StepError('A column name cannot contain a NUL character.')
+    if (lower(c.name) === ORD) throw new StepError(`"${c.name}" is a reserved column name.`)
+    if (seen.has(lower(c.name))) throw new StepError(`There would be two columns named "${c.name}" (names are compared without case).`)
+    seen.add(lower(c.name))
+  }
+}
+
+/** The fixed SQL type used when values of a column kind are cast for comparison. */
+function castType(column: Column): Sql {
+  return sqlTypeOf(exprTypeOfKind(column.kind) === 'other' ? 'text' : exprTypeOfKind(column.kind))
+}
+
+/** The value of a filter or replace setting, typed like the column. */
+function valueFor(column: Column, value: Scalar): Sql {
+  if (column.kind === 'text' || column.kind === 'other') return sql`CAST(${value as SqlValue} AS VARCHAR)`
+  if (typeof value === 'string' && (column.kind === 'number')) return sql`TRY_CAST(${value.replace(/[\s,]/g, '')} AS DOUBLE)`
+  return sql`TRY_CAST(${value as SqlValue} AS ${castType(column)})`
+}
+
+const textOf = (column: Column) => (column.kind === 'text' ? ident(column.name) : sql`CAST(${ident(column.name)} AS VARCHAR)`)
+
+// ------------------------------------------------------------------ filters
+
+function conditionSql(c: FilterCondition, columns: readonly Column[]): Sql {
+  const column = need(columns, c.column)
+  const x = ident(column.name)
+  const isText = column.kind === 'text' || column.kind === 'other'
+  const ci = !c.caseSensitive
+  const t = ci ? sql`lower(${textOf(column)})` : textOf(column)
+  const v = (value: Scalar | undefined) => (ci ? sql`lower(CAST(${(value ?? '') as SqlValue} AS VARCHAR))` : sql`CAST(${(value ?? '') as SqlValue} AS VARCHAR)`)
+  const needValue = () => {
+    if (c.value === undefined || c.value === null || c.value === '') throw new StepError(`The filter on "${column.name}" needs a value.`)
+  }
+  const equals = (): Sql => {
+    if (c.value === undefined || c.value === null) return sql`${x} IS NULL`
+    if (isText) return sql`${t} = ${v(c.value)}`
+    return sql`${x} = ${valueFor(column, c.value)}`
+  }
+  const compare = (op: Sql): Sql => {
+    needValue()
+    return isText ? sql`${x} ${op} ${valueFor(column, c.value!)}` : sql`${x} ${op} ${valueFor(column, c.value!)}`
+  }
+  switch (c.op) {
+    case 'equals': return equals()
+    case 'notEquals': return sql`NOT coalesce(${equals()}, FALSE)`
+    case 'contains': needValue(); return sql`contains(${t}, ${v(c.value)})`
+    case 'notContains': needValue(); return sql`NOT coalesce(contains(${t}, ${v(c.value)}), FALSE)`
+    case 'beginsWith': needValue(); return sql`starts_with(${t}, ${v(c.value)})`
+    case 'endsWith': needValue(); return sql`ends_with(${t}, ${v(c.value)})`
+    case 'gt': return compare(sql`>`)
+    case 'gte': return compare(sql`>=`)
+    case 'lt': return compare(sql`<`)
+    case 'lte': return compare(sql`<=`)
+    case 'between': {
+      if (c.value === undefined || c.value === null || c.value === '' || c.value2 === undefined || c.value2 === null || c.value2 === '') throw new StepError(`The filter on "${column.name}" needs two values.`)
+      return sql`${x} BETWEEN ${valueFor(column, c.value)} AND ${valueFor(column, c.value2)}`
+    }
+    case 'blank': return column.kind === 'text' ? sql`(${x} IS NULL OR trim(${x}) = '')` : sql`${x} IS NULL`
+    case 'notBlank': return column.kind === 'text' ? sql`(${x} IS NOT NULL AND trim(${x}) <> '')` : sql`${x} IS NOT NULL`
+  }
+}
+
+export function filterSql(group: FilterGroup, columns: readonly Column[]): Sql {
+  const parts = group.items.map((item) => ('items' in item ? filterSql(item, columns) : conditionSql(item, columns)))
+  return group.join === 'or' ? (parts.length ? or(parts) : sql`TRUE`) : and(parts)
+}
+
+// ------------------------------------------------------------------ change type
+
+const TARGET_SQL: Record<TargetType, Sql> = {
+  text: sql`VARCHAR`, number: sql`DOUBLE`, integer: sql`BIGINT`, boolean: sql`BOOLEAN`, date: sql`DATE`, datetime: sql`TIMESTAMP`,
+}
+
+const DATE_FORMATS: Record<ParseLocale['dateOrder'], Sql> = {
+  dmy: sql`['%d/%m/%Y', '%d.%m.%Y', '%d-%m-%Y', '%d/%m/%y', '%d.%m.%y', '%d %b %Y', '%d %B %Y', '%d-%b-%Y']`,
+  mdy: sql`['%m/%d/%Y', '%m-%d-%Y', '%m.%d.%Y', '%m/%d/%y', '%b %d, %Y', '%B %d, %Y', '%b %d %Y', '%d-%b-%Y']`,
+  ymd: sql`['%Y/%m/%d', '%Y.%m.%d', '%Y%m%d', '%y/%m/%d']`,
+}
+const DATETIME_FORMATS: Record<ParseLocale['dateOrder'], Sql> = {
+  dmy: sql`['%d/%m/%Y %H:%M:%S', '%d/%m/%Y %H:%M', '%d.%m.%Y %H:%M:%S', '%d.%m.%Y %H:%M', '%d-%m-%Y %H:%M:%S']`,
+  mdy: sql`['%m/%d/%Y %H:%M:%S', '%m/%d/%Y %H:%M', '%m/%d/%Y %I:%M %p', '%m/%d/%Y %I:%M:%S %p', '%m-%d-%Y %H:%M:%S']`,
+  ymd: sql`['%Y/%m/%d %H:%M:%S', '%Y/%m/%d %H:%M', '%Y.%m.%d %H:%M:%S']`,
+}
+
+/** Text -> number with the locale's separators: spaces, currency signs and thousands separators dropped, "12%" is 0.12. */
+export function parseNumberSql(text: Sql, locale: ParseLocale): Sql {
+  const bare = sql`regexp_replace(trim(${text}), '[\\s\\x{00A0}\\x{202F}$€£¥]', '', 'g')`
+  const normal = locale.decimal === ',' ? sql`replace(replace(${bare}, '.', ''), ',', '.')` : sql`replace(${bare}, ',', '')`
+  return sql`(CASE WHEN ends_with(${normal}, '%') THEN TRY_CAST(rtrim(${normal}, '%') AS DOUBLE) / 100 ELSE TRY_CAST(${normal} AS DOUBLE) END)`
+}
+
+/**
+ * Text -> date: ISO, then the locale's day order, then a five-digit serial number
+ * (a date cell read as text when its column also holds text).
+ */
+export function parseDateSql(text: Sql, locale: ParseLocale): Sql {
+  const t = sql`trim(${text})`
+  const serial = sql`(CASE WHEN regexp_full_match(${t}, '[0-9]{5}(\.[0-9]+)?') THEN DATE '1899-12-30' + CAST(floor(CAST(${t} AS DOUBLE)) AS INTEGER) END)`
+  return sql`coalesce(TRY_CAST(${t} AS DATE), CAST(try_strptime(${t}, ${DATE_FORMATS[locale.dateOrder]}) AS DATE), ${serial})`
+}
+
+function parseDateTimeSql(text: Sql, locale: ParseLocale): Sql {
+  const t = sql`trim(${text})`
+  return sql`coalesce(TRY_CAST(${t} AS TIMESTAMP), try_strptime(${t}, ${DATETIME_FORMATS[locale.dateOrder]}), CAST(try_strptime(${t}, ${DATE_FORMATS[locale.dateOrder]}) AS DATE))`
+}
+
+/** Spreadsheet serial numbers <-> dates (serial 1 = 1900-01-01, Excel's day 60 quirk not reproduced). */
+const SERIAL_MAX = 2958465
+
+export function convertSql(column: Column, to: TargetType, locale: ParseLocale): Sql {
+  const x = ident(column.name)
+  const from: ExprType = exprTypeOfKind(column.kind)
+  const textual = from === 'text' || from === 'other'
+  const text = textual ? (from === 'text' ? x : sql`CAST(${x} AS VARCHAR)`) : x
+  switch (to) {
+    case 'text':
+      return asText({ sql: x, type: from })
+    case 'number':
+    case 'integer': {
+      let n: Sql
+      if (from === 'number') n = sql`CAST(${x} AS DOUBLE)`
+      else if (from === 'boolean') n = sql`CAST(CAST(${x} AS INTEGER) AS DOUBLE)`
+      else if (from === 'date') n = sql`CAST(date_diff('day', DATE '1899-12-30', ${x}) AS DOUBLE)`
+      else if (from === 'datetime') n = sql`(epoch_ms(${x}) / 86400000.0 + 25569)`
+      else n = parseNumberSql(text, locale)
+      return to === 'integer' ? sql`TRY_CAST(round(${n}) AS BIGINT)` : n
+    }
+    case 'boolean':
+      if (from === 'boolean') return x
+      if (from === 'number') return sql`(${x} <> 0)`
+      if (textual) return sql`(CASE WHEN lower(trim(${text})) IN ('true', 'yes', 'y', '1') THEN TRUE WHEN lower(trim(${text})) IN ('false', 'no', 'n', '0') THEN FALSE END)`
+      return sql`CAST(NULL AS BOOLEAN)`
+    case 'date':
+      if (from === 'date') return x
+      if (from === 'datetime') return sql`CAST(${x} AS DATE)`
+      if (from === 'number') return sql`(CASE WHEN ${x} >= 1 AND ${x} <= ${int(SERIAL_MAX)} THEN DATE '1899-12-30' + CAST(floor(${x}) AS INTEGER) END)`
+      if (textual) return parseDateSql(text, locale)
+      return sql`CAST(NULL AS DATE)`
+    case 'datetime':
+      if (from === 'datetime') return x
+      if (from === 'date') return sql`CAST(${x} AS TIMESTAMP)`
+      if (from === 'number') return sql`(CASE WHEN ${x} >= 1 AND ${x} <= ${int(SERIAL_MAX)} THEN make_timestamp(CAST(round((${x} - 25569) * 86400000000) AS BIGINT)) END)`
+      if (textual) return parseDateTimeSql(text, locale)
+      return sql`CAST(NULL AS TIMESTAMP)`
+  }
+}
+
+/** Rows where a value was there but did not convert (it becomes null), for "N errors" in the editor. */
+function conversionFailed(column: Column, converted: Sql): Sql {
+  const x = ident(column.name)
+  const present = column.kind === 'text' ? sql`(${x} IS NOT NULL AND trim(${x}) <> '')` : sql`${x} IS NOT NULL`
+  return sql`${present} AND (${converted}) IS NULL`
+}
+
+// ------------------------------------------------------------------ aggregates
+
+function aggregateSql(op: Aggregate, column: Column | null, filter?: Sql): { sql: Sql; type: string } {
+  const where = filter ? sql` FILTER (WHERE ${filter})` : sql``
+  if (op === 'countRows') return { sql: sql`count(*)${where}`, type: 'BIGINT' }
+  if (!column) throw new StepError(`${op === 'count' ? 'Count' : op} needs a column.`)
+  const x = ident(column.name)
+  switch (op) {
+    case 'count': return { sql: sql`count(${x})${where}`, type: 'BIGINT' }
+    case 'countDistinct': return { sql: sql`count(DISTINCT ${x})${where}`, type: 'BIGINT' }
+    case 'sum': return { sql: sql`CAST(sum(${asNumber({ sql: x, type: exprTypeOfKind(column.kind) })})${where} AS DOUBLE)`, type: 'DOUBLE' }
+    case 'avg': return { sql: sql`CAST(avg(${asNumber({ sql: x, type: exprTypeOfKind(column.kind) })})${where} AS DOUBLE)`, type: 'DOUBLE' }
+    case 'min': return { sql: sql`min(${x})${where}`, type: column.type }
+    case 'max': return { sql: sql`max(${x})${where}`, type: column.type }
+  }
+}
+
+/** One type for values from several columns: the same type stays, numbers become DOUBLE, anything else text. */
+function commonType(columns: readonly Column[]): { type: string; cast: (c: Column) => Sql } {
+  const first = columns[0]
+  if (columns.every((c) => c.type === first.type)) return { type: first.type, cast: (c) => ident(c.name) }
+  if (columns.every((c) => c.kind === 'number')) return { type: 'DOUBLE', cast: (c) => sql`CAST(${ident(c.name)} AS DOUBLE)` }
+  if (columns.every((c) => c.kind === 'date' || c.kind === 'datetime')) return { type: 'TIMESTAMP', cast: (c) => sql`CAST(${ident(c.name)} AS TIMESTAMP)` }
+  return { type: 'VARCHAR', cast: (c) => asText({ sql: ident(c.name), type: exprTypeOfKind(c.kind) }) }
+}
+
+/** A regular expression matching `text` literally. */
+const regexLiteral = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+
+// ------------------------------------------------------------------ the compiler
+
+interface Cte {
+  name: string
+  body: Sql
+}
+
+interface Compiled {
+  /** Name of the last good CTE (the query's result when there is no error). */
+  last: string
+  columns: Column[]
+  error: string | null
+}
+
+interface StepOut {
+  body: Sql
+  columns: Column[]
+  /** Change type: rows that failed to convert, per change (SELECT list over the previous CTE). */
+  errorCounts?: Sql
+}
+
+export interface CompiledQuery {
+  query: Query
+  sourceError: string | null
+  sourceColumns: Column[] | null
+  steps: StepResult[]
+  /** Columns of the result; null when a step failed. */
+  columns: Column[] | null
+  /** The first error (source or step), with the step's name. */
+  error: string | null
+  /** Index of the first failed step (steps.length when none failed, -1 when the source failed). */
+  firstError: number
+  /**
+   * The rows after step `at` (-1: the source), in order. Null when that point cannot run.
+   * @param options.limit at most this many rows
+   */
+  select(at: number, options?: { limit?: number }): Sql | null
+  /** Number of rows after step `at`. */
+  count(at: number): Sql | null
+  /** For a change-type step: one row with the number of values that failed to convert, per change. */
+  errorCounts(at: number): Sql | null
+  /** Distinct values (as text) of a column after step `at`, for pivot and filter pickers. */
+  distinct(at: number, column: string, limit?: number): Sql | null
+}
+
+class Builder {
+  readonly ctes: Cte[] = []
+  private seq = 0
+  private readonly done = new Map<string, Compiled>()
+
+  constructor(private readonly ctx: CompileContext) {}
+
+  add(prefix: string, body: Sql): string {
+    const name = `${prefix}_${this.ctes.length}`
+    this.ctes.push({ name, body })
+    return name
+  }
+
+  prefix(): string {
+    return `q${this.seq++}`
+  }
+
+  /** Another query's result, compiled into the same statement (each query once). */
+  reference(id: string, stack: string[]): Compiled {
+    if (stack.includes(id)) {
+      const names = [...stack.slice(stack.indexOf(id)), id].map((q) => `"${this.ctx.query(q)?.name ?? q}"`)
+      throw new StepError(`The queries refer to each other in a circle: ${names.join(' → ')}.`)
+    }
+    const known = this.done.get(id)
+    if (known) {
+      if (known.error) throw new StepError(known.error)
+      return known
+    }
+    const query = this.ctx.query(id)
+    if (!query) throw new StepError('The query it refers to was deleted.')
+    const result = this.compile(query, [...stack, id], null)
+    const compiled: Compiled = { last: result.last, columns: result.columns, error: result.error ? `Query "${query.name}" has an error: ${result.error}` : null }
+    this.done.set(id, compiled)
+    if (compiled.error) throw new StepError(compiled.error)
+    return compiled
+  }
+
+  /**
+   * Compiles one query. With `record`, the state after every step is recorded there
+   * (the query being edited); referenced queries are compiled without it.
+   */
+  compile(query: Query, stack: string[], record: Recorder | null): Compiled {
+    const prefix = this.prefix()
+    let columns: Column[]
+    let last: string
+    try {
+      let rows: SourceRows
+      if (query.source.kind === 'query') {
+        const ref = this.reference(query.source.queryId, stack)
+        rows = { rows: sql`SELECT * FROM ${ident(ref.last)}`, columns: ref.columns }
+      } else {
+        const resolved = this.ctx.source(query)
+        if (typeof resolved === 'string') throw new StepError(resolved)
+        rows = resolved
+        assertUnique(rows.columns)
+      }
+      columns = rows.columns
+      last = this.add(prefix, rows.rows)
+      record?.source(columns, this.ctes.length)
+    } catch (error) {
+      if (!(error instanceof StepError)) throw error
+      record?.sourceFailed(error.message)
+      for (const step of query.steps) record?.step(step, null, null, true, 0)
+      return { last: '', columns: [], error: error.message }
+    }
+
+    let failed: string | null = null
+    for (const step of query.steps) {
+      try {
+        const out = this.step(step, last, columns, stack)
+        assertUnique(out.columns)
+        if (failed) {
+          // An earlier step failed: this one is only checked against the last good columns.
+          record?.step(step, null, null, true, 0)
+          continue
+        }
+        last = this.add(prefix, out.body)
+        record?.step(step, out.columns, null, false, this.ctes.length, out.errorCounts)
+        columns = out.columns
+      } catch (error) {
+        if (!(error instanceof StepError)) throw error
+        record?.step(step, null, error.message, !!failed, 0)
+        failed ??= `${stepName(step)}: ${error.message}`
+      }
+    }
+    return { last, columns, error: failed }
+  }
+
+  private step(step: Step, prev: string, columns: Column[], stack: string[]): StepOut {
+    const from = ident(prev)
+    const all = list(columns)
+    switch (step.type) {
+      case 'filter':
+        return { body: sql`SELECT * FROM ${from} WHERE ${filterSql(step.group, columns)}`, columns }
+
+      case 'keepColumns':
+      case 'removeColumns': {
+        const named = new Set(step.columns.map((name) => need(columns, name).name))
+        const kept = columns.filter((c) => (step.type === 'keepColumns' ? named.has(c.name) : !named.has(c.name)))
+        if (!kept.length) throw new StepError('At least one column must remain.')
+        return { body: sql`SELECT ${list(kept)}, ${ORD_ID} FROM ${from}`, columns: kept }
+      }
+
+      case 'reorderColumns': {
+        const first = step.columns.map((name) => need(columns, name))
+        const seen = new Set(first.map((c) => c.name))
+        const ordered = [...first.filter((c, i) => first.indexOf(c) === i), ...columns.filter((c) => !seen.has(c.name))]
+        return { body: sql`SELECT ${list(ordered)}, ${ORD_ID} FROM ${from}`, columns: ordered }
+      }
+
+      case 'rename': {
+        const map = new Map<string, string>()
+        for (const { from: name, to } of step.renames) {
+          const column = need(columns, name)
+          if (!to.trim()) throw new StepError(`The new name for "${name}" is empty.`)
+          map.set(column.name, to)
+        }
+        const out = columns.map((c) => ({ ...c, name: map.get(c.name) ?? c.name }))
+        assertUnique(out)
+        const select = columns.map((c) => (map.has(c.name) ? sql`${ident(c.name)} AS ${ident(map.get(c.name)!)}` : ident(c.name)))
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+      }
+
+      case 'changeType': {
+        const locale = step.locale ?? DEFAULT_LOCALE
+        const changes = new Map<string, TargetType>()
+        for (const change of step.changes) changes.set(need(columns, change.column).name, change.to)
+        if (!changes.size) throw new StepError('Choose at least one column.')
+        const select: Sql[] = []
+        const failures: Sql[] = []
+        const out = columns.map((c) => {
+          const to = changes.get(c.name)
+          if (!to) {
+            select.push(ident(c.name))
+            return c
+          }
+          const converted = convertSql(c, to, locale)
+          select.push(sql`CAST(${converted} AS ${TARGET_SQL[to]}) AS ${ident(c.name)}`)
+          failures.push(sql`CAST(count(*) FILTER (WHERE ${conversionFailed(c, converted)}) AS DOUBLE)`)
+          return typedColumn(c.name, TARGET_SQL[to].text)
+        })
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out, errorCounts: join(failures) }
+      }
+
+      case 'split':
+        return this.split(step, from, columns)
+
+      case 'mergeColumns': {
+        if (step.columns.length < 2) throw new StepError('Choose at least two columns to merge.')
+        const merged = step.columns.map((name) => need(columns, name))
+        const names = new Set(merged.map((c) => c.name))
+        const value = sql`concat_ws(CAST(${step.separator} AS VARCHAR), ${join(merged.map((c) => asText({ sql: ident(c.name), type: exprTypeOfKind(c.kind) })))})`
+        const at = columns.findIndex((c) => names.has(c.name))
+        const out: Column[] = []
+        const select: Sql[] = []
+        columns.forEach((c, i) => {
+          if (i === at) {
+            out.push(col(step.name))
+            select.push(sql`${value} AS ${ident(step.name)}`)
+          }
+          if (!names.has(c.name)) {
+            out.push(c)
+            select.push(ident(c.name))
+          }
+        })
+        assertUnique(out)
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+      }
+
+      case 'unpivot': {
+        const named = new Set(step.columns.map((name) => need(columns, name).name))
+        const values = columns.filter((c) => (step.mode === 'selected' ? named.has(c.name) : !named.has(c.name)))
+        const kept = columns.filter((c) => !values.includes(c))
+        if (!values.length) throw new StepError('There are no columns to unpivot.')
+        const common = commonType(values)
+        const out = [...kept, col(step.attribute), typedColumn(step.value, common.type)]
+        assertUnique(out)
+        const keptSql = kept.length ? sql`${list(kept)}, ` : sql``
+        const parts = values.map((c, i) => sql`SELECT ${keptSql}CAST(${c.name} AS VARCHAR) AS ${ident(step.attribute)}, ${common.cast(c)} AS ${ident(step.value)}, ${ORD_ID}, ${int(i)} AS "__sa_k" FROM ${from} WHERE ${ident(c.name)} IS NOT NULL`)
+        return {
+          body: sql`SELECT ${list(out)}, row_number() OVER (ORDER BY ${ORD_ID}, "__sa_k") AS ${ORD_ID} FROM (${join(parts, sql` UNION ALL `)}) AS u`,
+          columns: out,
+        }
+      }
+
+      case 'pivot': {
+        const pivot = need(columns, step.column)
+        const value = need(columns, step.valueColumn)
+        if (pivot.name === value.name) throw new StepError('The column to pivot and the values column must differ.')
+        const values = [...new Set(step.values.map((v) => String(v)))].filter((v) => v !== '')
+        if (!values.length) throw new StepError(`There are no values of "${pivot.name}" to make columns from.`)
+        const kept = columns.filter((c) => c.name !== pivot.name && c.name !== value.name)
+        const aggregates = values.map((v) => aggregateSql(step.aggregate, value, sql`CAST(${ident(pivot.name)} AS VARCHAR) = CAST(${v} AS VARCHAR)`))
+        const out = [...kept, ...values.map((v, i) => typedColumn(v, aggregates[i].type))]
+        assertUnique(out)
+        const select = [...kept.map((c) => ident(c.name)), ...aggregates.map((a, i) => sql`${a.sql} AS ${ident(values[i])}`), sql`min(${ORD_ID}) AS ${ORD_ID}`]
+        return { body: sql`SELECT ${join(select)} FROM ${from}${kept.length ? sql` GROUP BY ${list(kept)}` : sql``}`, columns: out }
+      }
+
+      case 'groupBy': {
+        const keys = step.keys.map((name) => need(columns, name))
+        if (!keys.length && !step.aggregates.length) throw new StepError('Choose a column to group by or an aggregation.')
+        const aggregates = step.aggregates.map((a) => {
+          if (!a.name.trim()) throw new StepError('Every aggregation needs a column name.')
+          const result = aggregateSql(a.op, a.op === 'countRows' ? null : need(columns, a.column ?? ''))
+          return { name: a.name, ...result }
+        })
+        const out = [...keys, ...aggregates.map((a) => typedColumn(a.name, a.type))]
+        assertUnique(out)
+        const select = [...keys.map((c) => ident(c.name)), ...aggregates.map((a) => sql`${a.sql} AS ${ident(a.name)}`), sql`min(${ORD_ID}) AS ${ORD_ID}`]
+        return { body: sql`SELECT ${join(select)} FROM ${from}${keys.length ? sql` GROUP BY ${list(keys)}` : sql``}`, columns: out }
+      }
+
+      case 'removeDuplicates': {
+        const by = step.columns.length ? step.columns.map((name) => need(columns, name)) : columns
+        return { body: sql`SELECT * FROM ${from} QUALIFY row_number() OVER (PARTITION BY ${list(by)} ORDER BY ${ORD_ID}) = 1`, columns }
+      }
+
+      case 'fill': {
+        const filled = new Set(step.columns.map((name) => need(columns, name).name))
+        if (!filled.size) throw new StepError('Choose at least one column to fill.')
+        const window = step.direction === 'down'
+          ? sql`OVER (ORDER BY ${ORD_ID} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`
+          : sql`OVER (ORDER BY ${ORD_ID} ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)`
+        const fn = step.direction === 'down' ? sql`last_value` : sql`first_value`
+        const select = columns.map((c) => (filled.has(c.name) ? sql`${fn}(${ident(c.name)} IGNORE NULLS) ${window} AS ${ident(c.name)}` : ident(c.name)))
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns }
+      }
+
+      case 'replace': {
+        const targets = new Set(step.columns.map((name) => need(columns, name).name))
+        if (!targets.size) throw new StepError('Choose at least one column.')
+        const select = columns.map((c) => (targets.has(c.name) ? sql`${this.replaced(step, c)} AS ${ident(c.name)}` : ident(c.name)))
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns }
+      }
+
+      case 'transform': {
+        const targets = new Set(step.columns.map((name) => need(columns, name).name))
+        if (!targets.size) throw new StepError('Choose at least one column.')
+        const select = columns.map((c) => {
+          if (!targets.has(c.name)) return ident(c.name)
+          if (c.kind !== 'text') throw new StepError(`"${c.name}" is not a text column; change its type to Text first.`)
+          const x = ident(c.name)
+          const value = step.op === 'trim' ? sql`regexp_replace(${x}, '^\\s+|\\s+$', '', 'g')`
+            : step.op === 'clean' ? cleanSql(x)
+              : step.op === 'upper' ? sql`upper(${x})`
+                : step.op === 'lower' ? sql`lower(${x})`
+                  : properSql(x)
+          return sql`${value} AS ${x}`
+        })
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns }
+      }
+
+      case 'addColumn': {
+        if (!step.name.trim()) throw new StepError('The new column needs a name.')
+        const compiled = compileExpression(step.expression, columns)
+        if (!compiled.ok) throw new StepError(compiled.error)
+        const out = [...columns, typedColumn(step.name, sqlTypeOf(compiled.type).text)]
+        assertUnique(out)
+        return { body: sql`SELECT ${all}, ${compiled.sql} AS ${ident(step.name)}, ${ORD_ID} FROM ${from}`, columns: out }
+      }
+
+      case 'sort': {
+        if (!step.keys.length) throw new StepError('Choose a column to sort by.')
+        const keys = step.keys.map((k) => sql`${ident(need(columns, k.column).name)} ${k.descending ? sql`DESC` : sql`ASC`}`)
+        return { body: sql`SELECT ${all}, row_number() OVER (ORDER BY ${join(keys)}, ${ORD_ID}) AS ${ORD_ID} FROM ${from}`, columns }
+      }
+
+      case 'keepRows': {
+        if (!Number.isSafeInteger(step.count) || step.count < 0) throw new StepError('The number of rows must be a whole number.')
+        return { body: sql`SELECT * FROM ${from} ORDER BY ${ORD_ID} ${step.mode === 'top' ? sql`ASC` : sql`DESC`} LIMIT ${int(step.count)}`, columns }
+      }
+
+      case 'merge': {
+        const other = this.reference(step.queryId, stack)
+        if (!step.keys.length) throw new StepError('Choose at least one pair of matching columns.')
+        const pairs = step.keys.map((k) => ({ l: need(columns, k.left), r: need(other.columns, k.right) }))
+        const cond = and(pairs.map(({ l, r }) => (l.kind === r.kind
+          ? sql`"l".${ident(l.name)} IS NOT DISTINCT FROM "r".${ident(r.name)}`
+          : sql`CAST("l".${ident(l.name)} AS VARCHAR) IS NOT DISTINCT FROM CAST("r".${ident(r.name)} AS VARCHAR)`)))
+        const left = sql`${from} AS "l"`
+        const right = sql`${ident(other.last)} AS "r"`
+        const leftSelect = columns.map((c) => sql`"l".${ident(c.name)}`)
+        if (step.join === 'anti') return { body: sql`SELECT ${join(leftSelect)}, "l".${ORD_ID} FROM ${left} ANTI JOIN ${right} ON ${cond}`, columns }
+        const taken = new Set(columns.map((c) => lower(c.name)))
+        const prefix = step.prefix?.trim() || this.ctx.query(step.queryId)?.name || 'Merged'
+        const expanded = step.expand.map((name) => {
+          const c = need(other.columns, name)
+          let as = c.name
+          if (taken.has(lower(as))) as = `${prefix}.${c.name}`
+          taken.add(lower(as))
+          return { c, as }
+        })
+        const out = [...columns, ...expanded.map(({ c, as }) => ({ ...c, name: as }))]
+        const kind = step.join === 'left' ? sql`LEFT JOIN` : step.join === 'right' ? sql`RIGHT JOIN` : step.join === 'full' ? sql`FULL JOIN` : sql`JOIN`
+        const select = [...leftSelect, ...expanded.map(({ c, as }) => sql`"r".${ident(c.name)} AS ${ident(as)}`)]
+        return {
+          body: sql`SELECT ${join(select)}, row_number() OVER (ORDER BY "l".${ORD_ID} NULLS LAST, "r".${ORD_ID}) AS ${ORD_ID} FROM ${left} ${kind} ${right} ON ${cond}`,
+          columns: out,
+        }
+      }
+
+      case 'append': {
+        if (!step.queryIds.length) throw new StepError('Choose a query to append.')
+        const parts = [{ last: prev, columns }, ...step.queryIds.map((id) => this.reference(id, stack))]
+        const target: Column[] = []
+        for (const part of parts) for (const c of part.columns) if (!target.some((t) => lower(t.name) === lower(c.name))) target.push(c)
+        const out = target.map((t) => {
+          const present = parts.map((p) => findColumn(p.columns, t.name)).filter((c): c is Column => !!c)
+          return { ...t, type: commonType(present).type, kind: kindOfType(commonType(present).type) }
+        })
+        const selects = parts.map((part, i) => {
+          const fields = out.map((t) => {
+            const c = part.columns.find((x) => lower(x.name) === lower(t.name))
+            if (!c) return sql`CAST(NULL AS ${castTypeOf(t)}) AS ${ident(t.name)}`
+            if (c.type === t.type) return sql`${ident(c.name)} AS ${ident(t.name)}`
+            return sql`${commonType([t, c]).cast(c)} AS ${ident(t.name)}`
+          })
+          return sql`SELECT ${join(fields)}, ${ORD_ID}, ${int(i)} AS "__sa_src" FROM ${ident(part.last)}`
+        })
+        return { body: sql`SELECT ${list(out)}, row_number() OVER (ORDER BY "__sa_src", ${ORD_ID}) AS ${ORD_ID} FROM (${join(selects, sql` UNION ALL `)}) AS a`, columns: out }
+      }
+    }
+  }
+
+  private replaced(step: Extract<Step, { type: 'replace' }>, c: Column): Sql {
+    const x = ident(c.name)
+    const isText = c.kind === 'text'
+    if (step.match === 'contains') {
+      if (!isText) throw new StepError(`Replacing part of a value works on text columns; "${c.name}" is not text.`)
+      const find = step.find === null ? '' : String(step.find)
+      if (!find) throw new StepError('Enter the text to find.')
+      const replacement = step.replace === null ? '' : String(step.replace)
+      if (step.caseSensitive) return sql`replace(${x}, CAST(${find} AS VARCHAR), CAST(${replacement} AS VARCHAR))`
+      return sql`regexp_replace(${x}, CAST(${regexLiteral(find)} AS VARCHAR), CAST(${replacement.replace(/\\/g, '\\\\')} AS VARCHAR), 'gi')`
+    }
+    const replacement = step.replace === null || step.replace === '' ? sql`NULL` : valueFor(c, step.replace)
+    const cast = sql`CAST(${replacement} AS ${castTypeOf(c)})`
+    let match: Sql
+    if (step.find === null || step.find === '') match = isText ? sql`(${x} IS NULL OR ${x} = '')` : sql`${x} IS NULL`
+    else if (isText && !step.caseSensitive) match = sql`lower(${x}) = lower(CAST(${step.find as SqlValue} AS VARCHAR))`
+    else match = sql`${x} = ${valueFor(c, step.find)}`
+    // A column of an unusual type keeps its own type; the replacement must fit it.
+    return c.kind === 'other' ? sql`(CASE WHEN ${match} THEN TRY_CAST(${replacement} AS VARCHAR) ELSE CAST(${x} AS VARCHAR) END)` : sql`(CASE WHEN ${match} THEN ${cast} ELSE ${x} END)`
+  }
+
+  private split(step: Extract<Step, { type: 'split' }>, from: Sql, columns: Column[]): StepOut {
+    const source = need(columns, step.column)
+    const s = textOf(source)
+    const at = columns.findIndex((c) => c.name === source.name)
+    let parts: Sql[]
+    let rowsList: Sql | null = null
+    if (step.mode === 'delimiter') {
+      const delimiter = step.delimiter ?? ''
+      if (!delimiter) throw new StepError('Enter a delimiter.')
+      const d = sql`CAST(${delimiter} AS VARCHAR)`
+      const mode = step.at ?? 'each'
+      if (mode === 'each') {
+        const n = step.parts ?? 2
+        if (step.intoRows) rowsList = sql`string_split(${s}, ${d})`
+        parts = Array.from({ length: n }, (_, i) => sql`nullif(string_split(${s}, ${d})[${int(i + 1)}], '')`)
+      } else {
+        const pos = mode === 'left'
+          ? sql`nullif(strpos(${s}, ${d}), 0)`
+          : sql`(CASE WHEN strpos(${s}, ${d}) > 0 THEN length(${s}) - strpos(reverse(${s}), reverse(${d})) - length(${d}) + 2 END)`
+        const first = sql`(CASE WHEN ${pos} IS NULL THEN ${s} ELSE left(${s}, CAST(${pos} AS BIGINT) - 1) END)`
+        const second = sql`(CASE WHEN ${pos} IS NOT NULL THEN substr(${s}, CAST(${pos} AS BIGINT) + length(${d})) END)`
+        parts = [first, second]
+        if (step.intoRows) rowsList = sql`(CASE WHEN ${pos} IS NULL THEN [${s}] ELSE [${first}, ${second}] END)`
+      }
+    } else {
+      const size = step.chars ?? 1
+      if (!Number.isSafeInteger(size) || size < 1) throw new StepError('The number of characters must be a whole number of at least 1.')
+      const n = step.parts ?? 2
+      if (step.intoRows) rowsList = sql`regexp_extract_all(${s}, CAST(${`(?s).{1,${size}}`} AS VARCHAR))`
+      parts = Array.from({ length: n }, (_, i) => sql`nullif(substr(${s}, ${int(1 + i * size)}, ${int(size)}), '')`)
+    }
+
+    if (rowsList) {
+      const list0 = sql`coalesce(nullif(${rowsList}, []), [CAST(NULL AS VARCHAR)])`
+      const out = columns.map((c) => (c.name === source.name ? col(c.name) : c))
+      const others = columns.filter((c) => c.name !== source.name)
+      const inner = sql`SELECT ${others.length ? sql`${list(others)}, ` : sql``}unnest(${list0}) AS ${ident(source.name)}, unnest(range(1, len(${list0}) + 1)) AS "__sa_k", ${ORD_ID} FROM ${from}`
+      return { body: sql`SELECT ${list(out)}, row_number() OVER (ORDER BY ${ORD_ID}, "__sa_k") AS ${ORD_ID} FROM (${inner}) AS s`, columns: out }
+    }
+    if (parts.length < 1) throw new StepError('Split into at least one column.')
+    const newNames = parts.map((_, i) => `${source.name}.${i + 1}`)
+    const out: Column[] = []
+    const select: Sql[] = []
+    columns.forEach((c, i) => {
+      if (i === at) {
+        newNames.forEach((name, k) => {
+          out.push(col(name))
+          select.push(sql`${parts[k]} AS ${ident(name)}`)
+        })
+        return
+      }
+      out.push(c)
+      select.push(ident(c.name))
+    })
+    return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+  }
+}
+
+function castTypeOf(column: Column): Sql {
+  return castType(column)
+}
+
+/** Records what the compiler learns about the query being edited. */
+class Recorder {
+  sourceError: string | null = null
+  sourceColumns: Column[] | null = null
+  sourceCtes = 0
+  readonly steps: Array<StepResult & { ctes: number; errorCounts?: Sql }> = []
+
+  source(columns: Column[], ctes: number): void {
+    this.sourceColumns = columns
+    this.sourceCtes = ctes
+  }
+
+  sourceFailed(message: string): void {
+    this.sourceError = message
+  }
+
+  step(step: Step, columns: Column[] | null, error: string | null, blocked: boolean, ctes: number, errorCounts?: Sql): void {
+    this.steps.push({ id: step.id, name: stepName(step), columns, error, blocked, ctes, ...(errorCounts ? { errorCounts } : {}) })
+  }
+}
+
+/** Compiles a query (and the queries it uses) into statements. Never throws for a bad step: errors are reported per step. */
+export function compileQuery(query: Query, ctx: CompileContext): CompiledQuery {
+  const builder = new Builder(ctx)
+  const record = new Recorder()
+  const result = builder.compile(query, [query.id], record)
+  const ctes = builder.ctes
+  const firstError = record.sourceError ? -1 : (() => {
+    const i = record.steps.findIndex((s) => s.error || s.blocked)
+    return i === -1 ? query.steps.length : i
+  })()
+
+  /** The CTE list and the name holding the rows after step `at`. */
+  const point = (at: number): { with: Sql; name: string; columns: Column[] } | null => {
+    if (at < -1 || at >= query.steps.length || at >= firstError) return null
+    const count = at === -1 ? record.sourceCtes : record.steps[at].ctes
+    const columns = at === -1 ? record.sourceColumns : record.steps[at].columns
+    if (!count || !columns) return null
+    const used = ctes.slice(0, count)
+    return { with: join(used.map((c) => sql`${ident(c.name)} AS (${c.body})`)), name: used[used.length - 1].name, columns }
+  }
+
+  return {
+    query,
+    sourceError: record.sourceError,
+    sourceColumns: record.sourceColumns,
+    steps: record.steps.map(({ ctes: _c, errorCounts: _e, ...rest }) => rest),
+    columns: result.error ? null : result.columns,
+    error: record.sourceError ? `Source: ${record.sourceError}` : result.error,
+    firstError,
+    select(at, options = {}) {
+      const p = point(at)
+      if (!p) return null
+      const limit = options.limit !== undefined ? sql` LIMIT ${int(options.limit)}` : sql``
+      return sql`WITH ${p.with} SELECT ${list(p.columns)} FROM ${ident(p.name)} ORDER BY ${ORD_ID}${limit}`
+    },
+    count(at) {
+      const p = point(at)
+      return p ? sql`WITH ${p.with} SELECT CAST(count(*) AS DOUBLE) AS n FROM ${ident(p.name)}` : null
+    },
+    errorCounts(at) {
+      const counts = record.steps[at]?.errorCounts
+      if (!counts) return null
+      const p = point(at - 1)
+      return p ? sql`WITH ${p.with} SELECT ${counts} FROM ${ident(p.name)}` : null
+    },
+    distinct(at, column, limit = 1000) {
+      const p = point(at)
+      if (!p) return null
+      const c = findColumn(p.columns, column)
+      if (!c) return null
+      return sql`WITH ${p.with} SELECT DISTINCT CAST(${ident(c.name)} AS VARCHAR) AS v FROM ${ident(p.name)} WHERE ${ident(c.name)} IS NOT NULL ORDER BY v LIMIT ${int(limit)}`
+    },
+  }
+}

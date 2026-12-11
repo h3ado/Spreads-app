@@ -14,7 +14,7 @@ import { ConnectionFetchError, type FetchedTable, fetchConnectionTable, fetchSou
 import { tableToCsv, withColumnTypes } from './convert'
 import { type Connection, type ConnectionKind, fetchRequestOf, newConnectionId, settingsProblem, suggestName } from './model'
 import { browserSchedulerHost, RefreshScheduler, type SchedulerHost } from './scheduler'
-import { areaLabel, areaOf, findOverlap, tableConflict, writeToSheet } from './sheet'
+import { loadIntoSheetChecked } from './sheet'
 import type { ConnectionStore } from './store'
 
 export const PREVIEW_ROWS = 100
@@ -42,7 +42,18 @@ export interface ControllerOptions {
 export interface RefreshOptions {
   /** A person asked for it: overwriting other cells is asked about instead of refused. */
   interactive?: boolean
+  /** Also re-run what depends on the connection (queries, see `onRefreshed`); default true. */
+  dependents?: boolean
 }
+
+/** After connections refreshed: `all` for Refresh All (everything that refreshes should run). */
+export interface RefreshedEvent {
+  unitId: string
+  connectionIds: string[]
+  all: boolean
+  interactive: boolean
+}
+export type RefreshedHook = (event: RefreshedEvent) => Promise<{ refreshed: number; failed: number }>
 
 export type PanelRequest = { mode: 'list' } | { mode: 'create'; kind: ConnectionKind } | { mode: 'edit'; id: string }
 
@@ -61,6 +72,7 @@ export class ConnectionsController {
   private schedulerUnit: string | null = null
   private sourcesInfo: SourcesInfo | null = null
   private readonly stops: Array<() => void> = []
+  private readonly hooks = new Set<RefreshedHook>()
   request: PanelRequest = { mode: 'list' }
 
   constructor(private readonly engine: Engine, readonly store: ConnectionStore, private readonly options: ControllerOptions = {}) {
@@ -230,7 +242,11 @@ export class ConnectionsController {
   refresh(id: string, options: RefreshOptions = {}): Promise<boolean> {
     const running = this.running.get(id)
     if (running) return running
-    const promise = this.doRefresh(id, options).finally(() => {
+    const unitId = this.activeUnitId()
+    const promise = this.doRefresh(id, options).then(async (ok) => {
+      if (ok && unitId && options.dependents !== false) await this.runHooks({ unitId, connectionIds: [id], all: false, interactive: !!options.interactive })
+      return ok
+    }).finally(() => {
       this.running.delete(id)
       this.aborts.delete(id)
       this.bump()
@@ -243,15 +259,50 @@ export class ConnectionsController {
   async refreshAll(options: RefreshOptions = { interactive: true }): Promise<{ refreshed: number; failed: number }> {
     const unitId = this.activeUnitId()
     const ids = unitId ? this.store.list(unitId).map((c) => c.id) : []
-    if (!ids.length) {
+    if (!ids.length && !this.hooks.size) {
       this.notify('This workbook has no data connections. Use Data > Get Data to add one.', 'info')
       return { refreshed: 0, failed: 0 }
     }
     let refreshed = 0
     let failed = 0
+    const done: string[] = []
     // One at a time: results may sit next to each other and the server limits parallel fetches.
-    for (const id of ids) (await this.refresh(id, options)) ? refreshed++ : failed++
-    if (options.interactive) this.notify(failed ? `${refreshed} refreshed, ${failed} failed. See Data > Connections.` : `Refreshed ${refreshed} connection${refreshed === 1 ? '' : 's'}.`, failed ? 'warning' : 'success')
+    for (const id of ids) {
+      if (await this.refresh(id, { ...options, dependents: false })) {
+        refreshed++
+        done.push(id)
+      } else failed++
+    }
+    // Then everything that depends on them (queries), each once, in dependency order.
+    const more = unitId ? await this.runHooks({ unitId, connectionIds: done, all: true, interactive: !!options.interactive }) : { refreshed: 0, failed: 0 }
+    if (options.interactive) {
+      const total = refreshed + more.refreshed
+      const failures = failed + more.failed
+      if (!ids.length && !total && !failures) this.notify('This workbook has no data connections or queries. Use Data > Get Data to add one.', 'info')
+      else this.notify(failures ? `${total} refreshed, ${failures} failed. See Data > Connections and Queries.` : `Refreshed ${refreshed} connection${refreshed === 1 ? '' : 's'}${more.refreshed ? ` and ${more.refreshed} quer${more.refreshed === 1 ? 'y' : 'ies'}` : ''}.`, failures ? 'warning' : 'success')
+    }
+    return { refreshed: refreshed + more.refreshed, failed: failed + more.failed }
+  }
+
+  /** Runs after connections refresh; src/query re-runs the queries that read them. */
+  onRefreshed(hook: RefreshedHook): () => void {
+    this.hooks.add(hook)
+    return () => this.hooks.delete(hook)
+  }
+
+  private async runHooks(event: RefreshedEvent): Promise<{ refreshed: number; failed: number }> {
+    let refreshed = 0
+    let failed = 0
+    for (const hook of [...this.hooks]) {
+      try {
+        const result = await hook(event)
+        refreshed += result.refreshed
+        failed += result.failed
+      } catch (error) {
+        failed++
+        console.warn('After-refresh hook failed', error)
+      }
+    }
     return { refreshed, failed }
   }
 
@@ -301,23 +352,15 @@ export class ConnectionsController {
   /** @returns false when the user declined to overwrite cells */
   private loadIntoSheet(unitId: string, connection: Connection, table: FetchedTable, options: RefreshOptions): boolean {
     if (connection.destination.kind !== 'sheet') return false
-    const area = areaOf(connection.destination, table)
-    const clash = tableConflict(this.injector, unitId, area, connection.tableId)
-    if (clash) throw new Error(clash)
-    const overlap = findOverlap(this.injector, unitId, area, connection.area)
-    if (overlap.count) {
-      const where = `${overlap.sample.join(', ')}${overlap.count > overlap.sample.length ? '…' : ''}`
-      if (!options.interactive) throw new Error(`The new result (${areaLabel(area)}) would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of it (${where}). Refresh it by hand to confirm.`)
-      if (!this.confirm(`"${connection.name}" now needs ${areaLabel(area)}, which would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of its data (${where}).\n\nOverwrite them?`)) {
-        this.store.update(unitId, connection.id, { lastError: 'Not refreshed: it would have overwritten other cells.' }, { undoable: false })
-        return false
-      }
-    }
     const status = this.status(table)
-    writeToSheet(this.injector, unitId, connection, table, (write) => {
+    const result = loadIntoSheetChecked(this.injector, unitId, connection, table, { interactive: options.interactive, confirm: (message) => this.confirm(message) }, (write) => {
       const { redo, undo } = this.store.mutations(unitId, connection.id, { ...connection, ...status, area: write.area, tableId: write.tableId })
       return { redo, undo }
     })
+    if (result === 'declined') {
+      this.store.update(unitId, connection.id, { lastError: 'Not refreshed: it would have overwritten other cells.' }, { undoable: false })
+      return false
+    }
     return true
   }
 
@@ -384,6 +427,7 @@ export class ConnectionsController {
   dispose(): void {
     for (const abort of this.aborts.values()) abort.abort()
     this.scheduler.dispose()
+    this.hooks.clear()
     this.stops.forEach((stop) => stop())
     this.listeners.clear()
   }
