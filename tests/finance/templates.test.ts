@@ -102,3 +102,28 @@ describe('finance templates', () => {
     expect(value('Loan', 'D200')).toBe(0)
   })
 })
+
+describe('dated cash flows template', () => {
+  it('calculates XIRR, XNPV, MOIC and the payback date to known values', async () => {
+    const { value } = await open(FINANCE_TEMPLATES.find((t) => t.id === 'dated-cash-flows')!.build())
+    const flows: Array<[number, number]> = [
+      [45306, -1_000_000], [45382, -250_000], [45565, 50_000], [45747, 120_000], [45930, 150_000],
+      [46112, 200_000], [46295, 250_000], [46477, 300_000], [46660, 350_000], [46934, 600_000],
+    ]
+    // Excel's definitions, computed independently: XNPV discounts by (d - d0) / 365 days.
+    const xnpv = (rate: number) => flows.reduce((sum, [d, v]) => sum + v / (1 + rate) ** ((d - flows[0][0]) / 365), 0)
+    let lo = -0.5
+    let hi = 1
+    for (let i = 0; i < 200; i++) {
+      const mid = (lo + hi) / 2
+      if (xnpv(mid) > 0) lo = mid
+      else hi = mid
+    }
+    expect(value('Cash flows', 'G5') as number).toBeCloseTo(lo, 7)
+    expect(value('Cash flows', 'G6') as number).toBeCloseTo(xnpv(0.1), 4)
+    expect(value('Cash flows', 'G7') as number).toBeCloseTo(2_020_000 / 1_250_000, 12)
+    // Cumulative cash first reaches zero or more on 2027-09-30 (−1,250,000 + 1,420,000).
+    expect(value('Cash flows', 'G8')).toBe(46660)
+    expect(value('Cash flows', 'G11')).toBe(770_000)
+  })
+})

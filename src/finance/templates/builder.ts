@@ -133,8 +133,15 @@ export class WorkbookBuilder {
   private readonly names: Array<{ name: string; ref: string; comment?: string }> = []
   private readonly tables: Record<string, DataTable[]> = {}
   private readonly styles = new Map<string, { id: string; style: IStyleData }>()
+  private readonly extra: Array<{ name: string; data: string }> = []
 
   constructor(readonly bookName: string) {}
+
+  /** Another plugin resource saved with the workbook (charts in SHEET_DRAWING_PLUGIN, for example). */
+  resource(name: string, data: unknown): this {
+    this.extra.push({ name, data: JSON.stringify(data) })
+    return this
+  }
 
   sheet(id: string, name: string): SheetBuilder {
     const sheet = new SheetBuilder(id, name)
@@ -221,6 +228,7 @@ export class WorkbookBuilder {
       resources.push({ name: DEFINED_NAME_RESOURCE, data: JSON.stringify(names) })
     }
     if (Object.keys(this.tables).length) resources.push({ name: WHATIF_RESOURCE, data: JSON.stringify({ version: 1, tables: this.tables, scenarios: {} }) })
+    resources.push(...this.extra)
     return {
       name: this.bookName,
       sheetOrder: this.sheets.map((sheet) => sheet.id),

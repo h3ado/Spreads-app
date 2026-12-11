@@ -7,10 +7,10 @@
  */
 import { MarketError, NOT_CONFIGURED_MESSAGE } from '../provider.mjs'
 
-/** @returns {import('../provider.mjs').MarketProvider} */
+/** @returns {import('../provider.mjs').MarketProvider & { fx: NonNullable<import('../provider.mjs').MarketProvider['fx']> }} */
 export function createProvider() {
   const fail = async () => {
     throw new MarketError('not-configured', NOT_CONFIGURED_MESSAGE)
   }
-  return { name: 'none', history: fail, quote: fail }
+  return { name: 'none', history: fail, quote: fail, fx: fail }
 }

@@ -18,7 +18,7 @@ function fakeHost() {
       try {
         const data = request.kind === 'history'
           ? await provider.history(request.symbol, request.start, request.end, request.interval)
-          : await provider.quote(request.symbol)
+          : await provider.quote((request as { symbol: string }).symbol)
         return { state: 'done', data, fetchedAt: 0 } satisfies MarketEntry
       } catch (error) {
         const e = error as { code?: string; message: string }

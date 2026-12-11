@@ -26,6 +26,8 @@ export function installAuditWorker(univerAPI: unknown): void {
     stats: (request) => get().stats(request),
     evaluate: (request) => get().evaluate(request),
     modelCheck: (request) => get().modelCheck(request),
+    modelMap: (request) => get().modelMap(request),
+    traceTree: (request) => get().traceTree(request),
   }
   injector.get(IRPCChannelService).registerChannel(CHANNEL, fromModule(module))
 }

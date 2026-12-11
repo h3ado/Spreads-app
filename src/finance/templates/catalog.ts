@@ -7,6 +7,7 @@ export const TEMPLATE_CATALOG = [
   { id: 'lbo', title: 'LBO model' },
   { id: 'three-statement', title: 'Three-statement model' },
   { id: 'loan', title: 'Loan amortisation' },
+  { id: 'dated-cash-flows', title: 'Dated cash flows (XIRR)' },
 ] as const
 
 export type TemplateId = typeof TEMPLATE_CATALOG[number]['id']
