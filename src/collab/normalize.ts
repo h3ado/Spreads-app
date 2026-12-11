@@ -11,7 +11,7 @@
  * - Removing a sheet: its position is recorded in `meta` for the transforms.
  * - The params are deep-copied, detaching them from live model objects.
  */
-import type { Workbook } from '@univerjs/presets'
+import { CustomRangeType, type Workbook } from '@univerjs/presets'
 import { clone, MUT, type Mut, type Range } from './ot/types'
 
 type Matrix = Record<string, Record<string, Record<string, unknown> | null>>
@@ -73,8 +73,17 @@ export function resolveStyles(workbook: Workbook, mut: Mut): Mut {
   return copy
 }
 
+/** Ids of the people a comment body @mentions (its MENTION custom ranges). */
+export function mentionsIn(text: unknown): string[] {
+  const ranges = (text as { customRanges?: Array<{ rangeType?: number; rangeId?: string }> } | null)?.customRanges ?? []
+  return [...new Set(ranges.filter((range) => range.rangeType === CustomRangeType.MENTION && typeof range.rangeId === 'string').map((range) => range.rangeId as string))]
+}
+
 export function normalizeMutation(workbook: Workbook, mut: Mut, meta: Mut['meta'] | undefined): Mut {
   const out = resolveStyles(workbook, mut)
   if (meta) out.meta = meta
+  // Comments carry who they mention, so the server can notify them (server/collab/hub.mjs).
+  if (out.id === 'thread-comment.mutation.add-comment' && out.params.comment) out.params.comment.mentions = mentionsIn(out.params.comment.text)
+  if (out.id === 'thread-comment.mutation.update-comment' && out.params.payload) out.params.payload.mentions = mentionsIn(out.params.payload.text)
   return out
 }

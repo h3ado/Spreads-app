@@ -5,6 +5,8 @@ import { readSpills } from '../functions/spills'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
+import { getCollab } from '../collab/current'
+import { CollabBar } from '../collab/ui/CollabUI'
 import { getPrintActions } from '../print/current'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
 import { getWorkbookActions } from '../workbook'
@@ -17,6 +19,8 @@ interface DocumentState {
   /** Set once the document has a native file on disk that Save can write back to. */
   ref: FileRef | null
   dirty: boolean
+  /** A shared workbook (src/collab): kept by the collaboration server, never "unsaved". */
+  shared?: boolean
 }
 
 type Status = { kind: 'info' | 'error'; text: string } | null
@@ -49,24 +53,27 @@ export function App() {
   const report = useCallback((kind: 'info' | 'error', text: string) => setStatus({ kind, text }), [])
 
   /** Replaces the open workbook with new data. */
-  const loadWorkbook = useCallback((data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>) => {
+  const loadWorkbook = useCallback((data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>, unitId?: string) => {
     const api = engineRef.current?.univerAPI
     if (!api) return
     dirtyListenerRef.current?.dispose()
     const current = api.getActiveWorkbook()
     if (current) api.disposeUnit(current.getId())
 
-    const workbook = api.createWorkbook({ ...data, id: `workbook-${Date.now()}`, name: next.name })
+    const workbook = api.createWorkbook({ ...data, id: unitId ?? `workbook-${Date.now()}`, name: next.name })
     const workbookId = workbook.getId()
     dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
       // Mutations are the actual data changes; local-only ones are formula results, not user edits.
       if (type !== CommandType.MUTATION || options?.onlyLocal) return
       // Any change to this workbook counts: cells, formatting, drawings, charts, validation rules.
       if ((params as { unitId?: string } | undefined)?.unitId !== workbookId) return
+      // A shared workbook is saved by the collaboration server as it changes.
+      if (docRef.current.shared) return
       if (!docRef.current.dirty) setDoc((d) => ({ ...d, dirty: true }))
     })
     setDoc({ ...next, dirty: false })
-    emitDocumentEvent({ type: 'loaded', name: next.name })
+    docRef.current = { ...next, dirty: false }
+    emitDocumentEvent({ type: 'loaded', name: next.name, shared: !!next.shared })
   }, [])
 
   // Boot the grid once.
@@ -159,7 +166,7 @@ export function App() {
       const bytes = await snapshot('sheet')
       const saved = await saveFileAs(docRef.current.name, bytes, 'sheet')
       if (!saved) return
-      setDoc({ name: baseName(saved.name), ref: saved.ref, dirty: false })
+      setDoc((d) => ({ ...d, name: d.shared ? d.name : baseName(saved.name), ref: d.shared ? null : saved.ref, dirty: false }))
       emitDocumentEvent({ type: 'saved', name: baseName(saved.name) })
       report('info', `Saved ${saved.name}`)
     } catch (error) {
@@ -208,12 +215,18 @@ export function App() {
         await openDecoded({ name, bytes, ref: null })
       },
       replaceContents: (data) => {
+        if (docRef.current.shared) {
+          setStatus({ kind: 'error', text: 'A shared workbook cannot be replaced by an old version: open the version as a copy instead.' })
+          return false
+        }
         const { name, ref } = docRef.current
         loadWorkbook(data, { name, ref })
         setDoc((d) => ({ ...d, dirty: true }))
         return true
       },
-      info: () => ({ name: docRef.current.name, dirty: docRef.current.dirty, saved: docRef.current.ref !== null }),
+      openShared: (data, { name, unitId }) => loadWorkbook(data, { name, ref: null, shared: true }, unitId),
+      confirmDiscard,
+      info: () => ({ name: docRef.current.name, dirty: docRef.current.dirty, saved: docRef.current.ref !== null, shared: !!docRef.current.shared }),
     })
     return () => setAppActions(null)
   }, [confirmDiscard, handleExport, handleNew, handleOpen, handleSave, handleSaveAs, loadWorkbook, openDecoded])
@@ -293,6 +306,8 @@ export function App() {
           <button type="button" onClick={() => void handleOpen()}>Open</button>
           <button type="button" onClick={() => void handleSave()}>Save</button>
           <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
+          <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}>Share…</button>
+          <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}>Open Shared…</button>
           <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}>Version History</button>
           <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}>Print</button>
           <div className="app-bar__menu">
@@ -310,6 +325,7 @@ export function App() {
           </div>
           {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}>Install app</button>}
         </nav>
+        <CollabBar sheetNameOf={(sheetId) => engineRef.current?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheetName() ?? null} />
         <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
           {status?.text}
         </div>

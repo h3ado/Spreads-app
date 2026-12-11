@@ -25,6 +25,10 @@ import { workbookHash } from './hash'
 export interface ReplicaHost {
   /** Replaces the open workbook with `data`, giving it the unit id `unitId`. */
   load(data: IWorkbookData, unitId: string): void
+  /** After a load has replayed the log: e.g. recalculate every formula once. */
+  afterLoad?(): void
+  /** Milliseconds before a load that replayed log entries is reloaded as one snapshot (0: never; tests). */
+  refreshDelay?: number
 }
 
 export interface ReplicaOptions {
@@ -50,6 +54,7 @@ export class UniverReplica implements Replica {
   /** Mutation ids seen that have no transform rule (for the docs and the console). */
   readonly untransformed = new Set<string>()
   paused = false
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly injector: Injector,
@@ -137,6 +142,26 @@ export class UniverReplica implements Replica {
     } finally {
       this.applying--
     }
+    this.host.afterLoad?.()
+    // Mutations run straight after a workbook is created can reach the formula worker before it
+    // has its copy of the workbook and be applied there twice (formulas then calculate on the
+    // wrong cells). Once things settle, the result is loaded again as one snapshot, which the
+    // worker copies whole. Saving first keeps anything applied in between.
+    if (entries.length && this.host.refreshDelay !== 0) {
+      clearTimeout(this.refreshTimer)
+      this.refreshTimer = setTimeout(() => {
+        const workbook = this.workbook()
+        if (!workbook || this.applying) return
+        this.flushBatch()
+        this.applying++
+        try {
+          this.host.load({ ...(clone(workbook.save()) as IWorkbookData), id: this.unitId }, this.unitId)
+        } finally {
+          this.applying--
+        }
+        this.host.afterLoad?.()
+      }, this.host.refreshDelay ?? 300)
+    }
   }
 
   replay(muts: Mut[]): Mut[] {
@@ -189,6 +214,7 @@ export class UniverReplica implements Replica {
   }
 
   dispose(): void {
+    clearTimeout(this.refreshTimer)
     this.disposables.forEach((d) => d.dispose())
     this.disposables.length = 0
   }

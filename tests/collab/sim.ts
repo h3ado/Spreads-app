@@ -71,6 +71,7 @@ export class SimClient {
         api.createWorkbook(data)
         engine.injector.get(IUniverInstanceService).focusUnit(id)
       },
+      refreshDelay: 0,
     }, {
       onLocal: (muts) => {
         if (TRACE) this.trace.push(`local ${short(muts)}`)
@@ -229,6 +230,7 @@ export class Sim {
         if (api.getWorkbook(unitIdFor(this.docId))) api.disposeUnit(unitIdFor(this.docId))
         api.createWorkbook(data)
       },
+      refreshDelay: 0,
     }, { onLocal: () => {} })
     replica.load(snapshot.workbook, log)
     const workbook = replica.workbook()

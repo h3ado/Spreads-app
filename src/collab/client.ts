@@ -229,13 +229,14 @@ export class CollabClient {
     this.events.welcome?.({ name: message.name, role: message.role, user: message.user, sessionId: message.sessionId, unitId: message.unitId })
     const entries = (message.ops ?? []) as LogEntry[]
     if (message.mode === 'full') {
-      if (!this.loaded) {
+      if (!this.loaded && !this.inflight && !this.pending.length) {
         this.replica.load(message.snapshot.workbook, entries)
         this.rev = message.rev
         this.loaded = true
         this.events.loaded?.()
       } else {
-        // The server no longer has the log since our revision (it was compacted): reload and replay.
+        // The server no longer has the log since our revision (it was compacted), or changes kept
+        // from before a page reload are waiting: load the server's state and replay them on top.
         this.applyState(message.snapshot.workbook, entries, message.rev)
       }
     } else {
@@ -284,6 +285,7 @@ export class CollabClient {
     }
     this.rev = entry.rev
     this.events.remote?.(entry)
+    this.emitStatus()
     this.idle()
   }
 
@@ -380,6 +382,19 @@ export class CollabClient {
     if (!hash) return false
     this.send({ t: 'hash', rev: this.rev, hash })
     return true
+  }
+
+  /** Local changes not yet acknowledged, to keep across a page reload. */
+  unsent(): { inflight: InFlight | null; pending: Change[] } {
+    return { inflight: this.inflight, pending: this.pending }
+  }
+
+  /** Changes kept from before a page reload; replayed on the server's state when it arrives. */
+  restore(saved: { inflight: InFlight | null; pending: Change[] }): void {
+    if (this.loaded) return
+    this.inflight = saved.inflight
+    this.pending = saved.pending ?? []
+    this.emitStatus()
   }
 
   sendPresence(presence: { sheetId?: string; ranges?: Peer['ranges']; cell?: Peer['cell'] }): void {
