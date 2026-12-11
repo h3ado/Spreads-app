@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { columnName } from '../../io/a1'
 import { cellContent, displayContent, type Snapshot } from '../../workbook/diff'
 import { type CompareResult, DIFFERENCE_KINDS, type Difference, type DifferenceKind, KIND_LABEL } from '../compare'
-import { alignedLines, highlights, type Line } from '../grid'
+import { alignedLines, highlights, type Line, markOf } from '../grid'
 import type { CompareController, SideChoice } from '../runtime'
 
 const ROW_HEIGHT = 22
@@ -128,7 +128,7 @@ function Grid({ title, rows, columns, side, read, marks, selected, scroll, onScr
         continue
       }
       const cell = read(r, c)
-      const kind = marks.get(`${r},${c}`)
+      const kind = markOf(marks, r, c)
       const isSelected = selected && selected.row === r && selected.column === c
       cells.push(
         <div

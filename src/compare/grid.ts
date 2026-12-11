@@ -37,12 +37,17 @@ export function alignedLines(map: Int32Array | undefined, oldCount: number, newC
   return lines
 }
 
-/** Which cells to colour, per side: `r,c` -> kind. */
+/** Which cells to colour, per side: `r,c` -> kind; whole rows/columns inserted or deleted as `r,*` / `*,c`. */
 export function highlights(result: CompareResult, sheet: SheetSummary): { old: Map<string, DifferenceKind>; new: Map<string, DifferenceKind> } {
   const old = new Map<string, DifferenceKind>()
   const next = new Map<string, DifferenceKind>()
   for (const d of result.differences) {
-    if (d.sheet !== sheet.name || d.row === undefined || d.column === undefined) continue
+    if (d.sheet !== sheet.name) continue
+    if (d.kind === 'row-inserted' && d.row !== undefined) next.set(`${d.row},*`, d.kind)
+    else if (d.kind === 'row-deleted' && d.beforeRow !== undefined) old.set(`${d.beforeRow},*`, d.kind)
+    else if (d.kind === 'column-inserted' && d.column !== undefined) next.set(`*,${d.column}`, d.kind)
+    else if (d.kind === 'column-deleted' && d.beforeColumn !== undefined) old.set(`*,${d.beforeColumn}`, d.kind)
+    if (d.row === undefined || d.column === undefined) continue
     if (d.kind === 'cell-removed') old.set(`${d.beforeRow ?? d.row},${d.beforeColumn ?? d.column}`, d.kind)
     else {
       next.set(`${d.row},${d.column}`, d.kind)
@@ -50,4 +55,9 @@ export function highlights(result: CompareResult, sheet: SheetSummary): { old: M
     }
   }
   return { old, new: next }
+}
+
+/** The colour of one cell: its own difference, else its row's or column's. */
+export function markOf(marks: Map<string, DifferenceKind>, row: number, column: number): DifferenceKind | undefined {
+  return marks.get(`${row},${column}`) ?? marks.get(`${row},*`) ?? marks.get(`*,${column}`)
 }

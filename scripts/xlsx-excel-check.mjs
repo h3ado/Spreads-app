@@ -735,6 +735,63 @@ await write('24-print-edited.xlsx', {
   engine.dispose()
 }
 
+// 31/32: references to other workbooks (src/links, src/io/xlsx/links.ts). 31 refers to 32 by its file
+// name (same folder) and carries Excel's external link part with cached values that are deliberately
+// different from 32's current values, so updating the link visibly changes them.
+{
+  const f = (formula, v) => ({ f: formula, v, t: 2 })
+  await write('32-linked-source.xlsx', {
+    sheetOrder: ['p', 'l'],
+    sheets: {
+      p: { id: 'p', name: 'Prices', cellData: cells([['Item', 'Price'], ['Apples', 12], ['Pears', 7.5], ['Rate', 0.2]]) },
+      l: { id: 'l', name: 'Price list', cellData: cells([[100], [200], [300]]) },
+    },
+    resources: [{ name: 'SHEET_DEFINED_NAME_PLUGIN', data: JSON.stringify({ n1: { id: 'n1', name: 'Rate', formulaOrRefString: 'Prices!$B$4', localSheetId: 'AllDefaultWorkbook' } }) }],
+  }, [
+    'The source of 31-external-links.xlsx; keep both files in the same folder. Prices!B2 = 12, B3 = 7.5, B4 = 0.2 (named Rate); "Price list"!A1:A3 = 100, 200, 300.',
+  ])
+  const links = { version: 1, books: [{ id: 'link-1', file: '32-linked-source.xlsx', target: '32-linked-source.xlsx', status: 'cached', sheets: [
+    { name: 'Prices', cells: { B2: 10, B3: 5, B4: 0.1 } },
+    { name: 'Price list', cells: { A1: 1, A2: 2, A3: 3 } },
+  ], names: [{ name: 'Rate', refersTo: '=Prices!$B$4' }] }] }
+  await write('31-external-links.xlsx', {
+    sheetOrder: ['m'],
+    sheets: {
+      m: {
+        id: 'm',
+        name: 'Model',
+        columnData: { 0: { w: 200 } },
+        cellData: {
+          0: { 0: { v: 'Apples price', t: 1 }, 1: f('=[32-linked-source.xlsx]Prices!$B$2', 10) },
+          1: { 0: { v: 'Pears x 2', t: 1 }, 1: f('=[32-linked-source.xlsx]Prices!B3*2', 10) },
+          2: { 0: { v: 'Sum of price list', t: 1 }, 1: f("=SUM('[32-linked-source.xlsx]Price list'!A1:A3)", 6) },
+          3: { 0: { v: 'Rate (name in the other book)', t: 1 }, 1: f('=[32-linked-source.xlsx]!Rate', 0.1) },
+        },
+      },
+    },
+    resources: [{ name: 'SHEET_LINKS_PLUGIN', data: JSON.stringify(links) }],
+  }, [
+    'Opens without a repair prompt; Excel shows the security bar about links ("Enable Content" / update links). Before updating: B1 = 10, B2 = 10, B3 = 6, B4 = 0.1 (the cached values written by the app).',
+    'Data > Edit Links lists 32-linked-source.xlsx (type Worksheet, update Automatic); Status shows Unknown or OK.',
+    "B1's formula reads ='[folder]\\[32-linked-source.xlsx]Prices'!$B$2 (Excel adds the folder while the source is closed); B3 is =SUM('...[32-linked-source.xlsx]Price list'!A1:A3); B4 refers to the name Rate in the other book.",
+    'Edit Links > Update Values (or open 32-linked-source.xlsx): B1 = 12, B2 = 15, B3 = 600, B4 = 0.2.',
+    'Save in Excel and open the saved file in this app: Data > Edit Links shows the link with Excel\'s new cached values.',
+  ])
+}
+
+// 33: the difference report of Review > Compare Workbooks (src/compare/report.ts), as an .xlsx.
+{
+  const { compareWorkbooks } = await server.ssrLoadModule('/src/compare/compare.ts')
+  const { reportWorkbook } = await server.ssrLoadModule('/src/compare/report.ts')
+  const before = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Budget', cellData: cells([['Item', 'Q1', 'Q2'], ['Rent', 1000, 1000], ['Power', 200, 210], ['Total', 1200, 1210]]) } } }
+  const after = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Budget', cellData: cells([['Item', 'Q1', 'Q2'], ['Rent', 1000, 1000], ['Water', 50, 55], ['Power', 200, 250], ['Total', 1250, 1305]]) } } }
+  const result = compareWorkbooks(before, after)
+  await write('33-compare-report.xlsx', reportWorkbook(result, { before: 'budget-v1.xlsx', after: 'budget-v2.xlsx' }), [
+    'Opens without a repair prompt. Two sheets: Summary (counts per sheet: Budget, 4 differences: 1 row inserted, 3 values) and Differences (header row frozen and bold on a light blue fill).',
+    'Differences lists: Budget 3:3 Row inserted "Water | 50 | 55"; C4 Value 210 -> 250 (was at C3); B5 and C5 Value (the totals).',
+  ])
+}
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()
