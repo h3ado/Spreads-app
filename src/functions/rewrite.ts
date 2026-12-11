@@ -29,6 +29,7 @@
  */
 import { type Node, parseFormula, tokenize } from '../audit/formula/parse'
 import { type CellRange, parseRange } from '../io/a1'
+import { rewriteExternalReferences } from '../links/refs'
 
 type Term =
   /** Text passed through as it is: numbers, strings, references, array constants. */
@@ -379,5 +380,6 @@ export function rewriteIntersections(formula: string): string {
 /** What the engine is given in place of `formula`. The same text when nothing needs rewriting. */
 export function rewriteForEngine(formula: string): string {
   if (typeof formula !== 'string' || formula.length < 3) return formula
-  return rewriteLambdas(rewriteIntersections(rewriteSpillOperator(formula)))
+  // References to other workbooks first: they become calls (src/links/refs.ts) the later steps treat like any other.
+  return rewriteLambdas(rewriteIntersections(rewriteSpillOperator(rewriteExternalReferences(formula))))
 }

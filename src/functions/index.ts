@@ -3,6 +3,7 @@ import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
 import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
+import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/function'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -70,6 +71,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [StockQuote, 'STOCKQUOTE'],
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
+  // References to other workbooks ([Book2.xlsx]Sheet1!A1) read the link cache through this (src/links; rewrite.ts).
+  [XLink, '__XLINK' as IFunctionNames],
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
   // Found by the parity suite in tests/parity; they extend Univer's class and keep its help text.
   [GroupBy, 'GROUPBY'],
@@ -116,6 +119,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   ...marketDescriptions,
   trimRangeDescription,
   usDollarDescription,
+  xlinkDescription,
 ]
 
 export interface FormulaExtensionContext {
@@ -143,4 +147,6 @@ export function installFormulaExtensions({ univerAPI, thread, perf = true }: For
   if (thread === 'worker') installMarketWorkerBridge()
   // Custom functions written in scripts (@customfunction): defined and called from the UI thread, run in the script sandbox.
   if (thread === 'worker') installScriptFunctionWorkerBridge(univerAPI)
+  // References to other workbooks: the UI thread posts the link cache (src/links) to the worker.
+  if (thread === 'worker') installLinksWorkerBridge()
 }

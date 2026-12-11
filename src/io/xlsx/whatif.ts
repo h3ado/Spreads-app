@@ -13,7 +13,7 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  * - Scenarios (SHEET_WHATIF_PLUGIN `scenarios`) <-> the worksheet's <scenarios>.
  * - Watch Window (SHEET_AUDIT_PLUGIN `watches`) <-> the worksheet's <cellWatches>,
  *   which Excel itself uses for its Watch Window.
- * - Pivot tables, slicers, external links, VBA (sparklines: sparklines.ts): imported as their values
+ * - Pivot tables, slicers, VBA (sparklines: sparklines.ts; external links: links.ts): imported as their values
  *   or left out, each with a report line; app pivots export as their values.
  * - =SQL() and =STOCKQUOTE() formulas (this app only) export as their current values.
  */
@@ -91,9 +91,7 @@ export async function importWhatIf(ctx: ImportContext): Promise<void> {
     ctx.resources[AUDIT_RESOURCE] = { ...(ctx.resources[AUDIT_RESOURCE] as object ?? {}), watches }
     ctx.report.info('Watch Window', 'Watched cells were imported into the Watch Window')
   }
-  const workbookRels = await ctx.pkg.rels(ctx.workbookPath)
-  const links = workbookRels.filter((rel) => rel.type === REL.externalLink).length
-  if (links) ctx.report.approximated('External links', `${links} link(s) to other workbooks: formulas keep their last values from the file but show #REF! when recalculated, because the linked files cannot be opened from here`)
+  // External links: links.ts.
   if (ctx.pkg.paths().some((p) => p.startsWith('xl/model/') || p.includes('connections.xml'))) {
     ctx.report.dropped('Data model', 'Power Pivot data model and query connections were left out; the cells keep their last values')
   }
@@ -182,11 +180,12 @@ export function hasExternalReference(formula: string): boolean {
 
 /**
  * Formulas Excel could not take as they are, written as their current values instead:
- * =SQL() and =STOCKQUOTE() (this app's own functions) and references to other workbooks (the links to
- * those files are not part of the export, and a formula pointing at a missing link
- * makes Excel repair the file).
+ * =SQL() and =STOCKQUOTE() (this app's own functions). References to other workbooks are
+ * rewritten to Excel's numbered form by `links` (links.ts), which then writes the link parts;
+ * without it they are written as values (a formula pointing at a missing link makes Excel
+ * repair the file).
  */
-export function formulaFilter(report: ExportContext['report']): (formula: string) => string | null {
+export function formulaFilter(report: ExportContext['report'], links?: { formula(text: string): string }): (formula: string) => string | null {
   return (formula) => {
     if (/(^|[^A-Za-z0-9_.])SQL\s*\(/i.test(formula)) {
       report.approximated('Formulas', '=SQL() formulas were exported as their current values (Excel has no SQL function)')
@@ -197,6 +196,7 @@ export function formulaFilter(report: ExportContext['report']): (formula: string
       return null
     }
     if (hasExternalReference(formula)) {
+      if (links) return links.formula(formula)
       report.approximated('External links', 'Formulas that refer to other workbooks were exported as their last values (the links are not exported)')
       return null
     }
