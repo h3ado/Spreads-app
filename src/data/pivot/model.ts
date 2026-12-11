@@ -54,8 +54,13 @@ export interface ValueField {
   showAs?: ShowAs
   /** Number format pattern, e.g. `#,##0.00`. */
   format?: string
-  /** Header text; defaults to e.g. "Sum of amount". */
+  /** Header text; defaults to e.g. "Sum of amount", or the measure's name. */
   label?: string
+  /**
+   * Id of a data-model measure (src/data/model/types.ts). `column` then holds the
+   * measure's name (kept in step when it is renamed) and `aggregate` is ignored.
+   */
+  measure?: string
 }
 
 export interface CellRange {
@@ -99,6 +104,11 @@ export interface PivotDef {
   chartArea?: CellRange | null
   /** Charts inserted from this pivot; their source range follows the pivot's size. */
   chartIds?: string[]
+  /**
+   * Redraw by itself when a data table it reads gets new rows (a query or connection
+   * refresh, a re-import). Undefined means on.
+   */
+  refreshOnChange?: boolean
 }
 
 export const DEFAULT_OPTIONS: PivotOptions = { layout: 'compact', repeatLabels: false, totalRow: true, totalColumn: true, emptyText: '' }
@@ -109,6 +119,7 @@ export const MAX_PIVOT_COLUMNS = 500
 export const MAX_PIVOT_GROUPS = 200_000
 
 export function valueLabel(value: ValueField): string {
+  if (value.measure) return value.label?.trim() || value.column
   return value.label?.trim() || `${AGGREGATE_LABELS[value.aggregate]} of ${value.column}`
 }
 
@@ -153,7 +164,11 @@ export function migratePivot(raw: unknown): PivotDef | null {
     .map((field) => ({ ...field }))
   const values = (Array.isArray(def.values) ? def.values : [])
     .filter((value): value is ValueField => !!value && typeof value.column === 'string' && AGGREGATES.includes(value.aggregate))
-    .map((value) => ({ ...value, showAs: value.showAs && SHOW_AS.includes(value.showAs) ? value.showAs : 'none' }))
+    .map((value) => {
+      const out: ValueField = { ...value, showAs: value.showAs && SHOW_AS.includes(value.showAs) ? value.showAs : 'none' }
+      if (typeof out.measure !== 'string' || !out.measure) delete out.measure
+      return out
+    })
   const footprint = def.footprint && Number.isInteger(def.footprint.rows) && Number.isInteger(def.footprint.columns) ? def.footprint : null
 
   return {
@@ -169,5 +184,6 @@ export function migratePivot(raw: unknown): PivotDef | null {
     footprint,
     chartArea: isRange(def.chartArea) ? def.chartArea : null,
     chartIds: Array.isArray(def.chartIds) ? def.chartIds.filter((id) => typeof id === 'string') : [],
+    ...(def.refreshOnChange === false ? { refreshOnChange: false } : {}),
   }
 }

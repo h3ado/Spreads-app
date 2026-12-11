@@ -25,7 +25,8 @@ export type Node =
   | { k: 'str'; v: string }
   | { k: 'bool'; v: boolean }
   | { k: 'null' }
-  | { k: 'col'; name: string }
+  /** `table` is set for `Table[Column]`, which only measures (src/data/model/measures.ts) accept. */
+  | { k: 'col'; name: string; table?: string }
   | { k: 'call'; name: string; args: Node[] }
   | { k: 'neg'; e: Node }
   | { k: 'not'; e: Node }
@@ -282,6 +283,12 @@ export function parse(source: string): Node {
         expectOp(')')
         return { k: 'call', name: t.text, args }
       }
+      // Table[Column], written without a space between the two.
+      const next = peek()
+      if (next.kind === 'col' && next.at === t.at + t.text.length) {
+        pos++
+        return { k: 'col', name: next.value as string, table: t.text }
+      }
       if (lower === 'true' || lower === 'false') return { k: 'bool', v: lower === 'true' }
       if (lower === 'null') return { k: 'null' }
       if (KEYWORDS.has(lower)) throw new ExprError(`"${t.text}" cannot be used here.`, t.at)
@@ -534,13 +541,15 @@ export function findColumn(columns: readonly Column[], name: string): Column | n
   return columns.find((c) => c.name === name) ?? columns.find((c) => c.name.toLowerCase() === name.toLowerCase()) ?? null
 }
 
-function compileNode(node: Node, columns: readonly Column[]): Typed {
+/** Compiles a parsed expression against the columns it may read. Throws an `ExprError`. */
+export function compileNode(node: Node, columns: readonly Column[]): Typed {
   switch (node.k) {
     case 'num': return literal(node.v)
     case 'str': return literal(node.v)
     case 'bool': return literal(node.v)
     case 'null': return literal(null)
     case 'col': {
+      if (node.table) throw new ExprError(`${node.table}[${node.name}]: other tables can only be referred to in measures; use [${node.name}].`)
       const column = findColumn(columns, node.name)
       if (!column) throw new ExprError(`Column "${node.name}" not found.`)
       return typed(ident(column.name), exprTypeOfKind(column.kind))

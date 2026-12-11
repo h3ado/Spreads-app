@@ -38,6 +38,8 @@ export interface Features {
   pivots(): PivotInfo[]
   tables(): TableInfo[]
   dataTables(): Promise<DataTableInfo[]>
+  /** Relationships, measures and calculated columns of the data tables; null when there are none. */
+  dataModel?(): Promise<unknown>
   query(sql: string, limit: number): Promise<{ columns: string[]; rows: CellScalar[][] }>
   related(cell: CellPosition, direction: 'precedents' | 'dependents', allLevels: boolean): Promise<SheetRange[]>
   evaluateSteps(ref: string): Promise<{ steps: string[]; text: string }>

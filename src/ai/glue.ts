@@ -67,6 +67,10 @@ export function appFeatures(api: FUniver, commands: ICommandService, restorePane
       // The data feature loads itself whenever a workbook holds data tables, so none loaded means none exist.
       return (getData()?.tables(unitId()) ?? []).map(({ table }) => ({ name: table.name, rowCount: table.rowCount, columns: table.columns.map((c) => ({ name: c.name, type: c.type })) }))
     },
+    async dataModel() {
+      const model = getData()?.model.describe(unitId())
+      return model && (model.relationships.length || model.measures.length || model.tables.some((table) => table.columns.some((column) => column.calculated))) ? model : null
+    },
     async query(sql, limit) {
       const controller = getData()
       if (!controller || !controller.tables(unitId()).length) throw new ToolError('This workbook has no data tables.')
