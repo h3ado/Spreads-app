@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 /**
  * Reads `.env.local` (then `.env`) into process.env on the server only, for the
- * variables the AI proxy (ANTHROPIC_*, AI_*) and the market-data proxy (MARKET_*) and the data connections (CONN_*) use. Vite would expose only VITE_-prefixed variables to
+ * variables the AI proxy (ANTHROPIC_*, AI_*) and the market-data proxy (MARKET_*) the data connections (CONN_*) and live collaboration (COLLAB_*) use. Vite would expose only VITE_-prefixed variables to
  * the page, and none of these are prefixed that way, so the key never reaches the
  * browser bundle. Variables already set in the environment win.
  *
@@ -17,7 +17,7 @@ export function loadServerEnv(root) {
     const path = join(root, file)
     if (!existsSync(path)) continue
     for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-      const match = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN)_[A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line)
+      const match = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN|COLLAB)_[A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line)
       if (!match) continue
       const [, name, raw] = match
       if (process.env[name] !== undefined) continue
