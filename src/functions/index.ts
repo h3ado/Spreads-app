@@ -5,6 +5,7 @@ import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote
 import { FxConvert, fxDescriptions, FxRateFunction } from '../finance/market/fx'
 import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
 import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/function'
+import { riskDescriptions, riskFunctions } from '../risk/functions'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -77,6 +78,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [UsDollar, 'USDOLLAR'],
   // References to other workbooks ([Book2.xlsx]Sheet1!A1) read the link cache through this (src/links; rewrite.ts).
   [XLink, '__XLINK' as IFunctionNames],
+  // Distributions for Monte Carlo (src/risk): their mean in a normal recalculation, a draw in each trial.
+  ...riskFunctions.map(([ctor, name]) => [ctor, name as IFunctionNames] as [Ctor<BaseFunction>, IFunctionNames]),
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
   // Found by the parity suite in tests/parity; they extend Univer's class and keep its help text.
   [GroupBy, 'GROUPBY'],
@@ -127,6 +130,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   trimRangeDescription,
   usDollarDescription,
   xlinkDescription,
+  ...riskDescriptions,
 ]
 
 export interface FormulaExtensionContext {

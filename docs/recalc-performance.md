@@ -272,3 +272,34 @@ array cache described above.
 - `SetArrayFormulaDataMutation` sends the whole spill map of the workbook after every calculation
   that touches a spill; a workbook with many large spills would pay for that per edit (not measured
   here; none of the four workbooks spill).
+
+## Monte Carlo throughput (src/risk), 2026-12-11
+
+Every Monte Carlo trial is one scratch evaluation (src/whatif/scratch.ts): trial inputs laid
+over the loaded cells, only formulas downstream of the inputs recalculated, nothing written
+back. The first trial records the calculation plan and the rest replay it, so the engine's
+dependency pass (about 0.6 s per 50,000 formulas) is paid once per run, not per trial.
+
+On top of that, a run asks the audit reference graph (src/audit) for every formula the outputs
+depend on and passes that set as `keep`: replayed plans then skip formulas that are downstream
+of an input but feed no output (the loan's balance and principal columns, check cells). If the
+graph cannot be sure (a dynamic reference it could not resolve, a walk cut short), nothing is
+pruned. `tests/risk/throughput.test.ts` checks that pruned and unpruned runs give identical
+results; `RISK_BENCH=1 npx vitest run tests/risk/throughput.test.ts` prints the numbers
+(`RISK_PRUNE=0` to turn pruning off, `RISK_TRIALS=n` to change the count).
+
+Headless (Node, this Mac), 10,000 trials:
+
+| Model | Formulas per trial: downstream of inputs → also feeding outputs | Unpruned | Pruned |
+|---|---|---|---|
+| DCF template (95 formulas), 4 inputs (one correlated pair), share price and EV out | 88 → about 75 | 1,155 trials/s (8.7 s) | 1,396 trials/s (7.2 s) |
+| Loan template (2,527 formulas), rate and amount in, total interest and payment out | 1,806 → about 365 | 49 trials/s (204 s) | 178 trials/s (56 s) |
+
+What is left is the interpreter itself: a trial that recalculates almost nothing costs about
+0.5 ms (loading the run, resetting the runtime), and the loan's IPMT rows cost about 15 µs each.
+Going faster would need evaluating several trials per pass (vectorised values through the
+engine), which Univer's engine cannot do without a fork.
+
+Browser (dev build, formula worker, trials sent in ~60 ms chunks over the RPC channel; the
+pane was in a background tab for the loan run), 10,000 trials, pruned: DCF 1,600–1,700
+trials/s (about 6 s, with or without a RISK.* cell), loan 208 trials/s (48 s).

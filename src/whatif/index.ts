@@ -2,11 +2,12 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
+import { RiskStore } from '../risk/store'
 import { WhatIfStore } from './store'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').WhatIfController
-export type WhatIfTool = 'scenario-manager' | 'goal-seek' | 'data-table' | 'forecast-sheet'
+export type WhatIfTool = 'scenario-manager' | 'goal-seek' | 'data-table' | 'forecast-sheet' | 'sensitivity' | 'monte-carlo'
 
 const WHATIF_ICON = 'sheet-whatif-icon'
 const FORECAST_ICON = 'sheet-forecast-icon'
@@ -34,7 +35,8 @@ function ForecastIcon() {
 }
 
 /**
- * What-if analysis: Goal Seek, Data Tables, Scenario Manager and Forecast Sheet.
+ * What-if analysis: Goal Seek, Data Tables, Scenario Manager and Forecast Sheet, and risk
+ * analysis (Sensitivity, Monte Carlo; src/risk).
  * Called once on the UI thread after the grid starts. Workbooks are replaced when the
  * user opens a file or starts a new one, so anything installed here must follow the
  * active workbook rather than capture it.
@@ -50,6 +52,8 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
   const injector = engine.univer.__getInjector()
   const disposables: IDisposable[] = []
   const store = new WhatIfStore(injector)
+  // Risk analysis (src/risk) shares this feature's chunk; its saved Monte Carlo set-up must load with the file.
+  const riskStore = new RiskStore(injector)
   let disposed = false
   let controller: Controller | null = null
   let loading: Promise<Runtime> | null = null
@@ -57,7 +61,7 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
   const load = (): Promise<Controller | null> => {
     loading ??= import('./runtime').then((runtime) => {
       // The grid may have been torn down while the chunk was downloading.
-      if (!disposed) controller = runtime.startWhatIf(engine, store)
+      if (!disposed) controller = runtime.startWhatIf(engine, store, riskStore)
       return runtime
     })
     return loading.then(() => controller)
@@ -104,6 +108,8 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
           ...entry('scenario-manager', 'Scenario Manager…', 0),
           ...entry('goal-seek', 'Goal Seek…', 1),
           ...entry('data-table', 'Data Table…', 2),
+          ...entry('sensitivity', 'Sensitivity…', 3),
+          ...entry('monte-carlo', 'Monte Carlo…', 4),
         },
         [forecast]: {
           order: 31,
@@ -131,6 +137,16 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
         return (member as (...a: unknown[]) => unknown)(...args)
       },
     })
+    // Risk analysis (sensitivity, Monte Carlo, RISK.* functions): see WhatIfController.riskApi.
+    ;(window as unknown as { __risk?: unknown }).__risk = new Proxy({}, {
+      get: (_target, name: string) => async (...args: unknown[]) => {
+        const loaded = await load()
+        if (!loaded) throw new Error('The spreadsheet has been closed.')
+        const member = (loaded.riskApi as unknown as Record<string, unknown>)[name]
+        if (typeof member !== 'function') throw new Error(`window.__risk has no "${name}". Try: ${Object.keys(loaded.riskApi).join(', ')}`)
+        return (member as (...a: unknown[]) => unknown)(...args)
+      },
+    })
   }
 
   return () => {
@@ -139,5 +155,6 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
     controller = null
     disposables.forEach((d) => d.dispose())
     store.dispose()
+    riskStore.dispose()
   }
 }

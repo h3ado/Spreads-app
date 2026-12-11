@@ -240,3 +240,8 @@
   transform: translateX(-50%);
   pointer-events: none;
 }
+
+.wi-scenario-picks {
+  max-height: 140px;
+  overflow: auto;
+}

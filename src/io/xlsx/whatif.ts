@@ -183,7 +183,7 @@ export function hasExternalReference(formula: string): boolean {
 
 /**
  * Formulas Excel could not take as they are, written as their current values instead:
- * =SQL() and =STOCKQUOTE() (this app's own functions). References to other workbooks are
+ * =SQL(), =STOCKQUOTE() and RISK.* distributions (this app's own functions). References to other workbooks are
  * rewritten to Excel's numbered form by `links` (links.ts), which then writes the link parts;
  * without it they are written as values (a formula pointing at a missing link makes Excel
  * repair the file).
@@ -200,6 +200,10 @@ export function formulaFilter(report: ExportContext['report'], links?: { formula
     }
     if (/(^|[^A-Za-z0-9_.])STOCKQUOTE\s*\(/i.test(formula)) {
       report.approximated('Formulas', '=STOCKQUOTE() formulas were exported as their current values (Excel has no STOCKQUOTE function; it uses the Stocks data type)')
+      return null
+    }
+    if (/(^|[^A-Za-z0-9_.])RISK\.(NORMAL|LOGNORMAL|TRIANGULAR|UNIFORM|PERT|DISCRETE)\s*\(/i.test(formula)) {
+      report.approximated('Formulas', 'Formulas with RISK.* distribution functions were exported as their current values, i.e. with each distribution at its mean (Excel has no such functions)')
       return null
     }
     if (hasExternalReference(formula)) {

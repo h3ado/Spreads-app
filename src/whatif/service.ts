@@ -35,6 +35,7 @@ import {
   type SummaryStyle,
 } from './scenarios'
 import type { ScratchEngine } from './scratch'
+import { type ReportChart, scenarioChartBlock } from '../risk/reports'
 import { type Scenario, shiftState, type StructureChange, type WhatIfState } from './state'
 import {
   SET_DATA_TABLES_MUTATION, SET_SCENARIOS_MUTATION, type SetDataTablesParams, type SetScenariosParams, type WhatIfStore,
@@ -267,7 +268,7 @@ export class WhatIfService {
     return !!(stored?.f || stored?.si)
   }
 
-  private formatOf(unitId: string, cell: CellRef): string | null {
+  formatOf(unitId: string, cell: CellRef): string | null {
     const styles = this.workbook(unitId).getWorkbook().getStyles()
     return styles.getStyleByCell(this.raw(unitId, cell))?.n?.pattern ?? null
   }
@@ -756,8 +757,26 @@ export class WhatIfService {
    * the evaluator, so the live sheet is never switched to a scenario to produce the report.
    */
   async scenarioSummary(sheetId: string, resultCells: CellRef[], kind: 'summary' | 'flat' = 'summary', unitId = this.activeUnitId()): Promise<string> {
-    const scenarios = this.store.scenarios(unitId, sheetId)
-    if (!scenarios.length) throw new WhatIfError('There are no scenarios on this sheet. Add one first.')
+    return (await this.compareScenarios(sheetId, resultCells, { kind }, unitId)).sheetId
+  }
+
+  /**
+   * Scenario comparison: the summary (or flat) report for some or all scenarios and, with
+   * `chart`, a block of chart data under it and the chart to draw over it (a clustered bar
+   * chart of the result cells by scenario; drawn by the controller, which has the chart UI).
+   */
+  async compareScenarios(
+    sheetId: string,
+    resultCells: CellRef[],
+    options: { kind?: 'summary' | 'flat'; scenarioIds?: string[]; chart?: boolean } = {},
+    unitId = this.activeUnitId(),
+  ): Promise<{ sheetId: string; charts: ReportChart[]; values: CellValue[][] }> {
+    const kind = options.kind ?? 'summary'
+    const all = this.store.scenarios(unitId, sheetId)
+    if (!all.length) throw new WhatIfError('There are no scenarios on this sheet. Add one first.')
+    const scenarios = options.scenarioIds ? all.filter((scenario) => options.scenarioIds!.includes(scenario.id)) : all
+    if (!scenarios.length) throw new WhatIfError('Pick at least one scenario to compare.')
+    if (options.chart && !resultCells.length) throw new WhatIfError('Result cells: the chart needs at least one result cell.')
     const cells = changingCells(scenarios).map((cell) => ({ sheetId, ...cell }))
     await this.settled()
     const { values, cancelled } = await this.evaluator(unitId).evaluateBatch(
@@ -780,8 +799,16 @@ export class WhatIfService {
       })),
     }
     const layout = kind === 'flat' ? buildFlatSummary(input) : buildSummary(input)
+    const charts: ReportChart[] = []
+    if (options.chart) {
+      const top = layout.reduce((max, cell) => Math.max(max, cell.row), 0) + 2
+      const block = scenarioChartBlock(top, scenarios.map((scenario) => scenario.name), input.results)
+      for (const cell of block.cells) layout.push({ row: cell.row, column: cell.column, value: cell.value, ...(cell.header ? { style: 'heading' as const } : {}), ...(cell.format ? { format: cell.format } : {}) })
+      charts.push(block.chart)
+    }
     const widths = kind === 'flat' ? [140, 140, 110] : [24, 110, 130, 110, ...scenarios.map(() => 110)]
-    return this.insertSheet(unitId, kind === 'flat' ? 'Scenario PivotTable' : 'Scenario Summary', summaryCells(layout), widths)
+    const id = this.insertSheet(unitId, kind === 'flat' ? 'Scenario PivotTable' : 'Scenario Summary', summaryCells(layout), widths)
+    return { sheetId: id, charts, values }
   }
 
   /** Adds a sheet with the given contents as one undoable step, and returns its id. */
