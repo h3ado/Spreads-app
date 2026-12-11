@@ -10,7 +10,7 @@ import { MAX_CHANGING_CELLS } from '../scenarios'
 import type { Scenario } from '../state'
 import { Button, Buttons, DialogForm, ErrorText, Field, RefField } from './common'
 
-type View = { kind: 'list' } | { kind: 'edit'; scenario: Scenario | null } | { kind: 'merge' } | { kind: 'summary' }
+type View = { kind: 'list' } | { kind: 'edit'; scenario: Scenario | null } | { kind: 'merge' } | { kind: 'summary' } | { kind: 'compare' }
 
 export function ScenarioDialog() {
   const controller = getController()
@@ -73,7 +73,9 @@ function ScenarioManager({ controller, context }: { controller: WhatIfController
     )
   }
   if (view.kind === 'merge') return <MergeForm controller={controller} context={context} onDone={back} />
-  if (view.kind === 'summary') return <SummaryForm controller={controller} context={context} onCancel={back} onDone={close} />
+  if (view.kind === 'summary' || view.kind === 'compare') {
+    return <SummaryForm controller={controller} context={context} scenarios={scenarios} compare={view.kind === 'compare'} onCancel={back} onDone={close} />
+  }
 
   return (
     <DialogForm label="Scenario Manager" onSubmit={() => selected && attempt(() => service.showScenario(sheetId, selected.id, unitId))} onCancel={close}>
@@ -98,6 +100,7 @@ function ScenarioManager({ controller, context }: { controller: WhatIfController
           <Button disabled={!selected} onClick={() => selected && setView({ kind: 'edit', scenario: selected })}>Edit…</Button>
           <Button disabled={context.sheets.length < 2} onClick={() => setView({ kind: 'merge' })}>Merge…</Button>
           <Button disabled={!scenarios.length} onClick={() => setView({ kind: 'summary' })}>Summary…</Button>
+          <Button disabled={!scenarios.length} onClick={() => setView({ kind: 'compare' })} title="Pick scenarios and result cells; adds a chart">Compare…</Button>
         </div>
       </div>
       {selected ? (
@@ -231,27 +234,37 @@ function MergeForm({ controller, context, onDone }: { controller: WhatIfControll
   )
 }
 
-function SummaryForm(props: { controller: WhatIfController; context: DialogContext; onCancel: () => void; onDone: () => void }) {
-  const { controller, context } = props
+function SummaryForm(props: { controller: WhatIfController; context: DialogContext; scenarios: Scenario[]; compare: boolean; onCancel: () => void; onDone: () => void }) {
+  const { controller, context, scenarios } = props
   const [kind, setKind] = useState<'summary' | 'flat'>('summary')
   const [results, setResults] = useState('')
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(scenarios.map((scenario) => scenario.id)))
+  const [chart, setChart] = useState(props.compare)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const create = async () => {
     const cells = parseCellList(results, context.sheets, context.sheetId, 500)
     if (!cells) return setError('Result cells: enter cells such as B10 or B10:B12.')
-    if (kind === 'flat' && !cells.length) return setError('Result cells: the PivotTable report needs at least one result cell.')
+    if ((kind === 'flat' || chart) && !cells.length) return setError(`Result cells: the ${chart ? 'chart' : 'PivotTable report'} needs at least one result cell.`)
+    if (!picked.size) return setError('Pick at least one scenario.')
     setBusy(true)
     try {
-      await controller.service.scenarioSummary(context.sheetId, cells, kind, context.unitId)
+      // Values come from the scratch evaluator: the sheet is never switched between scenarios.
+      await controller.compareScenarios(context.sheetId, cells, { kind, chart, scenarioIds: scenarios.filter((s) => picked.has(s.id)).map((s) => s.id) }, context.unitId)
       props.onDone()
     } catch (problem) {
       setError(controller.describe(problem))
       setBusy(false)
     }
   }
+  const toggle = (id: string, on: boolean) => setPicked((previous) => {
+    const next = new Set(previous)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  })
   return (
-    <DialogForm label="Scenario Summary" onSubmit={() => void create()} onCancel={props.onCancel}>
+    <DialogForm label={props.compare ? 'Compare Scenarios' : 'Scenario Summary'} onSubmit={() => void create()} onCancel={props.onCancel}>
       <fieldset className="wi-fieldset">
         <legend>Report type</legend>
         <label className="wi-check">
@@ -263,7 +276,24 @@ function SummaryForm(props: { controller: WhatIfController; context: DialogConte
           Scenario PivotTable report (flat table)
         </label>
       </fieldset>
+      {props.compare && (
+        <fieldset className="wi-fieldset">
+          <legend>Scenarios to compare</legend>
+          <div className="wi-scenario-picks">
+            {scenarios.map((scenario) => (
+              <label key={scenario.id} className="wi-check">
+                <input type="checkbox" checked={picked.has(scenario.id)} onChange={(event) => toggle(scenario.id, event.target.checked)} />
+                {scenario.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <RefField label="Result cells:" value={results} onChange={setResults} controller={controller} context={context} autoFocus hint="Formulas to report under each scenario" />
+      <label className="wi-check">
+        <input type="checkbox" checked={chart} onChange={(event) => setChart(event.target.checked)} />
+        Add a bar chart of the result cells by scenario
+      </label>
       <ErrorText>{error}</ErrorText>
       <Buttons>
         <Button primary submit disabled={busy}>OK</Button>

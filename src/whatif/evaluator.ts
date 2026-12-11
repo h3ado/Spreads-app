@@ -17,6 +17,10 @@ export interface BatchOptions {
   onProgress?: (done: number, total: number) => void
   /** Checked between chunks; return true to stop. */
   isCancelled?: () => boolean
+  /** Monte Carlo: case `i` is trial `i`, and RISK.* functions draw from this seed (see scratch.ts). */
+  seed?: number
+  /** Formula cells the targets depend on: later evaluations skip every other formula (see scratch.ts). */
+  keep?: CellRef[]
 }
 
 export interface BatchResult {
@@ -45,7 +49,7 @@ const plain = ({ sheetId, row, column }: CellRef) => ({ sheetId, row, column })
 
 export function createEvaluator(engine: ScratchEngine, unitId: string): Evaluator {
   const evaluateBatch: Evaluator['evaluateBatch'] = async (inputs, cases, targets, options = {}) => {
-    const request = { unitId, inputs: inputs.map(plain), targets: targets.map(plain) }
+    const request = { unitId, inputs: inputs.map(plain), targets: targets.map(plain), ...(options.keep ? { keep: options.keep.map(plain) } : {}) }
     const values: CellValue[][] = []
     // The first evaluation of new inputs also works out the calculation plan, which says nothing about the rest.
     let size = 1
@@ -53,7 +57,8 @@ export function createEvaluator(engine: ScratchEngine, unitId: string): Evaluato
       if (options.isCancelled?.()) return { values, cancelled: true }
       const chunk = cases.slice(values.length, values.length + size)
       const started = performance.now()
-      const response = await engine.run({ ...request, cases: chunk })
+      const sampling = options.seed === undefined ? undefined : { seed: options.seed, firstTrial: values.length }
+      const response = await engine.run({ ...request, cases: chunk, ...(sampling ? { sampling } : {}) })
       values.push(...response.values)
       options.onProgress?.(values.length, cases.length)
       if (response.cancelled) return { values, cancelled: true }

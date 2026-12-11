@@ -1,0 +1,136 @@
+/* Risk analysis dialogs (Sensitivity, Monte Carlo); built on the what-if dialog classes (wi-*). */
+
+.rk-narrow {
+  width: 96px;
+}
+
+.rk-muted {
+  font-size: 12px;
+  color: var(--dk-text-6b7280, #6b7280);
+}
+
+.rk-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rk-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--dk-surface-e3e5e8, #e3e5e8);
+  border-radius: 4px;
+}
+
+.rk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rk-table th,
+.rk-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--dk-surface-eef0f2, #eef0f2);
+  vertical-align: middle;
+}
+
+.rk-table th {
+  position: sticky;
+  top: 0;
+  font-weight: 600;
+  color: var(--dk-text-474d57, #474d57);
+  background: var(--dk-surface-f7f8fa, #f7f8fa);
+}
+
+.rk-table .rk-label {
+  max-width: 170px;
+}
+
+.rk-mode {
+  width: 92px;
+}
+
+.rk-input {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--dk-surface-eef0f2, #eef0f2);
+}
+
+.rk-input__head,
+.rk-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rk-input__head .rk-label,
+.rk-row > .rk-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.rk-kind {
+  width: 130px;
+}
+
+.rk-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.rk-param {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 88px;
+  font-size: 12px;
+  color: var(--dk-text-474d57, #474d57);
+}
+
+.rk-param--wide {
+  width: 180px;
+}
+
+.rk-remove {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--dk-text-474d57, #474d57);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.rk-remove:hover {
+  background: var(--dk-surface-eef0f2, #eef0f2);
+  border-color: var(--dk-surface-d0d4db, #d0d4db);
+}
+
+.rk-add {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rk-add > .wi-field {
+  flex: 1;
+}
+
+.rk-progress {
+  height: 8px;
+  overflow: hidden;
+  background: var(--dk-surface-eef0f2, #eef0f2);
+  border-radius: 4px;
+}
+
+.rk-progress__bar {
+  height: 100%;
+  background: #2c53f1;
+  transition: width 0.2s ease;
+}

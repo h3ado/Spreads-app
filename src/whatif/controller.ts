@@ -16,12 +16,20 @@ import {
 } from './refs'
 import { type TableProgress, WhatIfError, WhatIfService } from './service'
 import type { WhatIfStore } from './store'
+import { drawReportCharts } from '../risk/charts'
+import type { Distribution, Truncation } from '../risk/distributions'
+import type { RiskModel } from '../risk/model'
+import type { ReportChart } from '../risk/reports'
+import { RiskError, RiskService, type RunOptions, type SensitivityRequest } from '../risk/service'
+import type { RiskStore } from '../risk/store'
 
 export const DIALOG_KEYS: Record<WhatIfTool, string> = {
   'goal-seek': 'sheet-whatif-goal-seek',
   'data-table': 'sheet-whatif-data-table',
   'scenario-manager': 'sheet-whatif-scenarios',
   'forecast-sheet': 'sheet-whatif-forecast',
+  sensitivity: 'sheet-risk-sensitivity',
+  'monte-carlo': 'sheet-risk-monte-carlo',
 }
 
 const DIALOGS: Record<WhatIfTool, { title: string; width: number }> = {
@@ -29,6 +37,8 @@ const DIALOGS: Record<WhatIfTool, { title: string; width: number }> = {
   'data-table': { title: 'Data Table', width: 320 },
   'scenario-manager': { title: 'Scenario Manager', width: 460 },
   'forecast-sheet': { title: 'Create Forecast Worksheet', width: 420 },
+  sensitivity: { title: 'Sensitivity Analysis', width: 520 },
+  'monte-carlo': { title: 'Monte Carlo Simulation', width: 640 },
 }
 
 /** Command the charts feature registers for "insert a line chart of the selection" (src/charts/index.ts). */
@@ -47,6 +57,8 @@ export interface DialogContext {
 
 export class WhatIfController {
   readonly service: WhatIfService
+  /** Sensitivity and Monte Carlo (src/risk), evaluated through the same scratch evaluator. */
+  readonly risk: RiskService
   private readonly disposables: IDisposable[] = []
   /** Open dialogs, by tool, with the id each was opened under. */
   private readonly open_ = new Map<WhatIfTool, string>()
@@ -55,11 +67,12 @@ export class WhatIfController {
   private progress: { element: HTMLElement; timer: ReturnType<typeof setTimeout> | null } | null = null
   private lastBlocked = 0
 
-  constructor(private readonly univer: Univer, private readonly api_: FUniver, store: WhatIfStore) {
+  constructor(private readonly univer: Univer, private readonly api_: FUniver, store: WhatIfStore, riskStore: RiskStore) {
     this.service = new WhatIfService(api_, store, {
       onBlockedEdit: (message) => this.alert(message),
       onTableProgress: (progress) => this.showProgress(progress),
     })
+    this.risk = new RiskService(api_, riskStore, this.service)
     const api = api_
     this.disposables.push(
       // Dialogs describe one workbook; a new or opened file must not inherit them.
@@ -170,7 +183,7 @@ export class WhatIfController {
 
   /** The text of a failure, for a dialog to show. Problems the user can fix are worded for them already. */
   describe(error: unknown): string {
-    if (error instanceof WhatIfError) return error.message
+    if (error instanceof WhatIfError || error instanceof RiskError) return error.message
     console.error('[what-if]', error)
     return `Something went wrong: ${error instanceof Error ? error.message : String(error)}`
   }
@@ -218,6 +231,42 @@ export class WhatIfController {
       if (chart) await this.univer.__getInjector().get(ICommandService).executeCommand(INSERT_LINE_CHART)
     }
     return { sheetId, range: a1 }
+  }
+
+  // ------------------------------------------------------- report sheets
+
+  /** Shows a report sheet and draws its charts over it. */
+  showReport(unitId: string, sheetId: string, charts: ReportChart[]): string[] {
+    const workbook = this.api_.getWorkbook(unitId)
+    const sheet = workbook?.getSheetBySheetId(sheetId)
+    if (!workbook || !sheet) return []
+    workbook.setActiveSheet(sheet)
+    const ids = drawReportCharts(this.api_, unitId, sheetId, charts)
+    try {
+      sheet.getRange('A1').activate()
+    } catch {
+      // Nothing to select on a sheet that is gone again.
+    }
+    return ids
+  }
+
+  /** Scenario comparison: the report sheet plus, if asked, the chart of result cells by scenario. */
+  async compareScenarios(sheetId: string, resultCells: CellRef[], options: { kind?: 'summary' | 'flat'; scenarioIds?: string[]; chart?: boolean }, unitId: string): Promise<{ sheetId: string; charts: string[]; values: CellValue[][] }> {
+    const result = await this.service.compareScenarios(sheetId, resultCells, options, unitId)
+    const charts = this.showReport(unitId, result.sheetId, result.charts)
+    return { sheetId: result.sheetId, charts, values: result.values }
+  }
+
+  async runSensitivity(request: SensitivityRequest, unitId = this.service.activeUnitId()) {
+    const result = await this.risk.sensitivity(request, unitId)
+    const charts = this.showReport(unitId, result.sheetId, result.report.charts)
+    return { ...result, charts }
+  }
+
+  async runMonteCarlo(options: RunOptions = {}, unitId = this.service.activeUnitId(), model?: RiskModel) {
+    const result = await this.risk.simulate(options, unitId, model)
+    const charts = this.showReport(unitId, result.sheetId, result.report.charts)
+    return { ...result, charts }
   }
 
   // ------------------------------------------------------- programmatic entry
@@ -280,6 +329,13 @@ export class WhatIfController {
       if (!cells) throw new WhatIfError('Result cells: not a valid reference.')
       return this.service.scenarioSummary(this.service.activeSheetId(), cells, request.kind ?? 'summary')
     },
+    /** Scenario comparison: some or all scenarios (by name), result cells, summary or flat, and a bar chart. */
+    compareScenarios: (request: { resultCells: string; scenarios?: string[]; kind?: 'summary' | 'flat'; chart?: boolean }) => {
+      const cells = parseCellList(request.resultCells, this.service.sheets(), this.service.activeSheetId())
+      if (!cells) throw new WhatIfError('Result cells: not a valid reference.')
+      const scenarioIds = request.scenarios?.map((name) => this.scenarioId(name))
+      return this.compareScenarios(this.service.activeSheetId(), cells, { kind: request.kind, chart: request.chart ?? true, ...(scenarioIds ? { scenarioIds } : {}) }, this.service.activeUnitId())
+    },
     createForecast: (request: { range: string; chart?: boolean } & Partial<ForecastOptions>) => {
       const { range, chart = true, ...overrides } = request
       const source = parseRef(range, this.service.sheets(), this.service.activeSheetId())
@@ -288,6 +344,94 @@ export class WhatIfController {
       return this.createForecast(source, { ...defaultForecastOptions(points), ...overrides }, chart)
     },
     service: () => this.service,
+  }
+
+  /**
+   * `window.__risk` in development builds. References are A1 text on the active sheet
+   * (`Sheet2!B3` for other sheets).
+   */
+  readonly riskApi = {
+    open: (tool: 'sensitivity' | 'monte-carlo') => this.open(tool),
+    close: (tool: 'sensitivity' | 'monte-carlo') => this.close(tool),
+    /**
+     * Tornado (and spider) for `output`. Each input is `"C6"` (±10%), or
+     * `{ cell: "C6", percent: 0.2 }`, or `{ cell: "C6", low: 0.05, high: 0.12 }`.
+     */
+    sensitivity: (request: { output: string; inputs: Array<string | { cell: string; percent?: number; low?: number; high?: number }>; spider?: boolean; spiderRange?: number }) => this.runSensitivity({
+      output: this.cell(request.output),
+      inputs: request.inputs.map((input) => (typeof input === 'string' ? { cell: this.cell(input) } : { ...input, cell: this.cell(input.cell) })),
+      spider: request.spider ?? false,
+      ...(request.spiderRange ? { spiderRange: request.spiderRange } : {}),
+    }),
+    /** The saved Monte Carlo set-up, with A1 references. */
+    model: () => {
+      const unitId = this.service.activeUnitId()
+      const model = this.risk.model(unitId)
+      const ref = (cell: CellRef) => this.refText({ sheetId: cell.sheetId, startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column }, this.context()!)
+      return { ...model, inputs: model.inputs.map((input) => ({ ...input, ref: ref(input.cell) })), outputs: model.outputs.map((output) => ({ ...output, ref: ref(output.cell) })) }
+    },
+    /** Marks a cell as uncertain (replacing its earlier distribution). */
+    setInput: (ref: string, distribution: Distribution, options: { truncation?: Truncation; label?: string } = {}) => {
+      const cell = this.cell(ref)
+      const model = this.risk.model()
+      const existing = model.inputs.find((input) => input.cell.sheetId === cell.sheetId && input.cell.row === cell.row && input.cell.column === cell.column)
+      const input = { id: existing?.id ?? `in-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, cell, distribution, ...options }
+      return this.risk.setModel({ ...model, inputs: existing ? model.inputs.map((item) => (item === existing ? input : item)) : [...model.inputs, input] })
+    },
+    removeInput: (ref: string) => {
+      const cell = this.cell(ref)
+      const model = this.risk.model()
+      const gone = model.inputs.filter((input) => input.cell.sheetId === cell.sheetId && input.cell.row === cell.row && input.cell.column === cell.column).map((input) => input.id)
+      return this.risk.setModel({ ...model, inputs: model.inputs.filter((input) => !gone.includes(input.id)), correlations: model.correlations.filter((c) => !gone.includes(c.a) && !gone.includes(c.b)) })
+    },
+    setOutput: (ref: string, options: { threshold?: number | null; label?: string } = {}) => {
+      const cell = this.cell(ref)
+      const model = this.risk.model()
+      const existing = model.outputs.find((output) => output.cell.sheetId === cell.sheetId && output.cell.row === cell.row && output.cell.column === cell.column)
+      const output = { id: existing?.id ?? `out-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, cell, ...options }
+      return this.risk.setModel({ ...model, outputs: existing ? model.outputs.map((item) => (item === existing ? output : item)) : [...model.outputs, output] })
+    },
+    removeOutput: (ref: string) => {
+      const cell = this.cell(ref)
+      const model = this.risk.model()
+      return this.risk.setModel({ ...model, outputs: model.outputs.filter((output) => !(output.cell.sheetId === cell.sheetId && output.cell.row === cell.row && output.cell.column === cell.column)) })
+    },
+    /** Correlation between two inputs (by cell); 0 removes it. */
+    correlate: (refA: string, refB: string, r: number) => {
+      const model = this.risk.model()
+      const idOf = (ref: string) => {
+        const cell = this.cell(ref)
+        const input = model.inputs.find((item) => item.cell.sheetId === cell.sheetId && item.cell.row === cell.row && item.cell.column === cell.column)
+        if (!input) throw new RiskError(`${ref} is not an uncertain input.`)
+        return input.id
+      }
+      const a = idOf(refA)
+      const b = idOf(refB)
+      const others = model.correlations.filter((c) => !((c.a === a && c.b === b) || (c.a === b && c.b === a)))
+      return this.risk.setModel({ ...model, correlations: r ? [...others, { a, b, r }] : others })
+    },
+    settings: (settings: { trials?: number; seed?: number | null; rawTrials?: boolean }) => this.risk.setModel({ ...this.risk.model(), ...settings }),
+    clear: () => this.risk.setModel({ ...this.risk.model(), inputs: [], outputs: [], correlations: [] }),
+    /** Cells whose formulas use RISK.* functions. */
+    riskCells: () => this.risk.riskCells(this.service.activeUnitId()).map((cell) => this.refText({ sheetId: cell.sheetId, startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column }, this.context()!)),
+    /** Runs the saved set-up; resolves with the summary per output (and draws the results sheet and charts). */
+    run: async (options: { trials?: number; seed?: number | null; rawTrials?: boolean } = {}) => {
+      const result = await this.runMonteCarlo(options)
+      return {
+        sheetId: result.sheetId,
+        trialsSheetId: result.trialsSheetId,
+        trials: result.completed,
+        seed: result.seed,
+        seconds: Number(result.seconds.toFixed(3)),
+        trialsPerSecond: Math.round(result.trialsPerSecond),
+        charts: result.charts.length,
+        outputs: result.outputs.map(({ label, summary }) => ({
+          label, mean: summary.mean, sd: summary.sd, min: summary.min, max: summary.max, percentiles: summary.percentiles,
+          above: summary.above, below: summary.below, errors: summary.errors,
+        })),
+      }
+    },
+    service: () => this.risk,
   }
 
   private cell(ref: string): CellRef {

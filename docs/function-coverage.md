@@ -22,7 +22,7 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
 | Excel functions added by this repo | 13 |
-| Univer functions replaced by this repo (corrected behaviour) | 16 |
+| Univer functions replaced by this repo (corrected behaviour) | 29 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
 Of those, 1 are implemented here.
@@ -105,9 +105,9 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 Implemented here because Univer lacks them (13): `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
-Registered over Univer's own implementation to correct its results (16): `ANCHORARRAY`, `AVERAGE`, `BYCOL`, `BYROW`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `LINEST`, `MAP`, `POWER`, `REDUCE`, `SCAN`, `T.DIST`, `VALUETOTEXT`, `YEARFRAC`.
+Registered over Univer's own implementation to correct its results (29): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MINIFS`, `POWER`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XLOOKUP`, `XMATCH`, `YEARFRAC`.
 
-Not Excel functions, added for this app (3): `AI`, `SQL`, `STOCKQUOTE`.
+Not Excel functions, added for this app (10): `__XLINK`, `AI`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -152,13 +152,9 @@ Kept as they are; they do not collide with Excel names. 17 of 17 are implemented
 
 ## Known differences from Excel
 
-Found by the parity suite (`tests/parity/`), which keeps each of these as an expected failure so it stays visible.
+None recorded yet.
 
-| Formula | Excel | This app | Note |
-|---|---|---|---|
-| `=SUM(C2:C4 D5:D6)` | #NULL! | #REF! | The intersection (space) operator on ranges that do not intersect gives #REF! instead of #NULL!. Still an error, of a different kind. Could be fixed like the spill operator (rewrite to a registered function), which was judged not worth the risk to intersections that work. |
-
-The parity suite has 903 cases with Excel's documented or closed-form results; 902 match
+The parity suite has 903 cases with Excel's documented or closed-form results; 903 match
 (relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows
 what stock Univer gets wrong without the corrections in `src/functions`.
 

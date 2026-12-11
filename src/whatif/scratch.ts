@@ -1,5 +1,6 @@
 import type { ICellData, Injector, IUnitRange, Nullable } from '@univerjs/presets'
 import type { IFormulaDatasetConfig } from '@univerjs/engine-formula'
+import { beginTrial, endTrial } from '../risk/context'
 import { cellOfValue, type CellValue, valueOfCell } from './refs'
 import { ObjectMatrix } from '@univerjs/presets'
 import {
@@ -65,6 +66,17 @@ export interface ScratchRequest {
   cases: Array<Array<ScratchValue | undefined>>
   /** Cells to read after each evaluation. */
   targets: ScratchCell[]
+  /**
+   * Monte Carlo: case `i` is trial `firstTrial + i`, and RISK.* functions draw from `seed`
+   * instead of returning their mean (src/risk/context.ts). Their cells must be among
+   * `inputs` (left `undefined`) so they are recalculated in every trial.
+   */
+  sampling?: { seed: number; firstTrial: number }
+  /**
+   * Formula cells the targets depend on (from the audit graph). When given, a replayed plan
+   * keeps only these, so formulas downstream of the inputs that no target reads are skipped.
+   */
+  keep?: ScratchCell[]
 }
 
 export interface ScratchResponse {
@@ -189,7 +201,7 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
   }
 
   /** One evaluation. Resolves to the target values, or null if the engine was stopped part-way. */
-  const evaluate = (unitId: string, inputs: ScratchCell[], values: Array<ScratchValue | undefined>, targets: ScratchCell[]) =>
+  const evaluate = (unitId: string, inputs: ScratchCell[], values: Array<ScratchValue | undefined>, targets: ScratchCell[], trial?: { seed: number; trial: number }, keep?: ScratchCell[]) =>
     service._executionQueue.run(async (): Promise<ScratchValue[] | null> => {
       const changed = inputs.flatMap((input, i) => (values[i] === undefined ? [] : [{ ...input, value: values[i] as ScratchValue }]))
       // Every input is dirty even when a case leaves it alone, so one plan serves all cases of a request.
@@ -198,7 +210,7 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
         sheetId,
         range: { startRow: row, endRow: row, startColumn: column, endColumn: column },
       }))
-      const key = planKey(unitId, inputs)
+      const key = planKey(unitId, inputs, keep)
       const plan = plans.get(key)?.steps
 
       const dataset: IFormulaDatasetConfig = {
@@ -264,6 +276,8 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
         service._preserveCircularUnits = new Set()
         service._isCalculateTreeModel = false
         runtime.beginCircularReferences()
+        // Set inside the queued task, so a real recalculation can never run while RISK.* are sampling.
+        if (trial) beginTrial(trial)
         await service._executeStep()
         completed = !runtime.isStopExecution()
         if (!completed) return null
@@ -273,7 +287,14 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
           const replayable = passes.length === 1 && passes[0].every((step) => step.cycleGroup == null)
           const members = new Set(passes.flat().filter((step) => step.formula).map((step) => memberKey(step.subUnitId, step.row, step.column)))
           if (plans.size > 64) plans.clear()
-          plans.set(key, { steps: replayable ? passes[0] : null, members })
+          let steps = replayable ? passes[0] : null
+          if (steps && keep) {
+            const wanted = new Set(keep.map((cell) => memberKey(cell.sheetId, cell.row, cell.column)))
+            // Order is kept, so the pruned plan is still in calculation order. A step that is not a
+            // cell formula (a feature or other-formula step) is kept, to be safe.
+            steps = steps.filter((step) => !step.formula || step.featureId || wanted.has(memberKey(step.subUnitId, step.row, step.column)))
+          }
+          plans.set(key, { steps, members })
         }
 
         const calculated = runtime.getUnitData()[unitId] ?? {}
@@ -287,6 +308,7 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
           return valueOfCell(cell?.v !== undefined && cell.v !== null ? cell : stored[sheetId]?.[row]?.[column] ?? cell)
         })
       } finally {
+        if (trial) endTrial()
         generator.generate = generate
         service._executionInProgressListener$ = progress
         generator.finishReferenceContext?.(completed)
@@ -296,13 +318,24 @@ export function createScratchEngine(injector: Injector): ScratchEngine {
       }
     })
 
-  const planKey = (unitId: string, inputs: ScratchCell[]) => JSON.stringify([unitId, inputs.map(({ sheetId, row, column }) => [sheetId, row, column])])
+  /** The `keep` part of a plan key, worked out once per request rather than once per case. */
+  const keepKeys = new WeakMap<ScratchCell[], string>()
+  const keepKey = (keep: ScratchCell[]) => {
+    let key = keepKeys.get(keep)
+    if (key === undefined) keepKeys.set(keep, (key = keep.map(({ sheetId, row, column }) => `${sheetId}!${row},${column}`).sort().join(';')))
+    return key
+  }
+  const planKey = (unitId: string, inputs: ScratchCell[], keep?: ScratchCell[]) => JSON.stringify([
+    unitId,
+    inputs.map(({ sheetId, row, column }) => [sheetId, row, column]),
+    ...(keep ? [keepKey(keep)] : []),
+  ])
 
   return {
-    async run({ unitId, inputs, cases, targets }) {
+    async run({ unitId, inputs, cases, targets, sampling, keep }) {
       const values: ScratchValue[][] = []
-      for (const trial of cases) {
-        const result = await evaluate(unitId, inputs, trial, targets)
+      for (const [i, trial] of cases.entries()) {
+        const result = await evaluate(unitId, inputs, trial, targets, sampling && { seed: sampling.seed, trial: sampling.firstTrial + i }, keep)
         if (!result) return { values, cancelled: true }
         values.push(result)
       }
