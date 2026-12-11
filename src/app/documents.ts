@@ -33,7 +33,7 @@ export interface AppActions {
   open(): void
   save(): void
   saveAs(): void
-  exportAs(format: 'xlsx' | 'csv'): void
+  exportAs(format: 'xlsx' | 'xlsm' | 'csv'): void
   /** Opens a file's bytes as if picked in Open (used for files the OS hands the installed app). */
   openBytes(name: string, bytes: Uint8Array): Promise<void>
   /** Replaces the open document's contents, keeping its name and file, and marks it unsaved. */

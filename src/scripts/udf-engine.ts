@@ -70,7 +70,7 @@ export class ScriptFunction extends BaseFunction {
     }
     const call = caller
     if (!call) return error(ErrorType.VALUE)
-    const promise = call(this.name, args).then(toValueObject, () => error(ErrorType.VALUE))
+    const promise = call(String(this.name), args).then(toValueObject, () => error(ErrorType.VALUE))
     return new AsyncObject(promise) as unknown as BaseValueObject
   }
 }

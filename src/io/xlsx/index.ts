@@ -30,6 +30,7 @@ import { StyleTable } from './styles'
 import { exportTheme, readTheme } from './theme'
 import { exportCellStyles, importCellStyles } from './cell-styles'
 import { exportCustomViews, importCustomViews } from './custom-views'
+import { exportScripts, importScripts } from './scripts'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -68,6 +69,8 @@ export interface XlsxExportOptions {
   activeSheetId?: string
   /** How Office 2016 chart types are written (diagnostics and tests force one way). */
   chartEx?: ChartExMode
+  /** Write a macro-enabled workbook (.xlsm), with the imported VBA project if there is one. */
+  macroEnabled?: boolean
 }
 
 setChartImporter(importChart)
@@ -97,6 +100,7 @@ const importSteps: ImportStep[] = [
   importSparklines,
   importCellStyles,
   importCustomViews,
+  importScripts,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -249,5 +253,6 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   // After exportView (which writes an imported file's theme back): the app's theme, then the named styles that use it.
   await exportTheme(ctx)
   await exportCellStyles(ctx)
+  await exportScripts(ctx, { macroEnabled: options.macroEnabled })
   return pkg.generate()
 }
