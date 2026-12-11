@@ -10,6 +10,12 @@ import { setTableManagerToken } from './sheet'
 import { ConnectionStore } from './store'
 
 const PANEL_COMPONENT = 'data-connections-panel'
+
+let current: ConnectionsController | null = null
+/** The running connections controller (src/query refreshes connection sources and follows their refreshes through it). */
+export function connectionsController(): ConnectionsController | null {
+  return current
+}
 const SIDEBAR_ID = 'data-connections'
 
 /**
@@ -48,6 +54,7 @@ export function installConnections(engine: { univer: Univer; univerAPI: FUniver 
     duckdb: () => loadDataController() as unknown as Promise<DuckDbTarget>,
     openPanel: openSidebar,
   })
+  current = controller
   disposables.push(univerAPI.addEvent(univerAPI.Event.WorkbookDisposed, () => {
     const open = sidebar
     sidebar = null
@@ -124,6 +131,7 @@ export function installConnections(engine: { univer: Univer; univerAPI: FUniver 
     sidebar?.dispose()
     sidebar = null
     controller.dispose()
+    if (current === controller) current = null
     disposables.forEach((d) => d.dispose())
     store.dispose()
     if (import.meta.env.DEV) delete (window as unknown as { __connections?: unknown }).__connections
