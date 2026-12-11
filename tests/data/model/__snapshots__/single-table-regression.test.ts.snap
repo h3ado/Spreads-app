@@ -1,0 +1,725 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`single-table pivots are unchanged by the data model > empty 1`] = `
+{
+  "cells": [
+    [
+      {
+        "role": "corner",
+        "v": null,
+      },
+    ],
+  ],
+  "params": [
+    1,
+  ],
+  "text": "WITH base AS (SELECT 1 AS "one" FROM "sales" AS s WHERE ((TRY_CAST(s."qty" AS DOUBLE) >= ?))) SELECT 0 AS g FROM base LIMIT 200001",
+}
+`;
+
+exports[`single-table pivots are unchanged by the data model > rowsAndValues 1`] = `
+{
+  "cells": [
+    [
+      {
+        "role": "corner",
+        "v": "region",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Sum of amount",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Average of qty",
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "East",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 80,
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "East",
+          ],
+          "value": 1,
+        },
+        "role": "value",
+        "v": 1.75,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "West",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 240,
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "West",
+          ],
+          "value": 1,
+        },
+        "role": "value",
+        "v": 4.25,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "total",
+        "v": "Grand Total",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 320,
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 1,
+        },
+        "role": "total",
+        "v": 3,
+      },
+    ],
+  ],
+  "params": [
+    1,
+  ],
+  "text": "WITH base AS (SELECT CAST(s."region" AS VARCHAR) AS "r0", CAST(s."amount" AS DOUBLE) AS "v0", CAST(s."qty" AS DOUBLE) AS "v1" FROM "sales" AS s WHERE ((TRY_CAST(s."qty" AS DOUBLE) >= ?))) SELECT "r0", CAST(GROUPING("r0") AS INTEGER) AS g, CAST(sum("v0") AS DOUBLE) AS "a0", CAST(avg("v1") AS DOUBLE) AS "a1" FROM base GROUP BY GROUPING SETS (("r0"), ()) LIMIT 200001",
+}
+`;
+
+exports[`single-table pivots are unchanged by the data model > rowsColumnsMonth 1`] = `
+{
+  "cells": [
+    [
+      {
+        "role": "corner",
+        "v": "region / product",
+      },
+      {
+        "role": "columnHeader",
+        "v": "2024",
+      },
+      {
+        "role": "columnHeader",
+        "v": "2025",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Grand Total",
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "subtotal",
+        "v": "East",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "subtotal",
+        "v": 0.25,
+      },
+      {
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "subtotal",
+        "v": null,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.25,
+      },
+    ],
+    [
+      {
+        "indent": 1,
+        "role": "rowHeader",
+        "v": "Apple",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "East",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 0.1875,
+      },
+      {
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "East",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": null,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "East",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.1875,
+      },
+    ],
+    [
+      {
+        "indent": 1,
+        "role": "rowHeader",
+        "v": "Pear",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "East",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 0.0625,
+      },
+      {
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "East",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": null,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "East",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.0625,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "subtotal",
+        "v": "West",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "subtotal",
+        "v": 0.5625,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "subtotal",
+        "v": 0.1875,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.75,
+      },
+    ],
+    [
+      {
+        "indent": 1,
+        "role": "rowHeader",
+        "v": "Apple",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "West",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 0.125,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "West",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 0.1875,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "West",
+            "Apple",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.3125,
+      },
+    ],
+    [
+      {
+        "indent": 1,
+        "role": "rowHeader",
+        "v": "Pear",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [
+            "West",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 0.4375,
+      },
+      {
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [
+            "West",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": null,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "West",
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.4375,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "total",
+        "v": "Grand Total",
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2024,
+          ],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.8125,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [
+            2025,
+          ],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 0.1875,
+      },
+      {
+        "format": "0.0%",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 1,
+      },
+    ],
+  ],
+  "params": [
+    1,
+  ],
+  "text": "WITH base AS (SELECT CAST(s."region" AS VARCHAR) AS "r0", CAST(s."product" AS VARCHAR) AS "r1", CAST(year(s."day") AS DOUBLE) AS "c0", CAST(s."amount" AS DOUBLE) AS "v0" FROM "sales" AS s WHERE ((TRY_CAST(s."qty" AS DOUBLE) >= ?))) SELECT "r0", "r1", "c0", CAST(GROUPING("r0", "r1", "c0") AS INTEGER) AS g, CAST(sum("v0") AS DOUBLE) AS "a0" FROM base GROUP BY GROUPING SETS (("r0", "r1", "c0"), ("r0", "r1"), ("r0", "c0"), ("r0"), ("c0"), ()) LIMIT 200001",
+}
+`;
+
+exports[`single-table pivots are unchanged by the data model > tabularBins 1`] = `
+{
+  "cells": [
+    [
+      {
+        "role": "corner",
+        "v": "price",
+      },
+      {
+        "role": "corner",
+        "v": "region",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Median of qty",
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "0 – 15",
+      },
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "East",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            0,
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 2,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "0 – 15",
+      },
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "West",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            0,
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 5,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "15 – 30",
+      },
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "East",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            15,
+            "East",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 1,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "15 – 30",
+      },
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "West",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            15,
+            "West",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 3.5,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "total",
+        "v": "Grand Total",
+      },
+      {
+        "indent": undefined,
+        "role": "total",
+        "v": null,
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 2.5,
+      },
+    ],
+  ],
+  "params": [
+    15,
+    15,
+    1,
+  ],
+  "text": "WITH base AS (SELECT floor(CAST(s."price" AS DOUBLE) / ?) * ? AS "r0", CAST(s."region" AS VARCHAR) AS "r1", CAST(s."qty" AS DOUBLE) AS "v0" FROM "sales" AS s WHERE ((TRY_CAST(s."qty" AS DOUBLE) >= ?))) SELECT "r0", "r1", CAST(GROUPING("r0", "r1") AS INTEGER) AS g, CAST(median("v0") AS DOUBLE) AS "a0" FROM base GROUP BY GROUPING SETS (("r0", "r1"), ("r0"), ()) LIMIT 200001",
+}
+`;
+
+exports[`single-table pivots are unchanged by the data model > topAndFilter 1`] = `
+{
+  "cells": [
+    [
+      {
+        "role": "corner",
+        "v": "product",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Sum of amount",
+      },
+      {
+        "role": "columnHeader",
+        "v": "Count distinct of region",
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "rowHeader",
+        "v": "Pear",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "Pear",
+          ],
+          "value": 0,
+        },
+        "role": "value",
+        "v": 140,
+      },
+      {
+        "format": "0",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [
+            "Pear",
+          ],
+          "value": 1,
+        },
+        "role": "value",
+        "v": 1,
+      },
+    ],
+    [
+      {
+        "indent": undefined,
+        "role": "total",
+        "v": "Grand Total",
+      },
+      {
+        "format": undefined,
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 0,
+        },
+        "role": "total",
+        "v": 140,
+      },
+      {
+        "format": "0",
+        "ref": {
+          "columnPath": [],
+          "rowPath": [],
+          "value": 1,
+        },
+        "role": "total",
+        "v": 1,
+      },
+    ],
+  ],
+  "params": [
+    "West",
+    1,
+  ],
+  "text": "WITH base AS (SELECT CAST(s."product" AS VARCHAR) AS "r0", CAST(s."amount" AS DOUBLE) AS "v0", s."region" AS "v1" FROM "sales" AS s WHERE ((CAST(s."region" AS VARCHAR) IN (?))) AND ((TRY_CAST(s."qty" AS DOUBLE) >= ?))), "top_r0" AS (SELECT "r0" AS k FROM base GROUP BY "r0" ORDER BY CAST(sum("v0") AS DOUBLE) DESC NULLS LAST, "r0" LIMIT 1) SELECT "r0", CAST(GROUPING("r0") AS INTEGER) AS g, CAST(sum("v0") AS DOUBLE) AS "a0", CAST(count(DISTINCT "v1") AS DOUBLE) AS "a1" FROM base WHERE EXISTS (SELECT 1 FROM "top_r0" AS t WHERE t.k IS NOT DISTINCT FROM base."r0") GROUP BY GROUPING SETS (("r0"), ()) LIMIT 200001",
+}
+`;
