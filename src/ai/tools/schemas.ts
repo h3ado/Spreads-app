@@ -9,6 +9,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { CHART_TYPES } from '../../charts/catalog'
+import { BUILD_ROLES } from './validate'
 
 export interface Schema {
   type?: string | string[]
@@ -22,11 +23,12 @@ export interface Schema {
 
 export const READ_TOOLS = [
   'describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'list_test_results', 'query_data_table', 'read_range',
-  'trace_dependents', 'trace_precedents',
+  'summarize_model', 'trace_dependents', 'trace_precedents',
 ] as const
 export const WRITE_TOOLS = [
-  'add_conditional_format', 'add_sheet', 'create_chart', 'create_pivot', 'define_name', 'delete_columns', 'delete_rows',
-  'format_range', 'insert_columns', 'insert_rows', 'rename_sheet', 'sort_range', 'write_range',
+  'add_conditional_format', 'add_sheet', 'apply_cell_style', 'build_sheet', 'create_chart', 'create_pivot', 'define_name', 'delete_columns',
+  'delete_rows', 'fix_formula', 'format_range', 'freeze_panes', 'insert_columns', 'insert_rows', 'rename_sheet', 'set_column_widths',
+  'sort_range', 'write_range',
 ] as const
 
 export type ReadToolName = typeof READ_TOOLS[number]
@@ -132,7 +134,80 @@ const DEFINITIONS: Definition[] = [
     schema: obj({ sql: str('A single SELECT or WITH ... SELECT statement. Refer to data tables by name.') }, ['sql']),
     strict: true,
   },
+  {
+    name: 'summarize_model',
+    description: 'Summarises how the workbook calculates, from the formula reference graph, so you need not read every cell: per sheet the formula/input/output counts; input cells (constants that formulas read, grouped into blocks with their row labels); output cells (formulas nothing else reads); references flowing between sheets; defined names; spreadsheet test results; cells showing errors; circular references. Lists are capped; counts are complete. Start here to explain or review a model, then read_range only what you need.',
+    schema: obj({ sheet: str('Limit inputs, outputs and errors to this sheet. Omit for the whole workbook.') }),
+    strict: false,
+  },
   // ------------------------------------------------------------------ write (proposals)
+  {
+    name: 'build_sheet',
+    description: 'Proposes building (or adding to) a whole sheet in ONE change: sections of values and formulas, each styled by its role, plus number formats, column widths, frozen panes, defined names and a chart. The sheet is created at the end of the workbook if it does not exist. Roles: "input" (typed assumptions, blue on cream: the finance input colour), "calculation" and "output" (formulas only: a typed number there is refused; outputs are bold), "header", "title", "label", "note". Text starting with "=" is a formula. Formulas may refer to other sheets (coloured green as links), including sheets built by other build_sheet calls in the same turn. Only functions this app supports are accepted. Needs the user\'s approval; the whole proposal applies as one undo step.',
+    schema: obj({
+      sheet: str('Sheet name; created if missing.'),
+      sections: {
+        type: 'array',
+        description: 'Blocks of cells in reading order. Sections must not overlap.',
+        items: obj({
+          range: str('Range on this sheet without a sheet name, e.g. "B4:B9", or just its top-left cell.'),
+          role: { type: 'string', enum: BUILD_ROLES },
+          values: { type: 'array', description: 'Rows of cell values matching the range.', items: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] } } },
+          number_format: str('Excel number format for the whole section, e.g. "#,##0_);(#,##0)", "0.0%", "$#,##0".'),
+          bold: bool('Bold on or off (overrides the role).'),
+        }, ['range', 'role', 'values']),
+      },
+      column_widths: {
+        type: 'array',
+        description: 'Column widths in pixels.',
+        items: obj({ column: str('Column letter or span, e.g. "A" or "C:N".'), width: int('Pixels, 20-800.') }, ['column', 'width']),
+      },
+      freeze: obj({ rows: int('Rows to freeze at the top.'), columns: int('Columns to freeze at the left.') }, ['rows', 'columns']),
+      names: {
+        type: 'array',
+        description: 'Workbook-level defined names for key inputs or outputs on this sheet.',
+        items: obj({ name: str('Name such as "GrowthRate".'), cell: str('Cell or range on this sheet, e.g. "C4".'), comment: str('Optional description.') }, ['name', 'cell']),
+      },
+      chart: obj({
+        chart_type: { type: 'string', enum: CHART_TYPES },
+        range: str('Range on this sheet to chart (labels in the first row or column), e.g. "B12:G13".'),
+        title: str('Chart title.'),
+      }, ['chart_type', 'range']),
+    }, ['sheet', 'sections']),
+    strict: false,
+  },
+  {
+    name: 'set_column_widths',
+    description: 'Proposes column widths in pixels. Needs the user\'s approval.',
+    schema: obj({
+      sheet: str(SHEET),
+      columns: { type: 'array', description: 'Columns and their widths.', items: obj({ column: str('Column letter or span, e.g. "A" or "C:N".'), width: int('Pixels, 20-800.') }, ['column', 'width']) },
+    }, ['columns']),
+    strict: false,
+  },
+  {
+    name: 'freeze_panes',
+    description: 'Proposes freezing the top rows and left columns of a sheet (0 and 0 unfreezes). Needs the user\'s approval.',
+    schema: obj({ sheet: str(SHEET), rows: int('Rows to freeze at the top (0-100).'), columns: int('Columns to freeze at the left (0-30).') }, ['rows', 'columns']),
+    strict: false,
+  },
+  {
+    name: 'apply_cell_style',
+    description: 'Proposes applying a named cell style (Home > Cell Styles) to a range, e.g. "Input", "Calculation", "Output", "Check Cell", "Note", "Total", "Heading 1"-"Heading 4", "Title", "Good", "Bad", "Neutral", "Percent", "Comma", "Currency", "Accent1"-"Accent6". Needs the user\'s approval.',
+    schema: obj({ range: str(RANGE), style: str('Cell style name.') }, ['range', 'style']),
+    strict: false,
+  },
+  {
+    name: 'fix_formula',
+    description: 'Proposes replacing the formula in one cell to fix an error, optionally emptying cells that block a spill. Before the user decides, the app evaluates the new formula and shows the before and after values of the cell, its spill area and the cells that depend on it. Needs the user\'s approval.',
+    schema: obj({
+      cell: str(`The cell to fix. ${RANGE}`),
+      formula: str('The complete new formula, starting with "=".'),
+      clear: str('Optional range on the same sheet to empty (cells blocking a spill).'),
+      explanation: str('One or two sentences: the cause and how the new formula fixes it.'),
+    }, ['cell', 'formula', 'explanation']),
+    strict: false,
+  },
   {
     name: 'write_range',
     description: 'Proposes writing values and/or formulas into a range. The user reviews and approves every write before anything changes; the result tells you what was applied and the recalculated values. `values` is a grid of rows matching the range\'s shape (or starting at its top-left cell). Text starting with "=" is a formula; null or "" clears a cell.',
@@ -289,3 +364,19 @@ export const TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(
       eager_input_streaming: true,
     })),
 )
+
+const subsets = new Map<string, readonly Anthropic.Beta.BetaTool[]>()
+
+/**
+ * A fixed subset of TOOLS for a guided action: same order and bytes, so each action's
+ * tool list caches on its own. Built once per distinct set.
+ */
+export function toolsFor(names: readonly ToolName[]): readonly Anthropic.Beta.BetaTool[] {
+  const key = [...names].sort().join(',')
+  let list = subsets.get(key)
+  if (!list) {
+    list = Object.freeze(TOOLS.filter((tool) => names.includes(tool.name as ToolName)))
+    subsets.set(key, list)
+  }
+  return list
+}

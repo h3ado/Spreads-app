@@ -14,11 +14,13 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError } from '@anthropic-ai/sdk/error'
-import { buildRequest, type Effort, userMessage, type WorkbookContext } from './request'
+import { ACTIONS, type ActionId } from './actions'
+import { buildRequest, type Effort, type RequestMode, userMessage, type WorkbookContext } from './request'
+import { CELL_STYLE_NAMES } from './tools/build'
 import { describeReadCall, runReadTool, type ToolContext } from './tools/read'
-import { isReadTool, isWriteTool, schemaOf } from './tools/schemas'
-import { validateInput } from './tools/validate'
-import { applyChanges, type Change, prepareChange, resultingValues, settle } from './tools/write'
+import { isReadTool, isWriteTool, schemaOf, toolsFor } from './tools/schemas'
+import { semanticProblems, validateInput } from './tools/validate'
+import { applyChanges, type Change, prepareChange, previewChange, resultingValues, settle } from './tools/write'
 import { ToolError } from './tools/workbook'
 import { type AiTransport, ProxyError } from './transport'
 import { addUsage, EMPTY_USAGE, type UsageTotals } from './usage'
@@ -45,7 +47,7 @@ export interface Decision {
 }
 
 export type Item =
-  | { kind: 'user'; id: string; text: string }
+  | { kind: 'user'; id: string; text: string; action?: ActionId }
   | { kind: 'thinking'; id: string; text: string; done: boolean }
   | { kind: 'text'; id: string; text: string; done: boolean }
   | { kind: 'step'; id: string; label: string; status: 'running' | 'done' | 'error'; detail?: string }
@@ -58,6 +60,15 @@ export interface SessionState {
   usage: UsageTotals
   effort: Effort
   autoApply: boolean
+  /** The guided action this conversation runs, or null for a free conversation. */
+  action: ActionId | null
+}
+
+export interface SendOptions {
+  /** What the conversation shows for this message instead of `text` (the API still gets `text`). */
+  display?: string
+  /** Extra text blocks for the API message, after the text (context the app gathered). */
+  attachments?: string[]
 }
 
 export interface SessionOptions {
@@ -96,7 +107,7 @@ function servedByFallback(message: Anthropic.Beta.BetaMessage): boolean {
 export class AssistantSession {
   /** The conversation as sent to the API; only ever appended to. */
   readonly messages: Anthropic.Beta.BetaMessageParam[] = []
-  private state: SessionState = { items: [], busy: false, usage: EMPTY_USAGE, effort: 'medium', autoApply: false }
+  private state: SessionState = { items: [], busy: false, usage: EMPTY_USAGE, effort: 'medium', autoApply: false, action: null }
   private listeners = new Set<() => void>()
   private abort: AbortController | null = null
   private readonly maxSteps: number
@@ -139,7 +150,24 @@ export class AssistantSession {
   reset(): void {
     this.stop()
     this.messages.length = 0
-    this.set({ items: [], usage: EMPTY_USAGE, busy: false })
+    this.set({ items: [], usage: EMPTY_USAGE, busy: false, action: null })
+  }
+
+  /**
+   * Starts a guided action in a new conversation: its system addition and tool set apply
+   * to every request until the conversation is reset. Later messages continue in the mode.
+   */
+  async startAction(action: ActionId, text: string, options: SendOptions = {}): Promise<void> {
+    if (this.state.busy) return
+    this.reset()
+    this.set({ action })
+    await this.send(text, options)
+  }
+
+  /** The request additions of the current guided action. */
+  private mode(): RequestMode | null {
+    const action = this.state.action ? ACTIONS[this.state.action] : null
+    return action ? { system: action.prompt, tools: toolsFor(action.tools) } : null
   }
 
   /** Stops the stream and the loop; a waiting proposal counts as rejected. */
@@ -153,13 +181,18 @@ export class AssistantSession {
 
   // ---------------------------------------------------------------- loop
 
-  async send(text: string): Promise<void> {
+  async send(text: string, options: SendOptions = {}): Promise<void> {
     if (this.state.busy || !text.trim()) return
     const abort = new AbortController()
     this.abort = abort
     this.set({ busy: true })
-    this.add({ kind: 'user', id: newId('user'), text })
-    this.messages.push(userMessage(text, this.options.context?.() ?? null))
+    this.add({ kind: 'user', id: newId('user'), text: options.display ?? text, ...(this.state.action ? { action: this.state.action } : {}) })
+    const message = userMessage(text, this.options.context?.() ?? null)
+    if (options.attachments?.length) {
+      const blocks = message.content as Anthropic.Beta.BetaContentBlockParam[]
+      blocks.splice(1, 0, ...options.attachments.map((attachment) => ({ type: 'text' as const, text: attachment })))
+    }
+    this.messages.push(message)
     try {
       await this.run(abort.signal)
     } finally {
@@ -215,7 +248,7 @@ export class AssistantSession {
 
   /** One streamed request. Returns the message, 'retry' for a broken stream, or null when the turn ends with an error. */
   private async request(signal: AbortSignal): Promise<Anthropic.Beta.BetaMessage | 'retry' | null> {
-    const body = buildRequest(this.messages, this.state.effort)
+    const body = buildRequest(this.messages, this.state.effort, this.mode())
     const blockItems = new Map<number, string>()
     try {
       const stream = await this.options.transport.open(body, signal)
@@ -285,10 +318,15 @@ export class AssistantSession {
     const results = new Map<string, ToolResult>()
     const changes: Change[] = []
 
+    const action = this.state.action ? ACTIONS[this.state.action] : null
     for (const use of uses) {
       const schema = schemaOf(use.name)
       if (!schema) {
         results.set(use.id, this.errorResult(use.id, `There is no tool named ${use.name}.`))
+        continue
+      }
+      if (action && !(action.tools as readonly string[]).includes(use.name)) {
+        results.set(use.id, this.errorResult(use.id, `${use.name} is not available in this mode (${action.title}).`))
         continue
       }
       // Eager input streaming means the API did not validate this input; check it before anything runs.
@@ -296,6 +334,13 @@ export class AssistantSession {
       if (problems.length) {
         results.set(use.id, this.errorResult(use.id, JSON.stringify({ INVALID_JSON: JSON.stringify(use.input), problems: problems.slice(0, 10) })))
         this.add({ kind: 'step', id: newId('step'), label: `Invalid ${use.name} call`, status: 'error', detail: problems[0] })
+        continue
+      }
+      // Well-formed but not sensible (a typed number in a calculation, overlapping sections…): every problem goes back at once.
+      const semantic = semanticProblems(use.name, use.input as Record<string, unknown>, CELL_STYLE_NAMES)
+      if (semantic.length) {
+        results.set(use.id, this.errorResult(use.id, JSON.stringify({ status: 'not_proposed', problems: semantic.slice(0, 20), note: 'Nothing was proposed. Correct the call and try again.' })))
+        this.add({ kind: 'step', id: newId('step'), label: `Refused ${use.name} call`, status: 'error', detail: semantic[0] })
         continue
       }
       const input = use.input as Record<string, unknown>
@@ -313,7 +358,9 @@ export class AssistantSession {
         }
       } else if (isWriteTool(use.name)) {
         try {
-          changes.push(prepareChange(ctx, use.id, use.name, input))
+          const change = prepareChange(ctx, use.id, use.name, input)
+          await previewChange(ctx, change)
+          changes.push(change)
         } catch (error) {
           const text = error instanceof ToolError || error instanceof Error ? error.message : String(error)
           results.set(use.id, this.errorResult(use.id, `Not proposed: ${text}`))
@@ -387,6 +434,30 @@ export class AssistantSession {
     }
     const appliedCount = outcomes.filter((o) => o.ok).length
     setProposal({ status: appliedCount === changes.length ? 'applied' : appliedCount ? 'partial' : 'rejected', outcome })
+    if (appliedCount) await this.afterApply(ctx, changes.filter((c) => outcomes.some((o) => o.id === c.id && o.ok)), results)
     return results
+  }
+
+  /** The guided action's check after an applied proposal (the model check for a build); its report joins the last tool result. */
+  private async afterApply(ctx: ToolContext, applied: Change[], results: Map<string, ToolResult>): Promise<void> {
+    const check = this.state.action ? ACTIONS[this.state.action].afterApply : undefined
+    if (!check) return
+    const id = newId('step')
+    this.add({ kind: 'step', id, label: 'Running the model check', status: 'running' })
+    try {
+      const report = await check(ctx, applied)
+      if (!report) {
+        this.set({ items: this.state.items.filter((item) => item.id !== id) })
+        return
+      }
+      this.update(id, (item) => ({ ...item, label: report.label, status: report.ok ? 'done' : 'error' }) as Item)
+      const last = applied[applied.length - 1]
+      const result = results.get(last.id)
+      if (result && typeof result.content === 'string') {
+        results.set(last.id, { ...result, content: JSON.stringify({ ...JSON.parse(result.content), ...report.result }) })
+      }
+    } catch (error) {
+      this.update(id, (item) => ({ ...item, label: 'The model check could not run', status: 'error', detail: error instanceof Error ? error.message : String(error) }) as Item)
+    }
   }
 }
