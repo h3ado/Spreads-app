@@ -1,0 +1,320 @@
+/* The script editor panel. Colours come from the app's --sa-* variables, so dark mode follows them. */
+.sc-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  min-width: 420px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  border-left: 1px solid var(--sa-border);
+  box-shadow: -4px 0 16px var(--sa-shadow);
+  font-size: 13px;
+}
+
+.sc-panel button,
+.sc-panel input {
+  font: inherit;
+  color: inherit;
+}
+
+.sc-panel__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.sc-panel__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.sc-panel__header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sc-spacer {
+  flex: 1;
+}
+
+.sc-icon {
+  border: none;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.sc-icon:hover {
+  background: var(--sa-hover);
+}
+
+.sc-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+}
+
+.sc-toolbar button,
+.sc-output__bar button,
+.sc-recording {
+  padding: 3px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.sc-toolbar button:hover:not(:disabled),
+.sc-output__bar button:hover {
+  background: var(--sa-hover);
+}
+
+.sc-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sc-toolbar .sc-primary {
+  background: var(--sa-accent);
+  border-color: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.sc-toolbar .sc-primary:hover:not(:disabled) {
+  background: var(--sa-accent);
+  filter: brightness(1.1);
+}
+
+.sc-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--sa-border);
+  margin: 0 4px;
+}
+
+.sc-running {
+  color: var(--sa-muted);
+}
+
+.sc-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sa-danger);
+  border-color: var(--sa-danger);
+}
+
+.sc-recording__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sa-danger);
+  animation: sc-blink 1s steps(2, start) infinite;
+}
+
+@keyframes sc-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.sc-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sc-side {
+  width: 200px;
+  flex: none;
+  overflow: auto;
+  border-right: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  padding-bottom: 12px;
+}
+
+.sc-side__title {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sa-muted);
+}
+
+.sc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px;
+}
+
+.sc-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-item:hover {
+  background: var(--sa-hover);
+}
+
+.sc-item--selected,
+.sc-item--selected:hover {
+  background: var(--sa-selected);
+}
+
+.sc-tag,
+.sc-kind {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--sa-muted);
+}
+
+.sc-empty,
+.sc-placeholder {
+  padding: 6px 8px;
+  color: var(--sa-muted);
+}
+
+.sc-placeholder {
+  flex: 1;
+  padding: 24px;
+}
+
+.sc-functions li {
+  padding: 3px 8px;
+}
+
+.sc-functions code {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.sc-error {
+  color: var(--sa-danger);
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.sc-warning {
+  margin: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--sa-warn);
+  border-radius: 4px;
+  color: var(--sa-warn);
+  font-size: 12px;
+}
+
+.sc-rename input,
+.sc-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border: 1px solid var(--sa-accent);
+  border-radius: 4px;
+  background: var(--sa-input-bg);
+}
+
+.sc-check,
+.sc-field {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 4px 12px;
+}
+
+.sc-field {
+  flex-direction: column;
+}
+
+.sc-field input {
+  width: 90px;
+  border-color: var(--sa-border);
+}
+
+.sc-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.sc-editor {
+  flex: 1;
+  min-height: 120px;
+}
+
+.sc-banner {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.sc-output {
+  display: flex;
+  flex-direction: column;
+  height: 30%;
+  min-height: 90px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.sc-output__bar {
+  display: flex;
+  align-items: center;
+  padding: 4px 12px;
+  background: var(--sa-surface);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.sc-output__lines {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sc-line--error {
+  color: var(--sa-danger);
+}
+
+.sc-line--warn {
+  color: var(--sa-warn);
+}
+
+.sc-line--system {
+  color: var(--sa-muted);
+}

@@ -163,6 +163,7 @@ export function generateMacro(steps: MacroStep[], options: MacroOptions): string
   const header = [
     '/**',
     ` * ${options.name}: recorded ${date}${relative ? ` with relative references (from ${cellAddress(relative.row, relative.column)})` : ''}.`,
+    ' * @param {Workbook} workbook',
     ' */',
     'async function main(workbook) {',
     '  const sheet = workbook.getActiveWorksheet()',

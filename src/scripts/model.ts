@@ -98,6 +98,7 @@ export const NEW_SCRIPT_SOURCE = `/**
  * Runs when you press Run, or from a button whose macro is this script's name.
  * Every call on the workbook is async: await the ones whose result you need.
  * All changes a run makes are undone together with one Undo.
+ * @param {Workbook} workbook
  */
 async function main(workbook) {
   const sheet = workbook.getActiveWorksheet()
