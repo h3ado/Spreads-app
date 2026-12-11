@@ -32,6 +32,7 @@ import { exportCellStyles, importCellStyles } from './cell-styles'
 import { exportCustomViews, importCustomViews } from './custom-views'
 import { exportScripts, importScripts } from './scripts'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
+import { exportChecks, importChecks } from './checks'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -104,6 +105,7 @@ const importSteps: ImportStep[] = [
   importCellStyles,
   importCustomViews,
   importScripts,
+  importChecks,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -260,5 +262,6 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   await exportCellStyles(ctx)
   await exportScripts(ctx, { macroEnabled: options.macroEnabled })
   await exportExternalLinks(ctx, links)
+  await exportChecks(ctx)
   return pkg.generate()
 }

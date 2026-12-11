@@ -21,7 +21,7 @@ export interface Schema {
 }
 
 export const READ_TOOLS = [
-  'describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'query_data_table', 'read_range',
+  'describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'list_test_results', 'query_data_table', 'read_range',
   'trace_dependents', 'trace_precedents',
 ] as const
 export const WRITE_TOOLS = [
@@ -101,6 +101,12 @@ const DEFINITIONS: Definition[] = [
     description: 'Lists the workbook\'s defined names with what they refer to, their scope and comment.',
     schema: obj({}),
     strict: true,
+  },
+  {
+    name: 'list_test_results',
+    description: 'Lists the workbook\'s spreadsheet tests (Review > Spreadsheet Tests: rules such as "totals tie" or "no errors in range" checked on every recalculation) with their latest pass/fail status and failing cells.',
+    schema: obj({}),
+    strict: false,
   },
   {
     name: 'trace_precedents',

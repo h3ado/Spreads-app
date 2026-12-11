@@ -327,7 +327,7 @@
 }
 
 .cmp-gap {
-  background: repeating-linear-gradient(45deg, transparent 0 4px, #e4e4e4 4px 5px);
+  background: repeating-linear-gradient(45deg, transparent 0 4px, var(--dk-surface-e4e4e4, #e4e4e4) 4px 5px);
 }
 
 .cmp-cell--selected {
@@ -336,10 +336,10 @@
 }
 
 /* Kind colours: a tint on cells, the edge of chips and dots. */
-.cmp-k-value, .cmp-k-formula { background-color: #fff2c2; border-left-color: #d9a400; }
-.cmp-k-cell-added, .cmp-k-row-inserted, .cmp-k-column-inserted, .cmp-k-sheet-added { background-color: #dcf5dc; border-left-color: #2e9e44; }
-.cmp-k-cell-removed, .cmp-k-row-deleted, .cmp-k-column-deleted, .cmp-k-sheet-removed { background-color: #fbdcdc; border-left-color: #d03b3b; }
-.cmp-k-number-format, .cmp-k-style { background-color: #ece3fb; border-left-color: #7c4dd6; }
+.cmp-k-value, .cmp-k-formula { background-color: var(--dk-surface-fff2c2, #fff2c2); border-left-color: #d9a400; }
+.cmp-k-cell-added, .cmp-k-row-inserted, .cmp-k-column-inserted, .cmp-k-sheet-added { background-color: var(--dk-surface-dcf5dc, #dcf5dc); border-left-color: #2e9e44; }
+.cmp-k-cell-removed, .cmp-k-row-deleted, .cmp-k-column-deleted, .cmp-k-sheet-removed { background-color: var(--dk-surface-fbdcdc, #fbdcdc); border-left-color: #d03b3b; }
+.cmp-k-number-format, .cmp-k-style { background-color: var(--dk-surface-ece3fb, #ece3fb); border-left-color: #7c4dd6; }
 .cmp-k-merge, .cmp-k-comment, .cmp-k-validation, .cmp-k-conditional-format, .cmp-k-name,
-.cmp-k-row-hidden, .cmp-k-column-hidden, .cmp-k-sheet-renamed, .cmp-k-sheet-moved { background-color: #dcecfb; border-left-color: #2f7ed8; }
-.cmp-k-formula { background-color: #ffe3c2; border-left-color: #e07b00; }
+.cmp-k-row-hidden, .cmp-k-column-hidden, .cmp-k-sheet-renamed, .cmp-k-sheet-moved { background-color: var(--dk-surface-dcecfb, #dcecfb); border-left-color: #2f7ed8; }
+.cmp-k-formula { background-color: var(--dk-surface-ffe3c2, #ffe3c2); border-left-color: #e07b00; }
