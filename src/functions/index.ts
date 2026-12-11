@@ -2,6 +2,7 @@ import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/pres
 import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
+import { FxConvert, fxDescriptions, FxRateFunction } from '../finance/market/fx'
 import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
 import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/function'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
@@ -69,6 +70,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   // Market data through the app's server; the provider is chosen there (docs/market-data.md).
   [StockHistory, 'STOCKHISTORY'],
   [StockQuote, 'STOCKQUOTE'],
+  [FxRateFunction, 'FXRATE' as IFunctionNames],
+  [FxConvert, 'FXCONVERT' as IFunctionNames],
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
   // References to other workbooks ([Book2.xlsx]Sheet1!A1) read the link cache through this (src/links; rewrite.ts).
@@ -117,6 +120,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   ...groupPivotDescriptions,
   sqlDescription,
   ...marketDescriptions,
+  ...fxDescriptions,
   trimRangeDescription,
   usDollarDescription,
   xlinkDescription,

@@ -1,5 +1,5 @@
 /**
- * STOCKHISTORY and STOCKQUOTE on the UI thread: answers the formula worker's
+ * STOCKHISTORY, STOCKQUOTE, FXRATE and FXCONVERT on the UI thread: answers the formula worker's
  * requests from the workbook's saved market data or from the app's server
  * (`/api/market/*`), keeps new answers with the workbook, and refreshes on demand.
  *
@@ -27,7 +27,9 @@ const cellKey = (unitId: string, sheetId: string, row: number, column: number) =
 export async function fetchMarket(request: MarketRequest, fetcher: Fetcher = fetch): Promise<MarketEntry> {
   const body = request.kind === 'history'
     ? { symbol: request.symbol, start: request.start, end: request.end, interval: request.interval }
-    : { symbol: request.symbol }
+    : request.kind === 'fx'
+      ? { from: request.from, to: request.to, ...(request.date ? { date: request.date } : {}) }
+      : { symbol: request.symbol }
   let response: Response
   try {
     response = await fetcher(`/api/market/${request.kind}`, {

@@ -109,7 +109,7 @@ export class FinanceController {
     const unitId = this.unitId()
     const keys = this.host.keysOf(unitId)
     if (!keys.length) {
-      notify(this.engine, 'This workbook has no STOCKHISTORY or STOCKQUOTE results to refresh.', 'info')
+      notify(this.engine, 'This workbook has no STOCKHISTORY, STOCKQUOTE or FXRATE results to refresh.', 'info')
       return { refreshed: 0, failed: 0 }
     }
     notify(this.engine, `Refreshing ${keys.length} market-data request${keys.length === 1 ? '' : 's'}…`, 'info')
@@ -122,7 +122,7 @@ export class FinanceController {
     const unitId = this.unitId()
     const keys = [...new Set(selectedRanges(this.engine).flatMap((range) => this.host.keysIn(unitId, range.sheetId, range)))]
     if (!keys.length) {
-      notify(this.engine, 'The selection has no STOCKHISTORY or STOCKQUOTE formulas.', 'info')
+      notify(this.engine, 'The selection has no STOCKHISTORY, STOCKQUOTE, FXRATE or FXCONVERT formulas.', 'info')
       return { refreshed: 0, failed: 0 }
     }
     const result = await this.host.refresh(unitId, keys)

@@ -9,6 +9,12 @@
  * was asked for. Trading days are Monday to Friday (no holidays). Days after "today"
  * have no data. A symbol containing INVALID is reported as unknown, so the error path
  * can be tried too.
+ *
+ * Exchange rates (`fx`) are generated the same way: each currency in FX_BASE has a
+ * units-per-US-dollar level that drifts smoothly with the date (a few percent over
+ * months), identical for the same currency and day. Weekends take Friday's rate and
+ * report Friday's date; dates before 2000-01-03 or after "today" have no data; codes
+ * not in FX_BASE are unknown.
  */
 import { aggregate, dayNumber, isoDate, MarketError } from '../provider.mjs'
 
@@ -37,9 +43,30 @@ function random(seed) {
 
 const round2 = (/** @type {number} */ n) => Math.round(n * 100) / 100
 
+/** Units of each currency per US dollar, roughly where they were in 2025 (the fake rates move around these). */
+export const FX_BASE = /** @type {Record<string, number>} */ ({
+  USD: 1, EUR: 0.92, GBP: 0.79, JPY: 150, CHF: 0.88, CAD: 1.36, AUD: 1.52, NZD: 1.65, SEK: 10.5, NOK: 10.6,
+  DKK: 6.87, CNY: 7.2, HKD: 7.8, SGD: 1.34, INR: 83, BRL: 5.1, MXN: 17.5, ZAR: 18.5, KRW: 1350, PLN: 4,
+})
+
+/** Six significant digits, as rate services usually quote. @param {number} n */
+const significant = (n) => Number(n.toPrecision(6))
+
+/**
+ * Units of `currency` per US dollar on a day (days since 1970): a smooth, deterministic drift.
+ * @param {string} currency @param {number} day
+ */
+function perDollar(currency, day) {
+  if (currency === 'USD') return 1
+  const seed = hash(currency)
+  const phase = (seed % 1000) / 159
+  const wave = 0.04 * Math.sin(day / (40 + (seed % 23)) + phase) + 0.02 * Math.sin(day / (300 + (seed % 97)) + phase * 2)
+  return FX_BASE[currency] * (1 + wave)
+}
+
 /**
  * @param {{ today?: () => string, delayMs?: number }} [options]
- * @returns {import('../provider.mjs').MarketProvider & { calls: number }}
+ * @returns {import('../provider.mjs').MarketProvider & { calls: number, fx: NonNullable<import('../provider.mjs').MarketProvider['fx']> }}
  */
 export function createProvider(options = {}) {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10))
@@ -87,6 +114,16 @@ export function createProvider(options = {}) {
       const bars = barsUntil(symbol, last).filter((bar) => bar.date >= start && bar.date <= end)
       if (!bars.length) throw new MarketError('no-data', `No data for ${symbol} between ${start} and ${end}.`)
       return { ...describe(symbol), rows: aggregate(bars.map((bar) => ({ ...bar })), interval) }
+    },
+    async fx(/** @type {string} */ from, /** @type {string} */ to, /** @type {string | null} */ date) {
+      provider.calls++
+      await wait()
+      for (const code of [from, to]) if (!(code in FX_BASE)) throw new MarketError('not-found', `Unknown currency ${code}.`)
+      let day = Math.min(date ? dayNumber(date) : Infinity, dayNumber(today()))
+      // Weekends take Friday's rate.
+      while ((day + 3) % 7 > 4) day--
+      if (day < EPOCH) throw new MarketError('no-data', `No ${from}/${to} rate on ${date}.`)
+      return { from, to, rate: significant(perDollar(to, day) / perDollar(from, day)), date: isoDate(day) }
     },
     async quote(/** @type {string} */ symbol) {
       provider.calls++

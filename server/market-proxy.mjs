@@ -1,6 +1,6 @@
 // @ts-check
 import { ERROR_STATUS, MarketError, NOT_CONFIGURED_MESSAGE } from './market/provider.mjs'
-import { isProviderName, MAX_MARKET_BODY_BYTES, validateHistoryRequest, validateQuoteRequest } from './market/validate.mjs'
+import { isProviderName, MAX_MARKET_BODY_BYTES, validateFxRequest, validateHistoryRequest, validateQuoteRequest } from './market/validate.mjs'
 import { checkOrigin } from './validate.mjs'
 
 /**
@@ -12,10 +12,12 @@ import { checkOrigin } from './validate.mjs'
  *   GET  /api/market/status   -> { provider, configured }
  *   POST /api/market/history  { symbol, start, end, interval } -> { ok: true, data: History }
  *   POST /api/market/quote    { symbol }                       -> { ok: true, data: Quote }
+ *   POST /api/market/fx       { from, to, date? }              -> { ok: true, data: FxRate }
  *
  * Failures are `{ ok: false, error: { code, message } }` with a matching status.
  * Same Host/Origin rules as the AI proxy. Identical requests in flight are shared,
- * answers are kept for a while (quotes a minute, history ten minutes), and calls that
+ * answers are kept for a while (quotes and latest exchange rates a minute, history and
+ * dated rates ten minutes), and calls that
  * reach the provider are rate-limited (MARKET_RATE_LIMIT per minute, default 60).
  *
  * Mounted by the Vite dev server (server/vite-plugin.mjs) and the production server
@@ -118,11 +120,13 @@ export function createMarketProxy(options) {
   /**
    * One answer per distinct request: from the cache, from a call already on its way, or
    * from a new provider call if the rate limit allows one.
-   * @param {'quote' | 'history'} kind @param {string} key the request as `[kind, ...provider arguments]` JSON
+   * @param {'quote' | 'history' | 'fx'} kind @param {string} key the request as `[kind, ...provider arguments]` JSON
    */
   const answer = (kind, key) => {
     const cached = cache.get(key)
-    if (cached && now() - cached.at < ttl[kind]) return Promise.resolve(cached.data)
+    // A latest exchange rate goes stale like a quote; a rate for a given day like history.
+    const life = kind === 'fx' ? (JSON.parse(key)[3] ? ttl.history : ttl.quote) : ttl[kind]
+    if (cached && now() - cached.at < life) return Promise.resolve(cached.data)
     const pending = inFlight.get(key)
     if (pending) return pending
     const t = now()
@@ -135,6 +139,10 @@ export function createMarketProxy(options) {
         const data = await (async () => {
           const provider = await options.provider
           const args = JSON.parse(key).slice(1)
+          if (kind === 'fx') {
+            if (typeof provider.fx !== 'function') throw new MarketError('not-configured', `The market-data provider "${provider.name}" has no exchange rates — see docs/market-data.md`)
+            return provider.fx(args[0], args[1], args[2])
+          }
           return kind === 'quote' ? provider.quote(args[0]) : provider.history(args[0], args[1], args[2], args[3])
         })()
         cache.set(key, { at: now(), data })
@@ -173,7 +181,7 @@ export function createMarketProxy(options) {
       sendJson(res, 200, { provider: provider.name, configured: provider.name !== 'none', ...(provider.name === 'none' ? { message: NOT_CONFIGURED_MESSAGE } : {}) })
       return true
     }
-    const kind = url.pathname === '/api/market/history' ? 'history' : url.pathname === '/api/market/quote' ? 'quote' : null
+    const kind = url.pathname === '/api/market/history' ? 'history' : url.pathname === '/api/market/quote' ? 'quote' : url.pathname === '/api/market/fx' ? 'fx' : null
     if (!kind || req.method !== 'POST') {
       sendJson(res, 404, { ok: false, error: { code: 'not-found', message: 'Not found.' } })
       return true
@@ -201,6 +209,13 @@ export function createMarketProxy(options) {
       }
       const { symbol, start, end, interval } = checked.params
       key = JSON.stringify(['history', symbol, start, end, interval])
+    } else if (kind === 'fx') {
+      const checked = validateFxRequest(body)
+      if (!checked.ok) {
+        sendError(res, 'invalid-request', checked.message)
+        return true
+      }
+      key = JSON.stringify(['fx', checked.params.from, checked.params.to, checked.params.date])
     } else {
       const checked = validateQuoteRequest(body)
       if (!checked.ok) {

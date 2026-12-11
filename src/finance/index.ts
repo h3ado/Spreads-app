@@ -128,7 +128,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
           title: 'Market data',
           'finance.menu.refresh': {
             order: 0,
-            menuItemFactory: () => ({ id: 'finance.menu.refresh', type: MenuItemType.SUBITEMS, title: 'Refresh Market Data', tooltip: 'Fetch STOCKHISTORY and STOCKQUOTE results again (results are kept with the workbook until you refresh)', icon: 'finance-icon-refresh' }),
+            menuItemFactory: () => ({ id: 'finance.menu.refresh', type: MenuItemType.SUBITEMS, title: 'Refresh Market Data', tooltip: 'Fetch STOCKHISTORY, STOCKQUOTE and FXRATE results again (results are kept with the workbook until you refresh)', icon: 'finance-icon-refresh' }),
             ...button(refreshAll, 0, 'Refresh All', 'Refresh every market-data formula in this workbook'),
             ...button(refreshSelection, 1, 'Refresh Selected Cells', 'Refresh the market-data formulas in the selection'),
           },

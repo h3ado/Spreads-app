@@ -217,7 +217,7 @@ function noteUse(fn: BaseFunction, key: string): void {
 }
 
 /** The cache entry for a request, asking for it the first time. Null while it is on its way. */
-function lookup(fn: BaseFunction, request: MarketRequest): MarketEntry | null {
+export function lookup(fn: BaseFunction, request: MarketRequest): MarketEntry | null {
   const key = requestKey(request)
   noteUse(fn, key)
   const slot = cache.get(key)
@@ -229,7 +229,7 @@ function lookup(fn: BaseFunction, request: MarketRequest): MarketEntry | null {
   return slot.state === 'pending' ? null : slot
 }
 
-const failure = (entry: Extract<MarketEntry, { state: 'error' }>) => error(entry.code === 'invalid-request' ? ErrorType.VALUE : ErrorType.NA)
+export const failure = (entry: Extract<MarketEntry, { state: 'error' }>) => error(entry.code === 'invalid-request' ? ErrorType.VALUE : ErrorType.NA)
 const fromCell = (value: Cell) => (value === null ? text('') : typeof value === 'number' ? number(value) : text(value))
 
 /** An integer option within 0..max, or null for anything else. */
@@ -242,7 +242,7 @@ function option(arg: FunctionVariantType | undefined, fallback: number, max: num
 }
 
 /** A date argument as `YYYY-MM-DD`: a serial number, or text Excel reads as a date. */
-function dateArg(arg: FunctionVariantType | undefined): string | BaseValueObject {
+export function dateArg(arg: FunctionVariantType | undefined): string | BaseValueObject {
   const value = scalar(arg)
   if (value.isError()) return value
   let serial: number | null = null
@@ -318,7 +318,7 @@ export class StockQuote extends BaseFunction {
   }
 }
 
-const SOURCE = 'Data comes from the market-data provider configured on the app\'s server (docs/market-data.md); with none configured the result is #N/A. Shows #GETTING_DATA while waiting. Results are saved with the workbook and only change when you use Finance > Refresh Market Data.'
+export const SOURCE = 'Data comes from the market-data provider configured on the app\'s server (docs/market-data.md); with none configured the result is #N/A. Shows #GETTING_DATA while waiting. Results are saved with the workbook and only change when you use Finance > Refresh Market Data.'
 
 export const marketDescriptions = [
   describe(

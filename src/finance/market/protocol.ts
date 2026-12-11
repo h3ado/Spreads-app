@@ -37,22 +37,34 @@ export interface Quote {
   asOf: string
 }
 
+/** How many units of `to` one unit of `from` buys, on `date` (the last day with a rate on or before the day asked for). */
+export interface FxRate {
+  from: string
+  to: string
+  rate: number
+  /** `YYYY-MM-DD` */
+  date: string
+}
+
 export type MarketRequest =
   | { kind: 'history'; symbol: string; start: string; end: string; interval: Interval }
   | { kind: 'quote'; symbol: string }
+  /** `date` null: the latest rate. */
+  | { kind: 'fx'; from: string; to: string; date: string | null }
 
 /** Error codes the server reports (server/market/provider.mjs). */
 export type MarketErrorCode = 'invalid-request' | 'not-found' | 'no-data' | 'rate-limited' | 'not-configured' | 'upstream' | 'unavailable'
 
 /** What a cell can show for one request. */
 export type MarketEntry =
-  | { state: 'done'; data: History | Quote; fetchedAt: number }
+  | { state: 'done'; data: History | Quote | FxRate; fetchedAt: number }
   | { state: 'error'; code: MarketErrorCode; message: string }
 
 export const NOT_CONFIGURED_MESSAGE = 'Market data provider not configured — see docs/market-data.md'
 
 /** The cache key of a request: the same for every cell that asks the same question. */
 export function requestKey(request: MarketRequest): string {
+  if (request.kind === 'fx') return JSON.stringify(['fx', request.from, request.to, request.date])
   return request.kind === 'history'
     ? JSON.stringify(['history', request.symbol, request.start, request.end, request.interval])
     : JSON.stringify(['quote', request.symbol])
@@ -62,6 +74,9 @@ export function requestOfKey(key: string): MarketRequest | null {
   try {
     const parts = JSON.parse(key) as unknown[]
     if (parts[0] === 'quote' && typeof parts[1] === 'string') return { kind: 'quote', symbol: parts[1] }
+    if (parts[0] === 'fx' && typeof parts[1] === 'string' && typeof parts[2] === 'string' && (parts[3] === null || typeof parts[3] === 'string')) {
+      return { kind: 'fx', from: parts[1], to: parts[2], date: parts[3] }
+    }
     if (parts[0] === 'history' && typeof parts[1] === 'string' && typeof parts[2] === 'string' && typeof parts[3] === 'string' && (parts[4] === 0 || parts[4] === 1 || parts[4] === 2)) {
       return { kind: 'history', symbol: parts[1], start: parts[2], end: parts[3], interval: parts[4] }
     }
@@ -78,6 +93,12 @@ export function requestOfKey(key: string): MarketRequest | null {
 const SYMBOL = /^(?:[A-Z]{4}:)?[A-Z0-9^][A-Z0-9.\-=^]{0,19}$/
 /** Longest span per interval, in days: 20 years daily, 50 weekly, 100 monthly. */
 export const MAX_SPAN_DAYS: readonly [number, number, number] = [366 * 20, 366 * 50, 366 * 100]
+
+/** A three-letter ISO 4217 currency code, upper-cased, or null. */
+export function normaliseCurrency(text: string): string | null {
+  const code = text.trim().toUpperCase()
+  return /^[A-Z]{3}$/.test(code) ? code : null
+}
 
 export function normaliseSymbol(text: string): string | null {
   const symbol = text.trim().toUpperCase()
@@ -176,9 +197,13 @@ export function quoteValue(quote: Quote, field: QuoteField): Cell {
 }
 
 /** Whether a value read back from a file or the server is usable data for its request. */
-export function isEntryData(request: MarketRequest, data: unknown): data is History | Quote {
+export function isEntryData(request: MarketRequest, data: unknown): data is History | Quote | FxRate {
   if (!data || typeof data !== 'object') return false
   const record = data as Record<string, unknown>
+  if (request.kind === 'fx') {
+    return typeof record.from === 'string' && typeof record.to === 'string' && typeof record.date === 'string'
+      && typeof record.rate === 'number' && Number.isFinite(record.rate) && record.rate > 0
+  }
   if (typeof record.symbol !== 'string' || typeof record.name !== 'string') return false
   if (request.kind === 'quote') return typeof record.price === 'number'
   return Array.isArray(record.rows) && record.rows.every((row) => {

@@ -9,12 +9,19 @@
  *
  *   history(symbol, start, end, interval) -> Promise<History>
  *   quote(symbol)                         -> Promise<Quote>
+ *   fx(from, to, date)                    -> Promise<FxRate>   (FXRATE, FXCONVERT)
  *
  * Arguments arrive validated: `symbol` is upper case (`MSFT` or `XNAS:MSFT`),
  * `start`/`end` are `YYYY-MM-DD` with start <= end (for weekly and monthly data
  * STOCKHISTORY has already moved `start` to the first day of its week or month),
  * `interval` is 0 (daily), 1 (weekly) or 2 (monthly). A provider that only has daily bars can pass them
  * through `aggregate()` below to get Excel's weekly and monthly rows.
+ *
+ * For `fx`, `from` and `to` are three-letter ISO 4217 codes in upper case (never the
+ * same: the browser answers 1 for those itself) and `date` is `YYYY-MM-DD` or null for
+ * the latest rate. The answer is how many units of `to` one unit of `from` buys, and
+ * the date the rate is for: on a day without a rate (a weekend, a holiday) the last
+ * rate before it, with that day's date.
  *
  * Failures are thrown as MarketError with one of the codes below; anything else
  * thrown is reported to the browser as `upstream` with a generic message, so a
@@ -26,10 +33,12 @@
  * @typedef {{ symbol: string, name: string, currency: string, rows: Bar[] }} History
  * @typedef {{ symbol: string, name: string, currency: string, price: number, change: number,
  *   changePercent: number, volume: number, marketCap: number | null, asOf: string }} Quote
+ * @typedef {{ from: string, to: string, rate: number, date: string }} FxRate
  * @typedef {{
  *   name: string,
  *   history(symbol: string, start: string, end: string, interval: 0 | 1 | 2): Promise<History>,
  *   quote(symbol: string): Promise<Quote>,
+ *   fx?(from: string, to: string, date: string | null): Promise<FxRate>,
  * }} MarketProvider
  * @typedef {{ apiKey?: string, env: Record<string, string | undefined>, fetch?: typeof fetch }} ProviderOptions
  */
