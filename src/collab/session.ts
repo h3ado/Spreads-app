@@ -137,14 +137,23 @@ export class CollabController {
       this.set({ available: false })
       return
     }
-    // A share link (#share=token) or a shared document to reopen (#doc=id).
+    await this.followLink()
+    // A link pasted into a tab that already has the app open only changes the #fragment,
+    // which doesn't reload the page: follow it here too. (replaceState fires no hashchange.)
+    const onHash = () => { if (this.state.available) void this.followLink() }
+    window.addEventListener('hashchange', onHash)
+    this.disposers.push(() => window.removeEventListener('hashchange', onHash))
+  }
+
+  /** Follows a share link (#share=token) or a shared document to reopen (#doc=id) in the address. */
+  private async followLink(): Promise<void> {
     const hash = new URLSearchParams(location.hash.slice(1))
     const token = hash.get('share')
     const doc = hash.get('doc')
     if (token) {
       history.replaceState(null, '', location.pathname + location.search)
       await this.afterSignIn({ redeem: token })
-    } else if (doc) await this.afterSignIn({ doc })
+    } else if (doc && doc !== this.state.doc?.id) await this.afterSignIn({ doc })
   }
 
   private applyUser(user: PublicUser): void {
@@ -202,7 +211,11 @@ export class CollabController {
   }
 
   async open(docId: string, options: { skipConfirm?: boolean } = {}): Promise<void> {
-    if (this.state.doc?.id === docId && this.client) return
+    if (this.state.doc?.id === docId && this.client) {
+      // Already open (e.g. a share link for this workbook): keep #doc= so a reload reopens it.
+      history.replaceState(null, '', `${location.pathname}${location.search}#doc=${docId}`)
+      return
+    }
     // At start-up (a #doc= link) the app shell may not have registered its actions yet.
     for (let i = 0; i < 100 && !appActions(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
     const actions = appActions()
