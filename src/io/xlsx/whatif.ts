@@ -13,7 +13,7 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  * - Scenarios (SHEET_WHATIF_PLUGIN `scenarios`) <-> the worksheet's <scenarios>.
  * - Watch Window (SHEET_AUDIT_PLUGIN `watches`) <-> the worksheet's <cellWatches>,
  *   which Excel itself uses for its Watch Window.
- * - Pivot tables, slicers, VBA (sparklines: sparklines.ts; external links: links.ts): imported as their values
+ * - Pivot tables, timelines, VBA (sparklines: sparklines.ts; external links: links.ts; table slicers: slicers.ts): imported as their values
  *   or left out, each with a report line; app pivots export as their values.
  * - =SQL() and =STOCKQUOTE() formulas (this app only) export as their current values.
  */
@@ -81,8 +81,9 @@ export async function importWhatIf(ctx: ImportContext): Promise<void> {
     if ((await ctx.pkg.relsOfType(sheet.path, REL.pivotTable)).length) {
       ctx.report.approximated('Pivot tables', `Pivot table(s) on ${sheet.name} were imported as their values (rebuild them with Insert > Pivot table to make them live)`)
     }
-    if (descendants(path(root, 'extLst'), 'slicerList').length || descendants(path(root, 'extLst'), 'timelineRefs').length) {
-      ctx.report.dropped('Slicers', `Slicers or timelines on ${sheet.name} were left out`)
+    // Table slicers are imported (slicers.ts), which also reports slicers on pivot tables.
+    if (descendants(path(root, 'extLst'), 'timelineRefs').length) {
+      ctx.report.dropped('Slicers', `Timelines on ${sheet.name} were left out (they filter pivot tables, which are imported as values)`)
     }
   }
   if (Object.keys(state.tables).length || Object.keys(state.scenarios).length) ctx.resources[WHATIF_RESOURCE] = state

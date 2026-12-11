@@ -11,7 +11,7 @@ export interface GalleryTemplate {
   id: string
   title: string
   description: string
-  group: 'General' | 'Finance' | 'My templates'
+  group: 'General' | 'Dashboards' | 'Finance' | 'My templates'
   build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
   /** User templates can be deleted. */
   removable?: boolean
@@ -28,6 +28,7 @@ interface StoredTemplate {
 
 export async function galleryTemplates(): Promise<GalleryTemplate[]> {
   const general: GalleryTemplate[] = GENERAL_TEMPLATES.map((t) => ({ ...t, group: 'General' }))
+  const dashboards: GalleryTemplate[] = (await import('../../dashboard/templates')).DASHBOARD_TEMPLATES.map((t) => ({ ...t, group: 'Dashboards' }))
   const finance: GalleryTemplate[] = (await import('../../finance/templates')).FINANCE_TEMPLATES.map((t) => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: t.build }))
   let mine: GalleryTemplate[] = []
   try {
@@ -36,7 +37,7 @@ export async function galleryTemplates(): Promise<GalleryTemplate[]> {
   } catch {
     // No browser storage (private mode): no saved templates.
   }
-  return [...mine, ...general, ...finance]
+  return [...mine, ...general, ...dashboards, ...finance]
 }
 
 /** Opens a template as a new, unsaved workbook. False when the user kept the current one. */

@@ -792,6 +792,22 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// 34: table slicers (src/io/xlsx/slicers.ts): the sales dashboard template with Region set to East.
+{
+  const { salesDashboard } = await server.ssrLoadModule('/src/dashboard/templates.ts')
+  const book = salesDashboard()
+  const drawingsResource = JSON.parse(book.resources.find((item) => item.name === 'SHEET_DRAWING_PLUGIN').data)
+  drawingsResource['sales-dashboard'].data['sales-slicer-region'].data.slicer.selected = ['East']
+  book.resources = book.resources.map((item) => (item.name === 'SHEET_DRAWING_PLUGIN' ? { ...item, data: JSON.stringify(drawingsResource) } : item))
+  await write('34-table-slicers.xlsx', book, [
+    'Opens without a repair prompt. The Dashboard sheet shows two slicers to the right of the charts: Region (blue, two columns, East selected) and Product (green, nothing selected).',
+    'Selecting a slicer shows the Slicer ribbon tab; Report Connections lists the table Sales on the Data sheet.',
+    'On the Data sheet the table Sales shows only the East rows (12 of 48), with the filter icon on Region.',
+    'Clicking West in the Region slicer filters the table to the West rows; Ctrl-click (or the multi-select button) adds East; the clear-filter button shows all 48 rows. The KPI cells and the two charts on Dashboard follow (they sum the rows the table shows).',
+    'Formulas > Name Manager lists Slicer_Region and Slicer_Product.',
+  ])
+}
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()

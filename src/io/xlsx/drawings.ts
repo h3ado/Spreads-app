@@ -213,6 +213,12 @@ export function setChartImporter(importer: FrameImporter): void {
   chartImporter = importer
 }
 
+/** Hook for slicers (slicers.ts): a graphic frame holding `sle:slicer`. */
+let slicerImporter: FrameImporter | null = null
+export function setSlicerImporter(importer: FrameImporter): void {
+  slicerImporter = importer
+}
+
 /** Hook for shapes, connectors, groups and linked (camera) pictures (shapes.ts). */
 export interface ShapeImport {
   ctx: ImportContext
@@ -282,7 +288,10 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
         const data = descendants(object, 'graphicData')[0]
         const uri = attr(data, 'uri') ?? ''
         if (!placement) continue
-        if (/chart/.test(uri) && chartImporter) {
+        if (/slicer|timeslicer/.test(uri) && slicerImporter) {
+          const slicer = await slicerImporter({ ctx, sheet, drawingPath: rel.target, frame: object, placement, name })
+          if (slicer) add(slicer)
+        } else if (/chart/.test(uri) && chartImporter) {
           const chart = await chartImporter({ ctx, sheet, drawingPath: rel.target, frame: object, placement, name })
           if (chart) add(chart)
         } else if (/chart/.test(uri)) {
@@ -396,6 +405,12 @@ export function setChartExporter(exporter: AnchorExporter): void {
   chartExporter = exporter
 }
 
+/** Slicers (slicers.ts). Returns null (and reports) for slicers Excel cannot receive. */
+let slicerExporter: AnchorExporter | null = null
+export function setSlicerExporter(exporter: AnchorExporter): void {
+  slicerExporter = exporter
+}
+
 /** Shapes and linked pictures (shapes.ts). Returns null for objects written elsewhere (form controls). */
 let objectExporter: AnchorExporter | null = null
 export function setObjectExporter(exporter: AnchorExporter): void {
@@ -425,7 +440,10 @@ export async function exportDrawings(ctx: ExportContext): Promise<void> {
         const anchor = objectExporter(ctx, sheet, drawing, geometry)
         if (anchor) anchors.push(anchor)
       } else if (drawing.componentKey === 'sheet-slicer' || /slicer|timeline/i.test(String(drawing.componentKey ?? ''))) {
-        ctx.report.dropped('Slicers', `A slicer or timeline on ${sheet.name} has no Excel equivalent in this export and was left out`)
+        // Table slicers become Excel slicers (slicers.ts); the exporter reports the others.
+        const anchor = slicerExporter?.(ctx, sheet, drawing, geometry)
+        if (anchor) anchors.push(anchor)
+        else if (!slicerExporter) ctx.report.dropped('Slicers', `A slicer or timeline on ${sheet.name} has no Excel equivalent in this export and was left out`)
       } else {
         ctx.report.dropped('Shapes', `A floating object on ${sheet.name} was left out`)
       }

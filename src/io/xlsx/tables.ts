@@ -196,6 +196,7 @@ export async function exportTables(ctx: ExportContext): Promise<void> {
       const totals = table.meta?.totalsRowCount ?? 0
       const ref = rangeName({ ...table.range, endRow: table.range.endRow + totals })
       const names = new Set<string>()
+      const columnNames: string[] = []
       const columns = table.columns.map((column, i) => {
         // The header cell's text wins: Excel insists the two match.
         let name = headerText((sheet.data.cellData as Record<number, Record<number, ICellData>> | undefined)?.[table.range.startRow]?.[table.range.startColumn + i]) ?? column.displayName
@@ -203,6 +204,7 @@ export async function exportTables(ctx: ExportContext): Promise<void> {
         let unique = name
         for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name}${n}`
         names.add(unique.toLowerCase())
+        columnNames.push(unique)
         const calculated = column.meta?.calculatedColumnFormula as string | undefined
         return xml('tableColumn', {
           id: i + 1,
@@ -237,6 +239,7 @@ export async function exportTables(ctx: ExportContext): Promise<void> {
       }))
       const path = ctx.pkg.freePath((n) => `xl/tables/table${n}.xml`)
       ctx.pkg.setText(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${markup}`)
+      ;(ctx.tableParts ??= new Map()).set(table.id, { id, name, path, sheetId: sheet.id, range: { ...table.range }, columns: columnNames })
       await ctx.pkg.addOverride(path, CONTENT_TYPE.table)
       parts.push(`<tablePart r:id="${await ctx.pkg.addRel(sheet.path, REL.table, path)}"/>`)
       if (!table.meta?.excelStyle && table.options?.tableStyleId && table.options.tableStyleId !== 'table-default-0') {

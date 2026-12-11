@@ -246,6 +246,11 @@ export interface ChartSpec {
   dataTable: DataTableSpec
   /** Further source ranges (Ctrl-selected), each adding its series to the first. */
   extraRanges: CellRange[]
+  /**
+   * Excel's "Show data in hidden rows and columns" (c:plotVisOnly="0"). Absent or
+   * false: rows hidden by hand, by a filter or by a slicer are left out, as in Excel.
+   */
+  includeHidden?: boolean
 }
 
 /**
@@ -623,6 +628,7 @@ export function migrateSpec(input: unknown): ChartSpec | null {
     plotArea: migrateFill(raw.plotArea),
     dataTable: migrateDataTable(raw.dataTable),
     extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
+    ...(raw.includeHidden === true ? { includeHidden: true } : {}),
   }
 }
 

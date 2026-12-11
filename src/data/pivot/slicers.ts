@@ -9,6 +9,49 @@ export const SLICER_COMPONENT_KEY = 'sheet-data-slicer'
 
 export type TimelineUnit = 'month' | 'quarter' | 'year'
 
+/** A sheet area a slicer reads from or filters (`src/dashboard`). */
+export interface SlicerArea {
+  startRow: number
+  endRow: number
+  startColumn: number
+  endColumn: number
+}
+
+/**
+ * Where a slicer's items come from when it is not bound to pivots (src/dashboard):
+ * a Univer table, a sheet range (with or without an AutoFilter), or a data table.
+ */
+export type SlicerSource =
+  | { kind: 'table'; tableId: string }
+  | { kind: 'range'; sheetId: string; range: SlicerArea }
+  | { kind: 'dataTable'; tableId: string }
+
+/**
+ * What else a slicer filters, besides `pivotIds` (src/dashboard): Univer tables
+ * (their column filter), sheet AutoFilters (criteria on that column), charts (the
+ * rows they plot) and data tables (the rows the viewer shows). Matched by column name.
+ */
+export type SlicerTarget =
+  | { kind: 'table'; tableId: string }
+  | { kind: 'range'; sheetId: string }
+  | { kind: 'chart'; chartId: string }
+  | { kind: 'dataTable'; tableId: string }
+
+export type SlicerStyle = 'blue' | 'green' | 'orange' | 'purple' | 'gray'
+
+/** How a slicer looks (src/dashboard). All optional; old slicers have none. */
+export interface SlicerLook {
+  style?: SlicerStyle
+  /** Items per row. */
+  columns?: number
+  /** Item button height in pixels. */
+  itemHeight?: number
+  /** Hide items that have no data once the other slicers have filtered. */
+  hideEmpty?: boolean
+  sort?: 'asc' | 'desc'
+  showHeader?: boolean
+}
+
 export interface SlicerSpec {
   id: string
   /** Pivots this slicer filters. */
@@ -24,6 +67,11 @@ export interface SlicerSpec {
   from?: string | null
   to?: string | null
   title?: string
+  /** Not pivot-bound: where the items come from (src/dashboard). Absent on pivot slicers. */
+  source?: SlicerSource
+  /** Further things filtered (src/dashboard). */
+  targets?: SlicerTarget[]
+  look?: SlicerLook
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -119,5 +167,48 @@ export function migrateSlicer(raw: unknown): SlicerSpec | null {
     from: typeof slicer.from === 'string' ? slicer.from : null,
     to: typeof slicer.to === 'string' ? slicer.to : null,
     title: typeof slicer.title === 'string' ? slicer.title : undefined,
+    // Dashboard extensions: only present when stored, so an old slicer reads back exactly as before.
+    ...(migrateSource(slicer.source) ? { source: migrateSource(slicer.source)! } : {}),
+    ...(Array.isArray(slicer.targets) ? { targets: slicer.targets.map(migrateTarget).filter((t): t is SlicerTarget => t !== null) } : {}),
+    ...(slicer.look && typeof slicer.look === 'object' ? { look: migrateLook(slicer.look) } : {}),
   }
+}
+
+const isArea = (value: unknown): value is SlicerArea => {
+  const a = value as SlicerArea | null
+  return !!a && typeof a === 'object' && [a.startRow, a.endRow, a.startColumn, a.endColumn].every((n) => Number.isInteger(n) && n >= 0) && a.startRow <= a.endRow && a.startColumn <= a.endColumn
+}
+
+function migrateSource(raw: unknown): SlicerSource | null {
+  const source = raw as Record<string, unknown> | null
+  if (!source || typeof source !== 'object') return null
+  if ((source.kind === 'table' || source.kind === 'dataTable') && typeof source.tableId === 'string') return { kind: source.kind, tableId: source.tableId }
+  if (source.kind === 'range' && typeof source.sheetId === 'string' && isArea(source.range)) {
+    const { startRow, endRow, startColumn, endColumn } = source.range
+    return { kind: 'range', sheetId: source.sheetId, range: { startRow, endRow, startColumn, endColumn } }
+  }
+  return null
+}
+
+function migrateTarget(raw: unknown): SlicerTarget | null {
+  const target = raw as Record<string, unknown> | null
+  if (!target || typeof target !== 'object') return null
+  if ((target.kind === 'table' || target.kind === 'dataTable') && typeof target.tableId === 'string') return { kind: target.kind, tableId: target.tableId }
+  if (target.kind === 'range' && typeof target.sheetId === 'string') return { kind: 'range', sheetId: target.sheetId }
+  if (target.kind === 'chart' && typeof target.chartId === 'string') return { kind: 'chart', chartId: target.chartId }
+  return null
+}
+
+const STYLES: SlicerStyle[] = ['blue', 'green', 'orange', 'purple', 'gray']
+
+function migrateLook(raw: object): SlicerLook {
+  const look = raw as Record<string, unknown>
+  const out: SlicerLook = {}
+  if (STYLES.includes(look.style as SlicerStyle)) out.style = look.style as SlicerStyle
+  if (Number.isInteger(look.columns) && (look.columns as number) >= 1 && (look.columns as number) <= 6) out.columns = look.columns as number
+  if (typeof look.itemHeight === 'number' && look.itemHeight >= 16 && look.itemHeight <= 64) out.itemHeight = look.itemHeight
+  if (typeof look.hideEmpty === 'boolean') out.hideEmpty = look.hideEmpty
+  if (look.sort === 'asc' || look.sort === 'desc') out.sort = look.sort
+  if (typeof look.showHeader === 'boolean') out.showHeader = look.showHeader
+  return out
 }

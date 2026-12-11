@@ -10,7 +10,8 @@ import { exportTables, importTables, prepareTables } from './tables'
 import { exportFilters, importFilters } from './filters'
 import { chartAnchor } from './charts-export'
 import { importChart } from './charts-import'
-import { exportDrawings, importDrawings, setChartExporter, setChartImporter, setObjectExporter, setShapeImporter } from './drawings'
+import { exportDrawings, importDrawings, setChartExporter, setChartImporter, setObjectExporter, setShapeImporter, setSlicerExporter, setSlicerImporter } from './drawings'
+import { exportSlicers, importSlicerFrame, importSlicers, slicerAnchor } from './slicers'
 import { importShape, objectAnchor } from './shapes'
 import { exportControls, importControls } from './controls'
 import { exportSheetFormat, importSheetFormat } from './layout'
@@ -81,6 +82,8 @@ setChartImporter(importChart)
 setChartExporter(chartAnchor)
 setShapeImporter(importShape)
 setObjectExporter(objectAnchor)
+setSlicerExporter(slicerAnchor)
+setSlicerImporter(importSlicerFrame)
 
 /** One import step per part, run in this order after cells and styles. */
 type ImportStep = (ctx: ImportContext) => Promise<void> | void
@@ -96,6 +99,8 @@ const importSteps: ImportStep[] = [
   importHyperlinks,
   importTables,
   importFilters,
+  // After tables, before drawings: the slicer drawings need the caches and the tables.
+  importSlicers,
   importDrawings,
   importControls,
   importOutline,
@@ -123,6 +128,8 @@ const exportSteps: ExportStep[] = [
   exportDrawings,
   // After comments and drawings: controls share the notes' VML part and add to the drawing part.
   exportControls,
+  // After tables and drawings (which placed the slicer anchors); before names are written.
+  exportSlicers,
   exportOutline,
   exportProtection,
   exportPrint,

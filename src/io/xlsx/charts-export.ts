@@ -451,7 +451,7 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
   if (spec.extraRanges?.length) ctx.report.approximated(PART, `Chart "${name}": only the first area of its multi-area source was exported`)
   const hidden = shown.flatMap((ref, i) => (spec.series[String(ref.index)]?.legendHidden ? [i] : []))
   const linked = linkedTitle(ctx, spec)
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="${spec.includeHidden ? 0 : 1}"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
 }
 
 // ------------------------------------------------------------------ chartEx
@@ -656,7 +656,7 @@ function literalSer(idx: number, series: LiteralSeries, categories: string, kind
 }
 
 function chartSpaceXml(spec: ChartSpec, body: string, seriesCount: number, legend = true): string {
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, seriesCount)}<c:plotArea><c:layout/>${body}</c:plotArea>${legend ? legendXml(spec, seriesCount) : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, seriesCount)}<c:plotArea><c:layout/>${body}</c:plotArea>${legend ? legendXml(spec, seriesCount) : ''}<c:plotVisOnly val="${spec.includeHidden ? 0 : 1}"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
 }
 
 const PRIMARY_AXES = '<c:axId val="111"/><c:axId val="222"/>'

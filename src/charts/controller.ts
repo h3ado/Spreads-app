@@ -31,6 +31,7 @@ import {
   insertColumns, insertRows, moveColumns, moveRows, parseSourceRef, rangesIntersect, removeColumns, removeRows, sameRange,
 } from './ranges'
 import { recommendChart } from './recommend'
+import { chartRowFilter, chartRowFilterKey, onChartRowFilters } from './row-filters'
 
 /** What a rendered chart needs besides its spec. */
 export interface ChartData {
@@ -156,6 +157,8 @@ export class ChartController {
     this.disposables.push(
       api.addEvent(api.Event.CommandExecuted, (command) => this.onCommand(command as ICommandInfo & { options?: { onlyLocal?: boolean } })),
       api.addEvent(api.Event.WorkbookDisposed, ({ unitId }) => this.dropWorkbook(unitId)),
+      // A connected slicer changed the rows a chart leaves out (src/dashboard).
+      { dispose: onChartRowFilters((ids) => this.invalidate(ids)) },
       api.addEvent(api.Event.ActiveSheetChanged, () => this.bump()),
       api.addEvent(api.Event.SheetZoomChanged, () => this.bump()),
     )
@@ -326,7 +329,7 @@ export class ChartController {
   // ------------------------------------------------------------------ data
 
   /** One source area as raw values. Hidden rows and columns are marked, as Excel leaves them out. */
-  private readArea(sheet: Worksheet, styles: ReturnType<Workbook['getStyles']>, area: CellRange): RangeInput | null {
+  private readArea(sheet: Worksheet, styles: ReturnType<Workbook['getStyles']>, area: CellRange, options: { includeHidden?: boolean; excluded?: ReadonlySet<number> } = {}): RangeInput | null {
     const range = clampRange(area, sheet)
     if (!range) return null
     const rows = range.endRow - range.startRow + 1
@@ -334,11 +337,11 @@ export class ChartController {
     const values: CellValue[][] = new Array(rows)
     const hiddenRows = new Set<number>()
     const hiddenColumns = new Set<number>()
-    for (let c = 0; c < columns; c++) if (!sheet.getColVisible(range.startColumn + c)) hiddenColumns.add(c)
+    for (let c = 0; c < columns; c++) if (!options.includeHidden && !sheet.getColVisible(range.startColumn + c)) hiddenColumns.add(c)
     for (let r = 0; r < rows; r++) {
       const row = range.startRow + r
-      // Covers rows hidden by hand and rows hidden by a filter.
-      if (!sheet.getRowVisible(row)) hiddenRows.add(r)
+      // Covers rows hidden by hand and rows hidden by a filter; rows a connected slicer leaves out always go.
+      if ((!options.includeHidden && !sheet.getRowVisible(row)) || options.excluded?.has(row)) hiddenRows.add(r)
       const line: CellValue[] = new Array(columns)
       for (let c = 0; c < columns; c++) {
         const cell = sheet.getCellRaw(row, range.startColumn + c)
@@ -414,9 +417,10 @@ export class ChartController {
     const sheet = workbook?.getSheetBySheetId(spec.source.sheetId)
     if (!workbook || !sheet) return { table: emptyTable(), error: 'The sheet this chart reads from was deleted.' }
     const styles = workbook.getStyles()
-    const main = this.readArea(sheet, styles, spec.source.range)
+    const read = { includeHidden: spec.includeHidden === true, excluded: chartRowFilter(spec.id) }
+    const main = this.readArea(sheet, styles, spec.source.range, read)
     if (!main) return { table: emptyTable(), error: 'The source range is outside the sheet.' }
-    const extra = (spec.extraRanges ?? []).map((area) => this.readArea(sheet, styles, area)).filter((a): a is RangeInput => a !== null)
+    const extra = (spec.extraRanges ?? []).map((area) => this.readArea(sheet, styles, area, read)).filter((a): a is RangeInput => a !== null)
     const { input } = combineAreas([main, ...extra])
     const table = buildTable(input, tableOptionsOf(spec))
     const { refs, title } = this.readRefs(unitId, spec)
@@ -430,7 +434,7 @@ export class ChartController {
    */
   getData(unitId: string, spec: ChartSpec | null): ChartData {
     if (!spec) return emptyData
-    const signature = JSON.stringify([unitId, spec.source, spec.extraRanges, tableOptionsOf(spec), this.references(spec)])
+    const signature = JSON.stringify([unitId, spec.source, spec.extraRanges, tableOptionsOf(spec), this.references(spec), spec.includeHidden === true, chartRowFilterKey(spec.id)])
     const cached = this.cache.get(spec.id)
     if (cached && cached.signature === signature) return cached
     const fresh: CachedData = { ...this.read(unitId, spec), signature }
