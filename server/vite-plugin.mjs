@@ -1,12 +1,13 @@
 // @ts-check
 import { createAiProxy } from './ai-proxy.mjs'
+import { collabOptionsFromEnv, createCollabServer } from './collab/index.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
- * Mounts the AI proxy, the market-data proxy and the data-connections endpoint on the Vite dev and preview servers. Runs in the Vite (Node)
+ * Mounts the AI proxy, the market-data proxy, the data-connections endpoint and live collaboration on the Vite dev and preview servers. Runs in the Vite (Node)
  * process only; nothing here is bundled into the page.
  *
  * AI_FAKE=1 replaces the Claude API with a scripted stream (server/fake.mjs) so the
@@ -17,7 +18,7 @@ import { sandboxCsp } from './sandbox-csp.mjs'
  * @returns {import('vite').Plugin}
  */
 export function aiProxyPlugin() {
-  /** @param {{ middlewares: { use: (fn: (req: any, res: any, next: () => void) => void) => void } }} server @param {boolean} dev */
+  /** @param {{ middlewares: { use: (fn: (req: any, res: any, next: () => void) => void) => void }, httpServer?: import('node:http').Server | import('node:http2').Http2SecureServer | null }} server @param {boolean} dev */
   const mount = async (server, dev) => {
     loadServerEnv(process.cwd())
     const fake = dev && process.env.AI_FAKE === '1' ? await import('./fake.mjs') : null
@@ -29,6 +30,9 @@ export function aiProxyPlugin() {
     })
     const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
     const connections = createConnectionsProxy({ extraHosts })
+    // Live collaboration (server/collab/): REST under /api/collab/*, WebSocket upgrades at /api/collab.
+    const collab = process.env.COLLAB === 'off' ? null : createCollabServer(collabOptionsFromEnv(process.cwd()))
+    if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
     // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
     server.middlewares.use((req, res, next) => {
       const csp = sandboxCsp(req.url)
@@ -36,7 +40,7 @@ export function aiProxyPlugin() {
       next()
     })
     server.middlewares.use((req, res, next) => {
-      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => {
+      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
         if (!handled) next()
       }, (error) => {
         console.error('[ai]', error instanceof Error ? error.message : error)

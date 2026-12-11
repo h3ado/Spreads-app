@@ -1,0 +1,351 @@
+/* Live collaboration: app-bar items, dialogs, presence outlines, mention list. Colours come from the --sa-* variables (dark mode). */
+
+.cb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  position: relative;
+}
+
+.cb-shared {
+  padding: 1px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  color: var(--sa-muted);
+  font-size: 11px;
+}
+
+.cb-pill {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  background: var(--sa-bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cb-pill--good { color: var(--sa-good); }
+.cb-pill--warn { color: var(--sa-warn); }
+.cb-pill--bad { color: var(--sa-danger); }
+
+.cb-avatars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cb-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  border: 2px solid var(--sa-surface);
+  flex: none;
+}
+
+.cb-avatar--small {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  border-width: 1px;
+}
+
+.cb-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.cb-bell,
+.cb-me {
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--sa-text);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.cb-bell:hover,
+.cb-me:hover {
+  background: var(--sa-hover);
+}
+
+.cb-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--sa-danger);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.cb-popup {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1100;
+  min-width: 240px;
+  max-width: 360px;
+  padding: 6px;
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--sa-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.cb-popup p {
+  margin: 4px;
+}
+
+.cb-popup button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--sa-text);
+  padding: 5px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cb-popup button:hover {
+  background: var(--sa-hover);
+}
+
+.cb-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.cb-link {
+  color: var(--sa-accent) !important;
+}
+
+.cb-notice {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.cb-notice--warning { color: var(--sa-warn); }
+.cb-notice--error { color: var(--sa-danger); }
+
+.cb-muted {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.cb-error {
+  color: var(--sa-danger);
+  font-size: 12px;
+}
+
+.cb-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sa-overlay);
+  user-select: text;
+}
+
+.cb-modal__box {
+  width: 380px;
+  max-height: 80vh;
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  border-radius: 8px;
+  box-shadow: 0 8px 30px var(--sa-shadow);
+  font-size: 13px;
+}
+
+.cb-modal__box--wide {
+  width: 560px;
+}
+
+.cb-modal__box h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.cb-modal__box h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.cb-modal__box input,
+.cb-modal__box select {
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font: inherit;
+}
+
+.cb-modal__box button {
+  border: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cb-modal__box button.cb-primary,
+.cb-primary {
+  background: var(--sa-accent);
+  border-color: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.cb-modal__box button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.cb-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cb-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.cb-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.cb-modal__box .cb-tab {
+  border-color: transparent;
+  background: transparent;
+}
+
+.cb-modal__box .cb-tab--on {
+  border-color: var(--sa-border);
+  background: var(--sa-selected);
+}
+
+.cb-made {
+  margin: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cb-made input {
+  flex: 1;
+  min-width: 300px;
+}
+
+.cb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cb-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.cb-list li span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Presence on the grid (SVG overlay). */
+.cb-sel {
+  fill-opacity: 0.07;
+  stroke-width: 1.5;
+}
+
+.cb-cell {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.cb-tag-text {
+  fill: #fff;
+  font-size: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* @mention list beside a comment editor. */
+.cb-mention {
+  position: fixed;
+  z-index: 2000;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--sa-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.cb-mention__item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--sa-text);
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cb-mention__item--active,
+.cb-mention__item:hover {
+  background: var(--sa-selected);
+}

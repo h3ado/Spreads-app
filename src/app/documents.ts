@@ -25,6 +25,8 @@ export interface DocumentInfo {
   dirty: boolean
   /** True once the document has a native file that Save writes back to. */
   saved: boolean
+  /** A shared workbook (live collaboration): saved by the server. */
+  shared?: boolean
 }
 
 /** Shell actions other features (command palette, shortcuts, version history, file handling) can run. */
@@ -38,10 +40,18 @@ export interface AppActions {
   openBytes(name: string, bytes: Uint8Array): Promise<void>
   /** Replaces the open document's contents, keeping its name and file, and marks it unsaved. */
   replaceContents(data: Partial<IWorkbookData>): boolean
+  /**
+   * Shows a shared workbook (src/collab): `unitId` is the id every collaborator
+   * gives it. It is saved by the collaboration server, so it is never marked
+   * unsaved. Called again on a resync with the server's state.
+   */
+  openShared(data: Partial<IWorkbookData>, options: { name: string; unitId: string }): void
+  /** Asks before replacing a document with unsaved changes; true to go ahead. */
+  confirmDiscard(): boolean
   info(): DocumentInfo
 }
 
-export type DocumentEvent = { type: 'loaded' | 'saved'; name: string }
+export type DocumentEvent = { type: 'loaded' | 'saved'; name: string; shared?: boolean }
 
 let actions: AppActions | null = null
 const documentListeners = new Set<(event: DocumentEvent) => void>()

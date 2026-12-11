@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Production server: serves the built app from dist/, the AI proxy, the market-data
- * proxy and the data-connections endpoint on the same origin (`npm run build && npm run serve`). Listens on 127.0.0.1 only unless HOST
+ * proxy, the data-connections endpoint and live collaboration on the same origin (`npm run build && npm run serve`). Listens on 127.0.0.1 only unless HOST
  * is set, because the proxy spends the signed-in user's API credits.
  */
 import { createReadStream, existsSync, statSync } from 'node:fs'
@@ -9,6 +9,7 @@ import { createServer } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAiProxy } from './ai-proxy.mjs'
+import { collabOptionsFromEnv, createCollabServer } from './collab/index.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
@@ -41,6 +42,8 @@ const extraHosts = process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim())
 const proxy = createAiProxy({ extraHosts })
 const market = createMarketProxy({ provider: providerFromEnv({ dev: false }), extraHosts })
 const connections = createConnectionsProxy({ extraHosts })
+// Live collaboration: REST under /api/collab/* and the WebSocket at /api/collab (server/collab/).
+const collab = process.env.COLLAB === 'off' ? null : createCollabServer(collabOptionsFromEnv(root))
 
 /** Maps a URL path to a file inside dist/ (the app shell for unknown paths), or null when it would leave dist/. @param {string} pathname */
 function fileFor(pathname) {
@@ -57,7 +60,7 @@ function fileFor(pathname) {
 }
 
 const server = createServer((req, res) => {
-  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => {
+  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
     if (handled) return
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end()
@@ -83,4 +86,5 @@ const server = createServer((req, res) => {
   })
 })
 
+collab?.attach(server)
 server.listen(port, host, () => console.log(`Spreadsheet app on http://${host === '127.0.0.1' ? 'localhost' : host}:${port}/`))
