@@ -21,7 +21,8 @@ export const PEOPLE_FIXTURE = `
     ('a', '1,234.5', '1.234,5', '05/03/2024', 'yes', 45292),
     ('b', '12%', '7,25', '31.12.2023', 'no', 45292.5),
     ('c', 'oops', 'x', 'nope', 'maybe', NULL),
-    ('d', '', NULL, '2024-02-29', 'TRUE', 1)
+    ('d', '', NULL, '2024-02-29', 'TRUE', 1),
+    ('e', NULL, NULL, '45292', NULL, NULL)
 `
 
 export function describeTable(db: TestDb, table: string): Column[] {

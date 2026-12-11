@@ -172,9 +172,14 @@ export function parseNumberSql(text: Sql, locale: ParseLocale): Sql {
   return sql`(CASE WHEN ends_with(${normal}, '%') THEN TRY_CAST(rtrim(${normal}, '%') AS DOUBLE) / 100 ELSE TRY_CAST(${normal} AS DOUBLE) END)`
 }
 
+/**
+ * Text -> date: ISO, then the locale's day order, then a five-digit serial number
+ * (a date cell read as text when its column also holds text).
+ */
 export function parseDateSql(text: Sql, locale: ParseLocale): Sql {
   const t = sql`trim(${text})`
-  return sql`coalesce(TRY_CAST(${t} AS DATE), CAST(try_strptime(${t}, ${DATE_FORMATS[locale.dateOrder]}) AS DATE))`
+  const serial = sql`(CASE WHEN regexp_full_match(${t}, '[0-9]{5}(\.[0-9]+)?') THEN DATE '1899-12-30' + CAST(floor(CAST(${t} AS DOUBLE)) AS INTEGER) END)`
+  return sql`coalesce(TRY_CAST(${t} AS DATE), CAST(try_strptime(${t}, ${DATE_FORMATS[locale.dateOrder]}) AS DATE), ${serial})`
 }
 
 function parseDateTimeSql(text: Sql, locale: ParseLocale): Sql {

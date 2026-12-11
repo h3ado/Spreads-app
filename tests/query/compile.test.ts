@@ -121,24 +121,25 @@ describe('change type', () => {
     const compiled = compileWith(db, q)
     const out = rowsOf(db, compiled)
     // read with a comma decimal: "1.234,5" -> 1234.5, and "1,234.5" -> 1.2345 (the dot is a thousands separator)
-    expect(out.rows.map((r) => r[2])).toEqual([1234.5, 7.25, null, null])
-    expect(out.rows.map((r) => r[1])).toEqual([1.2345, 0.12, null, null])
+    expect(out.rows.map((r) => r[2])).toEqual([1234.5, 7.25, null, null, null])
+    expect(out.rows.map((r) => r[1])).toEqual([1.2345, 0.12, null, null, null])
     expect(out.types.slice(1, 3)).toEqual(['DOUBLE', 'DOUBLE'])
     const errors = db.run(compiled.errorCounts(0)!).rows[0]
     // num_text: "1,234.5" parses, "oops" fails, "" is blank (not an error); de_num: "x" fails
     expect(errors).toEqual([1, 1])
     const dot = run(db, raw(step({ type: 'changeType', changes: [{ column: 'num_text', to: 'number' }, { column: 'de_num', to: 'integer' }], locale: { decimal: '.', dateOrder: 'mdy' } })))
-    expect(dot.rows.map((r) => r[1])).toEqual([1234.5, 0.12, null, null])
-    expect(dot.rows.map((r) => r[2])).toEqual([1, 725, null, null])
+    expect(dot.rows.map((r) => r[1])).toEqual([1234.5, 0.12, null, null, null])
+    expect(dot.rows.map((r) => r[2])).toEqual([1, 725, null, null, null])
   })
 
   it('parses dates by the day order, booleans, and serial numbers', () => {
     const out = run(db, raw(step({ type: 'changeType', changes: [{ column: 'dmy', to: 'date' }, { column: 'flag', to: 'boolean' }, { column: 'serial', to: 'date' }], locale: { decimal: '.', dateOrder: 'dmy' } })))
-    expect(out.rows.map((r) => r[3])).toEqual(['2024-03-05', '2023-12-31', null, '2024-02-29'])
-    expect(out.rows.map((r) => r[4])).toEqual([true, false, null, true])
-    expect(out.rows.map((r) => r[5])).toEqual(['2024-01-01', '2024-01-01', null, '1899-12-31'])
+    // The last one is a date serial read as text (a date cell in a column that also holds text).
+    expect(out.rows.map((r) => r[3])).toEqual(['2024-03-05', '2023-12-31', null, '2024-02-29', '2024-01-01'])
+    expect(out.rows.map((r) => r[4])).toEqual([true, false, null, true, null])
+    expect(out.rows.map((r) => r[5])).toEqual(['2024-01-01', '2024-01-01', null, '1899-12-31', null])
     const mdy = run(db, raw(step({ type: 'changeType', changes: [{ column: 'dmy', to: 'date' }, { column: 'serial', to: 'datetime' }], locale: { decimal: '.', dateOrder: 'mdy' } })))
-    expect(mdy.rows.map((r) => r[3])).toEqual(['2024-05-03', null, null, '2024-02-29'])
+    expect(mdy.rows.map((r) => r[3])).toEqual(['2024-05-03', null, null, '2024-02-29', '2024-01-01'])
     expect(mdy.rows[1][5]).toBe('2024-01-01 12:00:00')
   })
 
