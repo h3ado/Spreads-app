@@ -181,3 +181,11 @@ describe('custom functions in formulas', () => {
     expect(await e.evaluate('=NET()')).toBe('blocked')
   })
 })
+
+describe('one-line JSDoc', () => {
+  it('has no description when the comment is only the tag', async () => {
+    const { parseCustomFunctions } = await import('../../src/scripts/udf-parse')
+    const [fn] = parseCustomFunctions('/** @customfunction */ function seq(n) { return n }', 'S').functions
+    expect(fn.description).toBe('')
+  })
+})

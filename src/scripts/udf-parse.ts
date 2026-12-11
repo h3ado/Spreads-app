@@ -42,7 +42,8 @@ export function parseCustomFunctions(source: string, script: string): ParsedUdfs
       problems.push({ message: `"${sheetName}" is not a usable function name (it must not look like a cell address).`, line })
       continue
     }
-    const description = doc.split(/\n\s*@/)[0].replace(/\s+/g, ' ').trim()
+    // The text before the first tag; a tag at the very start (`/** @customfunction */`) means no description.
+    const description = doc.split(/(?:^|\n)\s*@/)[0].replace(/\s+/g, ' ').trim()
     const declared = match[4].split(',').map((p) => p.trim()).filter(Boolean)
     const paramDocs = new Map<string, { type: string; description: string; optional: boolean }>()
     for (const p of doc.matchAll(/@param\s+(?:\{([^}]*)\}\s*)?(\[?)([A-Za-z_$][\w$]*)(?:=[^\]]*)?\]?\s*(?:-\s*)?([^\n@]*)/g)) {
