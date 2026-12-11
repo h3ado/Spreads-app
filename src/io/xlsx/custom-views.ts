@@ -36,14 +36,17 @@ function sheetViewXml(guid: string, view: SheetView | undefined): string {
   const scale = Math.round((view?.zoom ?? 1) * 100)
   const attrs = [`guid="${guid}"`]
   if (scale !== 100) attrs.push(`scale="${Math.min(400, Math.max(10, scale))}"`)
-  if (view?.topLeft && (view.topLeft.row || view.topLeft.column)) attrs.push(`topLeftCell="${cellRef(view.topLeft)}"`)
+  const frozenView = !!view?.frozen && !!(view.frozen.rows || view.frozen.columns)
+  // With frozen panes Excel keeps the scroll position on the pane (its first visible cell), not on the view.
+  if (!frozenView && view?.topLeft && (view.topLeft.row || view.topLeft.column)) attrs.push(`topLeftCell="${cellRef(view.topLeft)}"`)
   if (view?.hiddenRows?.length) attrs.push('hiddenRows="1"')
   if (view?.hiddenColumns?.length) attrs.push('hiddenColumns="1"')
   let pane = ''
   const frozen = view?.frozen
   const paneName = frozen ? (frozen.rows && frozen.columns ? 'bottomRight' : frozen.rows ? 'bottomLeft' : 'topRight') : null
   if (frozen && (frozen.rows || frozen.columns)) {
-    const topLeft = cellRef({ row: frozen.startRow, column: frozen.startColumn })
+    const scroll = view?.topLeft
+    const topLeft = cellRef({ row: Math.max(frozen.rows, scroll?.row ?? 0), column: Math.max(frozen.columns, scroll?.column ?? 0) })
     pane = `<pane${frozen.columns ? ` xSplit="${frozen.columns}"` : ''}${frozen.rows ? ` ySplit="${frozen.rows}"` : ''} topLeftCell="${topLeft}" activePane="${paneName}" state="frozen"/>`
   }
   let selection = ''
@@ -102,8 +105,10 @@ export function importCustomViews(ctx: ImportContext): void {
       if (pane && attr(pane, 'state')?.startsWith('frozen')) {
         const rows = numAttr(pane, 'ySplit') ?? 0
         const columns = numAttr(pane, 'xSplit') ?? 0
-        const start = parseCell(attr(pane, 'topLeftCell') ?? '') ?? { row: rows, column: columns }
-        sv.frozen = { rows, columns, startRow: start.row, startColumn: start.column }
+        // The pane's top-left cell is where the scrolling part starts showing (the scroll position).
+        const scroll = parseCell(attr(pane, 'topLeftCell') ?? '')
+        if (scroll && (scroll.row > rows || scroll.column > columns)) sv.topLeft = scroll
+        sv.frozen = { rows, columns, startRow: rows, startColumn: columns }
       } else sv.frozen = null
       const selection = child(own, 'selection')
       if (selection) {

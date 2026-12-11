@@ -374,6 +374,15 @@ export async function exportControls(ctx: ExportContext): Promise<void> {
   }
 }
 
+/** The number in an option group's linked cell on this sheet, or null. */
+function linkedIndex(sheet: ExportSheet, ref: string | null | undefined): number | null {
+  const m = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(ref ?? '')
+  if (!m) return null
+  const column = [...m[1].toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
+  const value = sheet.data.cellData?.[Number(m[2]) - 1]?.[column]?.v
+  return typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value)) ? Number(value) : null
+}
+
 async function writeControls(ctx: ExportContext, sheet: ExportSheet, entry: DrawingResource[string], ids: string[], groups: ReturnType<typeof optionGroups>): Promise<void> {
   const geometry = new SheetGeometry(sheet.data)
   const root = sheet.doc.documentElement
@@ -400,6 +409,8 @@ async function writeControls(ctx: ExportContext, sheet: ExportSheet, entry: Draw
       placement: placementForExport(drawing, geometry),
       shapeId: next++,
       firstButton: !!group && group.members[0] === id,
+      // Excel takes an option group's state from the buttons' `checked`, and rewrites the linked cell from it.
+      ...(group && spec.kind === 'option' && linkedIndex(sheet, group.linkedCell) === group.members.indexOf(id) + 1 ? { spec: { ...spec, checked: 'checked' as const } } : {}),
       link: group?.linkedCell ?? undefined,
     })
   }

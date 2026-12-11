@@ -23,7 +23,8 @@ const ROW_HEADER_PX = 46
 const COLUMN_HEADER_PX = 20
 const EMU_PER_PT = 12700
 const NS_A14 = 'http://schemas.microsoft.com/office/drawing/2010/main'
-const CAMERA_URI = '{84589F7E-364E-4c9e-8A38-B11213B215E9}'
+// Excel compares extension URIs exactly: this is the case it writes (a lower-case "4c9e" is ignored).
+const CAMERA_URI = '{84589F7E-364E-4C9E-8A38-B11213B215E9}'
 /** A 1x1 white PNG: the stored image of a linked picture (Excel draws the live range). */
 const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
 
@@ -404,6 +405,7 @@ export function objectAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Un
     }
   }
   // Linked picture: a picture with the camera extension; the stored image is a placeholder.
+  // Excel needs a non-zero spid to keep the link (checked in Excel 16); no legacy VML shape is needed.
   if (angle) ctx.report.approximated(PART, `Linked picture "${spec.name}" was exported without its rotation`)
   return {
     placement,
@@ -412,7 +414,7 @@ export function objectAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Un
       ctx.pkg.setBytes(mediaPath, unbase64(PLACEHOLDER_PNG))
       await ctx.pkg.addDefault('png', 'image/png')
       const rid = await ctx.pkg.addRel(drawingPath, REL.image, mediaPath)
-      const camera = xml('a:extLst', {}, xml('a:ext', { uri: CAMERA_URI }, xml('a14:cameraTool', { 'xmlns:a14': NS_A14, cellRange: cameraRange(spec.formula, sheet.name), spid: '0' })))
+      const camera = xml('a:extLst', {}, xml('a:ext', { uri: CAMERA_URI }, xml('a14:cameraTool', { 'xmlns:a14': NS_A14, cellRange: cameraRange(spec.formula, sheet.name), spid: `_x0000_s${shapeId}` })))
       return xml('xdr:pic', {},
         xml('xdr:nvPicPr', {}, xml('xdr:cNvPr', { id: shapeId, name: spec.name }), xml('xdr:cNvPicPr', {}, xml('a:picLocks', { noChangeAspect: 1, noChangeArrowheads: 1 }), camera)),
         xml('xdr:blipFill', {}, xml('a:blip', { 'r:embed': rid }), xml('a:srcRect'), xml('a:stretch', {}, xml('a:fillRect'))),

@@ -48,7 +48,7 @@ describe('workbook parts in .xlsx', () => {
     const workbook = await zip.file('xl/workbook.xml')!.async('string')
     expect(workbook).toContain('<customWorkbookView name="Overview" guid="{11111111-2222-3333-4444-555555555555}"')
     const sheet1 = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
-    expect(sheet1).toMatch(/<customSheetView guid="\{11111111-2222-3333-4444-555555555555\}" scale="150" topLeftCell="B4"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/><selection pane="bottomLeft" activeCell="B5" sqref="B5:C7"\/><\/customSheetView>/)
+    expect(sheet1).toMatch(/<customSheetView guid="\{11111111-2222-3333-4444-555555555555\}" scale="150"><pane ySplit="1" topLeftCell="B4" activePane="bottomLeft" state="frozen"\/><selection pane="bottomLeft" activeCell="B5" sqref="B5:C7"\/><\/customSheetView>/)
   })
 
   it('opens in openpyxl with the styles, protection and view intact', async () => {

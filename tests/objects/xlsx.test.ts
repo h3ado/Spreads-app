@@ -63,7 +63,7 @@ describe('shapes, controls and linked pictures in .xlsx', () => {
     expect(drawingXml).toContain('<xdr:cNvSpPr txBox="1"/>')
     expect(drawingXml).toContain('prst="bentConnector3"')
     expect(drawingXml).toContain('<a:xfrm rot="5400000">')
-    expect(drawingXml).toContain('<a14:cameraTool xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" cellRange="$A$1:$B$4" spid="0"/>')
+    expect(drawingXml).toContain('<a14:cameraTool xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" cellRange="$A$1:$B$4" spid="_x0000_s12"/>')
     expect(drawingXml).toContain('<a:t>Hello</a:t>')
     // Controls: a hidden a14 shape per control pointing at its VML shape.
     expect(drawingXml.match(/<a14:compatExt spid="_x0000_s\d+"\/>/g)).toHaveLength(7)
