@@ -5,8 +5,11 @@
  * holds. Used by the model map and by Trace This Number.
  */
 
-/** The value of a constant cell (not a formula), or null. */
-export type TextAt = (row: number, column: number) => string | number | boolean | null
+/** The value of a constant cell; null for a formula cell, undefined for an empty one. */
+export type TextAt = (row: number, column: number) => string | number | boolean | null | undefined
+
+/** Two empty cells in a row end the search: a label that far away belongs to something else. */
+const GAP = 2
 
 /** How far to look left for a row label and up for a column header. */
 const LEFT = 24
@@ -17,8 +20,15 @@ const clip = (text: string) => (text.length > MAX_LENGTH ? `${text.slice(0, MAX_
 
 /** The nearest label to the left in the same row. */
 export function rowLabel(text: TextAt, row: number, column: number): string | null {
+  let empty = 0
   for (let c = column - 1; c >= Math.max(0, column - LEFT); c--) {
-    const found = wordText(text(row, c))
+    const value = text(row, c)
+    if (value === undefined) {
+      if (++empty >= GAP) return null
+      continue
+    }
+    empty = 0
+    const found = wordText(value)
     if (found) return found
   }
   return null
@@ -26,8 +36,15 @@ export function rowLabel(text: TextAt, row: number, column: number): string | nu
 
 /** The nearest label above in the same column. */
 export function columnLabel(text: TextAt, row: number, column: number): string | null {
+  let empty = 0
   for (let r = row - 1; r >= Math.max(0, row - UP); r--) {
-    const found = headerText(text(r, column))
+    const value = text(r, column)
+    if (value === undefined) {
+      if (++empty >= GAP) return null
+      continue
+    }
+    empty = 0
+    const found = headerText(value)
     if (found) return found
   }
   return null

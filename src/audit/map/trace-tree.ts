@@ -12,7 +12,8 @@
  * Shares: when a formula is a plain chain of + (or SUM) or * (or PRODUCT) over its
  * references, each input's share of the result is worked out from the values
  * (`traceShares`, on the UI thread where the calculated values are). For a product a
- * factor's share is its share of the logarithm, so the shares still add up to 100%.
+ * factor's share is its share of the logarithm, so the shares still add up to 100%; a
+ * product with factors on both sides of 1 (×0.6 and ×100) gets no shares.
  *
  * Pure: the graph and the cells are reached through `TraceSource`.
  */
@@ -217,6 +218,8 @@ export function traceShares(rows: TraceRow[], valueOf: (index: number, kind: Cha
       const logs = values.map((v) => Math.log(Math.abs(v as number)))
       const sum = logs.reduce((a, b) => a + b, 0)
       if (!Number.isFinite(sum) || Math.abs(sum) < 1e-12) continue
+      // Factors on both sides of 1 pull the logarithm opposite ways: shares would fall outside 0–100%.
+      if (!(logs.every((l) => l >= 0) || logs.every((l) => l <= 0))) continue
       list.forEach((i, n) => (shares[i] = logs[n] / sum))
     }
   }

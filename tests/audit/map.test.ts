@@ -220,6 +220,8 @@ describe('trace this number', () => {
     const shares = traceShares(product, (i) => [32, 4, 8][i])
     expect(shares[1]).toBeCloseTo(0.4, 12)
     expect(shares[2]).toBeCloseTo(0.6, 12)
+    // Factors on both sides of 1 would give shares outside 0–100%: none.
+    expect(traceShares(product, (i) => [60, 100, 0.6][i])).toEqual([null, null, null])
     // No shares when a value is missing or the total is zero.
     expect(traceShares(sum, (i) => [40, null, 30][i])).toEqual([null, null, null])
     expect(traceShares(sum, (i) => [0, 10, -10][i])).toEqual([null, null, null])

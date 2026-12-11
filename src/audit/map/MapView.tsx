@@ -102,7 +102,7 @@ export function serializeMap(svg: SVGSVGElement, map: ModelMap, background: stri
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`
 }
 
-async function svgToPng(text: string, width: number, height: number): Promise<Blob> {
+export async function svgToPng(text: string, width: number, height: number): Promise<Blob> {
   // Two pixels per unit for a sharp picture, within what canvases allow.
   const scale = Math.max(0.25, Math.min(2, 12_000 / Math.max(width, height)))
   const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }))
@@ -286,7 +286,7 @@ export function MapView() {
             aria-label="Model map"
           >
             <defs>
-              <marker id="mm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker id="mm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                 <path className="mm-arrowhead" d="M0,0 L10,5 L0,10 z" />
               </marker>
             </defs>

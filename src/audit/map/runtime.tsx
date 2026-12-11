@@ -13,7 +13,7 @@ import type { GraphCell, GraphRange } from '../graph'
 import { activeCell, notify, selectRanges, valueOf, workbookOf } from '../sheet'
 import { connectAuditEngine } from '../worker'
 import { type MapNode, type ModelMap, DEFAULT_MAX_PER_SHEET } from './model'
-import { MapView } from './MapView'
+import { MapView, serializeMap, svgToPng } from './MapView'
 import { REPORT_STYLES, REPORT_WIDTHS, rangeAddress, type ReportValue, traceReportCells } from './report'
 import { type ChainKind, TRACE_DEFAULTS, traceShares } from './trace-tree'
 import './map.css'
@@ -259,6 +259,15 @@ export class MapController {
       this.select(node)
     },
     setPerSheet: (n: number) => this.setPerSheet(n),
+    /** What Export SVG / Export PNG would save, without saving it. */
+    exportPreview: async () => {
+      const svg = document.querySelector<SVGSVGElement>('svg.mm-svg')
+      const map = this.state.map
+      if (!svg || !map) throw new Error('Open the model map first.')
+      const text = serializeMap(svg, map, getComputedStyle(svg.parentElement!).backgroundColor)
+      const png = await svgToPng(text, map.width, map.height)
+      return { svgBytes: text.length, svgStart: text.slice(0, 200), unresolved: /var\(|color\(/.test(text), pngBytes: png.size, width: map.width, height: map.height }
+    },
     traceNumber: (ref?: { sheetId: string; row: number; column: number }) => this.traceNumber(ref),
   }
 }

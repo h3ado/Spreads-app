@@ -41,7 +41,7 @@ const ROW_HEIGHT = 24
 export function buildDatedCashFlows() {
   const book = new WorkbookBuilder('Dated cash flows')
   const s = book.sheet('cash-flows', 'Cash flows')
-  const widths: Record<string, number> = { A: 30, B: 150, C: 130, D: 130, E: 110, F: 110, G: 130 }
+  const widths: Record<string, number> = { A: 30, B: 190, C: 130, D: 130, E: 130, F: 110, G: 130 }
   for (const [column, px] of Object.entries(widths)) s.width(column, px)
   s.title('A1', 'Dated cash flows')
   s.note('A2', 'Blue cells are inputs. Negative amounts go out (investments), positive ones come back. Insert rows inside the table to add flows.')

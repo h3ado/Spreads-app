@@ -4,7 +4,8 @@
  * furthest block it reads; outputs share the last column. Loops are broken where
  * Kahn's algorithm gets stuck, and edges that end up pointing left are marked
  * `back` so they can be drawn as arcs. Inside a lane and column, blocks are
- * stacked in sheet order (top to bottom, then left to right).
+ * stacked in sheet order (top to bottom, then left to right), wrapping into
+ * sub-columns after MAX_STACK so a crowded sheet grows sideways, not into a tower.
  *
  * Pure, and in place: sets rank, x, y, width and height on the nodes and `back` on the edges.
  */
@@ -18,6 +19,9 @@ export const LANE_LABEL = 150
 export const LANE_TOP = 30
 export const LANE_BOTTOM = 18
 export const MARGIN = 16
+/** Blocks stacked in one column of a lane before it wraps into another sub-column. */
+export const MAX_STACK = 6
+const SUB_GAP = 16
 
 export function layoutMap(nodes: MapNode[], edges: MapEdge[], sheets: Array<{ sheetId: string; name: string; blocks: number }>): { lanes: MapLane[]; width: number; height: number } {
   // Ranks: longest path from the inputs, with loops broken.
@@ -65,28 +69,40 @@ export function layoutMap(nodes: MapNode[], edges: MapEdge[], sheets: Array<{ sh
   for (const edge of edges) edge.back = nodes[edge.to].rank <= nodes[edge.from].rank
   const columns = Math.max(1, ...nodes.map((node) => node.rank + 1))
 
-  // Lanes: stack each column's blocks in sheet order.
-  const lanes: MapLane[] = []
-  let y = MARGIN
-  for (const sheet of sheets) {
-    const own = nodes.filter((node) => node.sheetId === sheet.sheetId)
+  // Lanes: stack each column's blocks in sheet order; a tall stack wraps into side-by-side sub-columns.
+  const perLane = sheets.map((sheet) => {
     const stacks = new Map<number, MapNode[]>()
-    for (const node of own) (stacks.get(node.rank) ?? stacks.set(node.rank, []).get(node.rank)!).push(node)
-    let tallest = 1
+    for (const node of nodes) if (node.sheetId === sheet.sheetId) (stacks.get(node.rank) ?? stacks.set(node.rank, []).get(node.rank)!).push(node)
     for (const stack of stacks.values()) {
       // Folded nodes ("12 more …") go last in their column.
       stack.sort((a, b) => (a.folded ? 1 : 0) - (b.folded ? 1 : 0) || a.ranges[0].startRow - b.ranges[0].startRow || a.ranges[0].startColumn - b.ranges[0].startColumn)
+    }
+    return stacks
+  })
+  const subColumns = Array.from({ length: columns }, (_, rank) => Math.max(1, ...perLane.map((stacks) => Math.ceil((stacks.get(rank)?.length ?? 0) / MAX_STACK))))
+  const columnX: number[] = []
+  let x = MARGIN + LANE_LABEL
+  for (let rank = 0; rank < columns; rank++) {
+    columnX.push(x)
+    x += subColumns[rank] * (NODE_WIDTH + SUB_GAP) - SUB_GAP + COLUMN_GAP
+  }
+  const lanes: MapLane[] = []
+  let y = MARGIN
+  sheets.forEach((sheet, laneIndex) => {
+    let tallest = 1
+    for (const [rank, stack] of perLane[laneIndex]) {
+      const wrap = Math.ceil(stack.length / subColumns[rank])
       stack.forEach((node, i) => {
         node.width = NODE_WIDTH
         node.height = NODE_HEIGHT
-        node.x = MARGIN + LANE_LABEL + node.rank * (NODE_WIDTH + COLUMN_GAP)
-        node.y = y + LANE_TOP + i * (NODE_HEIGHT + ROW_GAP)
+        node.x = columnX[rank] + Math.floor(i / wrap) * (NODE_WIDTH + SUB_GAP)
+        node.y = y + LANE_TOP + (i % wrap) * (NODE_HEIGHT + ROW_GAP)
       })
-      tallest = Math.max(tallest, stack.length)
+      tallest = Math.max(tallest, wrap)
     }
     const height = LANE_TOP + tallest * (NODE_HEIGHT + ROW_GAP) - ROW_GAP + LANE_BOTTOM
     lanes.push({ sheetId: sheet.sheetId, name: sheet.name, y, height, blocks: sheet.blocks })
     y += height + 8
-  }
-  return { lanes, width: MARGIN * 2 + LANE_LABEL + columns * (NODE_WIDTH + COLUMN_GAP) - COLUMN_GAP, height: y - 8 + MARGIN }
+  })
+  return { lanes, width: x - COLUMN_GAP + MARGIN, height: y - 8 + MARGIN }
 }

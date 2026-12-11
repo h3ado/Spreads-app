@@ -23,7 +23,8 @@ function workbookOf(injector: Injector, unitId: string): Workbook | null {
 function textReader(worksheet: Worksheet): TextAt {
   return (row, column) => {
     const cell = worksheet.getCellRaw(row, column)
-    if (!hasValue(cell) || isFormula(cell)) return null
+    if (isFormula(cell)) return null
+    if (!hasValue(cell)) return undefined
     const v = cell!.v
     if (cell!.t === CELL_BOOLEAN) return v === 1 || v === true
     return typeof v === 'number' || typeof v === 'string' ? v : null
