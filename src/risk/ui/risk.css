@@ -134,3 +134,13 @@
   background: #2c53f1;
   transition: width 0.2s ease;
 }
+
+/* The Monte Carlo form can grow long; its buttons stay in view. */
+.rk-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(62vh, 640px);
+  padding-right: 4px;
+  overflow-y: auto;
+}

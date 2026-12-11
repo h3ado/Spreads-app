@@ -73,7 +73,7 @@ describe('sensitivity', () => {
     // The workbook is untouched and a report sheet was added with the tornado and spider charts.
     expect(rig.get('A1')).toBe(10)
     expect(result.report.charts.map((chart) => chart.type)).toEqual(['bar', 'line'])
-    expect(result.report.charts[0]).toMatchObject({ overlap: 100, reverseCategories: true })
+    expect(result.report.charts[0]).toMatchObject({ type: 'bar', overlap: 100 })
     const value = cellsOf(rig, result.sheetId)
     expect(value(5, 0)).toBe('Input')
     expect([value(7, 0), value(7, 4), value(7, 5), value(7, 6)]).toEqual(['A1', 33, 39, 6])

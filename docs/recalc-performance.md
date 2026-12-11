@@ -298,6 +298,8 @@ Headless (Node, this Mac), 10,000 trials:
 What is left is the interpreter itself: a trial that recalculates almost nothing costs about
 0.5 ms (loading the run, resetting the runtime), and the loan's IPMT rows cost about 15 µs each.
 Going faster would need evaluating several trials per pass (vectorised values through the
-engine), which Univer's engine cannot do without a fork. Browser numbers (formula worker,
-trials sent in ~60 ms chunks over the RPC channel) are in the risk analysis notes of the
-merge that added it.
+engine), which Univer's engine cannot do without a fork.
+
+Browser (dev build, formula worker, trials sent in ~60 ms chunks over the RPC channel; the
+pane was in a background tab for the loan run), 10,000 trials, pruned: DCF 1,600–1,700
+trials/s (about 6 s, with or without a RISK.* cell), loan 208 trials/s (48 s).

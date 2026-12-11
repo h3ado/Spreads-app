@@ -235,108 +235,110 @@ function MonteCarlo({ controller, context }: { controller: WhatIfController; con
 
   return (
     <DialogForm label="Monte Carlo simulation" onSubmit={() => void run()} onCancel={close}>
-      <fieldset className="wi-fieldset">
-        <legend>Uncertain inputs</legend>
-        {inputs.length === 0 && <div className="wi-note">No inputs yet. Pick cells below and choose Add.</div>}
-        {inputs.map((input) => (
-          <div className="rk-input" key={input.id}>
-            <div className="rk-input__head">
-              <span className="rk-label" title={labelOf(input.ref)}>{labelOf(input.ref)}</span>
-              <select
-                className="wi-select rk-kind"
-                aria-label={`${input.ref}: distribution`}
-                value={input.kind}
-                onChange={(event) => {
-                  const kind = event.target.value as DistributionKind
-                  const cell = parseCellRef(input.ref, sheets, sheetId)
-                  patchInput(input.id, { kind, params: defaultsFor(kind, cell ? numberAt(cell) : 0) })
-                }}
-              >
-                {(Object.keys(DISTRIBUTION_LABELS) as DistributionKind[]).map((kind) => <option key={kind} value={kind}>{DISTRIBUTION_LABELS[kind]}</option>)}
-              </select>
-              <button type="button" className="rk-remove" aria-label={`Remove ${input.ref}`} title="Remove" onClick={() => {
-                setInputs((previous) => previous.filter((item) => item.id !== input.id))
-                setCorrelations((previous) => previous.filter((c) => c.a !== input.id && c.b !== input.id))
-              }}>×</button>
-            </div>
-            <div className="rk-params">
-              {PARAMS[input.kind].map(([key, label]) => (
-                <label key={key} className={input.kind === 'discrete' ? 'rk-param rk-param--wide' : 'rk-param'}>
-                  <span>{label}</span>
-                  <input className="wi-input" type="text" inputMode="decimal" value={input.params[key] ?? ''} onChange={(event) => patchInput(input.id, { params: { ...input.params, [key]: event.target.value } })} />
-                </label>
-              ))}
-              <label className="rk-param">
-                <span>Truncate ≥</span>
-                <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={input.lower} onChange={(event) => patchInput(input.id, { lower: event.target.value })} />
-              </label>
-              <label className="rk-param">
-                <span>≤</span>
-                <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={input.upper} onChange={(event) => patchInput(input.id, { upper: event.target.value })} />
-              </label>
-            </div>
-          </div>
-        ))}
-        <div className="rk-add">
-          <RefField label="Add input cells:" value={addInputs} onChange={setAddInputs} controller={controller} context={context} hint="Starts as Normal(value now, 10%)" />
-          <Button onClick={add}>Add</Button>
-        </div>
-        {riskCells.length > 0 && (
-          <div className="wi-note">
-            Also uncertain: {riskCells.length} cell{riskCells.length === 1 ? '' : 's'} with RISK.* functions ({riskCells.slice(0, 6).map((cell) => cellName(cell)).join(', ')}{riskCells.length > 6 ? ', …' : ''}).
-          </div>
-        )}
-      </fieldset>
-
-      {inputs.length > 1 && (
+      <div className="rk-scroll">
         <fieldset className="wi-fieldset">
-          <legend>Correlations (optional)</legend>
-          {correlations.map((c, i) => (
-            <div className="rk-row" key={i}>
-              {(['a', 'b'] as const).map((side) => (
-                <select key={side} className="wi-select" aria-label={`Correlation ${i + 1}, input ${side === 'a' ? 1 : 2}`} value={c[side]} onChange={(event) => setCorrelations((previous) => previous.map((item, k) => (k === i ? { ...item, [side]: event.target.value } : item)))}>
-                  <option value="">Choose…</option>
-                  {inputs.map((input) => <option key={input.id} value={input.id}>{labelOf(input.ref)}</option>)}
+          <legend>Uncertain inputs</legend>
+          {inputs.length === 0 && <div className="wi-note">No inputs yet. Pick cells below and choose Add.</div>}
+          {inputs.map((input) => (
+            <div className="rk-input" key={input.id}>
+              <div className="rk-input__head">
+                <span className="rk-label" title={labelOf(input.ref)}>{labelOf(input.ref)}</span>
+                <select
+                  className="wi-select rk-kind"
+                  aria-label={`${input.ref}: distribution`}
+                  value={input.kind}
+                  onChange={(event) => {
+                    const kind = event.target.value as DistributionKind
+                    const cell = parseCellRef(input.ref, sheets, sheetId)
+                    patchInput(input.id, { kind, params: defaultsFor(kind, cell ? numberAt(cell) : 0) })
+                  }}
+                >
+                  {(Object.keys(DISTRIBUTION_LABELS) as DistributionKind[]).map((kind) => <option key={kind} value={kind}>{DISTRIBUTION_LABELS[kind]}</option>)}
                 </select>
-              ))}
-              <input className="wi-input rk-narrow" type="text" inputMode="decimal" aria-label={`Correlation ${i + 1}, coefficient`} value={c.r} onChange={(event) => setCorrelations((previous) => previous.map((item, k) => (k === i ? { ...item, r: event.target.value } : item)))} />
-              <button type="button" className="rk-remove" aria-label="Remove correlation" onClick={() => setCorrelations((previous) => previous.filter((_, k) => k !== i))}>×</button>
+                <button type="button" className="rk-remove" aria-label={`Remove ${input.ref}`} title="Remove" onClick={() => {
+                  setInputs((previous) => previous.filter((item) => item.id !== input.id))
+                  setCorrelations((previous) => previous.filter((c) => c.a !== input.id && c.b !== input.id))
+                }}>×</button>
+              </div>
+              <div className="rk-params">
+                {PARAMS[input.kind].map(([key, label]) => (
+                  <label key={key} className={input.kind === 'discrete' ? 'rk-param rk-param--wide' : 'rk-param'}>
+                    <span>{label}</span>
+                    <input className="wi-input" type="text" inputMode="decimal" value={input.params[key] ?? ''} onChange={(event) => patchInput(input.id, { params: { ...input.params, [key]: event.target.value } })} />
+                  </label>
+                ))}
+                <label className="rk-param">
+                  <span>Truncate ≥</span>
+                  <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={input.lower} onChange={(event) => patchInput(input.id, { lower: event.target.value })} />
+                </label>
+                <label className="rk-param">
+                  <span>≤</span>
+                  <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={input.upper} onChange={(event) => patchInput(input.id, { upper: event.target.value })} />
+                </label>
+              </div>
             </div>
           ))}
-          <Button onClick={() => setCorrelations((previous) => [...previous, { a: inputs[0].id, b: inputs[1].id, r: '0.5' }])}>Add correlation</Button>
-        </fieldset>
-      )}
-
-      <fieldset className="wi-fieldset">
-        <legend>Outputs</legend>
-        {outputs.map((output) => (
-          <div className="rk-row" key={output.id}>
-            <span className="rk-label" title={labelOf(output.ref)}>{labelOf(output.ref)}</span>
-            <label className="rk-param">
-              <span>Threshold</span>
-              <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={output.threshold} onChange={(event) => setOutputs((previous) => previous.map((item) => (item.id === output.id ? { ...item, threshold: event.target.value } : item)))} />
-            </label>
-            <button type="button" className="rk-remove" aria-label={`Remove ${output.ref}`} onClick={() => setOutputs((previous) => previous.filter((item) => item.id !== output.id))}>×</button>
+          <div className="rk-add">
+            <RefField label="Add input cells:" value={addInputs} onChange={setAddInputs} controller={controller} context={context} hint="Starts as Normal(value now, 10%)" />
+            <Button onClick={add}>Add</Button>
           </div>
-        ))}
-        <div className="rk-add">
-          <RefField label="Add output cells:" value={addOutputs} onChange={setAddOutputs} controller={controller} context={context} />
-          <Button onClick={addOutput}>Add</Button>
-        </div>
-      </fieldset>
+          {riskCells.length > 0 && (
+            <div className="wi-note">
+              Also uncertain: {riskCells.length} cell{riskCells.length === 1 ? '' : 's'} with RISK.* functions ({riskCells.slice(0, 6).map((cell) => cellName(cell)).join(', ')}{riskCells.length > 6 ? ', …' : ''}).
+            </div>
+          )}
+        </fieldset>
 
-      <div className="rk-row">
-        <Field label="Trials:">
-          {(id) => <input id={id} className="wi-input rk-narrow" type="number" min="1" step="1" value={trials} onChange={(event) => setTrials(event.target.value)} />}
-        </Field>
-        <Field label="Seed:" hint="Blank: a new seed each run">
-          {(id) => <input id={id} className="wi-input rk-narrow" type="number" min="0" step="1" value={seed} onChange={(event) => setSeed(event.target.value)} />}
-        </Field>
+        {inputs.length > 1 && (
+          <fieldset className="wi-fieldset">
+            <legend>Correlations (optional)</legend>
+            {correlations.map((c, i) => (
+              <div className="rk-row" key={i}>
+                {(['a', 'b'] as const).map((side) => (
+                  <select key={side} className="wi-select" aria-label={`Correlation ${i + 1}, input ${side === 'a' ? 1 : 2}`} value={c[side]} onChange={(event) => setCorrelations((previous) => previous.map((item, k) => (k === i ? { ...item, [side]: event.target.value } : item)))}>
+                    <option value="">Choose…</option>
+                    {inputs.map((input) => <option key={input.id} value={input.id}>{labelOf(input.ref)}</option>)}
+                  </select>
+                ))}
+                <input className="wi-input rk-narrow" type="text" inputMode="decimal" aria-label={`Correlation ${i + 1}, coefficient`} value={c.r} onChange={(event) => setCorrelations((previous) => previous.map((item, k) => (k === i ? { ...item, r: event.target.value } : item)))} />
+                <button type="button" className="rk-remove" aria-label="Remove correlation" onClick={() => setCorrelations((previous) => previous.filter((_, k) => k !== i))}>×</button>
+              </div>
+            ))}
+            <Button onClick={() => setCorrelations((previous) => [...previous, { a: inputs[0].id, b: inputs[1].id, r: '0.5' }])}>Add correlation</Button>
+          </fieldset>
+        )}
+
+        <fieldset className="wi-fieldset">
+          <legend>Outputs</legend>
+          {outputs.map((output) => (
+            <div className="rk-row" key={output.id}>
+              <span className="rk-label" title={labelOf(output.ref)}>{labelOf(output.ref)}</span>
+              <label className="rk-param">
+                <span>Threshold</span>
+                <input className="wi-input" type="text" inputMode="decimal" placeholder="none" value={output.threshold} onChange={(event) => setOutputs((previous) => previous.map((item) => (item.id === output.id ? { ...item, threshold: event.target.value } : item)))} />
+              </label>
+              <button type="button" className="rk-remove" aria-label={`Remove ${output.ref}`} onClick={() => setOutputs((previous) => previous.filter((item) => item.id !== output.id))}>×</button>
+            </div>
+          ))}
+          <div className="rk-add">
+            <RefField label="Add output cells:" value={addOutputs} onChange={setAddOutputs} controller={controller} context={context} />
+            <Button onClick={addOutput}>Add</Button>
+          </div>
+        </fieldset>
+
+        <div className="rk-row">
+          <Field label="Trials:">
+            {(id) => <input id={id} className="wi-input rk-narrow" type="number" min="1" step="1" value={trials} onChange={(event) => setTrials(event.target.value)} />}
+          </Field>
+          <Field label="Seed:" hint="Blank: a new seed each run">
+            {(id) => <input id={id} className="wi-input rk-narrow" type="number" min="0" step="1" value={seed} onChange={(event) => setSeed(event.target.value)} />}
+          </Field>
+        </div>
+        <label className="wi-check">
+          <input type="checkbox" checked={raw} onChange={(event) => setRaw(event.target.checked)} />
+          Also write every trial to a sheet (at most 100,000 rows)
+        </label>
       </div>
-      <label className="wi-check">
-        <input type="checkbox" checked={raw} onChange={(event) => setRaw(event.target.checked)} />
-        Also write every trial to a sheet (at most 100,000 rows)
-      </label>
       <ErrorText>{error}</ErrorText>
       <Buttons>
         <Button primary submit>Run</Button>

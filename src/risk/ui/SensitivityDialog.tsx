@@ -88,7 +88,7 @@ function Sensitivity({ controller, context }: { controller: WhatIfController; co
         <div className="rk-table-wrap">
           <table className="rk-table">
             <thead>
-              <tr><th>Input</th><th>Now</th><th>Range</th><th>Low</th><th>High</th></tr>
+              <tr><th>Input</th><th>Now</th><th>Range</th><th>±% or low</th><th>High</th></tr>
             </thead>
             <tbody>
               {shown.map((cell) => {
@@ -108,10 +108,8 @@ function Sensitivity({ controller, context }: { controller: WhatIfController; co
                     </td>
                     {s.mode === 'percent' ? (
                       <>
-                        <td colSpan={2}>
-                          <input className="wi-input rk-narrow" type="number" min="0" step="any" aria-label={`${label}: percent`} placeholder={percent} value={s.percent} onChange={(event) => update(cell, { percent: event.target.value })} />
-                          <span className="rk-muted">{typeof base === 'number' && pct > 0 ? ` ${formatNumber(base * (1 - pct))} … ${formatNumber(base * (1 + pct))}` : ''}</span>
-                        </td>
+                        <td><input className="wi-input rk-narrow" type="number" min="0" step="any" aria-label={`${label}: percent`} placeholder={percent} value={s.percent} onChange={(event) => update(cell, { percent: event.target.value })} /></td>
+                        <td className="rk-muted">{typeof base === 'number' && pct > 0 ? `${formatNumber(base * (1 - pct))} … ${formatNumber(base * (1 + pct))}` : ''}</td>
                       </>
                     ) : (
                       <>

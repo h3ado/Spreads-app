@@ -26,7 +26,10 @@ export interface ReportChart {
   /** Bars: Excel's gap width and overlap (a tornado overlaps its two series fully). */
   gapWidth?: number
   overlap?: number
-  /** First category at the top of a bar chart (Excel draws it at the bottom otherwise). */
+  /**
+   * Reverse the category axis. Not used for bars: this app's bar charts already list the first
+   * category at the top (src/charts/options/common.ts), which is the order the tables are in.
+   */
   reverseCategories?: boolean
   legend?: boolean
   /** Number format of the value axis. */
@@ -117,7 +120,6 @@ export function tornadoReport({ outputLabel, outputFormat, base, rows, spider }:
       yTitle: `Change in ${outputLabel} from the base value${typeof base === 'number' ? ` (${Number(base.toPrecision(6))})` : ''}`,
       gapWidth: 40,
       overlap: 100,
-      reverseCategories: true,
       legend: true,
       valueFormat: outputFormat ?? null,
     })
@@ -140,8 +142,8 @@ export function tornadoReport({ outputLabel, outputFormat, base, rows, spider }:
       title: `Spider: ${outputLabel}`,
       range: { startRow: r0 + 1, endRow: end, startColumn: 0, endColumn: spider.inputs.length },
       anchor: { row: end + 2, column: 0 },
-      width: 560,
-      height: 320,
+      width: 680,
+      height: 340,
       xTitle: 'Change in input',
       yTitle: outputLabel,
       legend: true,
@@ -238,7 +240,7 @@ export function simulationReport(input: SimulationReportInput): Report {
   row += 2
 
   // One block per output: histogram table, cumulative table, and their two charts to the right.
-  const chartColumn = 6
+  const chartColumn = 5
   input.outputs.forEach((output) => {
     const sorted = output.summary.sorted
     const bins: Bin[] = histogram(sorted)
@@ -301,7 +303,7 @@ export function simulationReport(input: SimulationReportInput): Report {
     // Leave room for both charts before the next block.
     row = Math.max(row, blockTop + 27) + 1
   })
-  return { name: 'Monte Carlo', grid, charts, widths: [220, ...input.outputs.map(() => 120), 30, 30, 30, 30] }
+  return { name: 'Monte Carlo', grid, charts, widths: [220, ...Array.from({ length: Math.max(3, input.outputs.length) }, () => 130)] }
 }
 
 /** The raw-trials sheet: one row per trial, inputs then outputs. */
@@ -343,7 +345,6 @@ export function scenarioChartBlock(top: number, scenarios: string[], results: Ar
       width: 520,
       height: Math.max(260, 100 + scenarios.length * results.length * 22),
       legend: true,
-      reverseCategories: true,
       valueFormat: results[0]?.format ?? null,
     },
   }
