@@ -31,6 +31,7 @@ import { exportTheme, readTheme } from './theme'
 import { exportCellStyles, importCellStyles } from './cell-styles'
 import { exportCustomViews, importCustomViews } from './custom-views'
 import { exportScripts, importScripts } from './scripts'
+import { exportConnections, importConnections } from './connections'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -101,6 +102,7 @@ const importSteps: ImportStep[] = [
   importCellStyles,
   importCustomViews,
   importScripts,
+  importConnections,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -121,6 +123,7 @@ const exportSteps: ExportStep[] = [
   exportSparklines,
   exportSolver,
   exportCustomViews,
+  exportConnections,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]

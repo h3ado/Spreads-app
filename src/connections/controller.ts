@@ -113,6 +113,15 @@ export class ConnectionsController {
     return unitId ? this.store.connection(unitId, id) : null
   }
 
+  /** Sheets of the active workbook, for the destination picker. */
+  sheets(): Array<{ id: string; name: string }> {
+    return (this.engine.univerAPI.getActiveWorkbook()?.getSheets() ?? []).map((sheet) => ({ id: sheet.getSheetId(), name: sheet.getSheetName() }))
+  }
+
+  sheetName(sheetId: string): string | null {
+    return this.sheets().find((sheet) => sheet.id === sheetId)?.name ?? null
+  }
+
   isRunning(id: string): boolean {
     return this.running.has(id)
   }

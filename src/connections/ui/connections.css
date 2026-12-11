@@ -1,0 +1,43 @@
+/* Data connections side panel. Colours come from the app's --sa-* variables (light and dark). */
+.conn-panel { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--sa-text); padding: 4px 2px; }
+.conn-panel button, .conn-panel select, .conn-panel input, .conn-panel textarea { font: inherit; color: var(--sa-text); background: var(--sa-input-bg); border: 1px solid var(--sa-border); border-radius: 4px; }
+.conn-panel button { padding: 3px 10px; cursor: pointer; background: var(--sa-bg); }
+.conn-panel button:hover:not(:disabled) { background: var(--sa-hover); }
+.conn-panel button:disabled { opacity: 0.6; cursor: default; }
+.conn-panel select, .conn-panel input { padding: 2px 4px; }
+.conn-panel textarea { padding: 4px; resize: vertical; }
+.conn-panel .conn-primary { background: var(--sa-accent); color: var(--sa-accent-text); border-color: var(--sa-accent); }
+.conn-panel .conn-primary:hover { background: var(--sa-accent); filter: brightness(1.08); }
+.conn-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.conn-spacer { flex: 1; }
+.conn-empty { color: var(--sa-muted); margin: 4px 0; }
+.conn-consent { border: 1px solid var(--sa-warn); border-radius: 6px; padding: 6px 8px; background: var(--sa-surface); }
+.conn-consent p { margin: 0 0 6px; }
+.conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: calc(100vh - 260px); }
+.conn-item { border: 1px solid var(--sa-border); border-radius: 6px; padding: 6px 8px; background: var(--sa-bg); }
+.conn-item__head { display: flex; gap: 8px; align-items: baseline; }
+.conn-item__name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-item__kind { color: var(--sa-muted); font-size: 12px; }
+.conn-item__meta { color: var(--sa-muted); font-size: 12px; margin-top: 2px; }
+.conn-item__error { color: var(--sa-danger); font-size: 12px; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.conn-item__actions { display: flex; gap: 6px; margin-top: 6px; }
+.conn-editor { display: flex; flex-direction: column; gap: 8px; }
+.conn-editor h3 { margin: 0; font-size: 14px; }
+.conn-field { display: flex; flex-direction: column; gap: 3px; }
+.conn-field > span { color: var(--sa-muted); font-size: 12px; }
+.conn-field small { color: var(--sa-muted); font-size: 11px; }
+.conn-field--inline { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; }
+.conn-field--inline label { display: inline-flex; align-items: center; gap: 4px; }
+.conn-group { border: 1px solid var(--sa-border); border-radius: 6px; padding: 4px 8px 8px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.conn-group legend { color: var(--sa-muted); font-size: 12px; padding: 0 4px; }
+.conn-choice { display: flex; align-items: center; gap: 6px; }
+.conn-indent { margin-left: 22px; }
+.conn-cell { width: 70px; }
+.conn-sql { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.conn-preview { display: flex; flex-direction: column; gap: 4px; }
+.conn-preview__scroll { overflow: auto; max-height: 320px; border: 1px solid var(--sa-border); border-radius: 4px; }
+.conn-preview table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.conn-preview th, .conn-preview td { border-bottom: 1px solid var(--sa-border); border-right: 1px solid var(--sa-border); padding: 2px 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.conn-preview th { position: sticky; top: 0; background: var(--sa-surface); vertical-align: top; }
+.conn-preview__name { font-weight: 600; margin-bottom: 2px; }
+.conn-preview .conn-num { text-align: right; }
