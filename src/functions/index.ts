@@ -18,6 +18,7 @@ import { Power } from './power'
 import { installFormulaRewrites } from './rewrite-install'
 import { installRecalcPerf } from './perf'
 import { ValueToText } from './valuetotext'
+import { Xirr, Xnpv } from './xirr'
 import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
 import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
@@ -92,6 +93,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [Scan, 'SCAN'],
   [TDist, 'T.DIST'],
   [ValueToText, 'VALUETOTEXT'],
+  [Xirr, 'XIRR'],
+  [Xnpv, 'XNPV'],
   [YearFrac, 'YEARFRAC'],
   // Faster SUMIFS/COUNTIFS/…/XLOOKUP/MATCH/VLOOKUP over large ranges, same results (src/functions/fast).
   ...fastFunctions,

@@ -5,6 +5,7 @@
  */
 import type { IWorkbookData } from '@univerjs/presets'
 import type { TemplateInfo } from './builder'
+import { buildDatedCashFlows, datedCashFlowsInfo } from './dated-cash-flows'
 import { buildDcf, dcfInfo } from './dcf'
 import { buildLbo, lboInfo } from './lbo'
 import { buildLoan, loanInfo } from './loan'
@@ -21,6 +22,7 @@ export const FINANCE_TEMPLATES: FinanceTemplate[] = [
   { ...lboInfo, build: buildLbo },
   { ...threeStatementInfo, build: buildThreeStatement },
   { ...loanInfo, build: buildLoan },
+  { ...datedCashFlowsInfo, build: buildDatedCashFlows },
 ]
 
 export function templateById(id: string): FinanceTemplate | undefined {
