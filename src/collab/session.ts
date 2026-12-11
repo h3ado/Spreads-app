@@ -47,6 +47,16 @@ function clientId(): string {
   return id
 }
 
+/**
+ * The user id Univer sees for an app account. Univer's open-source permission service
+ * (AuthzIoLocalService) only grants editing rights to user ids that start with "Owner";
+ * a plain account id made every workbook refuse new sheets and other protected edits.
+ * Viewers are kept read-only by this module (applyRole and the command guard), not by Univer.
+ */
+export function univerUserId(accountId: string): string {
+  return `Owner_${accountId}`
+}
+
 export class CollabController {
   state: CollabState = { user: null, available: false, doc: null, status: null, peers: [], members: [], notifications: [], notice: null, dialog: null, pending: null }
   private readonly listeners = new Set<() => void>()
@@ -158,7 +168,7 @@ export class CollabController {
 
   private applyUser(user: PublicUser): void {
     const users = this.injector.get(UserManagerService)
-    users.setCurrentUser({ userID: user.id, name: user.name, avatar: '' })
+    users.setCurrentUser({ userID: univerUserId(user.id), name: user.name, avatar: '' })
   }
 
   /** Runs `next` now if signed in, or after the sign-in dialog. */
@@ -191,6 +201,8 @@ export class CollabController {
     this.leave()
     await collabApi.logout().catch(() => {})
     this.set({ user: null })
+    // Back to a plain local owner, as Univer sets one up at start.
+    this.injector.get(UserManagerService).setCurrentUser({ userID: univerUserId('local'), name: 'Owner', avatar: '' })
   }
 
   async setColor(color: string): Promise<void> {
@@ -261,7 +273,7 @@ export class CollabController {
       },
       peers: (peers, members) => {
         const users = this.injector.get(UserManagerService)
-        for (const member of members) users.addUser({ userID: member.id, name: member.name, avatar: '' })
+        for (const member of members) users.addUser({ userID: univerUserId(member.id), name: member.name, avatar: '' })
         this.set({ peers: peers.filter((peer) => peer.sessionId !== this.sessionId), members })
         this.presenceListeners.forEach((l) => l())
       },
