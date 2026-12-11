@@ -82,7 +82,8 @@ export class AssistantController {
         },
       })
     }
-    setTimeout(() => this.focusInput?.(), 50)
+    // The build form focuses its own box.
+    if (!this.buildForm) setTimeout(() => this.focusInput?.(), 50)
   }
 
   /** Opens the panel again after another feature's panel took the sidebar (Univer shows one at a time). */
