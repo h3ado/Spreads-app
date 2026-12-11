@@ -54,9 +54,11 @@
   --dk-surface-eef1f8: #1e2a48;
   --dk-surface-eef2ff: #1c274a;
   --dk-surface-eef4fd: #1c2e4a;
+  --dk-surface-eef4ff: #1c2c4a;
   --dk-surface-f0f0f0: #2f2f2f;
   --dk-surface-f0f2f5: #282b31;
   --dk-surface-f0f3ff: #1c254a;
+  --dk-surface-f0f6ff: #1c2e4a;
   --dk-surface-f1f3f6: #272a30;
   --dk-surface-f1f3f7: #252931;
   --dk-surface-f2f6fc: #1c2e4a;
@@ -90,6 +92,7 @@
   --dk-surface-fff8c5: #4a441c;
   --dk-surface-fff8e1: #4a3f1c;
   --dk-surface-fffaf2: #4a381c;
+  --dk-surface-ffffff: #1f1f1f;
   --dk-text-000: #ebebeb;
   --dk-text-0969da: #68a8f3;
   --dk-text-0a3069: #6aa0f1;

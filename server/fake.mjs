@@ -16,6 +16,8 @@
  *   usage?: Record<string, unknown>, chunk?: number }} Script
  */
 
+import { actionReply } from './fake-actions.mjs'
+
 let counter = 0
 
 /** Splits text into stream-sized pieces. @param {string} text @param {number} size */
@@ -78,7 +80,7 @@ function textOf(content) {
 
 /**
  * Picks the scripted reply for a request.
- * @param {{ messages: Array<{ role: string, content: unknown }>, tools?: unknown[] }} params
+ * @param {{ messages: Array<{ role: string, content: unknown }>, tools?: unknown[], system?: unknown }} params
  * @returns {Script & { delayMs: number }}
  */
 export function fakeReply(params) {
@@ -98,6 +100,10 @@ export function fakeReply(params) {
     // =AI() requests: a short single answer, numeric when the prompt asks for a number.
     return { content: [{ type: 'text', text: /number|count|score/.test(prompt) ? '42' : 'positive' }], stop_reason: 'end_turn', usage, delayMs: 5 }
   }
+
+  // Guided actions (build a model, explain, fix an error, formula from a description) have their own scripts.
+  const action = actionReply(/** @type {any} */ (params))
+  if (action) return { .../** @type {Script} */ (action), usage, delayMs }
 
   if (results.length) {
     const rejected = results.some((r) => r.is_error || JSON.stringify(r.content).includes('"rejected"'))

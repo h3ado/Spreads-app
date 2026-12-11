@@ -79,15 +79,34 @@ function withConversationBreakpoint(messages: Anthropic.Beta.BetaMessageParam[])
 
 const SYSTEM: Anthropic.Beta.BetaTextBlockParam[] = [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }]
 
-export function buildRequest(messages: Anthropic.Beta.BetaMessageParam[], effort: Effort): AiRequestBody {
+/** A guided action's fixed additions (src/ai/actions): more system text and a smaller tool list. */
+export interface RequestMode {
+  system: string
+  tools: readonly Anthropic.Beta.BetaTool[]
+}
+
+const modeSystems = new Map<string, Anthropic.Beta.BetaTextBlockParam[]>()
+
+function systemFor(mode: RequestMode | null): Anthropic.Beta.BetaTextBlockParam[] {
+  if (!mode) return SYSTEM
+  let blocks = modeSystems.get(mode.system)
+  if (!blocks) {
+    // One cache breakpoint after both blocks: the base prompt and the action's text are one fixed prefix per action.
+    blocks = [{ type: 'text', text: SYSTEM_PROMPT }, { type: 'text', text: mode.system, cache_control: { type: 'ephemeral' } }]
+    modeSystems.set(mode.system, blocks)
+  }
+  return blocks
+}
+
+export function buildRequest(messages: Anthropic.Beta.BetaMessageParam[], effort: Effort, mode: RequestMode | null = null): AiRequestBody {
   return {
     max_tokens: MAX_TOKENS,
     // Opus 5.5 always thinks; "summarized" returns readable summaries for the collapsed thinking view.
     thinking: { type: 'adaptive', display: 'summarized' },
     // Opus 5.5 defaults to medium; set it explicitly so the selector is what runs.
     output_config: { effort },
-    system: SYSTEM,
-    tools: TOOLS as Anthropic.Beta.BetaTool[],
+    system: systemFor(mode),
+    tools: (mode?.tools ?? TOOLS) as Anthropic.Beta.BetaTool[],
     messages: withConversationBreakpoint(messages),
   }
 }

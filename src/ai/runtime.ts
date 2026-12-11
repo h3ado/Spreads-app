@@ -8,9 +8,13 @@ import { ICommandService } from '@univerjs/presets'
 import { formatRange } from './a1'
 import { setAssistant } from './current'
 import { appFeatures } from './glue'
-import { AssistantSession, type Decision, type Proposal } from './loop'
+import type { ActionId } from './actions'
+import { gatherErrorContext } from './actions/context'
+import { insertNoteSheet } from './actions/notes'
+import { AssistantSession, type Decision, type Proposal, type SendOptions } from './loop'
 import type { WorkbookContext } from './request'
 import type { SheetRange } from './tools/features'
+import type { ToolContext } from './tools/read'
 import { usedRange } from './tools/workbook'
 import { type AiStatus, type AiTransport, httpTransport } from './transport'
 import { AssistantPanel } from './ui/Panel'
@@ -21,6 +25,7 @@ const SIDEBAR_ID = 'ai-assistant-sidebar'
 export class AssistantController {
   readonly session: AssistantSession
   readonly transport: AiTransport
+  private readonly tools: () => ToolContext
   private sidebar: IDisposable | null = null
   private waiting = new Map<string, (decision: Decision) => void>()
   private previews = new Map<string, IDisposable[]>()
@@ -35,9 +40,10 @@ export class AssistantController {
     const injector = engine.univer.__getInjector()
     const features = appFeatures(api, injector.get(ICommandService), () => this.reopen())
     this.transport = httpTransport()
+    this.tools = () => ({ univerAPI: api, injector, features })
     this.session = new AssistantSession({
       transport: this.transport,
-      tools: () => ({ univerAPI: api, injector, features }),
+      tools: this.tools,
       context: () => this.context(),
       decide: (proposal) => this.awaitDecision(proposal),
     })
@@ -76,7 +82,8 @@ export class AssistantController {
         },
       })
     }
-    setTimeout(() => this.focusInput?.(), 50)
+    // The build form focuses its own box.
+    if (!this.buildForm) setTimeout(() => this.focusInput?.(), 50)
   }
 
   /** Opens the panel again after another feature's panel took the sidebar (Univer shows one at a time). */
@@ -94,6 +101,113 @@ export class AssistantController {
     const sidebar = this.sidebar
     this.sidebar = null
     sidebar?.dispose()
+  }
+
+  // ---------------------------------------------------------------- guided actions
+
+  /** What the tools act on: the live workbook, with the app's features. */
+  toolContext(): ToolContext {
+    return this.tools()
+  }
+
+  /** The active cell as `Sheet!A1`, or null without a workbook. */
+  activeCell(): string | null {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    const sheet = workbook?.getActiveSheet()
+    const range = workbook?.getActiveRange()
+    if (!sheet || !range) return null
+    const current = sheet.getSelection()?.getCurrentCell()
+    const row = current?.actualRow ?? range.getRange().startRow
+    const column = current?.actualColumn ?? range.getRange().startColumn
+    return formatRange({ sheet: sheet.getSheetName(), startRow: row, endRow: row, startColumn: column, endColumn: column })
+  }
+
+  /** The selection as `Sheet!A1:C9`, or null. */
+  activeRange(): string | null {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    const range = workbook?.getActiveRange()
+    if (!workbook || !range) return null
+    return formatRange({ sheet: workbook.getActiveSheet().getSheetName(), ...range.getRange() })
+  }
+
+  /** Whether a guided action can start now (not while Claude is answering). */
+  canStart(): boolean {
+    return !this.session.busy
+  }
+
+  private notify(text: string): void {
+    this.engine.univerAPI.showMessage({ content: text, type: 'warning' as never, duration: 5000 })
+  }
+
+  private start(action: ActionId, text: string, options: SendOptions = {}): void {
+    this.open()
+    if (this.session.busy) {
+      this.notify('Claude is still answering; press Stop or wait, then try again.')
+      return
+    }
+    for (const [id, resolve] of this.waiting) {
+      resolve({ approved: [] })
+      this.clearPreview(id)
+    }
+    this.waiting.clear()
+    void this.session.startAction(action, text, options)
+  }
+
+  // The panel's "Build a model" form, opened from the ribbon, the palette or the context menu.
+  private buildForm = false
+  private uiListeners = new Set<() => void>()
+  subscribeUi = (listener: () => void): (() => void) => {
+    this.uiListeners.add(listener)
+    return () => this.uiListeners.delete(listener)
+  }
+  getBuildForm = (): boolean => this.buildForm
+
+  setBuildForm(open: boolean): void {
+    this.buildForm = open
+    if (open) this.open()
+    this.uiListeners.forEach((listener) => listener())
+  }
+
+  /** "Build a model…": the user's description starts a build conversation. */
+  buildModel(description: string): void {
+    const text = description.trim()
+    if (!text) return
+    this.setBuildForm(false)
+    this.start('build-model', `Build this model: ${text}`, { display: `Build a model: ${text}` })
+  }
+
+  /** "Explain this workbook / range". */
+  explain(range: string | null = null): void {
+    this.start('explain', range ? `Explain how ${range} works: its inputs, calculations and outputs.` : 'Explain how this workbook works: its inputs, calculations and outputs.', { display: range ? `Explain ${range}` : 'Explain this workbook' })
+  }
+
+  /** "Fix this error with AI" on a cell (the active one by default): the context is gathered here first. */
+  async fixError(ref: string | null = this.activeCell()): Promise<void> {
+    if (!ref) return
+    let context: Awaited<ReturnType<typeof gatherErrorContext>>
+    try {
+      context = await gatherErrorContext(this.tools(), ref)
+    } catch (error) {
+      this.notify(error instanceof Error ? error.message : String(error))
+      return
+    }
+    const what = context.problem === 'circular' ? 'circular reference' : `${context.problem} error`
+    this.start('fix-error', `Fix the ${what} in ${context.cell}.`, { attachments: [context.block], display: `Fix the ${what} in ${context.cell}` })
+  }
+
+  /** "Insert as a note sheet" for an explanation; returns the new sheet's name. */
+  async insertNotes(markdown: string): Promise<string | null> {
+    try {
+      const name = await insertNoteSheet(this.tools(), markdown)
+      const workbook = this.engine.univerAPI.getActiveWorkbook()
+      const sheet = workbook?.getSheetByName(name)
+      if (workbook && sheet) workbook.setActiveSheet(sheet)
+      this.engine.univerAPI.showMessage({ content: `Added the sheet "${name}".`, type: 'success' as never, duration: 3000 })
+      return name
+    } catch (error) {
+      this.notify(error instanceof Error ? error.message : String(error))
+      return null
+    }
   }
 
   /** Another workbook was opened or a new one started: the conversation belonged to the old one. */

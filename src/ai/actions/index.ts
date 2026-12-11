@@ -1,0 +1,90 @@
+/**
+ * Guided actions: the assistant started for one job with a focused system addition
+ * (src/ai/prompts) and a constrained tool set. They run on the normal agent loop, so
+ * every write is still a proposal the user approves, applied as one undo step.
+ *
+ *  - build-model: plan, then build sheets (build_sheet) and check the result with the
+ *    finance model check;
+ *  - explain: read-only walkthrough from summarize_model;
+ *  - fix-error: one fix_formula proposal for a cell showing an error, with the
+ *    deterministic context gathered in code first (context.ts).
+ *
+ * "Formula from a description" is not a conversation: see formula.ts.
+ */
+import type { Change } from '../tools/write'
+import type { ToolContext } from '../tools/read'
+import type { ToolName } from '../tools/schemas'
+import { MODEL_RULE_INFO } from '../../audit/model-check'
+import { cellAddress, quoteSheet } from '../a1'
+import { runModelCheck } from '../tools/engine'
+import { activeWorkbook } from '../tools/workbook'
+import { BUILD_MODEL_PROMPT } from '../prompts/build-model'
+import { EXPLAIN_PROMPT } from '../prompts/explain'
+import { FIX_ERROR_PROMPT } from '../prompts/fix-error'
+
+export type ActionId = 'build-model' | 'explain' | 'fix-error'
+
+export interface AfterApplyReport {
+  /** Merged into the tool result Claude reads. */
+  result: Record<string, unknown>
+  /** One line for the panel. */
+  label: string
+  ok: boolean
+}
+
+export interface ActionSpec {
+  id: ActionId
+  title: string
+  /** Fixed system text added after the base prompt. */
+  prompt: string
+  tools: readonly ToolName[]
+  /** Runs after an approved proposal has been applied (and recalculated). */
+  afterApply?: (ctx: ToolContext, applied: Change[]) => Promise<AfterApplyReport | null>
+}
+
+const READ_ONLY: ToolName[] = ['describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'list_test_results', 'read_range', 'summarize_model', 'trace_dependents', 'trace_precedents']
+
+/** The model check over the sheets a proposal wrote to, as a short report. */
+export async function checkBuiltSheets(ctx: ToolContext, applied: Change[]): Promise<AfterApplyReport | null> {
+  const workbook = activeWorkbook(ctx.univerAPI)
+  const names = new Set(applied.map((c) => String(c.input.sheet ?? c.input.range ?? '').split('!')[0].replace(/^'|'$/g, '').toLowerCase()).filter(Boolean))
+  const sheets = workbook.getSheets().filter((s) => names.has(s.getSheetName().toLowerCase()))
+  if (!sheets.length) return null
+  const { findings, truncated } = await runModelCheck(ctx, sheets.map((s) => s.getSheetId()))
+  const nameOf = new Map(workbook.getSheets().map((s) => [s.getSheetId(), s.getSheetName()]))
+  const listed = findings.slice(0, 20).map((f) => ({
+    cell: `${quoteSheet(nameOf.get(f.sheetId) ?? f.sheetId)}!${cellAddress(f.row, f.column)}`,
+    rule: MODEL_RULE_INFO[f.rule].label,
+    severity: f.severity,
+    reason: f.reason,
+    ...(f.formula ? { formula: f.formula } : {}),
+  }))
+  const count = findings.length
+  return {
+    ok: count === 0,
+    label: count ? `Model check: ${count}${truncated ? '+' : ''} issue${count === 1 ? '' : 's'} (${[...new Set(listed.map((f) => f.rule.toLowerCase()))].slice(0, 3).join(', ')})` : 'Model check: no issues',
+    result: { model_check: { sheets: sheets.map((s) => s.getSheetName()), issues: count, findings: listed, ...(count > listed.length ? { more: count - listed.length } : {}) } },
+  }
+}
+
+export const ACTIONS: Record<ActionId, ActionSpec> = {
+  'build-model': {
+    id: 'build-model',
+    title: 'Build a model',
+    prompt: BUILD_MODEL_PROMPT,
+    tools: ['add_sheet', 'apply_cell_style', 'build_sheet', 'create_chart', 'define_name', 'describe_selection', 'format_range', 'freeze_panes', 'list_names', 'list_sheets', 'read_range', 'set_column_widths', 'summarize_model', 'write_range'],
+    afterApply: checkBuiltSheets,
+  },
+  explain: {
+    id: 'explain',
+    title: 'Explain',
+    prompt: EXPLAIN_PROMPT,
+    tools: READ_ONLY,
+  },
+  'fix-error': {
+    id: 'fix-error',
+    title: 'Fix an error',
+    prompt: FIX_ERROR_PROMPT,
+    tools: ['describe_selection', 'evaluate_formula', 'fix_formula', 'list_names', 'read_range', 'trace_precedents'],
+  },
+}

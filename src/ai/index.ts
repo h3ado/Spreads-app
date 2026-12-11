@@ -1,10 +1,36 @@
-import { IconManager, IMenuManagerService, IShortcutService, KeyCode, MenuItemType, MetaKeys } from '@univerjs/preset-sheets-core'
-import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
+import { IconManager, IMenuManagerService, IShortcutService, IUIPartsService, KeyCode, MenuItemType, MetaKeys, SheetsUIPart } from '@univerjs/preset-sheets-core'
+import type { FUniver, IDisposable, Injector, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IConfigService } from '@univerjs/presets'
 import { createElement } from 'react'
+import { Observable } from 'rxjs'
+import { circularCells } from '../audit/model-check'
+import { OPEN_FORMULA_BOX_EVENT } from './current'
 import { attachAiFormulaWorker, setLocalAiHost } from './formula'
 import { FormulaHost } from './formula-policy'
+import { readCell, spillsOf } from './tools/workbook'
+import { createFormulaAux } from './ui/FormulaAux'
 import './consent.css'
+
+const ERROR_VALUE = /^#(?:N\/A|NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|SPILL!|CALC!)$/i
+
+/** Whether the active cell shows an error or is part of a circular reference (for the context menu). */
+function activeCellHasError(univerAPI: FUniver, injector: Injector): boolean {
+  try {
+    const workbook = univerAPI.getActiveWorkbook()
+    const sheet = workbook?.getActiveSheet()
+    const range = workbook?.getActiveRange()?.getRange()
+    if (!workbook || !sheet || !range) return false
+    const current = sheet.getSelection()?.getCurrentCell()
+    const row = current?.actualRow ?? range.startRow
+    const column = current?.actualColumn ?? range.startColumn
+    const cell = readCell(sheet, row, column, spillsOf(univerAPI, sheet))
+    if (typeof cell.value === 'string' && ERROR_VALUE.test(cell.value.trim())) return true
+    if (!cell.formula) return false
+    return circularCells(injector, workbook.getId()).some((c) => c.sheetId === sheet.getSheetId() && c.row === row && c.column === column)
+  } catch {
+    return false
+  }
+}
 
 type Controller = import('./runtime').AssistantController
 
@@ -107,6 +133,73 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     priority: 1000,
     preconditions: () => true,
   }))
+  // ---- guided actions: ribbon dropdown (also listed in the command palette), cell context menu, fx ✨ box
+  const actions: Array<{ id: string; title: string; tooltip: string; run: (c: Controller) => unknown }> = [
+    { id: 'ai-assistant.build-model', title: 'Build a model…', tooltip: 'Describe a model; Claude plans it and proposes the whole build for your approval', run: (c) => c.setBuildForm(true) },
+    { id: 'ai-assistant.explain-workbook', title: 'Explain this workbook', tooltip: 'A walkthrough of the inputs, calculations and outputs', run: (c) => c.explain() },
+    { id: 'ai-assistant.explain-range', title: 'Explain this range', tooltip: 'Explain how the selected cells are calculated', run: (c) => c.explain(c.activeRange()) },
+    { id: 'ai-assistant.fix-error', title: 'Fix this error with AI', tooltip: 'Propose a fix for the error in the active cell, with a preview of the new values', run: (c) => c.fixError() },
+  ]
+  const commands = injector.get(ICommandService)
+  for (const action of actions) {
+    disposables.push(commands.registerCommand({
+      id: action.id,
+      type: CommandType.COMMAND,
+      handler: () => {
+        void load().then((c) => c && action.run(c))
+        return true
+      },
+    }))
+  }
+  const FORMULA_COMMAND = 'ai-assistant.formula-from-description'
+  disposables.push(commands.registerCommand({
+    id: FORMULA_COMMAND,
+    type: CommandType.COMMAND,
+    handler: () => {
+      window.dispatchEvent(new CustomEvent(OPEN_FORMULA_BOX_EVENT))
+      return true
+    },
+  }))
+  const item = (id: string, title: string, tooltip: string, order: number, extra: Record<string, unknown> = {}) => ({
+    [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title, tooltip, ...extra }) },
+  })
+  const entries = (order: number) => ({
+    ...item(actions[0].id, actions[0].title, actions[0].tooltip, order),
+    ...item(actions[1].id, actions[1].title, actions[1].tooltip, order + 1),
+    ...item(actions[2].id, actions[2].title, actions[2].tooltip, order + 2),
+    ...item(actions[3].id, 'Fix error in active cell', actions[3].tooltip, order + 3),
+    ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description (fx ✨ by the formula bar)', order + 4),
+  })
+  /** Shown only on a cell that shows an error or sits in a circular reference. */
+  const noError$ = new Observable<boolean>((subscriber) => {
+    subscriber.next(!activeCellHasError(univerAPI, injector))
+  })
+  injector.get(IMenuManagerService).mergeMenu({
+    'ribbon.start': {
+      'ribbon.start.assistant': {
+        'ai-assistant.actions': {
+          order: 1,
+          menuItemFactory: () => ({ id: 'ai-assistant.actions', type: MenuItemType.SUBITEMS, icon: ICON_KEY, title: 'AI actions', tooltip: 'Build a model, explain, fix an error, write a formula' }),
+          ...entries(0),
+        },
+      },
+    },
+    'contextMenu.mainArea': {
+      'contextMenu.others': {
+        ...item(actions[3].id, actions[3].title, actions[3].tooltip, 0, { hidden$: noError$, icon: ICON_KEY }),
+        'ai-assistant.context': {
+          order: 30,
+          menuItemFactory: () => ({ id: 'ai-assistant.context', type: MenuItemType.SUBITEMS, title: 'Ask AI', icon: ICON_KEY }),
+          ...item(actions[2].id, 'Explain this range', actions[2].tooltip, 0),
+          ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description', 1),
+          ...item(actions[0].id, actions[0].title, actions[0].tooltip, 2),
+        },
+      },
+    },
+  })
+  const FormulaAux = createFormulaAux(load)
+  disposables.push(injector.get(IUIPartsService).registerComponent(SheetsUIPart.FORMULA_AUX, () => FormulaAux))
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return
     event.preventDefault()

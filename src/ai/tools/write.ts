@@ -13,6 +13,11 @@ import type { CellPosition, SheetRange } from './features'
 import type { ToolContext } from './read'
 import type { WriteToolName } from './schemas'
 import { a1, activeWorkbook, type CellScalar, readCell, resolveRange, sheetByName, spillsOf, ToolError } from './workbook'
+import {
+  applyBuild, applyCellStyle, applyFix, applyFreezeChange, applyWidths, createBuildSheets, prepareBuild, prepareCellStyle, prepareFix,
+  prepareFreeze, prepareWidths, previewFix,
+} from './build'
+import { localRange } from './validate'
 
 type Input = Record<string, unknown>
 
@@ -42,6 +47,21 @@ export interface Change {
   targets: SheetRange[]
   /** Proposed cell text for the grid preview (writes only). */
   preview: Array<CellPosition & { text: string }>
+  /**
+   * Values the change would produce, worked out before approval without writing anything
+   * (fix_formula: the cell, its spill area and its dependents). Absent when not computed.
+   */
+  values?: ValuePreview[]
+  /** Why `values` could not be computed. */
+  valuesError?: string
+}
+
+/** One cell's value now and after the change, as text. */
+export interface ValuePreview {
+  address: string
+  before: string
+  after: string
+  kind: 'cell' | 'spill' | 'dependent' | 'cleared'
 }
 
 const show = (value: CellScalar | undefined): string => (value === null || value === undefined ? '' : typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value))
@@ -308,6 +328,25 @@ export function prepareChange(ctx: ToolContext, id: string, tool: WriteToolName,
     case 'define_name': return prepareName(ctx, id, input)
     case 'add_conditional_format': return prepareConditional(ctx, id, input)
     case 'sort_range': return prepareSort(ctx, id, input)
+    case 'build_sheet': return prepareBuild(ctx, id, input)
+    case 'set_column_widths': return prepareWidths(ctx, id, input)
+    case 'freeze_panes': return prepareFreeze(ctx, id, input)
+    case 'apply_cell_style': return prepareCellStyle(ctx, id, input)
+    case 'fix_formula': return prepareFix(ctx, id, input)
+  }
+}
+
+/**
+ * Work done after a change is prepared and before the user sees it that needs the
+ * engine (asynchronous): the before/after values of a fix. A failure leaves the change
+ * as it is, with the reason.
+ */
+export async function previewChange(ctx: ToolContext, change: Change): Promise<void> {
+  if (change.tool !== 'fix_formula') return
+  try {
+    change.values = await previewFix(ctx, change)
+  } catch (error) {
+    change.valuesError = error instanceof Error ? error.message : String(error)
   }
 }
 
@@ -464,6 +503,11 @@ function applyOne(ctx: ToolContext, change: Change): Promise<string | void> | st
         destination,
       })
     }
+    case 'build_sheet': return applyBuild(ctx, change)
+    case 'set_column_widths': return applyWidths(ctx, change)
+    case 'freeze_panes': return applyFreezeChange(ctx, change)
+    case 'apply_cell_style': return applyCellStyle(ctx, change)
+    case 'fix_formula': return applyFix(ctx, change)
   }
 }
 
@@ -492,6 +536,8 @@ export async function applyChanges(ctx: ToolContext, changes: Change[]): Promise
   const group = undo.beginUndoRedoGroup(workbook.getId(), `ai-proposal-${++proposalCount}`, 'append')
   const outcomes: ApplyOutcome[] = []
   try {
+    // Sheets a build creates exist before any cell is written, so formulas between them resolve.
+    createBuildSheets(ctx, changes)
     for (const change of changes) {
       try {
         const note = await applyOne(ctx, change)
@@ -515,6 +561,15 @@ export async function settle(api: FUniver, timeoutMs = 3000): Promise<void> {
 
 /** The values a write left behind (formulas recalculated), for Claude to check its work. */
 export function resultingValues(ctx: ToolContext, change: Change): Record<string, unknown> | null {
+  if (change.tool === 'build_sheet') return builtValues(ctx, change)
+  if (change.tool === 'fix_formula') {
+    try {
+      const { sheet, range } = resolveRange(ctx.univerAPI, String(change.input.cell))
+      return { values: [[cellAddress(range.startRow, range.startColumn), readCell(sheet, range.startRow, range.startColumn, spillsOf(ctx.univerAPI, sheet)).value]] }
+    } catch {
+      return null
+    }
+  }
   if (change.tool !== 'write_range' && change.tool !== 'sort_range') return null
   try {
     const { sheet, range } = resolveRange(ctx.univerAPI, String(change.input.range))
@@ -531,6 +586,34 @@ export function resultingValues(ctx: ToolContext, change: Change): Record<string
       }
     }
     return { values: cells, ...(truncated ? { truncated: true, note: 'Read the range for the rest.' } : {}) }
+  } catch {
+    return null
+  }
+}
+
+const ERROR_VALUE = /^#(?:N\/A|NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|SPILL!|CALC!|CYCLE!)/
+
+/** After a build: the values of its output sections, and every cell of the build that shows an error. */
+function builtValues(ctx: ToolContext, change: Change): Record<string, unknown> | null {
+  try {
+    const sheet = sheetByName(ctx.univerAPI, String(change.input.sheet))
+    const spills = spillsOf(ctx.univerAPI, sheet)
+    const outputs: Array<[string, CellScalar]> = []
+    const errors: Array<[string, CellScalar, string | null]> = []
+    for (const section of change.input.sections as Array<{ range: string; role: string; values: unknown[][] }>) {
+      const box = localRange(section.range)
+      if (!box) continue
+      const width = Math.max(...section.values.map((row) => row.length))
+      for (let r = 0; r < section.values.length; r++) {
+        for (let c = 0; c < width; c++) {
+          const cell = readCell(sheet, box.startRow + r, box.startColumn + c, spills)
+          const at = cellAddress(box.startRow + r, box.startColumn + c)
+          if (typeof cell.value === 'string' && ERROR_VALUE.test(cell.value) && errors.length < 50) errors.push([at, cell.value, cell.formula])
+          if (section.role === 'output' && cell.formula && outputs.length < MAX_RESULT_CELLS) outputs.push([at, cell.value])
+        }
+      }
+    }
+    return { sheet: sheet.getSheetName(), outputs, errors, ...(errors.length ? { note: 'Some cells of the build show errors; fix them.' } : {}) }
   } catch {
     return null
   }
