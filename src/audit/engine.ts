@@ -47,6 +47,9 @@ import {
 } from '@univerjs/engine-formula'
 import { type FormulaEntry, type GraphCell, type GraphRange, ReferenceGraph, type SpillEntry, type TraceResult } from './graph'
 import { circularCells, type ModelCheckRequest, type ModelCheckResult, readModelSheets, runModelCheck } from './model-check'
+import { buildModelMap, type ModelMap, type ModelMapOptions } from './map/model'
+import { readMapSheets, traceSource } from './map/read'
+import { buildTraceTree, type TraceOptions, type TraceTree } from './map/trace-tree'
 
 export interface TraceRequest {
   unitId: string
@@ -104,6 +107,10 @@ export interface AuditEngine {
   evaluate(request: EvaluateRequest): Promise<EvalValue[]>
   /** The finance model check over every formula in the graph (model-check.ts). */
   modelCheck(request: ModelCheckRequest): Promise<ModelCheckResult>
+  /** Blocks of inputs, calculations and outputs and the dependencies between them (map/model.ts). */
+  modelMap(request: { unitId: string } & ModelMapOptions): Promise<ModelMap>
+  /** Everything that feeds a cell, as a tree (map/trace-tree.ts). Values are filled in by the caller. */
+  traceTree(request: { unitId: string; cell: GraphCell } & TraceOptions): Promise<TraceTree>
 }
 
 interface AstNodeLike {
@@ -374,6 +381,20 @@ export function createAuditEngine(injector: Injector): AuditEngine {
       const sheets = readModelSheets(injector, request.unitId, graph.entries, request.sheetIds)
       const { findings, truncated } = runModelCheck(sheets, request.circular ?? circularCells(injector, request.unitId), request)
       return { findings, truncated, formulas: sheets.reduce((n, sheet) => n + sheet.formulas.length, 0), ms: performance.now() - started }
+    },
+    async modelMap({ unitId, ...options }) {
+      const started = performance.now()
+      const { graph, stats } = await graphOf(unitId)
+      const graphMs = performance.now() - started
+      const map = buildModelMap(graph, readMapSheets(injector, unitId), options)
+      map.stats.ms.graph = Math.round(graphMs * 10) / 10
+      map.stats.ms.graphBuild = Math.round(stats.buildMs * 10) / 10
+      map.stats.ms.total = Math.round((performance.now() - started) * 10) / 10
+      return map
+    },
+    async traceTree({ unitId, cell, ...options }) {
+      const { graph } = await graphOf(unitId)
+      return buildTraceTree(traceSource(injector, unitId, graph), cell, options)
     },
     evaluate: ({ unitId, cell, expressions }) => service._executionQueue.run(async () => {
       try {
