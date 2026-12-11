@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Injector, IWorkbookData } from '@univerjs/presets'
-import { createUniver, ICommandService, LocaleType, mergeLocales } from '@univerjs/presets'
+import { createUniver, ICommandService, IUniverInstanceService, LocaleType, mergeLocales } from '@univerjs/presets'
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
@@ -69,6 +69,7 @@ export class SimClient {
         const api = engine.univerAPI
         if (api.getWorkbook(id)) api.disposeUnit(id)
         api.createWorkbook(data)
+        engine.injector.get(IUniverInstanceService).focusUnit(id)
       },
     }, {
       onLocal: (muts) => {
