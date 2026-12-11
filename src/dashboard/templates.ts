@@ -42,8 +42,14 @@ function sheet(id: string, name: string, cells: Record<string, Cell>, widths: Re
     maxColumn = Math.max(maxColumn, column)
     const cell: ICellData = {}
     const value = typeof spec === 'object' ? spec : { v: spec }
-    if (value.f) cell.f = value.f
-    else if (typeof value.v === 'number') {
+    if (value.f) {
+      cell.f = value.f
+      // A cached result, so the file shows (and exports) numbers before the first calculation.
+      if (typeof value.v === 'number') {
+        cell.v = value.v
+        cell.t = 2
+      }
+    } else if (typeof value.v === 'number') {
       cell.v = value.v
       cell.t = 2
     } else if (value.v !== undefined) {
@@ -90,7 +96,6 @@ function floating(sheetId: string, id: string, componentKey: string, data: unkno
     allowTransform: true,
     anchorType: '0',
     transform: { ...box, angle: 0, flipX: false, flipY: false },
-    sheetTransform: { from, to },
     axisAlignSheetTransform: { from, to },
   }
 }
@@ -147,6 +152,9 @@ export function salesDashboard(): Partial<IWorkbookData> {
     A1: 'Date', B1: 'Month', C1: 'Region', D1: 'Product', E1: 'Units', F1: 'Revenue', G1: 'Shown',
   }
   let row = 2
+  const monthRevenue = MONTHS.map(() => 0)
+  const monthUnits = MONTHS.map(() => 0)
+  const regionRevenue = regions.map(() => 0)
   MONTHS.forEach((month, m) => {
     regions.forEach((region, r) => {
       products.forEach((product, p) => {
@@ -159,34 +167,39 @@ export function salesDashboard(): Partial<IWorkbookData> {
         data[`E${row}`] = units
         data[`F${row}`] = { v: units * price, s: money() }
         // 1 while the table's filter (the slicers) shows this row.
-        data[`G${row}`] = { f: `=SUBTOTAL(103,C${row})` }
+        data[`G${row}`] = { f: `=SUBTOTAL(103,C${row})`, v: 1 }
+        monthRevenue[m] += units * price
+        monthUnits[m] += units
+        regionRevenue[r] += units * price
         row++
       })
     })
   })
   const last = row - 1
   const dataWidths = { 0: 96, 5: 96 }
+  const revenue = monthRevenue.reduce((a, b) => a + b, 0)
+  const unitsTotal = monthUnits.reduce((a, b) => a + b, 0)
 
   const dash: Record<string, Cell> = {
     A1: { v: 'Sales Dashboard', s: TITLE },
     A2: { v: 'Click the slicers to filter; Ctrl/Cmd-click picks several. View › Dashboard Mode shows it without the grid.', s: SUB },
-    A4: { v: 'Revenue', s: KPI_LABEL }, A5: { f: `=SUBTOTAL(109,Data!F2:F${last})`, s: money(KPI_VALUE) },
-    B4: { v: 'Units', s: KPI_LABEL }, B5: { f: `=SUBTOTAL(109,Data!E2:E${last})`, s: money(KPI_VALUE) },
-    C4: { v: 'Orders', s: KPI_LABEL }, C5: { f: `=SUBTOTAL(103,Data!C2:C${last})`, s: KPI_VALUE },
-    D4: { v: 'Avg price', s: KPI_LABEL }, D5: { f: '=IFERROR(A5/B5,0)', s: { ...KPI_VALUE, n: { pattern: '#,##0.00' } } },
+    A4: { v: 'Revenue', s: KPI_LABEL }, A5: { f: `=SUBTOTAL(109,Data!F2:F${last})`, v: revenue, s: money(KPI_VALUE) },
+    B4: { v: 'Units', s: KPI_LABEL }, B5: { f: `=SUBTOTAL(109,Data!E2:E${last})`, v: unitsTotal, s: money(KPI_VALUE) },
+    C4: { v: 'Orders', s: KPI_LABEL }, C5: { f: `=SUBTOTAL(103,Data!C2:C${last})`, v: last - 1, s: KPI_VALUE },
+    D4: { v: 'Avg price', s: KPI_LABEL }, D5: { f: '=IFERROR(A5/B5,0)', v: revenue / unitsTotal, s: { ...KPI_VALUE, n: { pattern: '#,##0.00' } } },
     A8: { v: 'Month', s: HEAD }, B8: { v: 'Revenue', s: HEAD }, C8: { v: 'Units', s: HEAD },
     A16: { v: 'Region', s: HEAD }, B16: { v: 'Revenue', s: HEAD },
   }
   MONTHS.forEach((month, i) => {
     const r = 9 + i
     dash[`A${r}`] = month
-    dash[`B${r}`] = { f: `=SUMIFS(Data!$F$2:$F$${last},Data!$B$2:$B$${last},A${r},Data!$G$2:$G$${last},1)`, s: money() }
-    dash[`C${r}`] = { f: `=SUMIFS(Data!$E$2:$E$${last},Data!$B$2:$B$${last},A${r},Data!$G$2:$G$${last},1)`, s: money() }
+    dash[`B${r}`] = { f: `=SUMIFS(Data!$F$2:$F$${last},Data!$B$2:$B$${last},A${r},Data!$G$2:$G$${last},1)`, v: monthRevenue[i], s: money() }
+    dash[`C${r}`] = { f: `=SUMIFS(Data!$E$2:$E$${last},Data!$B$2:$B$${last},A${r},Data!$G$2:$G$${last},1)`, v: monthUnits[i], s: money() }
   })
   regions.forEach((region, i) => {
     const r = 17 + i
     dash[`A${r}`] = region
-    dash[`B${r}`] = { f: `=SUMIFS(Data!$F$2:$F$${last},Data!$C$2:$C$${last},A${r},Data!$G$2:$G$${last},1)`, s: money() }
+    dash[`B${r}`] = { f: `=SUMIFS(Data!$F$2:$F$${last},Data!$C$2:$C$${last},A${r},Data!$G$2:$G$${last},1)`, v: regionRevenue[i], s: money() }
   })
   const dashWidths = { 0: 110, 1: 110, 2: 110, 3: 110 }
 
@@ -222,6 +235,9 @@ export function budgetDashboard(): Partial<IWorkbookData> {
   const categories = ['Salaries', 'Travel', 'Software']
   const data: Record<string, Cell> = { A1: 'Department', B1: 'Category', C1: 'Budget', D1: 'Actual', E1: 'Variance', F1: 'Shown' }
   let row = 2
+  const deptBudget = departments.map(() => 0)
+  const deptActual = departments.map(() => 0)
+  const categoryVariance = categories.map(() => 0)
   departments.forEach((department, d) => {
     categories.forEach((category, c) => {
       const budget = category === 'Salaries' ? 120000 + d * 30000 : category === 'Travel' ? 15000 + d * 2500 : 20000 + d * 4000
@@ -230,19 +246,24 @@ export function budgetDashboard(): Partial<IWorkbookData> {
       data[`B${row}`] = category
       data[`C${row}`] = { v: budget, s: money(INPUT) }
       data[`D${row}`] = { v: actual, s: money(INPUT) }
-      data[`E${row}`] = { f: `=C${row}-D${row}`, s: money() }
-      data[`F${row}`] = { f: `=SUBTOTAL(103,A${row})` }
+      data[`E${row}`] = { f: `=C${row}-D${row}`, v: budget - actual, s: money() }
+      data[`F${row}`] = { f: `=SUBTOTAL(103,A${row})`, v: 1 }
+      deptBudget[d] += budget
+      deptActual[d] += actual
+      categoryVariance[c] += budget - actual
       row++
     })
   })
   const last = row - 1
+  const totalBudget = deptBudget.reduce((a, b) => a + b, 0)
+  const totalActual = deptActual.reduce((a, b) => a + b, 0)
   const dash: Record<string, Cell> = {
     A1: { v: 'Budget vs Actual', s: TITLE },
     A2: { v: 'Slicers filter the budget table; the yellow cell is an input that stays editable in dashboard mode.', s: SUB },
-    A4: { v: 'Budget', s: KPI_LABEL }, A5: { f: `=SUBTOTAL(109,Data!C2:C${last})`, s: money(KPI_VALUE) },
-    B4: { v: 'Actual', s: KPI_LABEL }, B5: { f: `=SUBTOTAL(109,Data!D2:D${last})`, s: money(KPI_VALUE) },
-    C4: { v: 'Variance', s: KPI_LABEL }, C5: { f: '=A5-B5', s: money(KPI_VALUE) },
-    D4: { v: '% used', s: KPI_LABEL }, D5: { f: '=IFERROR(B5/A5,0)', s: pct(KPI_VALUE) },
+    A4: { v: 'Budget', s: KPI_LABEL }, A5: { f: `=SUBTOTAL(109,Data!C2:C${last})`, v: totalBudget, s: money(KPI_VALUE) },
+    B4: { v: 'Actual', s: KPI_LABEL }, B5: { f: `=SUBTOTAL(109,Data!D2:D${last})`, v: totalActual, s: money(KPI_VALUE) },
+    C4: { v: 'Variance', s: KPI_LABEL }, C5: { f: '=A5-B5', v: totalBudget - totalActual, s: money(KPI_VALUE) },
+    D4: { v: '% used', s: KPI_LABEL }, D5: { f: '=IFERROR(B5/A5,0)', v: totalActual / totalBudget, s: pct(KPI_VALUE) },
     E4: { v: 'Alert at', s: KPI_LABEL }, E5: { v: 0.95, s: pct({ ...KPI_VALUE, ...INPUT }) },
     F4: { v: 'Status', s: KPI_LABEL }, F5: { f: '=IF(D5>E5,"Over threshold","On track")', s: KPI_VALUE },
     A8: { v: 'Department', s: HEAD }, B8: { v: 'Budget', s: HEAD }, C8: { v: 'Actual', s: HEAD },
@@ -251,13 +272,13 @@ export function budgetDashboard(): Partial<IWorkbookData> {
   departments.forEach((department, i) => {
     const r = 9 + i
     dash[`A${r}`] = department
-    dash[`B${r}`] = { f: `=SUMIFS(Data!$C$2:$C$${last},Data!$A$2:$A$${last},A${r},Data!$F$2:$F$${last},1)`, s: money() }
-    dash[`C${r}`] = { f: `=SUMIFS(Data!$D$2:$D$${last},Data!$A$2:$A$${last},A${r},Data!$F$2:$F$${last},1)`, s: money() }
+    dash[`B${r}`] = { f: `=SUMIFS(Data!$C$2:$C$${last},Data!$A$2:$A$${last},A${r},Data!$F$2:$F$${last},1)`, v: deptBudget[i], s: money() }
+    dash[`C${r}`] = { f: `=SUMIFS(Data!$D$2:$D$${last},Data!$A$2:$A$${last},A${r},Data!$F$2:$F$${last},1)`, v: deptActual[i], s: money() }
   })
   categories.forEach((category, i) => {
     const r = 15 + i
     dash[`A${r}`] = category
-    dash[`B${r}`] = { f: `=SUMIFS(Data!$E$2:$E$${last},Data!$B$2:$B$${last},A${r},Data!$F$2:$F$${last},1)`, s: money() }
+    dash[`B${r}`] = { f: `=SUMIFS(Data!$E$2:$E$${last},Data!$B$2:$B$${last},A${r},Data!$F$2:$F$${last},1)`, v: categoryVariance[i], s: money() }
   })
   const dashWidths = { 0: 110, 1: 110, 2: 110, 3: 110, 4: 110, 5: 130 }
   const chart1 = chart('budget-chart-dept', 'column', DASH, { startRow: 7, endRow: 11, startColumn: 0, endColumn: 2 }, 'Budget vs actual by department')

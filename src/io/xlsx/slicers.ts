@@ -196,7 +196,10 @@ export async function exportSlicers(ctx: ExportContext): Promise<void> {
     const { table, column, spec } = item
     if (spec.selected === null) continue
     const keep = new Set(spec.selected.map(keyId))
-    const cellData = (item.sheet.data.cellData ?? {}) as Record<number, Record<number, ICellData>>
+    // The table's own sheet, which need not be the slicer's.
+    const tableSheet = ctx.sheets.find((s) => s.id === table.sheetId)
+    if (!tableSheet) continue
+    const cellData = (tableSheet.data.cellData ?? {}) as Record<number, Record<number, ICellData>>
     const vals = new Set<string>()
     let blank = false
     const hidden: number[] = []
@@ -211,7 +214,7 @@ export async function exportSlicers(ctx: ExportContext): Promise<void> {
     const byColumn = filtersByTable.get(table.path) ?? new Map<number, string>()
     byColumn.set(column, markup)
     filtersByTable.set(table.path, byColumn)
-    hideRows(item.sheet, hidden)
+    hideRows(tableSheet, hidden)
   }
   for (const [tablePath, byColumn] of filtersByTable) {
     const doc = await ctx.pkg.xml(tablePath)

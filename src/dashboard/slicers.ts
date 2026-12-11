@@ -22,8 +22,9 @@
  */
 import type { ICommandInfo, IDisposable, Injector, Workbook } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
-import type { ISheetFloatDom } from '@univerjs/preset-sheets-drawing'
-import { ISheetDrawingService, RemoveSheetDrawingCommand, SetDrawingApplyMutation, SetSheetDrawingCommand } from '@univerjs/preset-sheets-drawing'
+import type { ISheetFloatDom } from '@univerjs/sheets-drawing'
+// The non-UI package (the preset re-exports the same module), so this runs headless in tests.
+import { ISheetDrawingService, RemoveSheetDrawingCommand, SetDrawingApplyMutation, SetSheetDrawingCommand } from '@univerjs/sheets-drawing'
 import { SetSheetsFilterCriteriaMutation, SheetsFilterService } from '@univerjs/sheets-filter'
 import { SetSheetTableFilterMutation, TableManager } from '@univerjs/sheets-table'
 import { CHART_COMPONENT_KEY } from '../charts/catalog'

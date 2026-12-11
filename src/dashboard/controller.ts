@@ -324,7 +324,6 @@ export class DashboardController {
       return {
         ...drawing,
         transform: { ...drawing.transform, left: box.left, top: box.top, width: box.width, height: box.height },
-        sheetTransform: { from, to },
         axisAlignSheetTransform: { from, to },
       }
     })
