@@ -35,6 +35,13 @@ function PivotIcon() {
   )
 }
 
+/** Starts the data feature if needed and gives its controller (data connections load into DuckDB through it). */
+let dataControllerLoader: (() => Promise<Controller>) | null = null
+export function loadDataController(): Promise<Controller> {
+  if (!dataControllerLoader) return Promise.reject(new Error('The data feature is not running.'))
+  return dataControllerLoader()
+}
+
 /**
  * Big data and pivot tables: DuckDB-backed data tables, the pivot builder, slicers and =SQL().
  * Called once on the UI thread after the grid starts. Workbooks are replaced when the
@@ -72,6 +79,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     if (!controller) throw new Error('The spreadsheet was closed.')
     return controller
   }
+
+  dataControllerLoader = withController
 
   // ---- state: mutations and the workbook resource
   const commands = injector.get(ICommandService)
@@ -143,6 +152,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
 
   return () => {
     disposed = true
+    if (dataControllerLoader === withController) dataControllerLoader = null
     setSqlHost(null)
     controller?.dispose()
     controller = null

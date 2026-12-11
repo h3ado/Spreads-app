@@ -1,0 +1,381 @@
+/**
+ * Data connections in the running app: creating, editing and deleting them,
+ * refreshing (one, all, on open, on a timer) and writing results into cells or
+ * DuckDB. The side panel renders from this; `window.__connections` drives it in
+ * development builds.
+ *
+ * Automatic refresh (on open, timed) of a workbook that came from a file waits
+ * until the user allows it in the panel: a workbook from elsewhere should not
+ * start fetching addresses or querying databases by itself. Connections the
+ * user creates or edits in this session are allowed straight away.
+ */
+import type { FUniver, Injector, Univer } from '@univerjs/presets'
+import { ConnectionFetchError, type FetchedTable, fetchConnectionTable, fetchSources, type SourcesInfo } from './client'
+import { tableToCsv, withColumnTypes } from './convert'
+import { type Connection, type ConnectionKind, fetchRequestOf, newConnectionId, settingsProblem, suggestName } from './model'
+import { browserSchedulerHost, RefreshScheduler, type SchedulerHost } from './scheduler'
+import { areaLabel, areaOf, findOverlap, tableConflict, writeToSheet } from './sheet'
+import type { ConnectionStore } from './store'
+
+export const PREVIEW_ROWS = 100
+
+type Engine = { univer: Univer; univerAPI: FUniver }
+
+/** The parts of the data controller (src/data) a DuckDB destination uses. */
+export interface DuckDbTarget {
+  importFile(file: File, options: { name?: string; replaceId?: string; format?: 'csv' }): Promise<{ id: string; name: string; rowCount: number }>
+  table(tableId: string, unitId?: string | null): { id: string; name: string } | null
+}
+
+export interface ControllerOptions {
+  /** Asks a yes/no question (default window.confirm). */
+  confirm?: (message: string) => boolean
+  notify?: (text: string, kind: 'success' | 'info' | 'warning' | 'error') => void
+  fetchImpl?: typeof fetch
+  schedulerHost?: (refresh: (id: string) => Promise<boolean>) => SchedulerHost
+  duckdb?: () => Promise<DuckDbTarget>
+  /** Opens the side panel (the app's sidebar; tests leave it out). */
+  openPanel?: () => void
+  now?: () => Date
+}
+
+export interface RefreshOptions {
+  /** A person asked for it: overwriting other cells is asked about instead of refused. */
+  interactive?: boolean
+}
+
+export type PanelRequest = { mode: 'list' } | { mode: 'create'; kind: ConnectionKind } | { mode: 'edit'; id: string }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+export class ConnectionsController {
+  private readonly listeners = new Set<() => void>()
+  private version = 0
+  private readonly running = new Map<string, Promise<boolean>>()
+  private readonly aborts = new Map<string, AbortController>()
+  /** Workbooks whose automatic refresh the user allowed (or that were made in this session). */
+  private readonly allowed = new Set<string>()
+  /** Workbooks loaded with automatic refresh that is waiting to be allowed. */
+  private readonly pending = new Set<string>()
+  private scheduler: RefreshScheduler
+  private schedulerUnit: string | null = null
+  private sourcesInfo: SourcesInfo | null = null
+  private readonly stops: Array<() => void> = []
+  request: PanelRequest = { mode: 'list' }
+
+  constructor(private readonly engine: Engine, readonly store: ConnectionStore, private readonly options: ControllerOptions = {}) {
+    const hostFor = options.schedulerHost ?? browserSchedulerHost
+    this.scheduler = new RefreshScheduler(hostFor((id) => this.timedRefresh(id)))
+    this.stops.push(store.subscribe((event) => {
+      if (event.type === 'loaded') this.onLoaded(event.unitId)
+      if (event.type === 'unloaded') {
+        this.allowed.delete(event.unitId)
+        this.pending.delete(event.unitId)
+      }
+      this.syncSchedule()
+      this.bump()
+    }))
+    const api = engine.univerAPI
+    const focus = api.addEvent(api.Event.WorkbookCreated, () => setTimeout(() => this.syncSchedule(), 0))
+    const gone = api.addEvent(api.Event.WorkbookDisposed, () => this.syncSchedule())
+    this.stops.push(() => focus.dispose(), () => gone.dispose())
+  }
+
+  private get injector(): Injector {
+    return this.engine.univer.__getInjector()
+  }
+
+  // ------------------------------------------------------------ state for the panel
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  readonly getVersion = (): number => this.version
+
+  private bump(): void {
+    this.version++
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  activeUnitId(): string | null {
+    return this.engine.univerAPI.getActiveWorkbook()?.getId() ?? null
+  }
+
+  list(): Connection[] {
+    const unitId = this.activeUnitId()
+    return unitId ? this.store.list(unitId) : []
+  }
+
+  get(id: string): Connection | null {
+    const unitId = this.activeUnitId()
+    return unitId ? this.store.connection(unitId, id) : null
+  }
+
+  isRunning(id: string): boolean {
+    return this.running.has(id)
+  }
+
+  /** Whether automatic refresh of the active workbook waits for the user's go-ahead. */
+  awaitingConsent(): boolean {
+    const unitId = this.activeUnitId()
+    return !!unitId && this.pending.has(unitId)
+  }
+
+  nextRefreshAt(id: string): number | null {
+    return this.scheduler.schedule()[id]?.dueAt ?? null
+  }
+
+  private notify(text: string, kind: 'success' | 'info' | 'warning' | 'error' = 'info'): void {
+    if (this.options.notify) this.options.notify(text, kind)
+    else this.engine.univerAPI.showMessage({ content: text, type: kind as never, duration: kind === 'error' ? 6000 : 4000 })
+  }
+
+  private confirm(message: string): boolean {
+    return (this.options.confirm ?? ((text: string) => window.confirm(text)))(message)
+  }
+
+  async sources(force = false): Promise<SourcesInfo | null> {
+    if (!this.sourcesInfo || force) {
+      this.sourcesInfo = await fetchSources(this.options.fetchImpl)
+      this.bump()
+    }
+    return this.sourcesInfo
+  }
+
+  cachedSources(): SourcesInfo | null {
+    return this.sourcesInfo
+  }
+
+  // ------------------------------------------------------------ panel
+
+  openPanel(request: PanelRequest = { mode: 'list' }): void {
+    this.request = request
+    this.options.openPanel?.()
+    this.bump()
+  }
+
+  // ------------------------------------------------------------ editing
+
+  /** A new connection's starting values, aimed at the active cell. */
+  draft(kind: ConnectionKind): Connection {
+    const sheet = this.engine.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    const cell = sheet?.getSelection()?.getCurrentCell()
+    return {
+      id: newConnectionId(),
+      name: '',
+      kind,
+      settings: kind === 'rest' ? { method: 'GET', format: 'json' } : kind === 'url-csv' || kind === 'google-sheets' ? { csv: { header: true } } : {},
+      destination: { kind: 'sheet', sheetId: sheet?.getSheetId() ?? '', row: cell?.actualRow ?? 0, column: cell?.actualColumn ?? 0, table: false },
+      refresh: { mode: 'manual' },
+    }
+  }
+
+  /**
+   * Saves a connection (new or edited) as one undo step. The status fields of an
+   * existing one are kept. Returns an error message, or null.
+   */
+  save(connection: Connection): string | null {
+    const unitId = this.activeUnitId()
+    if (!unitId) return 'No workbook is open.'
+    const problem = settingsProblem(connection.kind, connection.settings)
+    if (problem) return problem
+    if (connection.destination.kind === 'duckdb' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(connection.destination.table)) return 'A data table name uses letters, digits and _ and starts with a letter.'
+    const existing = this.store.connection(unitId, connection.id)
+    const name = connection.name.trim() || suggestName(connection.kind, connection.settings)
+    const next: Connection = existing
+      ? { ...connection, name, lastRefreshed: existing.lastRefreshed, lastError: existing.lastError, rowCount: existing.rowCount, truncated: existing.truncated, area: existing.area, tableId: existing.tableId }
+      : { ...connection, name }
+    for (const key of Object.keys(next) as Array<keyof Connection>) if (next[key] === undefined) delete next[key]
+    this.store.set(unitId, connection.id, next)
+    // Made or changed here by the user: automatic refresh may run.
+    if (next.refresh.mode !== 'manual') this.allow(unitId)
+    this.syncSchedule()
+    return null
+  }
+
+  /** Removes a connection; the data it loaded stays where it is. One undo step. */
+  remove(id: string): void {
+    const unitId = this.activeUnitId()
+    if (!unitId) return
+    this.aborts.get(id)?.abort()
+    this.store.set(unitId, id, null)
+    this.syncSchedule()
+  }
+
+  // ------------------------------------------------------------ fetching
+
+  /** The first rows, for the preview before loading. */
+  async preview(connection: Pick<Connection, 'kind' | 'settings'>, signal?: AbortSignal): Promise<FetchedTable> {
+    const problem = settingsProblem(connection.kind, connection.settings)
+    if (problem) throw new Error(problem)
+    return fetchConnectionTable(fetchRequestOf(connection, PREVIEW_ROWS), { signal, fetchImpl: this.options.fetchImpl })
+  }
+
+  /**
+   * Refreshes one connection: fetch, then write (one undo step for a sheet
+   * destination). A refresh already running for it is shared, never doubled.
+   * Resolves true on success.
+   */
+  refresh(id: string, options: RefreshOptions = {}): Promise<boolean> {
+    const running = this.running.get(id)
+    if (running) return running
+    const promise = this.doRefresh(id, options).finally(() => {
+      this.running.delete(id)
+      this.aborts.delete(id)
+      this.bump()
+    })
+    this.running.set(id, promise)
+    this.bump()
+    return promise
+  }
+
+  async refreshAll(options: RefreshOptions = { interactive: true }): Promise<{ refreshed: number; failed: number }> {
+    const unitId = this.activeUnitId()
+    const ids = unitId ? this.store.list(unitId).map((c) => c.id) : []
+    if (!ids.length) {
+      this.notify('This workbook has no data connections. Use Data > Get Data to add one.', 'info')
+      return { refreshed: 0, failed: 0 }
+    }
+    let refreshed = 0
+    let failed = 0
+    // One at a time: results may sit next to each other and the server limits parallel fetches.
+    for (const id of ids) (await this.refresh(id, options)) ? refreshed++ : failed++
+    if (options.interactive) this.notify(failed ? `${refreshed} refreshed, ${failed} failed. See Data > Connections.` : `Refreshed ${refreshed} connection${refreshed === 1 ? '' : 's'}.`, failed ? 'warning' : 'success')
+    return { refreshed, failed }
+  }
+
+  cancel(id: string): void {
+    this.aborts.get(id)?.abort()
+  }
+
+  private async doRefresh(id: string, options: RefreshOptions): Promise<boolean> {
+    const unitId = this.activeUnitId()
+    const connection = unitId ? this.store.connection(unitId, id) : null
+    if (!unitId || !connection) return false
+    const abort = new AbortController()
+    this.aborts.set(id, abort)
+    const fail = (message: string) => {
+      // Still the same workbook and connection: record the error (marks the workbook changed, no undo step).
+      if (this.store.connection(unitId, id)) this.store.update(unitId, id, { lastError: message }, { undoable: false })
+      if (options.interactive) this.notify(`${connection.name}: ${message}`, 'error')
+      this.scheduler.refreshed(id, false)
+      return false
+    }
+    let table: FetchedTable
+    try {
+      table = await fetchConnectionTable(fetchRequestOf(connection), { signal: abort.signal, fetchImpl: this.options.fetchImpl })
+    } catch (error) {
+      if ((error as DOMException)?.name === 'AbortError') return fail('Cancelled.')
+      return fail(error instanceof ConnectionFetchError ? error.message : `Could not fetch the data: ${messageOf(error)}`)
+    }
+    // The workbook may have been closed, or the connection edited or removed, while fetching.
+    const current = this.store.connection(unitId, id)
+    if (!current || this.activeUnitId() !== unitId) return false
+    table = withColumnTypes(table, current.columnTypes, true)
+    try {
+      if (current.destination.kind === 'duckdb') await this.loadIntoDuckDb(unitId, current, table)
+      else if (!this.loadIntoSheet(unitId, current, table, options)) return false
+    } catch (error) {
+      return fail(messageOf(error))
+    }
+    if (options.interactive && table.truncated) this.notify(`${current.name}: only the first ${table.rows.length.toLocaleString()} rows were loaded (the row limit).`, 'warning')
+    this.scheduler.refreshed(id, true)
+    return true
+  }
+
+  private status(table: FetchedTable): Partial<Connection> {
+    return { lastRefreshed: (this.options.now?.() ?? new Date()).toISOString(), lastError: null, rowCount: table.rows.length, truncated: table.truncated }
+  }
+
+  /** @returns false when the user declined to overwrite cells */
+  private loadIntoSheet(unitId: string, connection: Connection, table: FetchedTable, options: RefreshOptions): boolean {
+    if (connection.destination.kind !== 'sheet') return false
+    const area = areaOf(connection.destination, table)
+    const clash = tableConflict(this.injector, unitId, area, connection.tableId)
+    if (clash) throw new Error(clash)
+    const overlap = findOverlap(this.injector, unitId, area, connection.area)
+    if (overlap.count) {
+      const where = `${overlap.sample.join(', ')}${overlap.count > overlap.sample.length ? '…' : ''}`
+      if (!options.interactive) throw new Error(`The new result (${areaLabel(area)}) would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of it (${where}). Refresh it by hand to confirm.`)
+      if (!this.confirm(`"${connection.name}" now needs ${areaLabel(area)}, which would overwrite ${overlap.count} cell${overlap.count === 1 ? '' : 's'} that are not part of its data (${where}).\n\nOverwrite them?`)) {
+        this.store.update(unitId, connection.id, { lastError: 'Not refreshed: it would have overwritten other cells.' }, { undoable: false })
+        return false
+      }
+    }
+    const status = this.status(table)
+    writeToSheet(this.injector, unitId, connection, table, (write) => {
+      const { redo, undo } = this.store.mutations(unitId, connection.id, { ...connection, ...status, area: write.area, tableId: write.tableId })
+      return { redo, undo }
+    })
+    return true
+  }
+
+  private async loadIntoDuckDb(unitId: string, connection: Connection, table: FetchedTable): Promise<void> {
+    if (connection.destination.kind !== 'duckdb') return
+    if (!this.options.duckdb) throw new Error('The data feature (DuckDB) is not available.')
+    const target = await this.options.duckdb()
+    const existing = connection.tableId ? target.table(connection.tableId, unitId) : null
+    const file = new File([tableToCsv(table)], `${connection.destination.table}.csv`, { type: 'text/csv' })
+    const loaded = await target.importFile(file, { name: connection.destination.table, replaceId: existing?.id, format: 'csv' })
+    // The rows in DuckDB cannot be put back by undo, so the status is not an undo step either.
+    this.store.update(unitId, connection.id, { ...this.status(table), tableId: loaded.id, area: null }, { undoable: false })
+  }
+
+  // ------------------------------------------------------------ automatic refresh
+
+  private allow(unitId: string): void {
+    this.allowed.add(unitId)
+    this.pending.delete(unitId)
+  }
+
+  /** The user allowed automatic refresh for the active workbook: run the on-open ones now. */
+  allowAutomatic(): void {
+    const unitId = this.activeUnitId()
+    if (!unitId) return
+    this.allow(unitId)
+    this.syncSchedule()
+    this.bump()
+    for (const connection of this.store.list(unitId)) if (connection.refresh.mode === 'open') void this.refresh(connection.id)
+  }
+
+  private onLoaded(unitId: string): void {
+    const automatic = this.store.list(unitId).filter((c) => c.refresh.mode !== 'manual')
+    if (!automatic.length || this.allowed.has(unitId)) return
+    this.pending.add(unitId)
+    // After the workbook is in place and active.
+    setTimeout(() => {
+      if (this.pending.has(unitId) && this.activeUnitId() === unitId) this.openPanel({ mode: 'list' })
+    }, 0)
+  }
+
+  private timedRefresh(id: string): Promise<boolean> {
+    return this.refresh(id, { interactive: false })
+  }
+
+  /** Points the timer at the active workbook's timed connections. */
+  syncSchedule(): void {
+    const unitId = this.activeUnitId()
+    if (unitId !== this.schedulerUnit) {
+      this.schedulerUnit = unitId
+      this.scheduler.setItems([])
+    }
+    const items = unitId && this.allowed.has(unitId)
+      ? this.store.list(unitId).filter((c) => c.refresh.mode === 'interval').map((c) => ({ id: c.id, minutes: c.refresh.minutes ?? 60 }))
+      : []
+    this.scheduler.setItems(items)
+  }
+
+  /** For tests: the scheduler's plan. */
+  schedule(): ReturnType<RefreshScheduler['schedule']> {
+    return this.scheduler.schedule()
+  }
+
+  dispose(): void {
+    for (const abort of this.aborts.values()) abort.abort()
+    this.scheduler.dispose()
+    this.stops.forEach((stop) => stop())
+    this.listeners.clear()
+  }
+}
