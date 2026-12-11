@@ -1,0 +1,345 @@
+/* Compare Workbooks. Surfaces use the app's --sa-* variables; kind colours go through scripts/dark-palette.mjs. */
+
+.cmp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sa-overlay);
+}
+
+.cmp-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 1400px);
+  height: min(92vh, 900px);
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.cmp-dialog button,
+.cmp-dialog select,
+.cmp-dialog input {
+  font: inherit;
+  color: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.cmp-dialog button {
+  cursor: pointer;
+}
+
+.cmp-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.cmp-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cmp-dialog button.cmp-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.cmp-head {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sa-border);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.cmp-head button {
+  margin-left: auto;
+}
+
+.cmp-sources {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.cmp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cmp-side__title {
+  font-weight: 600;
+}
+
+.cmp-side__value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--sa-muted);
+}
+
+.cmp-side__buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cmp-swap {
+  align-self: center;
+}
+
+.cmp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+}
+
+.cmp-error {
+  margin: 8px 16px 0;
+  color: var(--sa-danger);
+}
+
+.cmp-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 16px 12px;
+  gap: 8px;
+}
+
+.cmp-empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.cmp-muted {
+  color: var(--sa-muted);
+}
+
+.cmp-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cmp-tabs {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.cmp-dialog .cmp-tab--on {
+  background: var(--sa-selected);
+  border-color: var(--sa-accent);
+}
+
+.cmp-summary {
+  max-height: 22vh;
+  overflow: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.cmp-summary table,
+.cmp-list table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cmp-summary th,
+.cmp-summary td,
+.cmp-list th,
+.cmp-list td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cmp-summary th,
+.cmp-list th {
+  position: sticky;
+  top: 0;
+  background: var(--sa-surface);
+  font-weight: 600;
+}
+
+.cmp-dialog .cmp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sa-accent);
+  text-decoration: underline;
+}
+
+.cmp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.cmp-filters input {
+  margin-left: auto;
+  min-width: 180px;
+}
+
+.cmp-dialog .cmp-chip {
+  padding: 2px 8px;
+  border-radius: 12px;
+  border-left-width: 4px;
+}
+
+.cmp-dialog .cmp-chip--on {
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.cmp-main {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.cmp-list {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.cmp-main--grid .cmp-list {
+  flex: 0 0 34%;
+}
+
+.cmp-list td {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmp-list tbody tr {
+  cursor: pointer;
+}
+
+.cmp-list tbody tr:hover {
+  background: var(--sa-hover);
+}
+
+.cmp-list .cmp-row--selected {
+  background: var(--sa-selected);
+}
+
+.cmp-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 0 solid transparent;
+  border-left-width: 8px;
+}
+
+.cmp-gridwrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.cmp-gridwrap > select {
+  align-self: flex-start;
+}
+
+.cmp-sidebyside {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+
+.cmp-grid {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.cmp-grid__title {
+  padding: 2px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--sa-muted);
+}
+
+.cmp-grid__pane {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--sa-border);
+  font-size: 12px;
+}
+
+.cmp-cell,
+.cmp-grid__rowhead,
+.cmp-grid__colhead {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--sa-border);
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.cmp-grid__rowhead,
+.cmp-grid__colhead {
+  z-index: 1;
+  background: var(--sa-surface);
+  color: var(--sa-muted);
+  text-align: center;
+}
+
+.cmp-grid__colhead {
+  z-index: 2;
+}
+
+.cmp-gap {
+  background: repeating-linear-gradient(45deg, transparent 0 4px, var(--dk-surface-e4e4e4, #e4e4e4) 4px 5px);
+}
+
+.cmp-cell--selected {
+  outline: 2px solid var(--sa-accent);
+  outline-offset: -2px;
+}
+
+/* Kind colours: a tint on cells, the edge of chips and dots. */
+.cmp-k-value, .cmp-k-formula { background-color: var(--dk-surface-fff2c2, #fff2c2); border-left-color: #d9a400; }
+.cmp-k-cell-added, .cmp-k-row-inserted, .cmp-k-column-inserted, .cmp-k-sheet-added { background-color: var(--dk-surface-dcf5dc, #dcf5dc); border-left-color: #2e9e44; }
+.cmp-k-cell-removed, .cmp-k-row-deleted, .cmp-k-column-deleted, .cmp-k-sheet-removed { background-color: var(--dk-surface-fbdcdc, #fbdcdc); border-left-color: #d03b3b; }
+.cmp-k-number-format, .cmp-k-style { background-color: var(--dk-surface-ece3fb, #ece3fb); border-left-color: #7c4dd6; }
+.cmp-k-merge, .cmp-k-comment, .cmp-k-validation, .cmp-k-conditional-format, .cmp-k-name,
+.cmp-k-row-hidden, .cmp-k-column-hidden, .cmp-k-sheet-renamed, .cmp-k-sheet-moved { background-color: var(--dk-surface-dcecfb, #dcecfb); border-left-color: #2f7ed8; }
+.cmp-k-formula { background-color: var(--dk-surface-ffe3c2, #ffe3c2); border-left-color: #e07b00; }

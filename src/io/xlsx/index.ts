@@ -32,6 +32,8 @@ import { exportCellStyles, importCellStyles } from './cell-styles'
 import { exportCustomViews, importCustomViews } from './custom-views'
 import { exportScripts, importScripts } from './scripts'
 import { exportConnections, importConnections } from './connections'
+import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
+import { exportChecks, importChecks } from './checks'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -98,11 +100,14 @@ const importSteps: ImportStep[] = [
   importOutline,
   importPrint,
   importWhatIf,
+  // After cells and names: rewrites their [1]Sheet!A1 references to file names.
+  importExternalLinks,
   importSparklines,
   importCellStyles,
   importCustomViews,
   importScripts,
   importConnections,
+  importChecks,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -212,6 +217,8 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   const dynamicCells = new Map<string, Set<string>>()
   const written: Array<{ id: string; name: string; data: Partial<IWorksheetData> }> = []
   const resources = readResources(data)
+  // References to other workbooks: numbered as formulas are written, parts added below.
+  const links = new LinkExport(resources)
 
   for (const sheetId of data.sheetOrder) {
     const sheet = data.sheets[sheetId]
@@ -226,7 +233,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       styles: data.styles,
       spills: options.spills?.[sheetId],
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
-      filterFormula: formulaFilter(report),
+      filterFormula: formulaFilter(report, links),
     }))
     const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))
     applyCellProtection(ws, sheetId, resources, used)
@@ -257,5 +264,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   await exportTheme(ctx)
   await exportCellStyles(ctx)
   await exportScripts(ctx, { macroEnabled: options.macroEnabled })
+  await exportExternalLinks(ctx, links)
+  await exportChecks(ctx)
   return pkg.generate()
 }

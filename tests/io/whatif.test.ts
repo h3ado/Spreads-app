@@ -20,8 +20,8 @@ describe('what-if, watch window and things Excel holds differently', () => {
     // The interior keeps Excel's cached values; the data-table formula is not a cell formula here.
     expect(sheet.cellData![1][4]).toMatchObject({ v: 800 })
     expect(sheet.cellData![1][4].f).toBeUndefined()
-    // External reference: the formula and its cached value are kept.
-    expect(sheet.cellData![3][5]).toMatchObject({ f: '=[1]Rates!$A$1', v: 0.05 })
+    // External reference: the formula (with the linked file's name) and its cached value are kept.
+    expect(sheet.cellData![3][5]).toMatchObject({ f: '=[rates.xlsx]Rates!$A$1', v: 0.05 })
     const lines = book.report.items.map((item) => `${item.part}: ${item.message}`)
     expect(lines.some((line) => line === 'Sparklines: 1 sparkline(s) on Plan were imported')).toBe(true)
     expect(lines.some((line) => line.startsWith('External links: 1 link(s) to other workbooks'))).toBe(true)
@@ -39,7 +39,7 @@ describe('what-if, watch window and things Excel holds differently', () => {
     expect(strip(second.resource<WhatIf>('SHEET_WHATIF_PLUGIN'))).toBe(strip((await importFixture('what-if-excel.xlsx')).resource<WhatIf>('SHEET_WHATIF_PLUGIN')))
   })
 
-  it('writes formulas that refer to other workbooks as their values (Excel repairs a file whose link part is missing)', async () => {
+  it('writes formulas that refer to other workbooks with Excel\'s link part', async () => {
     const { hasExternalReference } = await import('../../src/io/xlsx/whatif')
     expect(hasExternalReference('[1]Rates!$A$1')).toBe(true)
     expect(hasExternalReference("'[Book.xlsx]Sheet'!A1:B2")).toBe(true)
@@ -47,10 +47,11 @@ describe('what-if, watch window and things Excel holds differently', () => {
     expect(hasExternalReference('SUM(Sales[Total])+Sales[[#This Row],[Units]]')).toBe(false)
     expect(hasExternalReference('"[1]x!A1"&A1')).toBe(false)
     const second = await roundTrip(await importFixture('what-if-excel.xlsx'))
-    const sheetXml = await (await readParts(second.bytes)).text('xl/worksheets/sheet1.xml')
-    expect(sheetXml).toMatch(/<c r="F4"><v>0\.05<\/v><\/c>/)
-    expect(sheetXml).not.toContain('[1]')
-    expect(second.exportReport.items.map((item) => item.message)).toContain('Formulas that refer to other workbooks were exported as their last values (the links are not exported)')
+    const parts = await readParts(second.bytes)
+    const sheetXml = await parts.text('xl/worksheets/sheet1.xml')
+    expect(sheetXml).toMatch(/<c r="F4"><f>\[1\]Rates!\$A\$1<\/f><v>0\.05<\/v><\/c>/)
+    expect(await parts.text('xl/externalLinks/externalLink1.xml')).toContain('<sheetData sheetId="0"><row r="1"><cell r="A1"><v>0.05</v></cell></row></sheetData>')
+    expect(second.exportReport.items.map((item) => item.message)).not.toContain('Formulas that refer to other workbooks were exported as their last values (the links are not exported)')
   })
 
   it('writes =SQL() formulas as values and reports it', async () => {

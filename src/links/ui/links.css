@@ -1,0 +1,127 @@
+/* Edit Links. Surfaces use the app's --sa-* variables; status colours go through scripts/dark-palette.mjs. */
+
+.lk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+  background: var(--sa-overlay);
+}
+
+.lk-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 820px);
+  max-height: 80vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.lk-dialog button {
+  font: inherit;
+  color: inherit;
+  padding: 5px 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.lk-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.lk-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lk-dialog button.lk-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.lk-dialog button.lk-danger {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+}
+
+.lk-head {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sa-border);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.lk-head button {
+  margin-left: auto;
+}
+
+.lk-body {
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.lk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.lk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.lk-table th,
+.lk-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+}
+
+.lk-table tbody tr {
+  cursor: pointer;
+}
+
+.lk-table .lk-row--selected {
+  background: var(--sa-selected);
+}
+
+.lk-status--updated {
+  color: var(--sa-good);
+}
+
+.lk-status--missing {
+  color: var(--sa-warn);
+}
+
+.lk-muted {
+  color: var(--sa-muted);
+}
+
+.lk-note {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.lk-message {
+  margin-top: 10px;
+}
+
+.lk-message--error {
+  color: var(--sa-danger);
+}

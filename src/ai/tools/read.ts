@@ -5,6 +5,7 @@
  */
 import type { FUniver, Injector } from '@univerjs/presets'
 import { cellAddress, formatRange, rangeSize } from '../a1'
+import { checksApi, plainResults } from '../../checks/current'
 import type { Features, SheetRange } from './features'
 import type { ReadToolName } from './schemas'
 import { a1, activeWorkbook, type Bounds, type CellScalar, readCell, resolveRange, sheetByName, spillsOf, ToolError, usedRange } from './workbook'
@@ -195,6 +196,13 @@ function listNames(ctx: ToolContext) {
   return { names }
 }
 
+async function listTestResults(ctx: ToolContext) {
+  const checks = checksApi()
+  if (!checks) throw new ToolError('Spreadsheet tests are not available here.')
+  const summary = (await checks.runAll()) ?? checks.results()
+  return plainResults(summary, (sheetId) => sheetName(ctx, sheetId))
+}
+
 function oneCell(ctx: ToolContext, text: unknown) {
   const { sheet, range } = resolveRange(ctx.univerAPI, String(text ?? ''))
   if (rangeSize(range) !== 1) throw new ToolError('Give a single cell such as "B7".')
@@ -245,6 +253,7 @@ export async function runReadTool(ctx: ToolContext, name: ReadToolName, input: I
     case 'find': result = find(ctx, input); break
     case 'describe_selection': result = describeSelection(ctx); break
     case 'list_names': result = listNames(ctx); break
+    case 'list_test_results': result = await listTestResults(ctx); break
     case 'trace_precedents': result = await trace(ctx, input, 'precedents'); break
     case 'trace_dependents': result = await trace(ctx, input, 'dependents'); break
     case 'evaluate_formula': result = await evaluateFormula(ctx, input); break
@@ -261,6 +270,7 @@ export function describeReadCall(name: string, input: Input): string {
     case 'find': return `Searched for "${String(input.query ?? '')}"`
     case 'describe_selection': return 'Looked at the selection'
     case 'list_names': return 'Listed defined names'
+    case 'list_test_results': return 'Read the spreadsheet test results'
     case 'trace_precedents': return `Traced precedents of ${String(input.cell ?? '')}`
     case 'trace_dependents': return `Traced dependents of ${String(input.cell ?? '')}`
     case 'evaluate_formula': return `Evaluated the formula in ${String(input.cell ?? '')}`

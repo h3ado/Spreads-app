@@ -26,6 +26,9 @@ import { installAnalysis } from '../analysis'
 import { installAudit } from '../audit'
 import { installCharts } from '../charts'
 import { installConnections } from '../connections'
+import { installChecks } from '../checks'
+import { installCompare } from '../compare'
+import { installLinks } from '../links'
 import { installData } from '../data'
 import { installFinance } from '../finance'
 import { customFunctionDescriptions, formulaFunctions, installFormulaExtensions } from '../functions'
@@ -98,7 +101,7 @@ export function createSpreadsheet(container: HTMLElement) {
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installCharts, installData, installConnections, installDataTools, installWhatIf, installAnalysis, installAudit, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook].map((install) => install({ univer, univerAPI }))
+  const disposers = [installCharts, installData, installConnections, installDataTools, installWhatIf, installAnalysis, installAudit, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook, installCompare, installLinks, installChecks].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

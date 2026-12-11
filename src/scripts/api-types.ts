@@ -135,6 +135,15 @@ interface Workbook {
   getActiveCell(): Range
   /** Recalculates every formula and waits for the results. */
   calculate(): Promise<void>
+  /** The latest results of the workbook's spreadsheet tests (Review > Spreadsheet Tests); null when there are none to read. */
+  getTestResults(): Promise<{
+    passed: number
+    failed: number
+    errors: number
+    warnings: number
+    invalid: number
+    tests: Array<{ name: string; kind: string; severity: 'error' | 'warning'; status: 'pass' | 'fail' | 'invalid' | 'off'; detail: string; failedCells: number; cells: string[] }>
+  } | null>
 }
 
 /** The workbook the script runs on. */

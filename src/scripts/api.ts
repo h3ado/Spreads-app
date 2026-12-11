@@ -17,6 +17,7 @@
 import type { FUniver, IStyleData } from '@univerjs/presets'
 import type { FRange, FWorkbook, FWorksheet } from '@univerjs/sheets/facade'
 import { columnIndex, formatRange, parseA1 } from '../ai/a1'
+import { checksApi, plainResults } from '../checks/current'
 import { readCell, usedRange } from '../ai/tools/workbook'
 import { settle } from '../ai/tools/write'
 import { readSpills } from '../functions/spills'
@@ -205,6 +206,11 @@ export class ScriptHost {
       case 'workbook.getName': return this.workbook().getName()
       case 'workbook.getWorksheets': return this.workbook().getSheets().map((s) => ({ id: s.getSheetId(), name: s.getSheetName() }))
       case 'workbook.hasWorksheet': return this.workbook().getSheets().some((s) => s.getSheetName().toLowerCase() === String(args[0] ?? '').toLowerCase())
+      case 'workbook.getTestResults': {
+        const checks = checksApi()
+        if (!checks) return null
+        return plainResults(checks.results(), (sheetId) => this.workbook().getSheetBySheetId(sheetId)?.getSheetName() ?? sheetId)
+      }
       case 'workbook.calculate': {
         await this.api.getFormula().executeCalculation?.()
         await settle(this.api, 10_000)
