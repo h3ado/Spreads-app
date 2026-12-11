@@ -2,7 +2,7 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
-import { baseName, decodeFile, encodeFile, FileReport, formatOf, PasswordRequiredError, WrongPasswordError, type FileFormat } from '../io'
+import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getPrintActions } from '../print/current'
@@ -89,7 +89,7 @@ export function App() {
   }, [])
 
   /** Snapshot of the open workbook in the requested file format. */
-  const snapshot = useCallback(async (format: FileFormat, report?: FileReport): Promise<Uint8Array> => {
+  const snapshot = useCallback(async (format: ExportFormat, report?: FileReport): Promise<Uint8Array> => {
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
     await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
@@ -97,7 +97,7 @@ export function App() {
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
       // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
-      spills: format === 'xlsx' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
+      spills: format === 'xlsx' || format === 'xlsm' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
     })
   }, [])
@@ -180,7 +180,7 @@ export function App() {
     }
   }, [handleSaveAs, report, snapshot])
 
-  const handleExport = useCallback(async (format: 'xlsx' | 'csv') => {
+  const handleExport = useCallback(async (format: 'xlsx' | 'xlsm' | 'csv') => {
     setExportOpen(false)
     try {
       const exportReport = new FileReport()
@@ -302,6 +302,7 @@ export function App() {
             {exportOpen && (
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
                 <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
+                <button type="button" role="menuitem" title="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')}>Excel macro-enabled workbook (.xlsm)</button>
                 <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
                 <button type="button" role="menuitem" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }}>PDF…</button>
               </div>

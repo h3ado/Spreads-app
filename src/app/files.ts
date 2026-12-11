@@ -1,4 +1,4 @@
-import { NATIVE_EXTENSION, type FileFormat } from '../io'
+import { type ExportFormat, NATIVE_EXTENSION } from '../io'
 
 /**
  * One file API for both platforms: native dialogs in the desktop app,
@@ -39,16 +39,17 @@ export const desktop = typeof window !== 'undefined' ? window.desktop : undefine
 export const isDesktop = Boolean(desktop)
 
 /** Formats this app writes: the workbook formats, plus PDF from Print. */
-export type SaveFormat = FileFormat | 'pdf'
+export type SaveFormat = ExportFormat | 'pdf'
 
 const MIME: Record<SaveFormat, string> = {
   sheet: 'application/json',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
   csv: 'text/csv',
   pdf: 'application/pdf',
 }
-const EXTENSION: Record<SaveFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', csv: '.csv', pdf: '.pdf' }
-const LABEL: Record<SaveFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV', pdf: 'PDF document' }
+const EXTENSION: Record<SaveFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf' }
+const LABEL: Record<SaveFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document' }
 const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv']
 
 function isAbort(error: unknown): boolean {

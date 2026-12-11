@@ -32,6 +32,8 @@ export interface SheetExtras {
   view?: { selection?: string; activeCell?: string; showRowColHeaders?: boolean; showZeros?: boolean; rightToLeft?: boolean; tabSelected?: boolean; showFormulas?: boolean; zoom?: number }
   /** Scenarios of this sheet as XML (Excel's <scenarios>), when the what-if feature had none to write. */
   scenarios?: string
+  /** <sheetPr codeName>: ties the sheet to its VBA document module (kept for .xlsm). */
+  codeName?: string
 }
 
 export interface WorkbookExtras {

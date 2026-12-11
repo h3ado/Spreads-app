@@ -2,6 +2,7 @@ import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/pres
 import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
+import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -140,4 +141,6 @@ export function installFormulaExtensions({ univerAPI, thread, perf = true }: For
   if (thread === 'worker') installAiWorkerBridge()
   // STOCKHISTORY/STOCKQUOTE in the worker ask the UI thread, which fetches from the server and keeps the saved data.
   if (thread === 'worker') installMarketWorkerBridge()
+  // Custom functions written in scripts (@customfunction): defined and called from the UI thread, run in the script sandbox.
+  if (thread === 'worker') installScriptFunctionWorkerBridge(univerAPI)
 }

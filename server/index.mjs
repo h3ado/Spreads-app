@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { createAiProxy } from './ai-proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { sandboxCsp } from './sandbox-csp.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'dist')
@@ -65,7 +66,12 @@ const server = createServer((req, res) => {
       res.writeHead(404).end('Not found. Run `npm run build` first.')
       return
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' })
+    /** @type {Record<string, string>} */
+    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' }
+    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
+    const csp = sandboxCsp(req.url)
+    if (csp) headers['content-security-policy'] = csp
+    res.writeHead(200, headers)
     if (req.method === 'HEAD') res.end()
     else createReadStream(file).pipe(res)
   }, (error) => {

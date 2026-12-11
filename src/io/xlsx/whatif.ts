@@ -94,9 +94,6 @@ export async function importWhatIf(ctx: ImportContext): Promise<void> {
   const workbookRels = await ctx.pkg.rels(ctx.workbookPath)
   const links = workbookRels.filter((rel) => rel.type === REL.externalLink).length
   if (links) ctx.report.approximated('External links', `${links} link(s) to other workbooks: formulas keep their last values from the file but show #REF! when recalculated, because the linked files cannot be opened from here`)
-  if (workbookRels.some((rel) => rel.type === REL.vbaProject)) {
-    ctx.report.dropped('Macros', 'The VBA project (macros) was not imported; macros never run in this app and are not written to exports')
-  }
   if (ctx.pkg.paths().some((p) => p.startsWith('xl/model/') || p.includes('connections.xml'))) {
     ctx.report.dropped('Data model', 'Power Pivot data model and query connections were left out; the cells keep their last values')
   }

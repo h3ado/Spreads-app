@@ -2,6 +2,7 @@
 import { createAiProxy } from './ai-proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
  * Mounts the AI proxy and the market-data proxy on the Vite dev and preview servers. Runs in the Vite (Node)
@@ -26,6 +27,12 @@ export function aiProxyPlugin() {
       extraHosts,
     })
     const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
+    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
+    server.middlewares.use((req, res, next) => {
+      const csp = sandboxCsp(req.url)
+      if (csp) res.setHeader('Content-Security-Policy', csp)
+      next()
+    })
     server.middlewares.use((req, res, next) => {
       proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => {
         if (!handled) next()

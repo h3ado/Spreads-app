@@ -99,9 +99,13 @@ export interface EncodeOptions extends XlsxExportOptions {
   activeSheetId?: string
 }
 
+/** Formats Export can write: the workbook formats plus a macro-enabled Excel workbook. */
+export type ExportFormat = FileFormat | 'xlsm'
+
 /** Writes workbook data in the requested format. */
-export async function encodeFile(format: FileFormat, workbook: IWorkbookData, options: EncodeOptions = {}): Promise<Uint8Array> {
+export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, options: EncodeOptions = {}): Promise<Uint8Array> {
   if (format === 'xlsx') return (await loadXlsx()).workbookToXlsx(workbook, options)
+  if (format === 'xlsm') return (await loadXlsx()).workbookToXlsx(workbook, { ...options, macroEnabled: true })
   if (format === 'csv') {
     const sheetId = options.activeSheetId ?? workbook.sheetOrder[0]
     return sheetToCsv(workbook.sheets[sheetId] ?? {})
