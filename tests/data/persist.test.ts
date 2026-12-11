@@ -10,7 +10,7 @@ import { migrateSlicer, periodEnd, periodOf, periodsBetween, periodStart, slicer
 
 describe('persistence', () => {
   const state: PersistedState = {
-    version: 1,
+    version: 2,
     tables: [
       {
         id: 'tbl_1',
@@ -46,6 +46,7 @@ describe('persistence', () => {
       chartArea: null,
       chartIds: [],
     }],
+    model: { relationships: [], measures: [], calculatedColumns: [], diagram: {} },
   }
 
   it('round-trips through JSON', () => {
@@ -56,9 +57,9 @@ describe('persistence', () => {
   })
 
   it('tolerates damaged input', () => {
-    expect(decodeState('')).toEqual({ version: 1, tables: [], pivots: [] })
-    expect(decodeState('{not json')).toEqual({ version: 1, tables: [], pivots: [] })
-    expect(decodeState('null')).toEqual({ version: 1, tables: [], pivots: [] })
+    expect(decodeState('')).toEqual({ version: 2, tables: [], pivots: [], model: { relationships: [], measures: [], calculatedColumns: [], diagram: {} } })
+    expect(decodeState('{not json')).toEqual({ version: 2, tables: [], pivots: [], model: { relationships: [], measures: [], calculatedColumns: [], diagram: {} } })
+    expect(decodeState('null')).toEqual({ version: 2, tables: [], pivots: [], model: { relationships: [], measures: [], calculatedColumns: [], diagram: {} } })
     const partial = decodeState(JSON.stringify({ tables: [{ id: 'a' }, { id: 'b', name: 'ok', columns: [{ name: 'x', type: 'DATE' }, { nope: 1 }] }, 7], pivots: [{}, null] }))
     expect(partial.pivots).toEqual([])
     expect(partial.tables).toHaveLength(1)

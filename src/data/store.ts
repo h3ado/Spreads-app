@@ -5,9 +5,10 @@
  * so a workbook with data tables can be opened and saved again even before (or
  * without) the database starting.
  */
-import { decodeState, emptyState, encodeState, type PersistedState, tableOf } from './db/persist'
+import { decodeState, emptyState, encodeState, type PersistedState, STATE_VERSION, tableOf } from './db/persist'
 import type { DataTable, PersistedTable, StorageMode } from './model'
 import type { PivotDef } from './pivot/model'
+import { type CalculatedColumn, type DiagramPosition, emptyModel, type Measure, type ModelState, type Relationship } from './model/types'
 
 /** Saved form of a table's rows. Not part of undo: it always describes the rows as they are now. */
 export interface Payload {
@@ -21,16 +22,48 @@ export interface UnitState {
   tables: Map<string, DataTable>
   pivots: Map<string, PivotDef>
   payloads: Map<string, Payload>
+  relationships: Map<string, Relationship>
+  measures: Map<string, Measure>
+  calculatedColumns: Map<string, CalculatedColumn>
+  /** Diagram box positions, by table id. */
+  diagram: Map<string, DiagramPosition>
 }
+
+/** The data model's parts, each changed by its own mutation. */
+export type ModelPart = 'relationship' | 'measure' | 'calculatedColumn' | 'diagram'
 
 export type StoreEvent =
   | { type: 'load'; unitId: string }
   | { type: 'unload'; unitId: string }
   | { type: 'table'; unitId: string; id: string; before: DataTable | null; after: DataTable | null }
   | { type: 'pivot'; unitId: string; id: string; before: PivotDef | null; after: PivotDef | null }
+  | { type: 'model'; unitId: string; part: ModelPart; id: string; before: unknown; after: unknown }
 
 export const SET_TABLE_MUTATION = 'data.mutation.set-table'
 export const SET_PIVOT_MUTATION = 'data.mutation.set-pivot'
+export const SET_RELATIONSHIP_MUTATION = 'data.mutation.set-relationship'
+export const SET_MEASURE_MUTATION = 'data.mutation.set-measure'
+export const SET_CALCULATED_COLUMN_MUTATION = 'data.mutation.set-calculated-column'
+export const SET_DIAGRAM_POSITION_MUTATION = 'data.mutation.set-diagram-position'
+
+/**
+ * Params of the four model mutations: one item by id (a relationship, measure or
+ * calculated column id; a table id for a diagram position), `value: null` removes it.
+ * Collaboration keys `data.*` mutations by `id` (src/collab/ot/keyed.ts).
+ */
+export interface SetModelParams<T> {
+  unitId: string
+  id: string
+  value: T | null
+}
+
+/** Mutation id -> model part, for registering the handlers. */
+export const MODEL_MUTATIONS: Record<string, ModelPart> = {
+  [SET_RELATIONSHIP_MUTATION]: 'relationship',
+  [SET_MEASURE_MUTATION]: 'measure',
+  [SET_CALCULATED_COLUMN_MUTATION]: 'calculatedColumn',
+  [SET_DIAGRAM_POSITION_MUTATION]: 'diagram',
+}
 
 export interface SetTableParams {
   unitId: string
@@ -70,7 +103,7 @@ export class DataStore {
   unit(unitId: string): UnitState {
     let unit = this.units.get(unitId)
     if (!unit) {
-      unit = { tables: new Map(), pivots: new Map(), payloads: new Map() }
+      unit = { tables: new Map(), pivots: new Map(), payloads: new Map(), relationships: new Map(), measures: new Map(), calculatedColumns: new Map(), diagram: new Map() }
       this.units.set(unitId, unit)
     }
     return unit
@@ -78,7 +111,7 @@ export class DataStore {
 
   isEmpty(unitId: string): boolean {
     const unit = this.units.get(unitId)
-    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0)
+    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0 && unit.relationships.size === 0 && unit.measures.size === 0 && unit.calculatedColumns.size === 0)
   }
 
   tables(unitId: string): DataTable[] {
@@ -97,6 +130,34 @@ export class DataStore {
     return this.units.get(unitId)?.pivots.get(id) ?? null
   }
 
+  relationships(unitId: string): Relationship[] {
+    return [...(this.units.get(unitId)?.relationships.values() ?? [])]
+  }
+
+  measures(unitId: string): Measure[] {
+    return [...(this.units.get(unitId)?.measures.values() ?? [])]
+  }
+
+  calculatedColumns(unitId: string, tableId?: string): CalculatedColumn[] {
+    const all = [...(this.units.get(unitId)?.calculatedColumns.values() ?? [])]
+    return tableId ? all.filter((column) => column.tableId === tableId) : all
+  }
+
+  diagram(unitId: string): Map<string, DiagramPosition> {
+    return new Map(this.units.get(unitId)?.diagram ?? [])
+  }
+
+  model(unitId: string): ModelState {
+    const unit = this.units.get(unitId)
+    if (!unit) return emptyModel()
+    return {
+      relationships: [...unit.relationships.values()],
+      measures: [...unit.measures.values()],
+      calculatedColumns: [...unit.calculatedColumns.values()],
+      diagram: Object.fromEntries(unit.diagram),
+    }
+  }
+
   payload(unitId: string, id: string): Payload | null {
     return this.units.get(unitId)?.payloads.get(id) ?? null
   }
@@ -108,6 +169,14 @@ export class DataStore {
     unit.tables.clear()
     unit.pivots.clear()
     unit.payloads.clear()
+    unit.relationships.clear()
+    unit.measures.clear()
+    unit.calculatedColumns.clear()
+    unit.diagram.clear()
+    for (const rel of state.model.relationships) unit.relationships.set(rel.id, rel)
+    for (const measure of state.model.measures) unit.measures.set(measure.id, measure)
+    for (const column of state.model.calculatedColumns) unit.calculatedColumns.set(column.id, column)
+    for (const [tableId, position] of Object.entries(state.model.diagram)) unit.diagram.set(tableId, position)
     for (const table of state.tables) {
       unit.tables.set(table.id, tableOf(table))
       unit.payloads.set(table.id, { storage: table.storage, data: table.data, bytes: table.bytes })
@@ -131,7 +200,7 @@ export class DataStore {
         ? { ...table, storage: 'embedded', data: payload.data, bytes: payload.bytes }
         : { ...table, storage: 'opfs', bytes: payload?.bytes }
     })
-    return { version: 1, tables, pivots: [...unit.pivots.values()] }
+    return { version: STATE_VERSION, tables, pivots: [...unit.pivots.values()], model: this.model(unitId) }
   }
 
   serialize(unitId: string): string {
@@ -163,6 +232,17 @@ export class DataStore {
     if (pivot) unit.pivots.set(id, pivot)
     else unit.pivots.delete(id)
     this.emit({ type: 'pivot', unitId, id, before, after: pivot })
+    return true
+  }
+
+  /** Handler of the four model mutations (see `MODEL_MUTATIONS`). */
+  setModel(part: ModelPart, { unitId, id, value }: SetModelParams<unknown>): boolean {
+    const unit = this.unit(unitId)
+    const map = (part === 'relationship' ? unit.relationships : part === 'measure' ? unit.measures : part === 'calculatedColumn' ? unit.calculatedColumns : unit.diagram) as Map<string, unknown>
+    const before = map.get(id) ?? null
+    if (value) map.set(id, value)
+    else map.delete(id)
+    this.emit({ type: 'model', unitId, part, id, before, after: value ?? null })
     return true
   }
 

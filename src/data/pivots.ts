@@ -30,11 +30,14 @@ import { createRangeTableSql, rangeTable } from './db/range-table'
 import { ident, type Sql, sql } from './db/sql'
 import { type CellScalar, type Column, type Filter, isoDate, newId } from './model'
 import { type CellRef, drillFilters, type GridCell, layoutPivot, type PivotGrid } from './pivot/layout'
-import { type CellRange, DEFAULT_OPTIONS, type PivotDef, type PivotSource } from './pivot/model'
+import { type CellRange, DEFAULT_OPTIONS, type PivotDef, type PivotSource, type ValueField } from './pivot/model'
+import { shiftPivot, STRUCTURE_MUTATIONS } from './pivot/shift'
+import { type FieldGroup, ModelError } from './model/joins'
+import { type CompiledMeasure, compileMeasure } from './model/measures'
 import {
   migrateSlicer, periodsBetween, SLICER_COMPONENT_KEY, slicerFilters, type SlicerSpec, type TimelineUnit,
 } from './pivot/slicers'
-import { itemsSql, pivotSql } from './pivot/sql'
+import { itemsSql, type MeasureCompiler, pivotSql } from './pivot/sql'
 import { SET_PIVOT_MUTATION, type SetPivotParams, type StoreEvent } from './store'
 import { distinctSql } from './viewer/queries'
 import { PICK_LIST_LIMIT } from './viewer/session'
@@ -244,6 +247,11 @@ export class PivotManager {
 
   // ----------------------------------------------------------------- source
 
+  /** Values of a range of cells, for a range table (see `DataController.importRange`). */
+  readCells(unitId: string, source: { sheetId: string; range: CellRange }): { rows: CellScalar[][]; isDate: boolean[] } {
+    return this.readRange(unitId, { kind: 'range', ...source })
+  }
+
   /** Values of a range source, and which of its columns hold dates (by number format). */
   private readRange(unitId: string, source: Extract<PivotSource, { kind: 'range' }>): { rows: CellScalar[][]; isDate: boolean[] } {
     const workbook = this.workbook(unitId)
@@ -275,7 +283,14 @@ export class PivotManager {
   /** The fields a pivot can use. Synchronous, for the builder. */
   fields(def: PivotDef, unitId = this.controller.activeUnitId()): Column[] {
     if (!unitId) return []
-    if (def.source.kind === 'table') return this.store.table(unitId, def.source.tableId)?.columns ?? []
+    if (def.source.kind === 'table') {
+      // The base table's columns (with calculated ones), then `Table[Column]` of every related table.
+      try {
+        return this.controller.model.pivotModel(unitId, def.source.tableId).columns()
+      } catch {
+        return []
+      }
+    }
     const cached = this.rangeColumns.get(def.id)
     if (cached) return cached
     try {
@@ -288,8 +303,38 @@ export class PivotManager {
     }
   }
 
-  /** The relation a pivot reads, loading a range source into a temporary table first. */
-  private async source(unitId: string, def: PivotDef): Promise<{ relation: Sql; columns: Column[]; totalRows: number }> {
+  /**
+   * The field list grouped by table, for a pivot over a data table that has related
+   * tables; null for a range source or a table without relationships.
+   */
+  fieldGroups(def: PivotDef, unitId = this.controller.activeUnitId()): FieldGroup[] | null {
+    if (!unitId || def.source.kind !== 'table') return null
+    try {
+      const model = this.controller.model.pivotModel(unitId, def.source.tableId)
+      return model.hasRelated ? model.groups() : null
+    } catch {
+      return null
+    }
+  }
+
+  /** A value field as the layout shows it: a measure under its current name and format. */
+  private displayDef(unitId: string, def: PivotDef): PivotDef {
+    if (!def.values.some((value) => value.measure)) return def
+    const measures = this.store.measures(unitId)
+    return {
+      ...def,
+      values: def.values.map((value): ValueField => {
+        const measure = value.measure ? measures.find((candidate) => candidate.id === value.measure) : null
+        return measure ? { ...value, column: measure.name, format: value.format ?? measure.format } : value
+      }),
+    }
+  }
+
+  /**
+   * The relation a pivot reads, loading a range source into a temporary table first.
+   * For a data table, it joins the related tables whose fields the pivot (or `also`) uses.
+   */
+  private async source(unitId: string, def: PivotDef, also: readonly string[] = []): Promise<{ relation: Sql; columns: Column[]; totalRows: number; measures?: MeasureCompiler }> {
     const unit = await this.controller.attach(unitId)
     if (!unit) throw new PivotError('The workbook was closed.')
     const engine = await this.controller.db()
@@ -298,7 +343,44 @@ export class PivotManager {
       const table = this.store.table(unitId, def.source.tableId)
       if (!table) throw new PivotError('The data table this pivot reads from was deleted.')
       if (unit.status.get(table.id)?.state !== 'ready') throw new PivotError(`The data of "${table.name}" is not available. Re-link its file in the Data panel.`)
-      return { relation: this.controller.physical(unit, table.id), columns: table.columns, totalRows: table.rowCount }
+      const model = this.controller.model.pivotModel(unitId, table.id)
+      const allMeasures = this.store.measures(unitId)
+      const compiled = new Map<ValueField, CompiledMeasure>()
+      const measures: MeasureCompiler = (value) => {
+        const known = compiled.get(value)
+        if (known) return known
+        const measure = allMeasures.find((candidate) => candidate.id === value.measure)
+        if (!measure) throw new PivotError(`The measure "${value.column}" was deleted.`)
+        try {
+          const result = compileMeasure(measure, { measures: allMeasures, resolve: (home, ref) => model.resolve(home, ref) })
+          compiled.set(value, result)
+          return result
+        } catch (error) {
+          throw new PivotError(`Measure "${measure.name}": ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      const used = new Set<string>([...def.rows, ...def.columns, ...def.filters].map((field) => field.column))
+      for (const value of def.values) {
+        if (value.measure) measures(value).fields.forEach((field) => used.add(field))
+        else used.add(value.column)
+      }
+      for (const filter of slicerFilters(this.slicers(unitId).map((slicer) => slicer.spec), def.id)) used.add(filter.column)
+      also.forEach((field) => used.add(field))
+      let joined: { relation: Sql; columns: Column[] }
+      try {
+        joined = model.relation(used)
+      } catch (error) {
+        if (error instanceof ModelError) throw new PivotError(error.message)
+        throw error
+      }
+      // Related tables must have their rows here too.
+      for (const field of used) {
+        const located = model.locate(field)
+        if (located && located.table.id !== table.id && unit.status.get(located.table.id)?.state !== 'ready') {
+          throw new PivotError(`The data of "${located.table.name}" is not available. Re-link its file in the Data panel.`)
+        }
+      }
+      return { relation: joined.relation, columns: joined.columns, totalRows: table.rowCount, measures }
     }
     const { rows, isDate } = this.readRange(unitId, def.source)
     const table = rangeTable(rows, isDate)
@@ -317,7 +399,7 @@ export class PivotManager {
 
   /** Runs the pivot's query and lays the result out. Writes nothing. */
   async compute(unitId: string, def: PivotDef): Promise<PivotGrid> {
-    const { relation, columns } = await this.source(unitId, def)
+    const { relation, columns, measures } = await this.source(unitId, def)
     const unit = this.controller.runtime(unitId)
     if (!unit) throw new PivotError('The workbook was closed.')
     const engine = await this.controller.db()
@@ -325,12 +407,12 @@ export class PivotManager {
     const usable = { ...def, filters: validFilters(def.filters, columns) }
     let query: Sql
     try {
-      query = pivotSql(usable, columns, relation, extra).query
+      query = pivotSql(usable, columns, relation, extra, measures).query
     } catch (error) {
       throw new PivotError(error instanceof Error ? error.message : String(error))
     }
     const result = await engine.query(query, unit.connection)
-    return layoutPivot(def, result.rows)
+    return layoutPivot(this.displayDef(unitId, def), result.rows)
   }
 
   // ---------------------------------------------------------------- writing
@@ -633,11 +715,13 @@ export class PivotManager {
 
   // -------------------------------------------------------------- following
 
-  /** A data table got new rows: its pivots are marked stale; the user refreshes them (or uses Refresh all). */
+  /**
+   * A data table got new rows. Pivots that read it (directly or through a relationship)
+   * redraw by themselves after a pause, unless their "Refresh on change" is off: those
+   * are marked stale for the user to refresh.
+   */
   onTableData(unitId: string, tableId: string): void {
-    for (const pivot of this.store.pivots(unitId)) {
-      if (pivot.source.kind === 'table' && pivot.source.tableId === tableId) this.stale.add(pivot.id)
-    }
+    for (const id of this.controller.model.followTable(unitId, tableId)) this.stale.add(id)
     this.controller.bump()
   }
 
@@ -671,6 +755,11 @@ export class PivotManager {
       this.onDrawings(unitId)
       return
     }
+    const structure = STRUCTURE_MUTATIONS[command.id]
+    if (structure && params.subUnitId) {
+      this.onStructure(unitId, { ...structure, sheetId: params.subUnitId }, (params as { range?: CellRange }).range)
+      return
+    }
     if (command.id !== SetRangeValuesMutation.id || !params.subUnitId) return
     const pivots = this.store.pivots(unitId).filter((pivot) => pivot.source.kind === 'range' && pivot.source.sheetId === params.subUnitId)
     if (!pivots.length) return
@@ -686,6 +775,24 @@ export class PivotManager {
         this.timers.delete(pivot.id)
         if (this.controller.activeUnitId() === unitId) void this.refresh(pivot.id)
       }, 250))
+    }
+  }
+
+  /**
+   * Rows or columns were inserted or removed: pivots on that sheet keep their place
+   * (their anchor moves with the cells) and range sources grow or shrink. Plain
+   * mutations, no undo step of their own: undoing the insert fires the opposite
+   * change, which lands here again.
+   */
+  private onStructure(unitId: string, change: Omit<import('./pivot/shift').StructureChange, 'at' | 'count'>, range: CellRange | undefined): void {
+    if (!range) return
+    const [at, last] = change.axis === 'row' ? [range.startRow, range.endRow] : [range.startColumn, range.endColumn]
+    const full = { ...change, at, count: last - at + 1 }
+    for (const pivot of this.store.pivots(unitId)) {
+      const next = shiftPivot(pivot, full)
+      if (next === pivot) continue
+      if (next.source !== pivot.source) this.rangeColumns.delete(pivot.id)
+      this.run(() => this.controller.commands.syncExecuteCommand(SET_PIVOT_MUTATION, { unitId, id: pivot.id, pivot: next } satisfies SetPivotParams))
     }
   }
 
@@ -719,10 +826,12 @@ export class PivotManager {
       ...drillFilters(def, ref),
     ], columns)
     const where = [...ref.rowPath, ...ref.columnPath].map((key) => (key === null ? '(blank)' : String(key))).join(' / ')
+    const viewable = await this.controller.viewable(unitId, relation)
     this.controller.openViewer({
       unitId,
       title: `${def.name}: ${where || 'all rows'}`,
-      relation,
+      relation: viewable.relation,
+      release: viewable.release,
       columns,
       baseFilters: filters,
       totalRows,
@@ -735,7 +844,7 @@ export class PivotManager {
     const unitId = this.controller.activeUnitId()
     const def = unitId ? this.store.pivot(unitId, pivotId) : null
     if (!unitId || !def) return { values: [], complete: true }
-    const { relation, columns } = await this.source(unitId, def)
+    const { relation, columns } = await this.source(unitId, def, [column])
     const unit = this.controller.runtime(unitId)
     if (!unit) return { values: [], complete: true }
     const engine = await this.controller.db()
@@ -854,7 +963,7 @@ export class PivotManager {
     const def = ref && ref.spec.pivotIds.map((id) => this.store.pivot(ref.unitId, id)).find((pivot) => !!pivot)
     if (!ref || !def) return { items: [], complete: true, problem: 'This slicer is not connected to a pivot table.' }
     try {
-      const { relation, columns } = await this.source(ref.unitId, def)
+      const { relation, columns } = await this.source(ref.unitId, def, [ref.spec.column])
       const column = columns.find((candidate) => candidate.name === ref.spec.column)
       if (!column) return { items: [], complete: true, problem: `The field "${ref.spec.column}" is not in the source any more.` }
       const unit = this.controller.runtime(ref.unitId)

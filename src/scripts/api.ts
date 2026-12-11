@@ -18,6 +18,7 @@ import type { FUniver, IStyleData } from '@univerjs/presets'
 import type { FRange, FWorkbook, FWorksheet } from '@univerjs/sheets/facade'
 import { columnIndex, formatRange, parseA1 } from '../ai/a1'
 import { checksApi, plainResults } from '../checks/current'
+import { getController as dataController } from '../data/current'
 import { readCell, usedRange } from '../ai/tools/workbook'
 import { settle } from '../ai/tools/write'
 import { readSpills } from '../functions/spills'
@@ -211,6 +212,8 @@ export class ScriptHost {
         if (!checks) return null
         return plainResults(checks.results(), (sheetId) => this.workbook().getSheetBySheetId(sheetId)?.getSheetName() ?? sheetId)
       }
+      // Read-only: data tables, relationships and measures (Data > Relationships).
+      case 'workbook.getDataModel': return dataController()?.model.describe(this.unitId) ?? { tables: [], relationships: [], measures: [] }
       case 'workbook.calculate': {
         await this.api.getFormula().executeCalculation?.()
         await settle(this.api, 10_000)

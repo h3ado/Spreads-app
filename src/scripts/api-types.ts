@@ -144,6 +144,12 @@ interface Workbook {
     invalid: number
     tests: Array<{ name: string; kind: string; severity: 'error' | 'warning'; status: 'pass' | 'fail' | 'invalid' | 'off'; detail: string; failedCells: number; cells: string[] }>
   } | null>
+  /** The data model, read-only: data tables (with calculated columns), relationships ("Sales[ProductId]" -> "Products[ProductId]") and measures. */
+  getDataModel(): Promise<{
+    tables: Array<{ name: string; rows: number; columns: Array<{ name: string; type: string; calculated?: string }> }>
+    relationships: Array<{ from: string; to: string; cardinality: string; active: boolean; crossFilter: string }>
+    measures: Array<{ table: string; name: string; expression: string; format: string | null }>
+  }>
 }
 
 /** The workbook the script runs on. */

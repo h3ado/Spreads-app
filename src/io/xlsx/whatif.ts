@@ -169,6 +169,8 @@ export function exportWhatIf(ctx: ExportContext): void {
   const data = ctx.resources[DATA_RESOURCE] as { pivots?: Array<{ name: string }>; tables?: unknown[] } | undefined
   for (const pivot of data?.pivots ?? []) ctx.report.approximated('Pivot tables', `Pivot table "${pivot.name}" was exported as values (Excel pivot caches are not written)`)
   if (data?.tables?.length) ctx.report.dropped('Data', 'Imported data tables (the DuckDB tables behind the Data panel) are not part of an Excel file; only values in cells are exported')
+  const model = (data as { model?: { relationships?: unknown[]; measures?: unknown[]; calculatedColumns?: unknown[] } } | undefined)?.model
+  if (model?.relationships?.length || model?.measures?.length || model?.calculatedColumns?.length) ctx.report.dropped('Data model', 'Relationships, measures and calculated columns are not written to Excel (no Power Pivot model); pivots that use them are exported as values')
 }
 
 /** True when a formula refers to another workbook: [1]Sheet!A1, '[Book.xlsx]Sheet'!A1, 'C:\path\[Book.xlsx]Sheet'!A1. */

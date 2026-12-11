@@ -11,7 +11,9 @@ import {
   AGGREGATE_LABELS, type Aggregate, aggregatesFor, type AxisField, defaultAggregate, defaultGrouping, type PivotDef, type PivotOptions,
   SHOW_AS, SHOW_AS_LABELS, type ShowAs, type ValueField, valueLabel,
 } from '../pivot/model'
+import type { Measure } from '../model/types'
 import { FilterEditor } from './FilterEditor'
+import './model.css'
 
 type Shelf = 'filters' | 'columns' | 'rows' | 'values'
 
@@ -19,6 +21,8 @@ interface DragPayload {
   column: string
   from: Shelf | 'fields'
   index: number
+  /** Set when a measure is dragged from the field list (it can only go to Values). */
+  measure?: string
 }
 
 const SHELVES: Array<[Shelf, string]> = [['filters', 'Filters'], ['columns', 'Columns'], ['rows', 'Rows'], ['values', 'Values']]
@@ -69,6 +73,10 @@ function addTo(def: PivotDef, shelf: Shelf, column: Column, at?: number): PivotD
   return { ...def, [shelf]: insert(def[shelf], field) }
 }
 
+function addMeasure(def: PivotDef, measure: Measure): PivotDef {
+  return { ...def, values: [...def.values, { column: measure.name, aggregate: 'sum', showAs: 'none', measure: measure.id }] }
+}
+
 export function PivotPanel({ controller, pivotId }: { controller: DataController; pivotId: string }) {
   const { pivots } = controller
   const def = pivots.get(pivotId)
@@ -90,7 +98,11 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
   const fields = pivots.fields(def)
   const column = (columnName: string) => fields.find((field) => field.name === columnName)
   const problem = pivots.problem(pivotId)
-  const used = new Set([...def.rows, ...def.columns, ...def.values, ...def.filters].map((field) => field.column))
+  const used = new Set([...def.rows, ...def.columns, ...def.values.filter((value) => !value.measure), ...def.filters].map((field) => field.column))
+  // With related tables the field list is grouped by table; measures can be used as values.
+  const groups = pivots.fieldGroups(def)
+  const measures = def.source.kind === 'table' ? controller.model.measures() : []
+  const usedMeasures = new Set(def.values.map((value) => value.measure).filter(Boolean))
 
   const clickField = (field: Column) => update((current) => addTo(current, field.kind === 'number' ? 'values' : 'rows', field))
 
@@ -101,6 +113,12 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
     try {
       payload = JSON.parse(event.dataTransfer.getData(DRAG_TYPE)) as DragPayload
     } catch {
+      return
+    }
+    if (payload.measure) {
+      const measure = measures.find((candidate) => candidate.id === payload.measure)
+      if (shelf !== 'values' || !measure || payload.from !== 'fields') return
+      update((current) => addMeasure(current, measure))
       return
     }
     const field = column(payload.column)
@@ -151,7 +169,7 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
       <li key={id} className={`sd-shelfchip${expanded ? ' is-open' : ''}`} draggable onDragStart={(event) => dragStart(event, { column: columnName, from: shelf, index })}>
         <div className="sd-shelfchip__head">
           <button type="button" className="sd-shelfchip__label" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)} title="Settings">
-            <span className="sd-type">{kindGlyph(column(columnName))}</span>{label}<span aria-hidden> ▾</span>
+            <span className="sd-type">{shelf === 'values' && def.values[index]?.measure ? 'ƒ' : kindGlyph(column(columnName))}</span>{label}<span aria-hidden> ▾</span>
           </button>
           {shelf !== 'values' && shelf !== 'filters' && (
             <>
@@ -186,6 +204,12 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
       <p className="sd-note">Source: {pivots.sourceLabel(def)}{pivots.isBusy(pivotId) ? ' · working…' : ''}</p>
       <div className="sd-panel__actions">
         <button type="button" className="sd-button" onClick={() => void pivots.refresh(pivotId, { announce: true })}>Refresh</button>
+        {def.source.kind === 'table' && (
+          <label className="sd-check" title="Redraw this pivot by itself when its data tables get new rows (a query or connection refresh, a re-import)">
+            <input type="checkbox" checked={def.refreshOnChange !== false} onChange={(event) => update((current) => ({ ...current, refreshOnChange: event.target.checked ? undefined : false }))} />
+            Refresh on change
+          </label>
+        )}
         <button type="button" className="sd-button" onClick={() => void pivots.insertChart(pivotId)}>Insert chart</button>
         <button type="button" className="sd-button sd-button--danger" onClick={() => void pivots.remove(pivotId)}>Delete</button>
       </div>
@@ -195,8 +219,14 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
 
       <h3>Fields</h3>
       {fields.length === 0 && <p className="sd-note">The source has no columns to use.</p>}
+      {(groups ?? [null]).map((group) => {
+        const list = group ? (group.problem ? [] : group.fields.map((field) => ({ ...field.column, name: field.field }))) : fields
+        return (
+          <div key={group?.table.id ?? 'fields'} className="sd-fieldgroup" data-table={group?.table.name}>
+            {group && <h4 className="sd-fieldgroup__title">{group.table.name}{group.isBase ? '' : ' (related)'}</h4>}
+            {group?.problem && <p className="sd-note sd-note--warn">{group.problem}</p>}
       <ul className="sd-fields">
-        {fields.map((field, i) => (
+        {list.map((field, i) => (
           <li key={field.name}>
             <button
               type="button"
@@ -206,7 +236,7 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
               onClick={() => clickField(field)}
               title={`${field.name} (${field.type}). Click to add, or drag to a shelf.`}
             >
-              <span className="sd-type">{kindGlyph(field)}</span>{field.name}
+              <span className="sd-type">{kindGlyph(field)}</span>{group && !group.isBase ? field.name.slice(group.table.name.length + 1, -1).replace(/]]/g, ']') : field.name}
             </button>
             <span className="sd-field__add">
               {SHELVES.map(([shelf, label]) => (
@@ -218,6 +248,30 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
           </li>
         ))}
       </ul>
+          </div>
+        )
+      })}
+      {measures.length > 0 && (
+        <div className="sd-fieldgroup" data-testid="pivot-measures">
+          <h4 className="sd-fieldgroup__title">Measures</h4>
+          <ul className="sd-fields">
+            {measures.map((measure, i) => (
+              <li key={measure.id}>
+                <button
+                  type="button"
+                  className={`sd-field${usedMeasures.has(measure.id) ? ' is-used' : ''}`}
+                  draggable
+                  onDragStart={(event) => dragStart(event, { column: measure.name, from: 'fields', index: i, measure: measure.id })}
+                  onClick={() => update((current) => addMeasure(current, measure))}
+                  title={`${measure.name} = ${measure.expression}. Click to add to Values.`}
+                >
+                  <span className="sd-type">ƒ</span>{measure.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="sd-shelves">
         {SHELVES.map(([shelf, label]) => (
@@ -293,11 +347,13 @@ function ValueSettings({ def, index, column, update }: SettingsProps) {
   const custom = !FORMATS.some(([pattern]) => pattern === (value.format ?? ''))
   return (
     <div className="sd-settings">
-      <label>Summarise by
-        <select className="sd-input" value={value.aggregate} onChange={(event) => set({ aggregate: event.target.value as Aggregate })}>
-          {aggregatesFor(column).map((aggregate) => <option key={aggregate} value={aggregate}>{AGGREGATE_LABELS[aggregate]}</option>)}
-        </select>
-      </label>
+      {value.measure ? <p className="sd-note">A measure; edit its formula in Data › Relationships › Measures.</p> : (
+        <label>Summarise by
+          <select className="sd-input" value={value.aggregate} onChange={(event) => set({ aggregate: event.target.value as Aggregate })}>
+            {aggregatesFor(column).map((aggregate) => <option key={aggregate} value={aggregate}>{AGGREGATE_LABELS[aggregate]}</option>)}
+          </select>
+        </label>
+      )}
       <label>Show values as
         <select className="sd-input" value={value.showAs ?? 'none'} onChange={(event) => set({ showAs: event.target.value as ShowAs })}>
           {SHOW_AS.map((showAs) => <option key={showAs} value={showAs}>{SHOW_AS_LABELS[showAs]}</option>)}

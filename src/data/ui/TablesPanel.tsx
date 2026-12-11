@@ -64,13 +64,16 @@ function TableCard({ controller, info }: { controller: DataController; info: Tab
       </div>
       {problem && <p className="sd-note sd-note--error" role="alert">{problem}</p>}
       <p className="sd-card__meta">
-        {formatCount(table.rowCount)} rows · {table.columns.length} columns · from {table.source.fileName || 'a file'} ({formatBytes(table.source.size)})
+        {formatCount(table.rowCount)} rows · {table.columns.length} columns · from {table.source.range ? `cells ${table.source.fileName}` : `${table.source.fileName || 'a file'} (${formatBytes(table.source.size)})`}
       </p>
       <p className={`sd-badge sd-badge--${storage.tone}`} data-testid="storage">{storage.text}</p>
       {open && (
         <ul className="sd-columns">
           {table.columns.map((column) => (
             <li key={column.name}><span>{column.name}</span><code>{column.type}</code></li>
+          ))}
+          {controller.model.calculatedColumns(table.id).map((column) => (
+            <li key={column.id} title={`= ${column.expression}`}><span>{column.name} <em className="sd-calc">calculated</em></span><code>{column.type}</code></li>
           ))}
         </ul>
       )}
@@ -82,7 +85,7 @@ function TableCard({ controller, info }: { controller: DataController; info: Tab
               <button type="button" className="sd-button" disabled={!ready} onClick={() => void controller.openTableViewer(table.id)}>Open viewer</button>
               <button type="button" className="sd-button" disabled={!ready} onClick={() => void controller.pivots.create({ kind: 'table', tableId: table.id })}>Create pivot</button>
               <button type="button" className="sd-button" disabled={!ready || busy} onClick={() => void act(() => controller.copyTableToSheet(table.id))}>Copy to sheet</button>
-              <button type="button" className="sd-button" disabled={!ready || busy} onClick={() => void act(() => controller.refreshTable(table.id))}>Refresh from file</button>
+              <button type="button" className="sd-button" disabled={!ready || busy} onClick={() => void act(() => controller.refreshTable(table.id))}>{table.source.range ? 'Refresh from cells' : 'Refresh from file'}</button>
             </>
           )}
         <button
@@ -119,6 +122,8 @@ export function TablesPanel({ controller }: { controller: DataController }) {
         <button type="button" className="sd-button sd-button--primary" onClick={() => void controller.pickAndImport()}>Import file…</button>
         <button type="button" className="sd-button" onClick={() => void controller.createPivotFromContext()}>Pivot table</button>
         <button type="button" className="sd-button" disabled={pivots.length === 0} onClick={() => void controller.pivots.refreshAll()}>Refresh all</button>
+        <button type="button" className="sd-button" title="Make a data table from the selected cells (first row = column names); it follows edits to those cells" onClick={() => void controller.importSelection()}>Add range as table</button>
+        <button type="button" className="sd-button" disabled={tables.length === 0} title="Relationships between tables, measures and calculated columns" onClick={() => void controller.model.openDialog()}>Relationships…</button>
       </div>
       <p className="sd-note">CSV, TSV, Parquet, JSON and NDJSON files of any size. The rows stay in a database beside the sheet; pivot them, browse them, or query them with =SQL().</p>
 

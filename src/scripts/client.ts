@@ -118,4 +118,5 @@ export class Workbook {
   getActiveCell(): Range { return this.getSelectedRange().getCell(0, 0) }
   calculate(): Promise<void> { return this.t.call('workbook.calculate', undefined, [], here()) as Promise<void> }
   getTestResults(): Promise<unknown> { return this.t.call('workbook.getTestResults', undefined, [], here()) }
+  getDataModel(): Promise<unknown> { return this.t.call('workbook.getDataModel', undefined, [], here()) }
 }

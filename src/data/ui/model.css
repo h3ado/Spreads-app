@@ -1,0 +1,313 @@
+/* The data model window (Data > Relationships) and the pivot builder's grouped field list. */
+
+.sd-model-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.32);
+}
+
+.sd-model {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 48px));
+  border: 1px solid var(--dk-surface-b9c0cc, #b9c0cc);
+  border-radius: 9px;
+  background: var(--dk-surface-fff, #fff);
+  box-shadow: 0 18px 60px rgba(15, 23, 42, 0.28);
+  font-size: 13px;
+  color: var(--dk-text-1f2430, #1f2430);
+  overflow: hidden;
+}
+
+.sd-model__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dk-surface-e0e4ea, #e0e4ea);
+}
+
+.sd-model__tabs {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+}
+
+.sd-model__tab {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dk-text-5b6472, #5b6472);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sd-model__tab:hover {
+  background: var(--dk-surface-f1f3f6, #f1f3f6);
+}
+
+.sd-model__tab.is-active {
+  border-color: var(--dk-surface-c9d3f9, #c9d3f9);
+  background: var(--dk-surface-eef2ff, #eef2ff);
+  color: var(--dk-text-2c53f1, #2c53f1);
+  font-weight: 600;
+}
+
+.sd-model__body {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 14px 16px;
+}
+
+.sd-model__body h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+
+.sd-model__empty {
+  padding: 24px;
+}
+
+.sd-note--ok {
+  color: var(--dk-text-1a7f37, #1a7f37);
+}
+
+/* ---- diagram */
+
+.sd-diagram-wrap {
+  position: relative;
+}
+
+.sd-diagram {
+  position: relative;
+  margin-top: 6px;
+  border: 1px solid var(--dk-surface-e0e4ea, #e0e4ea);
+  border-radius: 6px;
+  background-color: var(--dk-surface-fafbfc, #fafbfc);
+  background-image: radial-gradient(var(--dk-surface-dde1e8, #dde1e8) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.sd-diagram__lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.sd-rel__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.sd-rel__line {
+  fill: none;
+  stroke: var(--dk-text-6b7a90, #6b7a90);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.sd-rel.is-inactive .sd-rel__line {
+  stroke: var(--dk-text-a9b1bd, #a9b1bd);
+  stroke-dasharray: 5 4;
+}
+
+.sd-rel.is-selected .sd-rel__line {
+  stroke: var(--dk-text-2c53f1, #2c53f1);
+  stroke-width: 2.6;
+}
+
+.sd-rel__draft {
+  stroke: var(--dk-text-2c53f1, #2c53f1);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.sd-box__column.is-source {
+  background: var(--dk-surface-eef2ff, #eef2ff);
+}
+
+.sd-rel__end {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--dk-text-3d4654, #3d4654);
+  pointer-events: none;
+}
+
+.sd-box {
+  position: absolute;
+  border: 1px solid var(--dk-surface-b9c0cc, #b9c0cc);
+  border-radius: 6px;
+  background: var(--dk-surface-fff, #fff);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.sd-box__head {
+  height: 28px;
+  padding: 0 9px;
+  border-bottom: 1px solid var(--dk-surface-e0e4ea, #e0e4ea);
+  border-radius: 6px 6px 0 0;
+  background: var(--dk-surface-eef1f5, #eef1f5);
+  font-weight: 600;
+  line-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.sd-box__columns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-box__column {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  cursor: grab;
+}
+
+.sd-box__column span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-box__column code {
+  color: var(--dk-text-8a93a2, #8a93a2);
+  font-size: 11px;
+}
+
+.sd-box__column:hover {
+  background: var(--dk-surface-f4f6fa, #f4f6fa);
+}
+
+.sd-box__column.is-target {
+  background: var(--dk-surface-e3e9ff, #e3e9ff);
+  outline: 1px solid #2c53f1;
+}
+
+.sd-releditor {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--dk-surface-c9d3f9, #c9d3f9);
+  border-radius: 6px;
+  background: var(--dk-surface-f6f8ff, #f6f8ff);
+}
+
+.sd-releditor label {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- lists and forms */
+
+.sd-model__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sd-model__table th,
+.sd-model__table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--dk-surface-eef0f4, #eef0f4);
+  text-align: left;
+}
+
+.sd-model__table th {
+  color: var(--dk-text-5b6472, #5b6472);
+  font-weight: 600;
+}
+
+.sd-model__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sd-model__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--dk-text-5b6472, #5b6472);
+  font-size: 12px;
+}
+
+.sd-model__form--stack > button {
+  align-self: flex-start;
+}
+
+.sd-model__form--stack {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--dk-surface-e0e4ea, #e0e4ea);
+  border-radius: 6px;
+}
+
+.sd-model__expr {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.sd-measure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--dk-surface-eef0f4, #eef0f4);
+}
+
+.sd-measure__expr {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--dk-surface-f4f5f8, #f4f5f8);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.sd-calc {
+  color: var(--dk-text-8a93a2, #8a93a2);
+  font-size: 11px;
+}
+
+/* ---- pivot builder field list */
+
+.sd-fieldgroup + .sd-fieldgroup {
+  margin-top: 6px;
+}
+
+.sd-fieldgroup__title {
+  margin: 6px 0 2px;
+  color: var(--dk-text-5b6472, #5b6472);
+  font-size: 12px;
+  font-weight: 600;
+}

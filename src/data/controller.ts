@@ -22,11 +22,14 @@ import { exportCsvSql, exportParquetSql, extensionFor, importSql } from './db/im
 import { listOpfs, readOpfs, removeOpfs, writeOpfs } from './db/opfs'
 import { fromBase64, planStorage, toBase64 } from './db/persist'
 import { createRangeTableSql, rangeTable } from './db/range-table'
-import { ident, inline, int, type Sql, sql } from './db/sql'
+import { ident, inline, int, join, type Sql, sql } from './db/sql'
 import {
-  type CellScalar, type Column, type DataTable, formatCount, formatFromFileName, isoDate, isoDateTime, newId, serialFromEpochMs,
+  type CellScalar, type Column, type DataTable, formatCount, formatFromFileName, isoDate, isoDateTime, kindOfType, newId, serialFromEpochMs,
   type SourceFormat, type StorageMode, tableNameFromFile, tableNameProblem, uniqueName,
 } from './model'
+import { compileExpression } from '../query/expr'
+import { ModelManager } from './model/manager'
+import type { CalculatedColumn } from './model/types'
 import { PivotManager } from './pivots'
 import { type DataStore, SET_TABLE_MUTATION, type SetTableParams, type StoreEvent } from './store'
 import { PAGE_SIZE, type ViewerSource, ViewSession } from './viewer/session'
@@ -68,6 +71,10 @@ interface UnitRuntime {
   status: Map<string, TableStatus>
   /** View currently defined for each table id. */
   views: Map<string, string>
+  /** Tables whose rows are read through a view that adds their calculated columns (`v_<id>` in the data schema). */
+  calcViews: Set<string>
+  /** Calculated columns that could not be added, with the reason. */
+  calcProblems: Map<string, string>
   /** Files picked in this session, for "refresh from file". */
   files: Map<string, File | FileSystemFileHandle>
   /** Tables the last save wrote as a reference; their rows must be in OPFS. */
@@ -92,6 +99,7 @@ export const COPY_MAX_ROWS = 1_048_575
 
 export class DataController {
   readonly pivots: PivotManager
+  readonly model: ModelManager
   readonly injector: Injector
   readonly commands: ICommandService
   private readonly undoRedo: IUndoRedoService
@@ -118,6 +126,7 @@ export class DataController {
     this.commands = this.injector.get(ICommandService)
     this.undoRedo = this.injector.get(IUndoRedoService)
     this.pivots = new PivotManager(this)
+    this.model = new ModelManager(this)
 
     this.disposables.push({ dispose: store.subscribe((event) => this.onStore(event)) })
     store.onSerialize = (unitId, referenced) => this.onSerialize(unitId, referenced)
@@ -130,6 +139,7 @@ export class DataController {
     if (this.disposed) return
     this.disposed = true
     this.pivots.dispose()
+    this.model.dispose()
     this.closePanel()
     this.closeViewer()
     for (const job of this.jobs.values()) job.cancel()
@@ -218,7 +228,7 @@ export class DataController {
     // Unqualified names in a user's query resolve to this workbook's views only.
     await connection.query(inline(sql`SET schema = ${schema}`))
     const unit: UnitRuntime = {
-      unitId, schema, dataSchema, connection, status: new Map(), views: new Map(), files: new Map(),
+      unitId, schema, dataSchema, connection, status: new Map(), views: new Map(), calcViews: new Set(), calcProblems: new Map(), files: new Map(),
       referenced: new Set(), inOpfs: new Set(), ready: Promise.resolve(), disposed: false,
     }
     // The workbook may have been closed while the database was starting.
@@ -259,6 +269,52 @@ export class DataController {
     return ident(unit.dataSchema, `t_${tableId}`)
   }
 
+  /** What a data table's rows are read from: the table itself, or the view that adds its calculated columns. */
+  relationOf(unit: UnitRuntime, tableId: string): Sql {
+    return unit.calcViews.has(tableId) ? ident(unit.dataSchema, `v_${tableId}`) : this.physical(unit, tableId)
+  }
+
+  /** Why a calculated column is not available, or null. */
+  calculatedColumnProblem(unitId: string, columnId: string): string | null {
+    return this.units.get(unitId)?.calcProblems.get(columnId) ?? null
+  }
+
+  /**
+   * The calculated columns of a table that compile against its columns, in order, each
+   * able to use the ones before it. The rest are reported in `problems`.
+   */
+  calculatedSelect(table: DataTable, calculated: readonly CalculatedColumn[], problems?: Map<string, string>): { list: Sql[]; columns: Column[] } {
+    const available: Column[] = [...table.columns]
+    const list: Sql[] = []
+    const columns: Column[] = []
+    for (const column of calculated) {
+      if (available.some((other) => other.name.toLowerCase() === column.name.toLowerCase())) {
+        problems?.set(column.id, `"${table.name}" already has a column named "${column.name}".`)
+        continue
+      }
+      const compiled = compileExpression(column.expression, available)
+      if (!compiled.ok) {
+        problems?.set(column.id, compiled.error)
+        continue
+      }
+      list.push(sql`${compiled.sql} AS ${ident(column.name)}`)
+      const added: Column = { name: column.name, type: column.type, kind: kindOfType(column.type) }
+      available.push(added)
+      columns.push(added)
+    }
+    return { list, columns }
+  }
+
+  /** Rebuilds a table's views after its calculated columns changed. */
+  async rebuildViews(unitId: string, tableId: string): Promise<void> {
+    const unit = this.units.get(unitId)
+    const table = this.store.table(unitId, tableId)
+    if (!unit || unit.disposed || !table || unit.status.get(tableId)?.state !== 'ready') return
+    await this.createView(unit, table)
+    this.scheduleRecalculation(unitId)
+    this.bump()
+  }
+
   // ------------------------------------------------------------ store events
 
   private onStore(event: StoreEvent): void {
@@ -281,6 +337,12 @@ export class DataController {
     }
     if (event.type === 'table') {
       void this.syncTable(event.unitId, event.id, event.before, event.after)
+      this.bump()
+      return
+    }
+    if (event.type === 'model') {
+      if (!this.store.isEmpty(event.unitId)) void this.attach(event.unitId)
+      this.model.onStore(event)
       this.bump()
       return
     }
@@ -312,7 +374,26 @@ export class DataController {
     const engine = await this.db()
     const previous = unit.views.get(table.id)
     if (previous && previous !== table.name) await engine.exec(sql`DROP VIEW IF EXISTS ${ident(unit.schema, previous)}`)
-    await engine.exec(sql`CREATE OR REPLACE VIEW ${ident(unit.schema, table.name)} AS SELECT * FROM ${this.physical(unit, table.id)}`)
+    // Calculated columns: a view over the rows that adds them (DuckDB lets each use the ones before it).
+    for (const column of this.store.calculatedColumns(unit.unitId, table.id)) unit.calcProblems.delete(column.id)
+    const { list } = this.calculatedSelect(table, this.store.calculatedColumns(unit.unitId, table.id), unit.calcProblems)
+    const calcView = ident(unit.dataSchema, `v_${table.id}`)
+    unit.calcViews.delete(table.id)
+    if (list.length) {
+      try {
+        // A view cannot hold bound parameters: the expressions' values are written as literals (`inline` quotes them).
+        await engine.exec(inlineOf(sql`CREATE OR REPLACE VIEW ${calcView} AS SELECT *, ${join(list)} FROM ${this.physical(unit, table.id)}`))
+        // A view is only checked when it is read.
+        await engine.exec(sql`SELECT * FROM ${calcView} LIMIT 0`)
+        unit.calcViews.add(table.id)
+      } catch (error) {
+        for (const column of this.store.calculatedColumns(unit.unitId, table.id)) if (!unit.calcProblems.has(column.id)) unit.calcProblems.set(column.id, messageOf(error))
+        await engine.exec(sql`DROP VIEW IF EXISTS ${calcView}`).catch(() => {})
+      }
+    } else {
+      await engine.exec(sql`DROP VIEW IF EXISTS ${calcView}`)
+    }
+    await engine.exec(sql`CREATE OR REPLACE VIEW ${ident(unit.schema, table.name)} AS SELECT * FROM ${this.relationOf(unit, table.id)}`)
     unit.views.set(table.id, table.name)
   }
 
@@ -528,23 +609,10 @@ export class DataController {
         columns,
         rowCount,
       }
-      // Swap the new rows in; the view is rebuilt because its column list is fixed when it is created.
-      await this.dropView(unit, id)
-      await engine.exec(sql`DROP TABLE IF EXISTS ${this.physical(unit, id)}`)
-      await engine.exec(sql`ALTER TABLE ${staging} RENAME TO ${ident(`t_${id}`)}`)
+      const swapping = staging
       staging = null
+      await this.swapIn(unit, swapping, table, !existing)
       unit.files.set(id, options.handle ?? file)
-      unit.inOpfs.delete(id)
-      this.store.setPayload(unitId, id, null)
-      unit.status.set(id, { state: 'ready' })
-      // A refresh keeps the table and replaces its rows, which cannot be undone; a new table can.
-      this.applyTable(unitId, id, table, !existing)
-      await this.createView(unit, table)
-      void this.exportTable(unit, id).catch((error: unknown) => {
-        this.notify(`"${name}" was imported, but its data could not be prepared for saving: ${messageOf(error)}`, 'warning')
-      })
-      this.pivots.onTableData(unitId, id)
-      this.scheduleRecalculation(unitId)
       return table
     } catch (error) {
       if (abort.signal.aborted) throw new DOMException('The import was cancelled.', 'AbortError')
@@ -558,6 +626,92 @@ export class DataController {
       }
       await connection?.close().catch(() => {})
       this.bump()
+    }
+  }
+
+  /**
+   * Puts rows loaded into `staging` in place as the table's rows and saves the
+   * definition (one undo step for a new table; replacing rows cannot be undone).
+   * Then everything that reads the table follows: views, saving, pivots, =SQL().
+   */
+  private async swapIn(unit: UnitRuntime, staging: Sql, table: DataTable, undoable: boolean): Promise<void> {
+    const engine = await this.db()
+    const { id } = table
+    // Swap the new rows in; the view is rebuilt because its column list is fixed when it is created.
+    await this.dropView(unit, id)
+    await engine.exec(sql`DROP TABLE IF EXISTS ${this.physical(unit, id)}`)
+    await engine.exec(sql`ALTER TABLE ${staging} RENAME TO ${ident(`t_${id}`)}`)
+    unit.files.delete(id)
+    unit.inOpfs.delete(id)
+    this.store.setPayload(unit.unitId, id, null)
+    unit.status.set(id, { state: 'ready' })
+    this.applyTable(unit.unitId, id, table, undoable)
+    await this.createView(unit, table)
+    void this.exportTable(unit, id).catch((error: unknown) => {
+      this.notify(`"${table.name}" was loaded, but its data could not be prepared for saving: ${messageOf(error)}`, 'warning')
+    })
+    this.pivots.onTableData(unit.unitId, id)
+    this.scheduleRecalculation(unit.unitId)
+  }
+
+  /**
+   * Makes a data table from cells of a sheet (the first row holds the column names), or
+   * re-reads them into an existing one (`replaceId`). The table remembers the range and
+   * is re-read when those cells change, so it can take part in relationships like any table.
+   */
+  async importRange(source: NonNullable<DataTable['source']['range']>, options: { name?: string; replaceId?: string } = {}): Promise<DataTable> {
+    const unitId = this.activeUnitId()
+    if (!unitId) throw new Error('No workbook is open.')
+    const unit = await this.attach(unitId)
+    if (!unit) throw new Error('The workbook was closed.')
+    const engine = await this.db()
+    const { rows, isDate } = this.pivots.readCells(unitId, source)
+    const cells = rangeTable(rows, isDate)
+    if (cells.columns.length === 0) throw new Error('The range is empty.')
+    const sheetName = this.api.getWorkbook(unitId)?.getSheetBySheetId(source.sheetId)?.getSheetName() ?? 'Sheet'
+    const label = `${sheetName}!${columnLetters(source.range.startColumn)}${source.range.startRow + 1}:${columnLetters(source.range.endColumn)}${source.range.endRow + 1}`
+    const staging = ident(unit.dataSchema, `import_${newId('range')}`)
+    const file = engine.fileName('csv')
+    try {
+      if (cells.rowCount) await engine.registerText(file, cells.csv)
+      await engine.exec(createRangeTableSql(staging, cells, file, false))
+    } finally {
+      await engine.dropFile(file)
+    }
+    try {
+      const existing = options.replaceId ? this.store.table(unitId, options.replaceId) : null
+      const id = existing?.id ?? newId('tbl')
+      const taken = this.store.tables(unitId).filter((other) => other.id !== id).map((other) => other.name)
+      const name = existing?.name ?? uniqueName(options.name?.trim() || tableNameFromFile(sheetName), taken)
+      const table: DataTable = {
+        id,
+        name,
+        source: { fileName: label, format: 'csv', size: cells.csv.length, hash: '', range: { sheetId: source.sheetId, range: { ...source.range } } },
+        columns: cells.columns,
+        rowCount: cells.rowCount,
+      }
+      await this.swapIn(unit, staging, table, !existing)
+      return table
+    } catch (error) {
+      await engine.exec(sql`DROP TABLE IF EXISTS ${staging}`).catch(() => {})
+      throw error
+    }
+  }
+
+  /** The "Add range as table" button: the selected cells (or the block around the active cell) become a data table. */
+  async importSelection(): Promise<DataTable | null> {
+    const selection = this.pivots.selectionSource()
+    if (!selection || selection.kind !== 'range') {
+      this.notify('Select cells with a header row and at least one row of data first.', 'warning')
+      return null
+    }
+    try {
+      const table = await this.importRange({ sheetId: selection.sheetId, range: selection.range })
+      this.notify(`Added "${table.name}" from ${table.source.fileName}: ${formatCount(table.rowCount)} rows. It follows edits to those cells.`, 'success')
+      return table
+    } catch (error) {
+      this.notify(`Could not add the range as a table: ${messageOf(error)}`, 'error')
+      return null
     }
   }
 
@@ -612,7 +766,11 @@ export class DataController {
     if (wanted === table.name) return null
     const problem = tableNameProblem(wanted, this.store.tables(unitId).filter((other) => other.id !== tableId).map((other) => other.name))
     if (problem) return problem
-    this.applyTable(unitId, tableId, { ...table, name: wanted }, true)
+    // Pivot fields and measures that name the table (`Old[Column]`) follow, in the same undo step.
+    const follow = this.model.renameMutations(unitId, table.name, wanted)
+    const redo: IMutationInfo<SetTableParams> = { id: SET_TABLE_MUTATION, params: { unitId, id: tableId, table: { ...table, name: wanted } } }
+    const undo: IMutationInfo<SetTableParams> = { id: SET_TABLE_MUTATION, params: { unitId, id: tableId, table } }
+    this.execute(unitId, [redo, ...follow.redo], [...follow.undo, undo], true)
     return null
   }
 
@@ -628,6 +786,16 @@ export class DataController {
     const unit = unitId ? await this.attach(unitId) : null
     const table = unitId && this.store.table(unitId, tableId)
     if (!unit || !table) return null
+    if (table.source.range) {
+      try {
+        const refreshed = await this.importRange(table.source.range, { replaceId: tableId })
+        this.notify(`Refreshed "${refreshed.name}" from ${refreshed.source.fileName}: ${formatCount(refreshed.rowCount)} rows.`, 'success')
+        return refreshed
+      } catch (error) {
+        this.notify(`Could not refresh "${table.name}": ${messageOf(error)}`, 'error')
+        return null
+      }
+    }
     const held = unit.files.get(tableId)
     let file: File | null = null
     let handle: FileSystemFileHandle | undefined
@@ -693,7 +861,24 @@ export class DataController {
       this.notify(`The data of "${table.name}" is not available.`, 'warning')
       return
     }
-    this.openViewer({ unitId: unit.unitId, title: table.name, relation: this.physical(unit, tableId), columns: table.columns, baseFilters: [], totalRows: table.rowCount })
+    const { relation, release } = await this.viewable(unit.unitId, this.relationOf(unit, tableId))
+    this.openViewer({ unitId: unit.unitId, title: table.name, relation, columns: this.model.tableColumns(unit.unitId, table), baseFilters: [], totalRows: table.rowCount, release })
+  }
+
+  /**
+   * The viewer pages through rows by `rowid`, which only tables have. A view (calculated
+   * columns) or a join (a multi-table pivot's drill-down) is copied into a temporary
+   * table first, dropped when the viewer closes.
+   */
+  async viewable(unitId: string, relation: Sql): Promise<{ relation: Sql; release?: () => void }> {
+    const unit = this.units.get(unitId)
+    if (!unit) throw new Error('The workbook was closed.')
+    const isTable = this.store.tables(unitId).some((table) => this.physical(unit, table.id).text === relation.text) || relation.text.startsWith('"__')
+    if (isTable) return { relation }
+    const engine = await this.db()
+    const target = ident(`__view_${++this.tempSeq}`)
+    await engine.exec(sql`CREATE OR REPLACE TEMP TABLE ${target} AS SELECT * FROM ${relation} AS q`, unit.connection)
+    return { relation: target, release: () => void engine.exec(sql`DROP TABLE IF EXISTS ${target}`, unit.connection).catch(() => {}) }
   }
 
   /** The database side of one open viewer. */

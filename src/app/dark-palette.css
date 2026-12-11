@@ -17,6 +17,7 @@
   --dk-surface-c8d3fb: #1c264a;
   --dk-surface-c9cdd3: #4d5156;
   --dk-surface-c9ced8: #4b4f58;
+  --dk-surface-c9d3f9: #1c264a;
   --dk-surface-cfd5df: #434952;
   --dk-surface-d0d4da: #484c51;
   --dk-surface-d0d4db: #474b51;
@@ -34,6 +35,7 @@
   --dk-surface-e3e5e8: #383a3e;
   --dk-surface-e3e6ea: #35393e;
   --dk-surface-e3e7ee: #31363e;
+  --dk-surface-e3e9ff: #1c264a;
   --dk-surface-e4e4e4: #3c3c3c;
   --dk-surface-e4e8f0: #2e333d;
   --dk-surface-e4eaff: #1c264a;
@@ -66,6 +68,7 @@
   --dk-surface-f3f5f8: #24282e;
   --dk-surface-f3f6ff: #1c284a;
   --dk-surface-f4f5f8: #24262d;
+  --dk-surface-f4f6fa: #202d46;
   --dk-surface-f4fbf6: #1c4a29;
   --dk-surface-f5f6f8: #24272b;
   --dk-surface-f6f7f9: #23262b;
@@ -100,6 +103,7 @@
   --dk-text-17603a: #7bdfab;
   --dk-text-1a2f8f: #7589e6;
   --dk-text-1a3e73: #7aa4e1;
+  --dk-text-1a7f37: #78e396;
   --dk-text-1e222b: #dddfe3;
   --dk-text-1e8e3e: #78e397;
   --dk-text-1f1f1f: #e5e5e5;
@@ -113,6 +117,7 @@
   --dk-text-2c53f1: #6884f3;
   --dk-text-333: #d4d4d4;
   --dk-text-3b4352: #bdc1c9;
+  --dk-text-3d4654: #bcc0c7;
   --dk-text-444: #c5c5c5;
   --dk-text-474d57: #b8bbc0;
   --dk-text-4a5362: #b0b4bc;
@@ -122,6 +127,7 @@
   --dk-text-5b6472: #a2a7ae;
   --dk-text-666: #a8a8a8;
   --dk-text-6b7280: #9699a0;
+  --dk-text-6b7a90: #8b939e;
   --dk-text-6f4f00: #f3cb68;
   --dk-text-777: #9a9a9a;
   --dk-text-7a4f00: #f3c268;
@@ -131,12 +137,14 @@
   --dk-text-8a5300: #f3bb68;
   --dk-text-8a5a00: #f3c368;
   --dk-text-8a92a0: #787e88;
+  --dk-text-8a93a2: #777d88;
   --dk-text-9a6700: #f3c568;
   --dk-text-9b1c1c: #e67575;
   --dk-text-9c1f17: #ea7871;
   --dk-text-a00: #f36868;
   --dk-text-a0a5ae: #6c7076;
   --dk-text-a40000: #f36868;
+  --dk-text-a9b1bd: #5f656f;
   --dk-text-b06000: #f3b468;
   --dk-text-b3261e: #e87973;
   --dk-text-b3b9c4: #585e67;

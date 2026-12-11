@@ -115,6 +115,9 @@ async function listSheets(ctx: ToolContext) {
   const result: Record<string, unknown> = { workbook: workbook.getName(), sheets }
   const dataTables = features ? await features.dataTables() : []
   if (dataTables.length) result.data_tables = dataTables
+  // Relationships and measures (read-only); calculated columns are queryable like any column.
+  const dataModel = features?.dataModel ? await features.dataModel() : null
+  if (dataModel) result.data_model = dataModel
   return result
 }
 

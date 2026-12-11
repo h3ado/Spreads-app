@@ -27,6 +27,11 @@ export interface DataTable {
     size: number
     /** Fingerprint of the imported file, checked when the user re-links it (see `db/hash.ts`). */
     hash: string
+    /**
+     * Set when the table was made from cells of a sheet (Data panel > Add range as table);
+     * the table is re-read when those cells change. `range` is zero-based and inclusive.
+     */
+    range?: { sheetId: string; range: { startRow: number; endRow: number; startColumn: number; endColumn: number } }
   }
   columns: Column[]
   rowCount: number

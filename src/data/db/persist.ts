@@ -9,6 +9,7 @@
 import type { DataTable, PersistedTable, StorageMode } from '../model'
 import { kindOfType } from '../model'
 import { migratePivot, type PivotDef } from '../pivot/model'
+import { emptyModel, migrateModel, type ModelState } from '../model/types'
 
 /** Name of this feature's resource in a workbook snapshot. */
 export const DATA_RESOURCE = 'SHEET_DATA_PLUGIN'
@@ -16,14 +17,21 @@ export const DATA_RESOURCE = 'SHEET_DATA_PLUGIN'
 /** Budget for embedded table data, in base64 characters (32 MB). */
 export const EMBED_LIMIT = 32 * 1024 * 1024
 
+/**
+ * Version 2 added the data model (relationships, measures, calculated columns,
+ * diagram positions). Version 1 files are read as having an empty model.
+ */
+export const STATE_VERSION = 2
+
 export interface PersistedState {
-  version: 1
+  version: typeof STATE_VERSION
   tables: PersistedTable[]
   pivots: PivotDef[]
+  model: ModelState
 }
 
 export function emptyState(): PersistedState {
-  return { version: 1, tables: [], pivots: [] }
+  return { version: STATE_VERSION, tables: [], pivots: [], model: emptyModel() }
 }
 
 /** Length of the base64 text for `bytes` bytes. */
@@ -78,6 +86,9 @@ function migrateTable(raw: unknown): PersistedTable | null {
     .map((column) => ({ name: column.name, type: column.type, kind: kindOfType(column.type) }))
   const source = (table.source ?? {}) as Partial<DataTable['source']>
   const embedded = table.storage === 'embedded' && typeof table.data === 'string' && table.data.length > 0
+  const range = source.range
+  const validRange = !!range && typeof range.sheetId === 'string'
+    && [range.range?.startRow, range.range?.endRow, range.range?.startColumn, range.range?.endColumn].every((n) => Number.isInteger(n) && (n as number) >= 0)
   return {
     id: table.id,
     name: table.name,
@@ -86,6 +97,7 @@ function migrateTable(raw: unknown): PersistedTable | null {
       format: source.format ?? 'csv',
       size: typeof source.size === 'number' ? source.size : 0,
       hash: typeof source.hash === 'string' ? source.hash : '',
+      ...(validRange ? { range: { sheetId: range!.sheetId, range: { ...range!.range } } } : {}),
     },
     columns,
     rowCount: typeof table.rowCount === 'number' ? table.rowCount : 0,
@@ -107,7 +119,9 @@ export function decodeState(text: string): PersistedState {
   if (!raw || typeof raw !== 'object') return emptyState()
   const tables = (Array.isArray(raw.tables) ? raw.tables : []).map(migrateTable).filter((table): table is PersistedTable => table !== null)
   const pivots = (Array.isArray(raw.pivots) ? raw.pivots : []).map(migratePivot).filter((pivot): pivot is PivotDef => pivot !== null)
-  return { version: 1, tables, pivots }
+  // Version 1 had no model; `migrateModel` of nothing is an empty one.
+  const model = migrateModel((raw as { model?: Partial<Record<keyof ModelState, unknown>> }).model)
+  return { version: STATE_VERSION, tables, pivots, model }
 }
 
 /** The definition without what belongs to the file format only. */

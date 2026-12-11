@@ -5,13 +5,14 @@ import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { attachSqlWorker, setSqlHost } from '../functions/sql'
 import { DATA_RESOURCE, type PersistedState } from './db/persist'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
-import { DataStore, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetPivotParams, type SetTableParams } from './store'
+import { DataStore, MODEL_MUTATIONS, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').DataController
 
 const ICON_KEY = 'sheet-data-icon'
 const PIVOT_ICON_KEY = 'sheet-data-pivot-icon'
+const MODEL_ICON_KEY = 'sheet-data-model-icon'
 /** Same key as in `controller.ts`; repeated here so the menus do not import the runtime. */
 const SIDEBAR_COMPONENT_KEY = 'sheet-data-sidebar'
 
@@ -32,6 +33,16 @@ function PivotIcon() {
     createElement('rect', { x: 2, y: 2, width: 12, height: 12, rx: 1.2, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 }),
     createElement('path', { d: 'M2 5.6h12M5.6 2v12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 }),
     createElement('path', { d: 'M8 11.5h3.2V8.6M9.8 10l1.4 1.5 1.4-1.5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+  )
+}
+
+function ModelIcon() {
+  const box = (x: number, y: number) => createElement('rect', { x, y, width: 5, height: 4.4, rx: 0.8, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 })
+  return createElement(
+    'svg',
+    { viewBox: '0 0 16 16', width: '1em', height: '1em', 'aria-hidden': true },
+    box(1.5, 2), box(9.5, 2), box(5.5, 9.6),
+    createElement('path', { d: 'M6.5 4.2h3M4 6.4l2.6 3.2M12 6.4l-2.6 3.2', fill: 'none', stroke: 'currentColor', strokeWidth: 1.1 }),
   )
 }
 
@@ -87,6 +98,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   disposables.push(
     commands.registerCommand({ id: SET_TABLE_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetTableParams) => store.setTable(params) }),
     commands.registerCommand({ id: SET_PIVOT_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetPivotParams) => store.setPivot(params) }),
+    // The data model: relationships, measures, calculated columns, diagram positions.
+    ...Object.entries(MODEL_MUTATIONS).map(([id, part]) => commands.registerCommand({ id, type: CommandType.MUTATION, handler: (_accessor, params: SetModelParams<unknown>) => store.setModel(part, params) })),
     injector.get(IResourceManagerService).registerPluginResource<PersistedState>({
       pluginName: DATA_RESOURCE,
       businesses: [UniverInstanceType.UNIVER_SHEET],
@@ -119,6 +132,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     univerAPI.registerComponent(SLICER_COMPONENT_KEY, lazyComponent((runtime) => runtime.SlicerFrame as ComponentType<Record<string, unknown>>, box)),
     injector.get(IconManager).register(ICON_KEY, DataIcon),
     injector.get(IconManager).register(PIVOT_ICON_KEY, PivotIcon),
+    injector.get(IconManager).register(MODEL_ICON_KEY, ModelIcon),
   )
 
   // ---- menus
@@ -128,6 +142,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     { id: 'sheet-data.import', title: 'Import data file', tooltip: 'Import a CSV, TSV, Parquet or JSON file as a data table', icon: ICON_KEY, run: (c) => (c.openPanel({ kind: 'tables' }), c.pickAndImport()) },
     { id: 'sheet-data.pivot', title: 'Pivot table', tooltip: 'Summarise the selected cells or a data table', icon: PIVOT_ICON_KEY, run: (c) => c.createPivotFromContext() },
     { id: 'sheet-data.refresh-all', title: 'Refresh all pivots', tooltip: 'Recalculate every pivot table from its source', icon: PIVOT_ICON_KEY, run: (c) => c.pivots.refreshAll() },
+    { id: 'sheet-data.relationships', title: 'Relationships', tooltip: 'Relate data tables, and define measures and calculated columns (the data model)', icon: MODEL_ICON_KEY, run: (c) => c.model.openDialog() },
   ]
   for (const action of actions) {
     disposables.push(commands.registerCommand({
@@ -143,7 +158,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     [id]: { order, menuItemFactory: () => ({ id: action.id, type: MenuItemType.BUTTON, icon: action.icon, title: action.title, tooltip: action.tooltip }) },
   })
   const menus = injector.get(IMenuManagerService)
-  menus.mergeMenu({ 'ribbon.data': { 'ribbon.data.analysis': { ...button(actions[0], 30), ...button(actions[1], 31), ...button(actions[2], 32), ...button(actions[3], 33) } } })
+  menus.mergeMenu({ 'ribbon.data': { 'ribbon.data.analysis': { ...button(actions[0], 30), ...button(actions[1], 31), ...button(actions[2], 32), ...button(actions[3], 33), ...button(actions[4], 34) } } })
   menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.media': button(actions[2], 21) } })
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': button(actions[2], 21) } })
 

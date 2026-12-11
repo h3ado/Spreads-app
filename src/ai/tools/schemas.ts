@@ -66,7 +66,7 @@ const DEFINITIONS: Definition[] = [
   // ------------------------------------------------------------------ read
   {
     name: 'list_sheets',
-    description: 'Lists the workbook\'s sheets in order with each one\'s used range, and the charts, pivot tables and tables on it, plus the workbook\'s data tables (queried with query_data_table). Call this first when you do not yet know the workbook\'s layout.',
+    description: 'Lists the workbook\'s sheets in order with each one\'s used range, and the charts, pivot tables and tables on it, plus the workbook\'s data tables (queried with query_data_table) and its data model (relationships between data tables, measures, calculated columns) when it has one. Call this first when you do not yet know the workbook\'s layout.',
     schema: obj({}),
     strict: true,
   },
