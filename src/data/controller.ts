@@ -381,7 +381,8 @@ export class DataController {
     unit.calcViews.delete(table.id)
     if (list.length) {
       try {
-        await engine.exec(sql`CREATE OR REPLACE VIEW ${calcView} AS SELECT *, ${join(list)} FROM ${this.physical(unit, table.id)}`)
+        // A view cannot hold bound parameters: the expressions' values are written as literals (`inline` quotes them).
+        await engine.exec(inlineOf(sql`CREATE OR REPLACE VIEW ${calcView} AS SELECT *, ${join(list)} FROM ${this.physical(unit, table.id)}`))
         // A view is only checked when it is read.
         await engine.exec(sql`SELECT * FROM ${calcView} LIMIT 0`)
         unit.calcViews.add(table.id)

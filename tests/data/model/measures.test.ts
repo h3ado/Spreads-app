@@ -122,3 +122,13 @@ describe('renaming a table in measures', () => {
     expect(renameTableIn('SUM(', 'Products', 'Items')).toBe('SUM(')
   })
 })
+
+describe('calculated columns', () => {
+  it('materialise as a view (values written as literals, since a view cannot hold parameters)', () => {
+    const compiled = compileExpression('if [Revenue] >= 30 then "big\'s" else "small"', TABLES[0].columns)
+    if (!compiled.ok) throw new Error(compiled.error)
+    expect(compiled.type).toBe('text')
+    db.script(inline(sql`CREATE OR REPLACE VIEW v_sales AS SELECT *, ${compiled.sql} AS ${ident('Size')} FROM sales`))
+    expect(db.run(sql`SELECT "Size", CAST(count(*) AS INTEGER) FROM v_sales GROUP BY 1 ORDER BY 1`).rows).toEqual([["big's", 3], ['small', 3]])
+  })
+})

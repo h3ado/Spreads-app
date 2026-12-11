@@ -292,7 +292,8 @@ export class ModelManager {
     const problem = this.measureProblem(input)
     if (!unitId || problem) return { ok: false, errors: [problem ?? 'No workbook is open.'], warnings: [] }
     const id = newId('measure')
-    this.apply<Measure>(unitId, 'measure', id, { ...input, id, name: input.name.trim(), ...(input.format ? { format: input.format } : {}) })
+    const { format, ...rest } = input
+    this.apply<Measure>(unitId, 'measure', id, { ...rest, id, name: input.name.trim(), ...(format ? { format } : {}) })
     return { ok: true, errors: [], warnings: [], id }
   }
 

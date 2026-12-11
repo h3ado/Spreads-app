@@ -53,6 +53,15 @@ export function RelationshipsHost({ controller }: { controller: DataController }
   const onKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation()
     if (event.key === 'Escape') model.closeDialog()
+    // Undo and redo outside a text box act on the workbook, so a model change can be taken back here.
+    const target = event.target as HTMLElement
+    const typing = target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || (target instanceof HTMLInputElement && target.type !== 'checkbox')
+    const key = event.key.toLowerCase()
+    if (!typing && (event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || key === 'y')) {
+      event.preventDefault()
+      if (key === 'y' || event.shiftKey) controller.redo()
+      else controller.undo()
+    }
   }
   return (
     <div className="sd-model-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && model.closeDialog()}>
@@ -89,7 +98,10 @@ function Diagram({ controller }: { controller: DataController }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [result, setResult] = useState<ModelResult | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  /** A column being dragged onto another to relate them: where it started and where the pointer is (diagram coordinates). */
+  const [linking, setLinking] = useState<{ tableId: string; column: string; x: number; y: number; cx: number; cy: number } | null>(null)
   const drag = useRef<{ tableId: string; dx: number; dy: number; startX: number; startY: number } | null>(null)
+  const canvas = useRef<HTMLDivElement | null>(null)
 
   const position = (table: ModelTable, index: number): DiagramPosition => {
     if (moving?.tableId === table.id) return moving
@@ -122,6 +134,38 @@ function Diagram({ controller }: { controller: DataController }) {
     setResult(await model.addRelationship({ fromTable: from.tableId, fromColumn: from.column, toTable: to.tableId, toColumn: to.column }))
   }
 
+  /** The column under the pointer, from its data attributes. */
+  const columnAt = (clientX: number, clientY: number) => {
+    const element = document.elementFromPoint(clientX, clientY)?.closest('[data-model-table]') as HTMLElement | null
+    return element ? { tableId: element.dataset.modelTable!, column: element.dataset.column! } : null
+  }
+  const toCanvas = (clientX: number, clientY: number) => {
+    const rect = canvas.current?.getBoundingClientRect()
+    return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) }
+  }
+  // While linking, follow the pointer anywhere on the page and relate on release.
+  useEffect(() => {
+    if (!linking) return
+    const move = (event: PointerEvent) => {
+      const at = toCanvas(event.clientX, event.clientY)
+      setLinking((current) => (current ? { ...current, cx: at.x, cy: at.y } : current))
+      const over = columnAt(event.clientX, event.clientY)
+      setDropTarget(over && over.tableId !== linking.tableId ? `${over.tableId}|${over.column}` : null)
+    }
+    const up = (event: PointerEvent) => {
+      const over = columnAt(event.clientX, event.clientY)
+      setLinking(null)
+      setDropTarget(null)
+      if (over && over.tableId !== linking.tableId) void relate({ tableId: linking.tableId, column: linking.column }, over)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [linking?.tableId, linking?.column]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const anchor = (tableId: string, column: string, side: 'left' | 'right') => {
     const box = boxes.get(tableId)
     if (!box) return null
@@ -136,7 +180,7 @@ function Diagram({ controller }: { controller: DataController }) {
     <div className="sd-model__body sd-diagram-wrap">
       <p className="sd-note">Drag a column of a fact table (the "many" side) onto the matching column of a lookup table (the "one" side). Drag a table by its title to move it; click a line to edit it.</p>
       <Messages result={result} />
-      <div className="sd-diagram" style={{ width, height }} data-testid="model-diagram">
+      <div className="sd-diagram" style={{ width, height }} data-testid="model-diagram" ref={canvas}>
         <svg className="sd-diagram__lines" width={width} height={height} aria-hidden={false}>
           {relationships.map((rel) => {
             const fromBox = boxes.get(rel.fromTable)
@@ -159,6 +203,7 @@ function Diagram({ controller }: { controller: DataController }) {
               </g>
             )
           })}
+          {linking && <line x1={linking.x} y1={linking.y} x2={linking.cx} y2={linking.cy} className="sd-rel__draft" />}
         </svg>
         {[...boxes.values()].map(({ table, x, y }) => (
           <div key={table.id} className="sd-box" style={{ left: x, top: y, width: BOX_WIDTH }} data-table={table.name}>
@@ -171,29 +216,17 @@ function Diagram({ controller }: { controller: DataController }) {
                 return (
                   <li
                     key={column.name}
-                    className={`sd-box__column${dropTarget === key ? ' is-target' : ''}`}
-                    draggable
+                    className={`sd-box__column${dropTarget === key ? ' is-target' : ''}${linking?.tableId === table.id && linking.column === column.name ? ' is-source' : ''}`}
+                    data-model-table={table.id}
                     data-column={column.name}
-                    title={`${column.name} (${column.type})`}
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData('application/x-sheet-model-column', JSON.stringify({ tableId: table.id, column: column.name }))
-                      event.dataTransfer.effectAllowed = 'link'
-                    }}
-                    onDragOver={(event) => {
-                      if (!event.dataTransfer.types.includes('application/x-sheet-model-column')) return
+                    title={`${column.name} (${column.type}). Drag onto the matching column of a lookup table to relate them.`}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return
                       event.preventDefault()
-                      setDropTarget(key)
-                    }}
-                    onDragLeave={() => setDropTarget((current) => (current === key ? null : current))}
-                    onDrop={(event) => {
-                      event.preventDefault()
-                      setDropTarget(null)
-                      try {
-                        const from = JSON.parse(event.dataTransfer.getData('application/x-sheet-model-column')) as { tableId: string; column: string }
-                        void relate(from, { tableId: table.id, column: column.name })
-                      } catch {
-                        // Not one of ours.
-                      }
+                      const index = table.columns.indexOf(column)
+                      const start = { x: x + BOX_WIDTH, y: y + HEADER + index * ROW + ROW / 2 }
+                      const at = toCanvas(event.clientX, event.clientY)
+                      setLinking({ tableId: table.id, column: column.name, ...start, cx: at.x, cy: at.y })
                     }}
                   >
                     <span>{column.name}</span><code>{column.kind === 'number' ? '#' : column.kind === 'date' || column.kind === 'datetime' ? '◷' : column.kind === 'boolean' ? '✓' : 'A'}</code>

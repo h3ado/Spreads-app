@@ -103,7 +103,7 @@
 .sd-rel__hit {
   fill: none;
   stroke: transparent;
-  stroke-width: 12;
+  stroke-width: 16;
   cursor: pointer;
   pointer-events: stroke;
 }
@@ -123,6 +123,17 @@
 .sd-rel.is-selected .sd-rel__line {
   stroke: var(--dk-text-2c53f1, #2c53f1);
   stroke-width: 2.6;
+}
+
+.sd-rel__draft {
+  stroke: var(--dk-text-2c53f1, #2c53f1);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.sd-box__column.is-source {
+  background: var(--dk-surface-eef2ff, #eef2ff);
 }
 
 .sd-rel__end {
@@ -208,6 +219,7 @@
 
 .sd-releditor label {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
 }
@@ -244,6 +256,10 @@
   gap: 3px;
   color: var(--dk-text-5b6472, #5b6472);
   font-size: 12px;
+}
+
+.sd-model__form--stack > button {
+  align-self: flex-start;
 }
 
 .sd-model__form--stack {
