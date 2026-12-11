@@ -1,11 +1,12 @@
 // @ts-check
 import { createAiProxy } from './ai-proxy.mjs'
+import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
- * Mounts the AI proxy and the market-data proxy on the Vite dev and preview servers. Runs in the Vite (Node)
+ * Mounts the AI proxy, the market-data proxy and the data-connections endpoint on the Vite dev and preview servers. Runs in the Vite (Node)
  * process only; nothing here is bundled into the page.
  *
  * AI_FAKE=1 replaces the Claude API with a scripted stream (server/fake.mjs) so the
@@ -27,6 +28,7 @@ export function aiProxyPlugin() {
       extraHosts,
     })
     const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
+    const connections = createConnectionsProxy({ extraHosts })
     // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
     server.middlewares.use((req, res, next) => {
       const csp = sandboxCsp(req.url)
@@ -34,7 +36,7 @@ export function aiProxyPlugin() {
       next()
     })
     server.middlewares.use((req, res, next) => {
-      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => {
+      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => {
         if (!handled) next()
       }, (error) => {
         console.error('[ai]', error instanceof Error ? error.message : error)
