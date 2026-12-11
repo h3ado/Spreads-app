@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MapNode, ModelMap } from '../../src/audit/map/model'
 import { blockLabel, cellLabel } from '../../src/audit/map/labels'
-import { chainKind, traceShares, type TraceRow } from '../../src/audit/map/trace-tree'
+import { TABLE_ROW, traceReportCells } from '../../src/audit/map/report'
+import { chainKind, TRACE_DEFAULTS, traceShares, type TraceRow } from '../../src/audit/map/trace-tree'
 import { at, createRig, rangeText, type Rig, twoSheets, UNIT } from './helpers'
 
 let rig: Rig
@@ -177,6 +178,30 @@ describe('trace this number', () => {
     expect(tree.rows).toHaveLength(12)
     expect(tree.rows[1]).toMatchObject({ kind: 'range', more: 30 })
     expect(tree.truncated.ranges).toBe(true)
+  })
+
+  it('lays the tree out as a report sheet with links back to each cell', async () => {
+    rig = await model()
+    const tree = await rig.audit.traceTree({ unitId: UNIT, cell: at('C5', 's2') })
+    const names: Record<string, string> = { s1: 'Sheet1', s2: 'My Data' }
+    const cells = traceReportCells({ tree, title: 'My Data!C5', sheetName: (id) => names[id], values: tree.rows.map((_, i) => (i === 0 ? 123.5 : null)), shares: tree.rows.map(() => null), caps: TRACE_DEFAULTS, when: 'now' })
+    expect(cells[0][0].v).toBe('Trace of My Data!C5')
+    expect(cells[TABLE_ROW - 1][1].v).toBe('Cell')
+    const root = cells[TABLE_ROW]
+    expect(root[0].v).toBe(0)
+    expect(root[1].v).toBe("'My Data'!C5")
+    expect(root[3].v).toBe('=SUM(Sheet1!B10:D10)')
+    expect(root[4]).toMatchObject({ v: 123.5, t: 2 })
+    const link = (root[1].p!.body!.customRanges![0] as unknown as { properties: { url: string } }).properties.url
+    expect(link).toBe('#gid=s2&range=C5')
+    // The range row is indented one level, links to the whole range and says it is a range.
+    const range = cells[TABLE_ROW + 1]
+    expect(range[1].v).toBe('   Sheet1!B10:D10')
+    expect((range[1].p!.body!.customRanges![0] as unknown as { properties: { url: string } }).properties.url).toBe('#gid=s1&range=B10:D10')
+    expect(String(range[6].v)).toContain('range')
+    // A repeated cell points at the row where it is listed in full.
+    const repeated = tree.rows.findIndex((row) => row.repeatOf !== undefined)
+    expect(String(cells[TABLE_ROW + repeated][6].v)).toMatch(/^see row \d+/)
   })
 
   it('works out shares for plain sums and products only', () => {
