@@ -42,6 +42,11 @@ describe('slicer keys', () => {
     expect(columnItems(cells, undefined, undefined, 'desc').map((i) => i.label)).toEqual(['West', 'East', '3', '1', '(blank)'])
   })
 
+  it('sorts month and weekday names in calendar order, like Excel\'s custom lists', () => {
+    expect(columnItems(['Mar', 'Jan', 'Feb', 'Dec'].map(text)).map((i) => i.label)).toEqual(['Jan', 'Feb', 'Mar', 'Dec'])
+    expect(columnItems(['Friday', 'Monday'].map(text)).map((i) => i.label)).toEqual(['Monday', 'Friday'])
+  })
+
   it('searches item labels', () => {
     const items = columnItems([text('North East'), text('West'), text('East')])
     expect(searchItems(items, 'east').map((i) => i.label)).toEqual(['East', 'North East'])

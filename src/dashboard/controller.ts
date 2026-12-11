@@ -72,6 +72,7 @@ export class DashboardController {
       isViewer: (unitId) => this.isViewer(unitId),
       notify: (text, kind) => this.notify(text, kind),
       changed: () => this.bump(),
+      userExit: () => forgetDashboard(),
     })
     this.disposables.push({ dispose: this.runtime.subscribe(() => this.bump()) })
     this.disposables.push({
@@ -79,6 +80,8 @@ export class DashboardController {
         if (event.type === 'load') {
           // After the whole workbook (drawings included) has loaded.
           setTimeout(() => this.afterLoad(event.unitId), 0)
+        } else if (event.type === 'change') {
+          this.mode.sync()
         } else if (event.type === 'unload') {
           this.runtime.unloaded(event.unitId)
           if (this.mode.state.unitId === event.unitId) this.mode.exit()

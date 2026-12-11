@@ -80,13 +80,32 @@ export interface ColumnItem {
   hasData: boolean
 }
 
+/** Excel's built-in custom lists, which slicers sort by: month and weekday names come in calendar order. */
+const CUSTOM_LISTS = [
+  ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'],
+  ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'],
+  ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+  ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+]
+
+function customOrder(a: string, b: string): number | null {
+  const x = a.trim().toLowerCase()
+  const y = b.trim().toLowerCase()
+  for (const list of CUSTOM_LISTS) {
+    const i = list.indexOf(x)
+    const j = list.indexOf(y)
+    if (i >= 0 && j >= 0) return i - j
+  }
+  return null
+}
+
 function compareKeys(a: CellScalar, b: CellScalar): number {
   const rank = (k: CellScalar) => (k === null ? 3 : typeof k === 'number' ? 0 : typeof k === 'string' ? 1 : 2)
   const ra = rank(a)
   const rb = rank(b)
   if (ra !== rb) return ra - rb
   if (typeof a === 'number' && typeof b === 'number') return a - b
-  if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  if (typeof a === 'string' && typeof b === 'string') return customOrder(a, b) ?? a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
   return Number(a) - Number(b)
 }
 

@@ -13,9 +13,9 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--sa-bg, #fff);
-  color: var(--sa-text, #1f2329);
-  border: 1px solid var(--sa-border, #e3e5e8);
+  background: var(--sa-bg, var(--dk-surface-fff, #fff));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 6px;
   box-shadow: 0 1px 3px var(--sa-shadow, rgb(0 0 0 / 12%));
   font: 12px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -32,7 +32,7 @@
   align-items: center;
   gap: 2px;
   padding: 6px 6px 4px 10px;
-  border-bottom: 1px solid var(--sa-border, #e3e5e8);
+  border-bottom: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
 }
 
 .dsl__head strong {
@@ -51,14 +51,14 @@
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: var(--sa-muted, #646a73);
+  color: var(--sa-muted, var(--dk-text-646a73, #646a73));
   cursor: pointer;
   font-size: 12px;
 }
 
 .dsl__icon:hover:not(:disabled) {
-  background: var(--sa-hover, #e6e8eb);
-  color: var(--sa-text, #1f2329);
+  background: var(--sa-hover, var(--dk-surface-e6e8eb, #e6e8eb));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
 }
 
 .dsl__icon.is-on {
@@ -80,8 +80,8 @@
   flex-direction: column;
   min-width: 170px;
   padding: 4px;
-  background: var(--sa-bg, #fff);
-  border: 1px solid var(--sa-border, #e3e5e8);
+  background: var(--sa-bg, var(--dk-surface-fff, #fff));
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 6px;
   box-shadow: 0 4px 12px var(--sa-shadow, rgb(0 0 0 / 12%));
 }
@@ -91,28 +91,28 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--sa-text, #1f2329);
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   text-align: left;
   cursor: pointer;
   font: inherit;
 }
 
 .dsl__menu button:hover:not(:disabled) {
-  background: var(--sa-hover, #e6e8eb);
+  background: var(--sa-hover, var(--dk-surface-e6e8eb, #e6e8eb));
 }
 
 .dsl__menu button:disabled {
-  color: var(--sa-muted, #646a73);
+  color: var(--sa-muted, var(--dk-text-646a73, #646a73));
   cursor: default;
 }
 
 .dsl__search {
   margin: 6px 8px 0;
   padding: 4px 6px;
-  border: 1px solid var(--sa-border, #e3e5e8);
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 4px;
-  background: var(--sa-input-bg, #fff);
-  color: var(--sa-text, #1f2329);
+  background: var(--sa-input-bg, var(--dk-surface-fff, #fff));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   font: inherit;
 }
 
@@ -134,10 +134,10 @@
   height: var(--dsl-item-h, 26px);
   padding: 0 8px;
   overflow: hidden;
-  border: 1px solid var(--sa-border, #e3e5e8);
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 4px;
-  background: var(--sa-surface, #f7f8fa);
-  color: var(--sa-text, #1f2329);
+  background: var(--sa-surface, var(--dk-surface-f7f8fa, #f7f8fa));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -170,15 +170,15 @@
 
 .dsl__bar select {
   padding: 2px 4px;
-  border: 1px solid var(--sa-border, #e3e5e8);
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 4px;
-  background: var(--sa-input-bg, #fff);
-  color: var(--sa-text, #1f2329);
+  background: var(--sa-input-bg, var(--dk-surface-fff, #fff));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   font: inherit;
 }
 
 .dsl__note {
-  color: var(--sa-muted, #646a73);
+  color: var(--sa-muted, var(--dk-text-646a73, #646a73));
 }
 
 .dsl__timeline {
@@ -194,10 +194,10 @@
   flex: 0 0 auto;
   min-width: 56px;
   padding: 6px 4px;
-  border: 1px solid var(--sa-border, #e3e5e8);
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 3px;
-  background: var(--sa-surface, #f7f8fa);
-  color: var(--sa-text, #1f2329);
+  background: var(--sa-surface, var(--dk-surface-f7f8fa, #f7f8fa));
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   cursor: pointer;
   font: inherit;
 }
@@ -217,12 +217,12 @@
   display: flex;
   gap: 8px;
   padding: 2px 10px 6px;
-  color: var(--sa-muted, #646a73);
+  color: var(--sa-muted, var(--dk-text-646a73, #646a73));
   font-size: 11px;
 }
 
 .dsl__problem {
-  color: var(--sa-danger, #c02a2a);
+  color: var(--sa-danger, var(--dk-text-c02a2a, #c02a2a));
 }
 
 /* ------------------------------------------------------------ dashboard mode */
@@ -240,8 +240,8 @@ body.sa-dashboard-mode .app-bar {
   align-items: center;
   gap: 4px;
   padding: 4px;
-  background: var(--sa-bg, #fff);
-  border: 1px solid var(--sa-border, #e3e5e8);
+  background: var(--sa-bg, var(--dk-surface-fff, #fff));
+  border: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   border-radius: 8px;
   box-shadow: 0 2px 10px var(--sa-shadow, rgb(0 0 0 / 12%));
   font: 12px system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -252,22 +252,22 @@ body.sa-dashboard-mode .app-bar {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--sa-text, #1f2329);
+  color: var(--sa-text, var(--dk-text-1f2329, #1f2329));
   cursor: pointer;
   font: inherit;
 }
 
 .dsh-bar button:hover {
-  background: var(--sa-hover, #e6e8eb);
+  background: var(--sa-hover, var(--dk-surface-e6e8eb, #e6e8eb));
 }
 
 .dsh-bar__tab.is-on {
-  background: var(--sa-selected, #e8efff);
+  background: var(--sa-selected, var(--dk-surface-e8efff, #e8efff));
   font-weight: 600;
 }
 
 .dsh-bar__exit {
-  border-color: var(--sa-border, #e3e5e8) !important;
+  border-color: var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8)) !important;
 }
 
 .dsh-notice {
@@ -311,12 +311,12 @@ body.sa-dashboard-mode .app-bar {
 .dsh-table th,
 .dsh-table td {
   padding: 4px 6px;
-  border-bottom: 1px solid var(--sa-border, #e3e5e8);
+  border-bottom: 1px solid var(--sa-border, var(--dk-surface-e3e5e8, #e3e5e8));
   text-align: left;
 }
 
 .dsh-table th {
-  color: var(--sa-muted, #646a73);
+  color: var(--sa-muted, var(--dk-text-646a73, #646a73));
   font-weight: 600;
 }
 

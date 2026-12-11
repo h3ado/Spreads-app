@@ -19,6 +19,7 @@ the app.
 | `hyperlinks.ts` | hyperlinks |
 | `tables.ts` | tables (ListObjects) |
 | `filters.ts` | AutoFilter and sort state |
+| `slicers.ts` | table slicers (x15 `tableSlicerCache`, slicer parts, `sle:slicer` anchors) <-> slicer drawings whose spec has `source: { kind: 'table' }`; the selection is the table's AutoFilter |
 | `drawings.ts`, `charts-import.ts`, `charts-export.ts` | pictures, chart anchors, charts and chartEx |
 | `shapes.ts` | shapes, text boxes, connectors, groups (read ungrouped), linked (camera) pictures |
 | `controls.ts` | form controls: VML shapes (shared with notes), ctrlProps, `<controls>`, a14 drawing shapes |

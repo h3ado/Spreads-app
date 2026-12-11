@@ -41,6 +41,8 @@ export interface ModeHost {
   isViewer(unitId: string): boolean
   notify(text: string, kind?: 'info' | 'warning' | 'error'): void
   changed(): void
+  /** The person left the mode (Esc). */
+  userExit?(): void
 }
 
 const BODY_CLASS = 'sa-dashboard-mode'
@@ -79,14 +81,18 @@ export class DashboardMode {
     // Row and column headers live in viewports sized when a sheet is first drawn: resize them on every switch.
     this.disposables.push(api.addEvent(api.Event.ActiveSheetChanged, () => setTimeout(() => this.syncHeaders(), 0)))
     const onKey = (event: KeyboardEvent) => {
-      if (!this.state.active || event.key !== 'Escape' || event.defaultPrevented) return
-      // Esc in a cell editor or a dialog field belongs to it.
+      if (!this.state.active || event.key !== 'Escape') return
+      // Esc in an open cell editor (an input cell), a form field or a dialog belongs to them.
       const target = event.target as HTMLElement | null
-      if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'))) return
+      if (target && target.closest('input, textarea, select, [role="dialog"]')) return
+      const workbook = this.host.api.getActiveWorkbook() as unknown as { isCellEditing?: () => boolean } | null
+      if (workbook?.isCellEditing?.()) return
       this.exit()
+      this.host.userExit?.()
     }
-    window.addEventListener('keydown', onKey)
-    this.disposables.push({ dispose: () => window.removeEventListener('keydown', onKey) })
+    // Capture: the grid's own key handling stops Esc from reaching the window otherwise.
+    window.addEventListener('keydown', onKey, true)
+    this.disposables.push({ dispose: () => window.removeEventListener('keydown', onKey, true) })
   }
 
   dispose(): void {
@@ -289,6 +295,11 @@ export class DashboardMode {
     config.showGridlines = 0 as never
     config.rowHeader = { ...(config.rowHeader ?? { width: 46 }), hidden: 1 as never }
     config.columnHeader = { ...(config.columnHeader ?? { height: 20 }), hidden: 1 as never }
+  }
+
+  /** Settings changed (input cells): mark them again. */
+  sync(): void {
+    if (this.state.active) this.syncHeaders()
   }
 
   /** Shrinks the active sheet's header viewports to nothing in the mode, or restores them. */

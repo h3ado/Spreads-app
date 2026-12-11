@@ -205,14 +205,15 @@ export function salesDashboard(): Partial<IWorkbookData> {
 
   const chart1 = chart('sales-chart-month', 'column', DASH, { startRow: 7, endRow: 13, startColumn: 0, endColumn: 1 }, 'Revenue by month')
   const chart2 = chart('sales-chart-region', 'pie', DASH, { startRow: 15, endRow: 19, startColumn: 0, endColumn: 1 }, 'Revenue by region', { subtype: 'doughnut' })
-  const left = at(dashWidths, 5, 3)
+  const slicerAt = at(dashWidths, 3, 7)
+  const left = { left: slicerAt.left + 240, top: slicerAt.top }
   const drawings = {
     [DASH]: {
       data: {
         'sales-chart-month': floating(DASH, 'sales-chart-month', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 420, height: 250 }),
         'sales-chart-region': floating(DASH, 'sales-chart-region', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 262, width: 420, height: 250 }),
-        'sales-slicer-region': floating(DASH, 'sales-slicer-region', 'sheet-data-slicer', { slicer: slicer('sales-slicer-region', 'Region', TABLE, undefined, { columns: 2, style: 'blue' }) }, dashWidths, { left: left.left + 432, top: left.top, width: 220, height: 130 }),
-        'sales-slicer-product': floating(DASH, 'sales-slicer-product', 'sheet-data-slicer', { slicer: slicer('sales-slicer-product', 'Product', TABLE, undefined, { style: 'green' }) }, dashWidths, { left: left.left + 432, top: left.top + 142, width: 220, height: 120 }),
+        'sales-slicer-region': floating(DASH, 'sales-slicer-region', 'sheet-data-slicer', { slicer: slicer('sales-slicer-region', 'Region', TABLE, undefined, { columns: 2, style: 'blue' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 216, height: 130 }),
+        'sales-slicer-product': floating(DASH, 'sales-slicer-product', 'sheet-data-slicer', { slicer: slicer('sales-slicer-product', 'Product', TABLE, undefined, { style: 'green' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 142, width: 216, height: 120 }),
       },
       order: ['sales-chart-month', 'sales-chart-region', 'sales-slicer-region', 'sales-slicer-product'],
     },
@@ -283,14 +284,15 @@ export function budgetDashboard(): Partial<IWorkbookData> {
   const dashWidths = { 0: 110, 1: 110, 2: 110, 3: 110, 4: 110, 5: 130 }
   const chart1 = chart('budget-chart-dept', 'column', DASH, { startRow: 7, endRow: 11, startColumn: 0, endColumn: 2 }, 'Budget vs actual by department')
   const chart2 = chart('budget-chart-variance', 'bar', DASH, { startRow: 13, endRow: 16, startColumn: 0, endColumn: 1 }, 'Variance by category (under budget is positive)')
-  const left = at(dashWidths, 7, 3)
+  const slicerAt = at(dashWidths, 3, 7)
+  const left = { left: slicerAt.left + 232, top: slicerAt.top }
   const drawings = {
     [DASH]: {
       data: {
         'budget-chart-dept': floating(DASH, 'budget-chart-dept', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 440, height: 260 }),
         'budget-chart-variance': floating(DASH, 'budget-chart-variance', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 272, width: 440, height: 220 }),
-        'budget-slicer-dept': floating(DASH, 'budget-slicer-dept', 'sheet-data-slicer', { slicer: slicer('budget-slicer-dept', 'Department', TABLE, undefined, { style: 'purple' }) }, dashWidths, { left: left.left + 452, top: left.top, width: 200, height: 170 }),
-        'budget-slicer-category': floating(DASH, 'budget-slicer-category', 'sheet-data-slicer', { slicer: slicer('budget-slicer-category', 'Category', TABLE, undefined, { style: 'orange' }) }, dashWidths, { left: left.left + 452, top: left.top + 182, width: 200, height: 140 }),
+        'budget-slicer-dept': floating(DASH, 'budget-slicer-dept', 'sheet-data-slicer', { slicer: slicer('budget-slicer-dept', 'Department', TABLE, undefined, { style: 'purple' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 208, height: 170 }),
+        'budget-slicer-category': floating(DASH, 'budget-slicer-category', 'sheet-data-slicer', { slicer: slicer('budget-slicer-category', 'Category', TABLE, undefined, { style: 'orange' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 182, width: 208, height: 140 }),
       },
       order: ['budget-chart-dept', 'budget-chart-variance', 'budget-slicer-dept', 'budget-slicer-category'],
     },
