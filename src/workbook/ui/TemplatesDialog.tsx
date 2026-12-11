@@ -4,7 +4,7 @@ import { cellContent, type SnapshotCell } from '../diff'
 import { type GalleryTemplate, galleryTemplates, openTemplate, removeTemplate, saveTemplate } from '../templates/feature'
 import { Dialog, type DialogProps, formatTime } from './common'
 
-const GROUPS: Array<GalleryTemplate['group']> = ['My templates', 'General', 'Finance']
+const GROUPS: Array<GalleryTemplate['group']> = ['My templates', 'General', 'Dashboards', 'Finance']
 
 /** A small picture of the first rows and columns of a template's first sheet. */
 function Thumbnail({ template }: { template: GalleryTemplate }) {

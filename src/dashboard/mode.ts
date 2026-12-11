@@ -54,6 +54,8 @@ export class DashboardMode {
   private unpatch: (() => void) | null = null
   /** Sheets whose header viewports were shrunk; put back when next shown after the mode ends. */
   private readonly shrunk = new Set<string>()
+  /** The marks on the input cells of the sheet shown. */
+  private highlight: IDisposable | null = null
 
   constructor(private readonly host: ModeHost) {
     const commands = host.injector.get(ICommandService)
@@ -296,6 +298,7 @@ export class DashboardMode {
     const sheet = fWorkbook.getActiveSheet().getSheet()
     const sheetId = sheet.getSheetId()
     const hide = this.state.active && this.state.unitId === fWorkbook.getId() && this.state.sheets.includes(sheetId)
+    this.markInputs(hide ? sheetId : null)
     if (!hide && !this.shrunk.has(sheetId)) return
     try {
       const render = this.host.injector.get(IRenderManagerService).getRenderUnitById(fWorkbook.getId())
@@ -306,6 +309,25 @@ export class DashboardMode {
       skeletons.setColumnHeaderSize(render, sheetId, hide ? 0 : config.columnHeader?.hidden ? 0 : config.columnHeader?.height ?? 20)
       if (hide) this.shrunk.add(sheetId)
       else this.shrunk.delete(sheetId)
+    } catch {
+      // No renderer (headless).
+    }
+  }
+
+  /** Outlines the input cells of the sheet shown, so people can see what they may change. */
+  private markInputs(sheetId: string | null): void {
+    this.highlight?.dispose()
+    this.highlight = null
+    const unitId = this.state.unitId
+    const fSheet = this.host.api.getActiveWorkbook()?.getActiveSheet()
+    if (!sheetId || !unitId || !fSheet || this.host.isViewer(unitId)) return
+    const ranges = this.host.settings(unitId).inputCells[sheetId] ?? []
+    if (!ranges.length) return
+    try {
+      const sheet = fSheet as unknown as { highlightRanges?: (ranges: unknown[], style?: unknown) => IDisposable; getRange(row: number, column: number, rows: number, columns: number): unknown }
+      this.highlight = sheet.highlightRanges?.(ranges.map((r) => sheet.getRange(r.startRow, r.startColumn, r.endRow - r.startRow + 1, r.endColumn - r.startColumn + 1)), {
+        fill: 'rgba(255, 196, 0, 0.14)', stroke: '#e0a800', strokeWidth: 1, widgets: {},
+      }) ?? null
     } catch {
       // No renderer (headless).
     }

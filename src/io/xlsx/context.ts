@@ -66,6 +66,21 @@ export interface ExportContext {
    * or the closest classic chart. See charts-export.ts.
    */
   chartEx: ChartExMode
+  /** Tables as written by tables.ts, by Univer table id (slicers.ts points slicer caches at them). */
+  tableParts?: Map<string, ExportedTable>
+}
+
+/** One table part written to the file. */
+export interface ExportedTable {
+  /** Excel's table id (the `id` attribute). */
+  id: number
+  name: string
+  /** The table part, e.g. xl/tables/table1.xml. */
+  path: string
+  sheetId: string
+  /** Header and data rows (no totals row). */
+  range: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+  columns: string[]
 }
 
 export function sheetById<T extends { id: string }>(sheets: T[], id: string | null | undefined): T | undefined {
