@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getAssistant } from '../current'
+import { ACTIONS } from '../actions'
+import { getAssistant, OPEN_FORMULA_BOX_EVENT } from '../current'
 import type { Item, Proposal } from '../loop'
 import { type Block, type Inline, parseMarkdown } from '../markdown'
 import type { Effort } from '../request'
@@ -60,6 +61,13 @@ function Markdown({ text }: { text: string }) {
 
 // ---------------------------------------------------------------- proposal card
 
+const VALUE_KINDS: Record<string, string> = {
+  cell: 'The changed cell',
+  spill: 'Part of the area the result spills into',
+  dependent: 'A cell that depends on the changed cell',
+  cleared: 'Emptied by the change',
+}
+
 function ProposalCard({ controller, proposal }: { controller: AssistantController; proposal: Proposal }) {
   const [checked, setChecked] = useState<Set<string>>(() => new Set(proposal.changes.map((c) => c.id)))
   const [note, setNote] = useState('')
@@ -94,6 +102,24 @@ function ProposalCard({ controller, proposal }: { controller: AssistantControlle
               <button type="button" className="ai-link" onClick={() => change.targets[0] && controller.reveal(change.targets[0])} title="Show on the grid">{change.summary}</button>
             </div>
             {proposal.outcome[change.id] && <div className="ai-proposal__outcome">{proposal.outcome[change.id]}</div>}
+            {change.values && change.values.length > 0 && (
+              <div className="ai-values">
+                <table>
+                  <thead><tr><th>Cell</th><th>Now</th><th>{pending ? 'After' : 'Expected'}</th></tr></thead>
+                  <tbody>
+                    {change.values.map((value) => (
+                      <tr key={value.address} className={`ai-values__${value.kind}`}>
+                        <td title={VALUE_KINDS[value.kind]}>{value.address}</td>
+                        <td>{value.before}</td>
+                        <td>{value.after}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="ai-hint">Worked out before applying, without changing the workbook{change.values.some((v) => v.kind === 'dependent') ? '; includes the cells that depend on it' : ''}.</div>
+              </div>
+            )}
+            {change.valuesError && <div className="ai-hint">The result could not be previewed: {change.valuesError}</div>}
             {(change.lines.length > 0 || change.cells) && (
               <button type="button" className="ai-proposal__more" onClick={() => setOpen((s) => toggle(s, change.id))}>
                 {open.has(change.id) ? 'Hide details' : 'Details'}
@@ -172,12 +198,60 @@ function Setup({ controller, error }: { controller: AssistantController; error: 
   )
 }
 
+function openFormulaBox(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_FORMULA_BOX_EVENT))
+}
+
+const BUILD_EXAMPLES = [
+  'A 5-year SaaS revenue model: starting customers, monthly churn, price per seat, seats per customer, annual price increase',
+  'A loan schedule: principal, annual rate, term in years, monthly payments; show total interest',
+  'A break-even analysis: fixed costs, price and variable cost per unit; chart profit by volume',
+]
+
+function BuildForm({ controller, busy }: { controller: AssistantController; busy: boolean }) {
+  const [text, setText] = useState('')
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => ref.current?.focus(), [])
+  const start = () => {
+    if (text.trim() && !busy) controller.buildModel(text)
+  }
+  return (
+    <div className="ai-build">
+      <div className="ai-build__title">Build a model</div>
+      <div className="ai-hint">Describe the model: what it calculates, its inputs and the outputs you want. Claude shows a short plan, then proposes the whole build (inputs in blue, formulas, names, a summary and a chart) for your approval. It is added as new sheets; nothing existing is changed.</div>
+      <textarea
+        ref={ref}
+        rows={4}
+        value={text}
+        placeholder={BUILD_EXAMPLES[0]}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) start()
+          if (e.key === 'Escape') controller.setBuildForm(false)
+        }}
+      />
+      <div className="ai-build__examples">
+        {BUILD_EXAMPLES.map((example) => <button key={example} type="button" className="ai-link" onClick={() => setText(example)}>{example.split(':')[0]}</button>)}
+      </div>
+      <div className="ai-proposal__buttons">
+        <button type="button" onClick={() => controller.setBuildForm(false)}>Cancel</button>
+        <button type="button" className="ai-primary" disabled={!text.trim() || busy} onClick={start}>Plan and build</button>
+      </div>
+    </div>
+  )
+}
+
 function Chat({ controller, fake }: { controller: AssistantController; fake: boolean }) {
   const session = controller.session
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const [input, setInput] = useState(controller.draft)
+  const buildForm = useSyncExternalStore(controller.subscribeUi, controller.getBuildForm)
+  const [inserting, setInserting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const lastItem = state.items[state.items.length - 1]
+  const lastText = lastItem?.kind === 'text' && lastItem.done ? lastItem.text : null
 
   useEffect(() => {
     controller.focusInput = () => inputRef.current?.focus()
@@ -215,6 +289,20 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         </label>
       </div>
       {fake && <div className="ai-notice ai-notice--info">Development stand-in (AI_FAKE=1): replies are scripted, not from Claude.</div>}
+      <div className="ai-actions" role="group" aria-label="Guided actions">
+        <button type="button" disabled={state.busy} onClick={() => controller.setBuildForm(true)} title="Describe a model; Claude plans it, then proposes the whole build">Build a model…</button>
+        <button type="button" disabled={state.busy} onClick={() => controller.explain()} title="A walkthrough of the inputs, calculations and outputs">Explain workbook</button>
+        <button type="button" disabled={state.busy} onClick={() => controller.explain(controller.activeRange())} title="Explain the selected range">Explain selection</button>
+        <button type="button" disabled={state.busy} onClick={() => void controller.fixError()} title="Fix the error in the active cell (#N/A, #REF!, #DIV/0!, #SPILL!…)">Fix error in cell</button>
+        <button type="button" onClick={() => openFormulaBox()} title="Write a formula for the active cell from a description (the fx ✨ box by the formula bar)">Formula from description</button>
+      </div>
+      {buildForm && <BuildForm controller={controller} busy={state.busy} />}
+      {state.action && (
+        <div className="ai-mode">
+          <span><strong>{ACTIONS[state.action].title}</strong> · Claude has only this task&apos;s tools</span>
+          <button type="button" className="ai-link" disabled={state.busy} onClick={() => controller.newConversation()}>End</button>
+        </div>
+      )}
       <div className="ai-list" ref={listRef}>
         {!state.items.length && (
           <div className="ai-empty">
@@ -223,6 +311,14 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         )}
         {state.items.map((item) => <ItemView key={item.id} controller={controller} item={item} />)}
         {state.busy && !state.items.some((i) => i.kind === 'proposal' && i.proposal.status === 'pending') && <div className="ai-working">Working…</div>}
+        {!state.busy && state.action === 'explain' && lastText && (
+          <div className="ai-after">
+            <button type="button" disabled={inserting} onClick={() => {
+              setInserting(true)
+              void controller.insertNotes(lastText).finally(() => setInserting(false))
+            }}>Insert as a note sheet</button>
+          </div>
+        )}
       </div>
       <div className="ai-composer">
         <div className="ai-quick">

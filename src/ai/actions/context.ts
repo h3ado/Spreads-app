@@ -234,59 +234,93 @@ export async function gatherErrorContext(ctx: ToolContext, ref: string): Promise
 
 const CONTEXT_COLUMNS = 26
 const SAMPLE_ROWS = 5
+const REGION_ROWS = 5000
+
+interface Region { startRow: number; endRow: number; startColumn: number; endColumn: number }
 
 /**
- * Bounded context for "Formula from a description": the sheet's header row(s), a few sample
- * rows, how far each column's data runs, and the labels around the target cell.
+ * The block of data the target cell belongs to or sits next to (Excel's "current region"):
+ * seeded by the target or the nearest filled cell to its left or above, then grown while a
+ * neighbouring row or column holds anything. Null on an empty sheet or with nothing near.
+ */
+export function dataRegion(sheet: FWorksheet, row: number, column: number, spills = undefined as ReturnType<typeof spillsOf>): Region | null {
+  const filled = (r: number, c: number) => r >= 0 && c >= 0 && readCell(sheet, r, c, spills).value !== null
+  let seed: { row: number; column: number } | null = filled(row, column) ? { row, column } : null
+  for (let d = 1; !seed && d <= 6; d++) {
+    if (filled(row, column - d)) seed = { row, column: column - d }
+    else if (filled(row - d, column)) seed = { row: row - d, column }
+  }
+  if (!seed) return null
+  const model = sheet.getSheet()
+  const region: Region = { startRow: seed.row, endRow: seed.row, startColumn: seed.column, endColumn: seed.column }
+  const rowHas = (r: number) => {
+    if (r < 0 || r >= model.getRowCount()) return false
+    for (let c = Math.max(0, region.startColumn - 1); c <= region.endColumn + 1; c++) if (filled(r, c)) return true
+    return false
+  }
+  const columnHas = (c: number) => {
+    if (c < 0 || c >= model.getColumnCount()) return false
+    for (let r = Math.max(0, region.startRow - 1); r <= region.endRow + 1; r++) if (filled(r, c)) return true
+    return false
+  }
+  for (let grown = true; grown;) {
+    grown = false
+    if (region.endRow - region.startRow < REGION_ROWS && rowHas(region.startRow - 1)) (region.startRow--, grown = true)
+    if (region.endRow - region.startRow < REGION_ROWS && rowHas(region.endRow + 1)) (region.endRow++, grown = true)
+    if (region.endColumn - region.startColumn < CONTEXT_COLUMNS * 2 && columnHas(region.startColumn - 1)) (region.startColumn--, grown = true)
+    if (region.endColumn - region.startColumn < CONTEXT_COLUMNS * 2 && columnHas(region.endColumn + 1)) (region.endColumn++, grown = true)
+  }
+  return region
+}
+
+/**
+ * Bounded context for "Formula from a description": the data block next to the target (its
+ * header row, each column's data range, type and first values, a few sample rows) and the
+ * labels right around the target cell.
  */
 export function gatherFormulaContext(ctx: ToolContext, target: { sheet: FWorksheet; row: number; column: number }): string {
   const { sheet, row, column } = target
   const spills = spillsOf(ctx.univerAPI, sheet)
   const used = usedRange(ctx.univerAPI, sheet)
+  const region = used ? dataRegion(sheet, row, column, spills) ?? used : null
   const context: Record<string, unknown> = { sheet: sheet.getSheetName(), target: cellAddress(row, column), used_range: used ? `A1:${cellAddress(used.endRow, used.endColumn)}` : null }
-  if (used) {
-    const lastColumn = Math.min(used.endColumn, CONTEXT_COLUMNS - 1)
-    // The header row: the first of the top rows with two or more text cells.
+  if (region) {
+    const firstColumn = region.startColumn
+    const lastColumn = Math.min(region.endColumn, firstColumn + CONTEXT_COLUMNS - 1)
+    context.data_region = `${cellAddress(region.startRow, region.startColumn)}:${cellAddress(region.endRow, region.endColumn)}`
+    // The header row: the first of the region's top rows with two or more text cells.
     let header = -1
-    for (let r = 0; r <= Math.min(used.endRow, 20) && header < 0; r++) {
+    for (let r = region.startRow; r <= Math.min(region.endRow, region.startRow + 10) && header < 0; r++) {
       let texts = 0
-      for (let c = 0; c <= lastColumn; c++) if (typeof readCell(sheet, r, c, spills).value === 'string') texts++
+      for (let c = firstColumn; c <= lastColumn; c++) if (typeof readCell(sheet, r, c, spills).value === 'string') texts++
       if (texts >= 2) header = r
     }
+    const top = header >= 0 ? header + 1 : region.startRow
     const columns: Array<Record<string, unknown>> = []
-    for (let c = 0; c <= lastColumn; c++) {
+    for (let c = firstColumn; c <= lastColumn; c++) {
       const title = header >= 0 ? readCell(sheet, header, c, spills).value : null
       let last = -1
-      let kind: string | null = null
-      for (let r = used.endRow; r > header; r--) {
-        const value = readCell(sheet, r, c, spills).value
-        if (value !== null) {
+      for (let r = region.endRow; r >= top; r--) {
+        if (readCell(sheet, r, c, spills).value !== null) {
           last = r
           break
         }
       }
-      for (let r = header + 1; r <= Math.min(used.endRow, header + 20); r++) {
-        const value = readCell(sheet, r, c, spills).value
-        if (value !== null) {
-          kind = typeof value === 'number' ? (readCell(sheet, r, c).format?.match(/[dy]/i) ? 'date' : 'number') : typeof value
-          break
-        }
+      const samples: CellScalar[] = []
+      let kind: string | null = null
+      for (let r = top; r <= Math.min(region.endRow, top + SAMPLE_ROWS - 1); r++) {
+        const cell = readCell(sheet, r, c, spills)
+        samples.push(clip(cell.value))
+        if (kind === null && cell.value !== null) kind = typeof cell.value === 'number' ? (cell.format && /[dy]/i.test(cell.format) ? 'date' : 'number') : typeof cell.value
       }
       if (title === null && last < 0) continue
-      columns.push({ column: columnLetters(c), header: clip(title), ...(last > header ? { data: `${columnLetters(c)}${header + 2}:${columnLetters(c)}${last + 1}`, type: kind } : {}) })
+      columns.push({ column: columnLetters(c), header: clip(title), ...(last >= top ? { data: `${columnLetters(c)}${top + 1}:${columnLetters(c)}${last + 1}`, type: kind, first_values: samples } : {}) })
     }
     context.header_row = header >= 0 ? header + 1 : null
     context.columns = columns
-    const sample: CellScalar[][] = []
-    for (let r = header + 1; r <= Math.min(used.endRow, header + SAMPLE_ROWS); r++) {
-      const values: CellScalar[] = []
-      for (let c = 0; c <= lastColumn; c++) values.push(clip(readCell(sheet, r, c, spills).value))
-      sample.push(values)
-    }
-    context.sample_rows = sample
-    if (used.endColumn > lastColumn) context.note = `Only the first ${CONTEXT_COLUMNS} columns are described.`
+    if (region.endColumn > lastColumn) context.note = `Only the first ${CONTEXT_COLUMNS} columns of the region are described.`
   }
-  // Labels next to the target: the row label to its left and the heading above it.
+  // What is right around the target: its row label, the heading above it.
   const near: Array<[string, CellScalar]> = []
   for (let r = Math.max(0, row - 3); r <= row + 3; r++) {
     for (let c = Math.max(0, column - 3); c <= column + 3; c++) {
@@ -297,3 +331,4 @@ export function gatherFormulaContext(ctx: ToolContext, target: { sheet: FWorkshe
   context.near_target = near
   return `<sheet_context>\n${JSON.stringify(context)}\n</sheet_context>`
 }
+

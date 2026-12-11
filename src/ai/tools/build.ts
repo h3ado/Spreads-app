@@ -349,7 +349,7 @@ export function prepareFix(ctx: ToolContext, id: string, input: Input): Change {
   return {
     id, tool: 'fix_formula',
     input: { ...input, cell: where, formula, ...(clear ? { clear } : {}) },
-    summary: `Fix ${where}: ${before.formula ?? show(before.value)} → ${formula}`,
+    summary: `Fix ${where}: ${before.formula ?? show(before.value)} → ${formula}${clear ? `, and empty ${clear.split(':')[0] === clear.split(':')[1] ? clear.split(':')[0] : clear}` : ''}`,
     lines: [String(input.explanation ?? '').trim(), ...(clear ? [`Empties ${clear} first (it blocks the result).`] : [])].filter(Boolean),
     cells: diffs.slice(0, MAX_DETAIL),
     targets,

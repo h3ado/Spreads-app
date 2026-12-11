@@ -93,7 +93,8 @@ export function buildModelCalls() {
         sections: [
           { range: 'A1', role: 'title', values: [['Five-year forecast']] },
           { range: 'A2:B3', role: 'label', values: [['Total profit', null], ['Average margin', null]] },
-          { range: 'C2:C3', role: 'output', values: [['=SUM(B8:F8)'], ['=C2/SUM(B6:F6)']] },
+          { range: 'C2', role: 'output', values: [['=SUM(B8:F8)']], number_format: '$#,##0' },
+          { range: 'C3', role: 'output', values: [['=C2/SUM(B6:F6)']], number_format: '0.0%' },
           { range: 'B4:F4', role: 'header', values: [years] },
           { range: 'A5:A8', role: 'label', values: [['Units'], ['Revenue'], ['Costs'], ['Profit']] },
           { range: 'B5:F5', role: 'calculation', values: [units], number_format: '#,##0' },
@@ -138,6 +139,9 @@ function buildModel(messages, turns) {
 
 // ------------------------------------------------------------------ explain
 
+/** Numbers as a person would write them (no floating-point tails). @param {unknown} value */
+const round = (value) => (typeof value === 'number' && !Number.isInteger(value) ? Number(value.toPrecision(6)) : value)
+
 /** @param {Array<{ role: string, content: unknown }>} messages @param {number} turns */
 function explain(messages, turns) {
   if (turns === 0) {
@@ -158,9 +162,9 @@ function explain(messages, turns) {
   }).find((value) => value && value.sheets)
   if (!summary) return { content: [{ type: 'text', text: 'I could not read the model summary.' }], stop_reason: 'end_turn' }
   /** @param {any} b */
-  const inputLine = (b) => `- ${b.range}${b.heading ? ` (${b.heading})` : ''}: ${b.cells.map((/** @type {any[]} */ c) => `${c[1] ?? c[0]} = ${c[2]}`).join(', ')}`
+  const inputLine = (b) => `- ${b.range}${b.heading ? ` (${b.heading})` : ''}: ${b.cells.map((/** @type {any[]} */ c) => `${c[1] ?? c[0]} = ${round(c[2])}`).join(', ')}`
   /** @param {any} o */
-  const outputLine = (o) => `- ${o.cells}${o.label ? ` (${o.label})` : ''}: \`${o.formula}\` = ${o.value}`
+  const outputLine = (o) => `- ${o.cells}${o.label ? ` (${o.label})` : ''}: \`${o.formula}\` = ${round(o.value)}`
   const lines = [
     '**What it is**',
     `A workbook of ${summary.sheets.length} sheet(s): ${summary.sheets.map((/** @type {any} */ s) => `${s.name} (${s.formulas} formulas)`).join(', ')}.`,
@@ -254,17 +258,15 @@ function fixError(messages, turns) {
 /** A formula for a description, from the sheet context: SUMIFS/AVERAGEIFS/COUNTIFS over the matching columns. @param {string} description @param {any} context */
 export function scriptedFormula(description, context) {
   const text = description.toLowerCase()
-  /** @type {Array<{ column: string, header: string | null, data?: string, type?: string }>} */
+  /** @type {Array<{ column: string, header: string | null, data?: string, type?: string, first_values?: unknown[] }>} */
   const columns = context?.columns ?? []
   const abs = (/** @type {string} */ range) => range.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')
   const numeric = columns.filter((c) => c.data && c.type === 'number')
   const target = numeric.find((c) => c.header && text.includes(String(c.header).toLowerCase())) ?? numeric[numeric.length - 1]
   const criteria = []
-  const samples = context?.sample_rows ?? []
   for (const column of columns) {
     if (!column.data || column.type !== 'string') continue
-    const index = columns.indexOf(column)
-    const values = [...new Set(samples.map((/** @type {unknown[]} */ row) => row[index]).filter((/** @type {unknown} */ v) => typeof v === 'string'))]
+    const values = [...new Set((column.first_values ?? []).filter((/** @type {unknown} */ v) => typeof v === 'string'))]
     const hit = values.find((value) => new RegExp(`\\b${String(value).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text))
     if (hit) criteria.push(`${abs(column.data)},"${hit}"`)
   }

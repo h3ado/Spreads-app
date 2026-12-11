@@ -1,5 +1,7 @@
 import { IUniverInstanceService, type Injector } from '@univerjs/presets'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { checkBuiltSheets } from '../../src/ai/actions'
+import { dataRegion, gatherFormulaContext } from '../../src/ai/actions/context'
 import { checkFormula, supportedFunctionNames } from '../../src/ai/tools/functions'
 import { runReadTool, type ToolContext } from '../../src/ai/tools/read'
 import { schemaOf, toolsFor, TOOLS } from '../../src/ai/tools/schemas'
@@ -273,5 +275,42 @@ describe('layout tools', () => {
     await engine.set({})
     expect(sheet.getColumnWidth(1)).not.toBe(150)
     expect(sheet.getFreeze()?.ySplit ?? 0).toBe(0)
+  })
+})
+
+describe('model check after a build', () => {
+  it('reports hard-coded numbers in the built sheets', async () => {
+    const change = prepareChange(ctx, 'b', 'build_sheet', {
+      sheet: 'Calc',
+      sections: [
+        { range: 'A1:A2', role: 'input', values: [[100], [4]] },
+        { range: 'B1:B2', role: 'calculation', values: [['=A1*1.07'], ['=A1/A2']] },
+      ],
+    })
+    await applyChanges(ctx, [change])
+    await settle(engine.univerAPI)
+    const report = await checkBuiltSheets(ctx, [change])
+    expect(report!.ok).toBe(false)
+    const check = report!.result.model_check as { issues: number; findings: Array<{ cell: string; rule: string }> }
+    expect(check.findings).toContainEqual(expect.objectContaining({ cell: 'Calc!B1', rule: 'Hard-coded number in formula' }))
+    expect(report!.label).toMatch(/^Model check: \d+ issues? \(/)
+  })
+})
+
+describe('formula context', () => {
+  it('describes the data block next to the target, not other blocks on the sheet', async () => {
+    await put('Model', {
+      A1: 'Other', B1: 'Block', A2: 1, B2: 2,
+      A12: 'Region', B12: 'Quarter', C12: 'Sales', A13: 'West', B13: 'Q1', C13: 100, A14: 'East', B14: 'Q2', C14: 70,
+    })
+    const sheet = engine.univerAPI.getActiveWorkbook()!.getSheetByName('Model')!
+    expect(dataRegion(sheet, 11, 4)).toEqual({ startRow: 11, endRow: 13, startColumn: 0, endColumn: 2 })
+    const context = JSON.parse(gatherFormulaContext(ctx, { sheet, row: 11, column: 4 }).replace(/<\/?sheet_context>/g, ''))
+    expect(context.header_row).toBe(12)
+    expect(context.columns).toEqual([
+      { column: 'A', header: 'Region', data: 'A13:A14', type: 'string', first_values: ['West', 'East'] },
+      { column: 'B', header: 'Quarter', data: 'B13:B14', type: 'string', first_values: ['Q1', 'Q2'] },
+      { column: 'C', header: 'Sales', data: 'C13:C14', type: 'number', first_values: [100, 70] },
+    ])
   })
 })
