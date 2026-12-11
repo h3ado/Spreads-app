@@ -103,7 +103,7 @@ export function fakeReply(params) {
 
   // Guided actions (build a model, explain, fix an error, formula from a description) have their own scripts.
   const action = actionReply(/** @type {any} */ (params))
-  if (action) return { ...action, usage, delayMs }
+  if (action) return { .../** @type {Script} */ (action), usage, delayMs }
 
   if (results.length) {
     const rejected = results.some((r) => r.is_error || JSON.stringify(r.content).includes('"rejected"'))

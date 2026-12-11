@@ -264,7 +264,7 @@ export function scriptedFormula(description, context) {
   for (const column of columns) {
     if (!column.data || column.type !== 'string') continue
     const index = columns.indexOf(column)
-    const values = [...new Set(samples.map((/** @type {unknown[]} */ row) => row[index]).filter((v) => typeof v === 'string'))]
+    const values = [...new Set(samples.map((/** @type {unknown[]} */ row) => row[index]).filter((/** @type {unknown} */ v) => typeof v === 'string'))]
     const hit = values.find((value) => new RegExp(`\\b${String(value).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text))
     if (hit) criteria.push(`${abs(column.data)},"${hit}"`)
   }
