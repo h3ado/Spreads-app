@@ -349,6 +349,11 @@ export function DataPanel({ controller, chart, table, update }: PanelProps) {
           checked={table.hasCategories}
           onChange={(categories) => update({ categories })}
         />
+        <Checkbox
+          label="Show data in hidden rows and columns"
+          checked={spec.includeHidden === true}
+          onChange={(includeHidden) => update({ includeHidden: includeHidden || undefined })}
+        />
       </Section>
 
       <Section title="Series">

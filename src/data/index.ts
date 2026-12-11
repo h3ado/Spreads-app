@@ -35,6 +35,12 @@ function PivotIcon() {
   )
 }
 
+/** The slicer frame from the dashboards chunk, with a placeholder until it arrives. */
+function dashboardSlicer(fallback: ReturnType<typeof createElement>) {
+  const Loaded = lazy(() => import('../dashboard/ui/SlicerFrame'))
+  return (props: Record<string, unknown>) => createElement(Suspense, { fallback }, createElement(Loaded, props))
+}
+
 /** Starts the data feature if needed and gives its controller (data connections load into DuckDB through it). */
 let dataControllerLoader: (() => Promise<Controller>) | null = null
 export function loadDataController(): Promise<Controller> {
@@ -116,7 +122,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   const box = createElement('div', { style: { width: '100%', height: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid #d9dce1', borderRadius: 6 } })
   disposables.push(
     univerAPI.registerComponent(SIDEBAR_COMPONENT_KEY, lazyComponent((runtime) => runtime.DataSidebar as ComponentType<Record<string, unknown>>, createElement('div', null, 'Loading…'))),
-    univerAPI.registerComponent(SLICER_COMPONENT_KEY, lazyComponent((runtime) => runtime.SlicerFrame as ComponentType<Record<string, unknown>>, box)),
+    // Every slicer (pivot-bound or not) is drawn by the dashboards feature's frame (src/dashboard/ui/SlicerFrame.tsx).
+    univerAPI.registerComponent(SLICER_COMPONENT_KEY, dashboardSlicer(box)),
     injector.get(IconManager).register(ICON_KEY, DataIcon),
     injector.get(IconManager).register(PIVOT_ICON_KEY, PivotIcon),
   )

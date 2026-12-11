@@ -395,6 +395,8 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   spec.headers = layout.headers
   spec.categories = layout.categories
   spec.series = layout.series
+  // "Show data in hidden rows and columns".
+  if (attr(child(chartEl, 'plotVisOnly'), 'val') === '0') spec.includeHidden = true
 
   // Titles, legend, labels. Without a title the app shows none for several series (as
   // Excel does once the automatic title is deleted) and the series name for one.
