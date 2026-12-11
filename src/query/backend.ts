@@ -14,6 +14,8 @@ export interface QueryBackend {
   query(unitId: string, statement: Sql): Promise<QueryResult>
   /** The rows of a DuckDB data table of the workbook, or why they cannot be read. */
   dataTable(unitId: string, tableId: string): Promise<SourceRows | string>
+  /** The workbook's DuckDB data tables (starts the database when needed). */
+  dataTables(unitId: string): Promise<Array<{ id: string; name: string }>>
   /** A data table's name, for labels. */
   dataTableName(unitId: string, tableId: string): string | null
   /** Makes a temporary table from cell values (row 0 is the header). Same `key`, same table (replaced). */
@@ -35,6 +37,7 @@ export interface DataControllerLike {
   attach(unitId: string): Promise<{ connection: unknown; status: Map<string, { state: string; message?: string }>; ready: Promise<void> } | null>
   physical(unit: never, tableId: string): Sql
   table(tableId: string, unitId?: string | null): { id: string; name: string } | null
+  tables(unitId?: string | null): Array<{ table: { id: string; name: string } }>
   exportCsv(unitId: string, rows: Sql): Promise<Uint8Array>
   importFile(file: File, options: { name?: string; replaceId?: string; format?: 'csv' }): Promise<{ id: string; name: string; rowCount: number }>
 }
@@ -65,6 +68,9 @@ export function dataBackend(load: () => Promise<DataControllerLike>): QueryBacke
       const physical = data.physical(unit as never, tableId)
       const columns = await (await data.db()).describe(physical, unit.connection)
       return { rows: tableRows(physical), columns }
+    },
+    async dataTables(unitId) {
+      return (await get()).tables(unitId).map(({ table }) => ({ id: table.id, name: table.name }))
     },
     dataTableName(unitId, tableId) {
       return controller?.table(tableId, unitId)?.name ?? null

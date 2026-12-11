@@ -33,6 +33,7 @@ function testBackend(log: string[]): QueryBackend {
         return `There is no data table "${tableId}".`
       }
     },
+    dataTables: async () => [{ id: 'people', name: 'people' }],
     dataTableName: (_unitId, tableId) => tableId,
     cellsTable: async (unitId, key, rows, isDate) => {
       let name = names.get(`${unitId}|${key}`)

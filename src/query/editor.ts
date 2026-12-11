@@ -1,0 +1,258 @@
+/**
+ * The Query Editor's state: a draft of one query, the selected step, the preview
+ * at that step, and the editor's own undo history. Nothing reaches the workbook
+ * until Close & Load (or Save), which is one undoable resource mutation.
+ */
+import type { Column } from '../data/model'
+import type { CompiledQuery } from './compile'
+import type { Preview, QueryController } from './controller'
+import { newStepId, type Query, type QueryDestination, type Step, type StepBody, type StepType } from './model'
+
+export interface StepFormRequest {
+  type: StepType
+  /** Settings to start from (a new step from a column menu, or the step being edited). */
+  initial?: Partial<StepBody>
+  /** Editing this step instead of adding one. */
+  stepId?: string
+}
+
+export interface EditorState {
+  draft: Query
+  isNew: boolean
+  /** Step shown in the preview: -1 is the source. */
+  selected: number
+  preview: Preview | null
+  loading: boolean
+  /** Rows at the selected step (counted after the preview, separately). */
+  rowCount: number | null
+  /** Change type step: values that failed to convert, per changed column. */
+  conversionErrors: number[] | null
+  /** Selected columns of the preview (for column commands). */
+  columns: string[]
+  form: StepFormRequest | null
+  loadDialog: boolean
+  busy: boolean
+  message: string | null
+}
+
+export class QueryEditor {
+  state: EditorState
+  private version = 0
+  private readonly listeners = new Set<() => void>()
+  private readonly past: Query[] = []
+  private readonly future: Query[] = []
+  private previewSeq = 0
+  closed = false
+
+  constructor(readonly controller: QueryController, draft: Query, isNew: boolean, private readonly onClose: () => void) {
+    this.state = {
+      draft, isNew, selected: draft.steps.length - 1, preview: null, loading: false, rowCount: null, conversionErrors: null,
+      columns: [], form: null, loadDialog: false, busy: false, message: null,
+    }
+    void this.refreshPreview(true)
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  getVersion = () => this.version
+
+  private set(patch: Partial<EditorState>): void {
+    this.state = { ...this.state, ...patch }
+    this.version++
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  get compiled(): CompiledQuery | null {
+    return this.state.preview?.compiled ?? null
+  }
+
+  /** Columns at the selected step (what column commands act on). */
+  get columns(): Column[] {
+    return this.state.preview?.columns ?? []
+  }
+
+  /** Columns a step's settings may refer to: before that step, or (a new step) after the selected one. */
+  columnsBefore(stepId?: string): Column[] {
+    const compiled = this.compiled
+    if (!compiled) return []
+    const index = stepId ? compiled.query.steps.findIndex((s) => s.id === stepId) : this.state.selected + 1
+    for (let i = index - 1; i >= 0; i--) if (compiled.steps[i]?.columns) return compiled.steps[i].columns!
+    return compiled.sourceColumns ?? []
+  }
+
+  // ------------------------------------------------------------ editing the draft
+
+  private change(next: Query, selected = this.state.selected): void {
+    this.past.push(this.state.draft)
+    if (this.past.length > 200) this.past.shift()
+    this.future.length = 0
+    this.set({ draft: next, selected: Math.min(selected, next.steps.length - 1), message: null })
+    void this.refreshPreview(false)
+  }
+
+  canUndo(): boolean {
+    return this.past.length > 0
+  }
+
+  canRedo(): boolean {
+    return this.future.length > 0
+  }
+
+  undo(): void {
+    const previous = this.past.pop()
+    if (!previous) return
+    this.future.push(this.state.draft)
+    this.set({ draft: previous, selected: Math.min(this.state.selected, previous.steps.length - 1) })
+    void this.refreshPreview(false)
+  }
+
+  redo(): void {
+    const next = this.future.pop()
+    if (!next) return
+    this.past.push(this.state.draft)
+    this.set({ draft: next, selected: Math.min(this.state.selected, next.steps.length - 1) })
+    void this.refreshPreview(false)
+  }
+
+  setName(name: string): void {
+    this.change({ ...this.state.draft, name })
+  }
+
+  setDestination(destination: QueryDestination, refreshWithSource = true): void {
+    const draft = { ...this.state.draft, destination }
+    if (refreshWithSource) delete draft.loadOptions
+    else draft.loadOptions = { refreshWithSource: false }
+    this.change(draft)
+  }
+
+  /** Adds a step after the selected one and selects it. */
+  addStep(body: StepBody, name?: string): Step {
+    const step = { ...body, id: newStepId(), ...(name ? { name } : {}) } as Step
+    const at = this.state.selected + 1
+    const steps = [...this.state.draft.steps]
+    steps.splice(at, 0, step)
+    this.change({ ...this.state.draft, steps }, at)
+    return step
+  }
+
+  updateStep(id: string, body: StepBody): void {
+    const steps = this.state.draft.steps.map((s) => (s.id === id ? ({ ...body, id, ...(s.name ? { name: s.name } : {}) } as Step) : s))
+    this.change({ ...this.state.draft, steps })
+  }
+
+  renameStep(id: string, name: string): void {
+    const steps = this.state.draft.steps.map((s) => {
+      if (s.id !== id) return s
+      const next = { ...s }
+      if (name.trim()) next.name = name.trim()
+      else delete next.name
+      return next
+    })
+    this.change({ ...this.state.draft, steps })
+  }
+
+  removeStep(id: string): void {
+    const index = this.state.draft.steps.findIndex((s) => s.id === id)
+    if (index < 0) return
+    const steps = this.state.draft.steps.filter((s) => s.id !== id)
+    const selected = this.state.selected >= index ? this.state.selected - 1 : this.state.selected
+    this.change({ ...this.state.draft, steps }, selected)
+  }
+
+  /** Moves a step to another position (drag and drop in Applied Steps). */
+  moveStep(id: string, to: number): void {
+    const steps = [...this.state.draft.steps]
+    const from = steps.findIndex((s) => s.id === id)
+    if (from < 0) return
+    const [step] = steps.splice(from, 1)
+    const target = Math.max(0, Math.min(steps.length, to > from ? to - 1 : to))
+    steps.splice(target, 0, step)
+    this.change({ ...this.state.draft, steps }, target)
+  }
+
+  select(index: number): void {
+    if (index === this.state.selected) return
+    this.set({ selected: index, columns: [] })
+    void this.refreshPreview(false)
+  }
+
+  selectColumns(columns: string[]): void {
+    this.set({ columns })
+  }
+
+  openForm(form: StepFormRequest | null): void {
+    this.set({ form })
+  }
+
+  openLoadDialog(open: boolean): void {
+    this.set({ loadDialog: open })
+  }
+
+  // ------------------------------------------------------------ preview
+
+  /** Runs the preview at the selected step; `fresh` reads the sources again. */
+  async refreshPreview(fresh: boolean): Promise<void> {
+    const seq = ++this.previewSeq
+    this.set({ loading: true, rowCount: null, conversionErrors: null })
+    try {
+      const preview = await this.controller.preview(this.state.draft, this.state.selected, { fresh })
+      if (seq !== this.previewSeq || this.closed) return
+      const names = new Set(preview.columns.map((c) => c.name))
+      this.set({ preview, loading: false, columns: this.state.columns.filter((c) => names.has(c)) })
+      // The row count and conversion errors come after the rows, so the preview is not held up.
+      if (!preview.error) {
+        const [rowCount, conversionErrors] = await Promise.all([
+          this.controller.count(preview.compiled, preview.at),
+          this.state.draft.steps[preview.at]?.type === 'changeType' ? this.controller.conversionErrors(preview.compiled, preview.at) : Promise.resolve(null),
+        ])
+        if (seq === this.previewSeq && !this.closed) this.set({ rowCount, conversionErrors })
+      }
+    } catch (error) {
+      if (seq === this.previewSeq && !this.closed) this.set({ loading: false, message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  /** Distinct values of a column at the selected step (pivot values, filter suggestions). */
+  async distinct(column: string): Promise<string[]> {
+    const compiled = this.compiled
+    if (!compiled) return []
+    try {
+      return await this.controller.distinctValues(compiled, this.state.selected, column, 1000)
+    } catch {
+      return []
+    }
+  }
+
+  // ------------------------------------------------------------ finishing
+
+  /** Saves the query and loads it (Close & Load). */
+  async closeAndLoad(): Promise<boolean> {
+    this.set({ busy: true, message: null })
+    const error = await this.controller.closeAndLoad(this.state.draft)
+    if (this.closed) return !error
+    if (error) {
+      // Saved but not loaded: the query exists now, so further edits update it.
+      const saved = this.controller.get(this.state.draft.id)
+      this.set({ busy: false, message: error, isNew: !saved })
+      return false
+    }
+    this.close()
+    return true
+  }
+
+  /** Saves without loading (keeps the editor open). */
+  save(): boolean {
+    const error = this.controller.save(this.state.draft)
+    this.set({ message: error ?? 'Saved.', isNew: error ? this.state.isNew : false })
+    return !error
+  }
+
+  close(): void {
+    this.closed = true
+    this.listeners.clear()
+    this.onClose()
+  }
+}

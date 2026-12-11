@@ -157,8 +157,36 @@ export class QueryController {
     return unitId ? this.options.connections?.()?.store.list(unitId) ?? [] : []
   }
 
+  async dataTables(): Promise<Array<{ id: string; name: string }>> {
+    const unitId = this.activeUnitId()
+    return unitId ? this.options.backend.dataTables(unitId) : []
+  }
+
+  /** The query whose loaded cells hold the active cell, if any (Edit Query). */
+  queryAtSelection(): Query | null {
+    const sheet = this.engine.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    const range = sheet?.getSelection()?.getActiveRange()
+    if (!sheet || !range) return null
+    const row = range.getRow()
+    const column = range.getColumn()
+    return this.list().find((q) => q.area && q.area.sheetId === sheet.getSheetId() && row >= q.area.row && row < q.area.row + q.area.rows && column >= q.area.column && column < q.area.column + q.area.columns) ?? null
+  }
+
   sheets(): Array<{ id: string; name: string }> {
     return (this.engine.univerAPI.getActiveWorkbook()?.getSheets() ?? []).map((sheet) => ({ id: sheet.getSheetId(), name: sheet.getSheetName() }))
+  }
+
+  /** Adds a sheet for a result (its own undo step); returns its id. */
+  newSheet(base: string): string | null {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    if (!workbook) return null
+    const taken = new Set(workbook.getSheets().map((s) => s.getSheetName().toLowerCase()))
+    const clean = base.replace(/[\\/?*:[\]']/g, ' ').trim().slice(0, 28) || 'Query'
+    let name = clean
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${clean} ${n}`
+    const sheet = workbook.insertSheet(name)
+    workbook.setActiveSheet(sheet)
+    return sheet.getSheetId()
   }
 
   private notify(text: string, kind: 'success' | 'info' | 'warning' | 'error' = 'info'): void {
