@@ -55,12 +55,12 @@ export function resolveRange(api: FUniver, text: string): { sheet: FWorksheet; r
   }
 }
 
-export function spillsOf(api: FUniver, sheet: FWorksheet): SheetSpills | undefined {
-  return readSpills(api, activeWorkbook(api).getId())[sheet.getSheetId()]
+export function spillsOf(api: FUniver, sheet: FWorksheet, unitId?: string): SheetSpills | undefined {
+  return readSpills(api, unitId ?? activeWorkbook(api).getId())[sheet.getSheetId()]
 }
 
 /** The block from A1 to the last cell holding anything (stored or spilled); null for an empty sheet. */
-export function usedRange(api: FUniver, sheet: FWorksheet): Bounds | null {
+export function usedRange(api: FUniver, sheet: FWorksheet, unitId?: string): Bounds | null {
   let endRow = -1
   let endColumn = -1
   sheet.getSheet().getCellMatrix().forValue((row, column, cell) => {
@@ -69,7 +69,7 @@ export function usedRange(api: FUniver, sheet: FWorksheet): Bounds | null {
       if (column > endColumn) endColumn = column
     }
   })
-  for (const [row, columns] of Object.entries(spillsOf(api, sheet)?.cells ?? {})) {
+  for (const [row, columns] of Object.entries(spillsOf(api, sheet, unitId)?.cells ?? {})) {
     for (const column of Object.keys(columns)) {
       endRow = Math.max(endRow, Number(row))
       endColumn = Math.max(endColumn, Number(column))
