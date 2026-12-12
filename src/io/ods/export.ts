@@ -380,6 +380,7 @@ export async function workbookToOds(workbook: Partial<IWorkbookData>, report: Fi
   const dropped = new Set((workbook.resources ?? []).filter((resource) => resource.data && resource.data !== '{}' && resource.data !== '[]').map((resource) => resource.name))
   if (dropped.has('SHEET_DRAWING_PLUGIN')) report.dropped('Objects', 'Charts, pictures, shapes and controls are not written to .ods')
   if (dropped.has('SHEET_CONDITIONAL_FORMATTING_PLUGIN')) report.dropped('Conditional formatting', 'Conditional formatting is not written to .ods')
+  if (dropped.has('SHEET_TABLE_PLUGIN')) report.approximated('Tables', 'Tables were written as plain cells (their names and styles are not kept)')
   if (dropped.has('SHEET_DATA_VALIDATION_PLUGIN')) report.dropped('Data validation', 'Validation rules are not written to .ods')
   report.info(PART, 'Wrote values, formulas (as OpenFormula), number formats, merges, sizes, hidden rows/columns/sheets, cell styles, comments and names.')
 

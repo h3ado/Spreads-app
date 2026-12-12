@@ -455,7 +455,8 @@ export class DataController {
     const engine = await this.db()
     await this.extension('parquet')
     const name = engine.fileName('parquet')
-    await engine.registerBuffer(name, bytes)
+    // A copy: the buffer is handed over to the database worker, and the caller may still need the bytes.
+    await engine.registerBuffer(name, bytes.slice())
     try {
       const reader = readerSql(name, 'parquet')
       const total = await engine.count(reader)

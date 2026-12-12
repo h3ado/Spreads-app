@@ -108,7 +108,8 @@ class Suggestions {
   hide(): void {
     const popup = this.popup
     this.popup = null
-    popup?.dispose()
+    // Later, not inside whatever React render or command dispatch led here.
+    if (popup) setTimeout(() => popup.dispose(), 0)
     if (this.block) {
       this.block = null
       this.emit()

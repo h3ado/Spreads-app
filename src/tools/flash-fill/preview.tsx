@@ -148,7 +148,8 @@ export class FlashFillPreview {
     this.state = null
     const popup = this.popup
     this.popup = null
-    popup?.dispose()
+    // Later, not inside whatever React render or command dispatch led here.
+    if (popup) setTimeout(() => popup.dispose(), 0)
     setGhost(this.context.engine.univer, null)
     this.emit()
   }

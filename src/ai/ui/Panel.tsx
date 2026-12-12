@@ -245,7 +245,12 @@ function BuildForm({ controller, busy }: { controller: AssistantController; busy
 function Chat({ controller, fake }: { controller: AssistantController; fake: boolean }) {
   const session = controller.session
   const state = useSyncExternalStore(session.subscribe, session.getState)
-  const [input, setInput] = useState(controller.draft)
+  const [input, setInput] = useState(() => {
+    // Prefilled text is used once.
+    const draft = controller.draft
+    controller.draft = ''
+    return draft
+  })
   const buildForm = useSyncExternalStore(controller.subscribeUi, controller.getBuildForm)
   const [inserting, setInserting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
