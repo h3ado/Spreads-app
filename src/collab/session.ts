@@ -8,7 +8,7 @@ import type { FUniver, Injector, IWorkbookData, Univer } from '@univerjs/presets
 import { CanceledError, CommandType, ICommandService, UserManagerService } from '@univerjs/presets'
 import { appActions, onDocumentEvent } from '../app/documents'
 import { collabApi, type ConnectedInfo, type DocSummary, shareUrl, type ShareLinkInfo } from './api'
-import { type ClientStatus, CollabClient, type MentionNotification, type Peer, type PublicUser, type Role } from './client'
+import { type ClientStatus, CollabClient, type LogEntry, type MentionNotification, type Peer, type PublicUser, type Role } from './client'
 import { UniverReplica } from './replica'
 
 export type Dialog = 'signin' | 'share' | 'open' | null
@@ -291,6 +291,7 @@ export class CollabController {
       },
       revoked: (message) => this.leave(`${message} The workbook stays open here as a local copy.`),
       loaded: () => this.schedulePresence(),
+      remote: (entry) => this.remoteListeners.forEach((listener) => listener(entry)),
     })
     try {
       const saved = sessionStorage.getItem(unsentKey)
@@ -313,6 +314,8 @@ export class CollabController {
 
   private sessionId = ''
   readonly presenceListeners = new Set<() => void>()
+  /** Called after each change by someone else is applied (cell history's "changed recently" hints). */
+  readonly remoteListeners = new Set<(entry: LogEntry) => void>()
 
   /** Stops syncing; the workbook stays open as an ordinary local document. */
   leave(message?: string, options: { keepLink?: boolean } = {}): void {
