@@ -5,6 +5,7 @@
  *   <data dir>/docs/<id>/meta.json      name, owner, share links, link grants
  *   <data dir>/docs/<id>/snapshot.json  { rev, workbook }  (the app's .sheet workbook JSON at `rev`)
  *   <data dir>/docs/<id>/log.jsonl      one committed change per line, revisions after the snapshot
+ *   <data dir>/docs/<id>/history.jsonl  cell-level change journal, kept across compactions (history.mjs)
  *
  * The document at revision R is the snapshot plus every log entry up to R, applied
  * in order. The server never applies mutations itself (that needs the spreadsheet
@@ -120,6 +121,11 @@ export class DocStore {
   /** @param {string} id @param {LogEntry} entry */
   append(id, entry) {
     appendFileSync(join(this.dir(id), 'log.jsonl'), `${JSON.stringify(entry)}\n`)
+  }
+
+  /** The cell-history journal (server/collab/history.mjs). @param {string} id */
+  historyPath(id) {
+    return join(this.dir(id), 'history.jsonl')
   }
 
   /** Replaces the log with `entries` (after compaction). @param {string} id @param {LogEntry[]} entries */

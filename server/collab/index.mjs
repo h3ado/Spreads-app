@@ -26,6 +26,8 @@
  *   POST   /api/collab/docs/:id/links            { role, expiresInHours? } -> { link, token } (token shown once)
  *   POST   /api/collab/docs/:id/links/:link/revoke
  *   GET    /api/collab/docs/:id/connected        owner only
+ *   GET    /api/collab/docs/:id/history?sheet=&row=&col=[&rev=]   changes to one cell, newest first (any member)
+ *   GET    /api/collab/docs/:id/changes?since=<ms> | ?rev= [&snapshot=1]   journal since then (+ the cells at that revision when the journal does not cover it) (any member)
  *   POST   /api/collab/links/redeem              { token } -> { docId, role, name }
  */
 import { resolve } from 'node:path'
@@ -44,6 +46,7 @@ const SOCKET_PATH = '/api/collab'
  * @typedef {{
  *   dataDir?: string,
  *   compactEvery?: number,
+ *   historyDays?: number,
  *   extraHosts?: string[],
  *   secureCookies?: boolean,
  *   log?: (message: string) => void,
@@ -56,6 +59,7 @@ export function collabOptionsFromEnv(root) {
   return {
     dataDir: resolve(root, process.env.COLLAB_DATA_DIR || '.collab-data'),
     compactEvery: Number(process.env.COLLAB_COMPACT_EVERY) || 200,
+    historyDays: process.env.COLLAB_HISTORY_DAYS ? Number(process.env.COLLAB_HISTORY_DAYS) : undefined,
     extraHosts: list(process.env.COLLAB_ALLOWED_HOSTS),
     secureCookies: process.env.COLLAB_SECURE_COOKIES === '1',
   }
@@ -98,7 +102,7 @@ export function createCollabServer(options = {}) {
   const users = new UserStore(dataDir)
   const store = new DocStore(dataDir)
   const log = options.log ?? ((message) => console.log(message))
-  const hub = new CollabHub({ store, users, compactEvery: options.compactEvery, log })
+  const hub = new CollabHub({ store, users, compactEvery: options.compactEvery, historyDays: options.historyDays, log })
   const cookieOptions = { secure: !!options.secureCookies }
   const sweep = setInterval(() => hub.sweepExpired(), 30_000)
   sweep.unref?.()
@@ -196,6 +200,11 @@ export function createCollabServer(options = {}) {
           return sendJson(res, 200, { ok: true })
         }
       }
+      // Cell history: every member may read it (viewers too); it never names another document.
+      if ((sub === 'history' || sub === 'changes') && method === 'GET') {
+        const query = new URL(req.url ?? '/', 'http://localhost').searchParams
+        return sendJson(res, 200, sub === 'history' ? cellHistory(id, query) : changesSince(id, query))
+      }
       if (role !== 'owner') throw new AuthError(403, 'Only the owner manages sharing.')
       if (sub === 'connected' && method === 'GET') return sendJson(res, 200, { connected: hub.connected(id) })
       if (sub === 'links') {
@@ -235,6 +244,76 @@ export function createCollabServer(options = {}) {
       return sendJson(res, 200, { docId: meta.id, name: meta.name, role: roleFor(meta, user.id) })
     }
     throw new AuthError(404, 'Not found.')
+  }
+
+  /** Author ids to { id, name, color } (null for accounts that no longer exist). @param {Iterable<string>} ids */
+  const authorsOf = (ids) => {
+    /** @type {Record<string, { id: string, name: string, color: string } | null>} */
+    const out = {}
+    for (const authorId of ids) {
+      if (authorId in out) continue
+      const author = users.get(authorId)
+      out[authorId] = author ? { id: author.id, name: author.name, color: author.color } : null
+    }
+    return out
+  }
+
+  /** @param {URLSearchParams} query @param {string} key */
+  const intParam = (query, key) => {
+    const text = query.get(key)
+    const value = text === null || text === '' ? NaN : Number(text)
+    return Number.isInteger(value) && value >= 0 ? value : null
+  }
+
+  /** @param {string} docId @param {URLSearchParams} query */
+  function cellHistory(docId, query) {
+    const sheetId = query.get('sheet') ?? ''
+    const row = intParam(query, 'row')
+    const col = intParam(query, 'col')
+    if (!sheetId || sheetId.length > 100 || row === null || col === null) throw new AuthError(400, 'Name the cell: sheet, row and col.')
+    const doc = hub.load(docId)
+    if (!doc) throw new AuthError(404, 'No such document.')
+    const { journal } = hub.history(doc)
+    const rev = intParam(query, 'rev')
+    const result = journal.cellHistory({ sheetId, row, col, rev: rev ?? undefined })
+    const records = journal.records()
+    const authors = authorsOf([...result.changes.map((change) => change.author), ...(result.born ? [result.born.author] : [])])
+    return {
+      head: doc.rev,
+      rev: rev ?? doc.rev,
+      changes: result.changes.map((change) => ({ ...change, author: authors[change.author] ?? null })),
+      born: result.born ? { ...result.born, author: authors[result.born.author] ?? null } : null,
+      truncated: result.truncated,
+      journalStart: records.length ? records[0].time : null,
+    }
+  }
+
+  /** @param {string} docId @param {URLSearchParams} query */
+  function changesSince(docId, query) {
+    const doc = hub.load(docId)
+    if (!doc) throw new AuthError(404, 'No such document.')
+    const { journal } = hub.history(doc)
+    const since = intParam(query, 'since')
+    let baseRev = intParam(query, 'rev')
+    let covered = true
+    if (baseRev === null) {
+      if (since === null) throw new AuthError(400, 'Say since when: since (ms) or rev.')
+      const found = journal.revisionAt(since)
+      baseRev = found.rev
+      covered = found.covered
+    }
+    baseRev = Math.min(baseRev, doc.rev)
+    const records = journal.after(baseRev)
+    // When the journal holds every change since then, it is the answer; the rebuilt cells are sent only when asked for (snapshot=1) or needed.
+    const state = !covered || query.get('snapshot') === '1' ? hub.stateAt(doc, baseRev) : null
+    return {
+      head: doc.rev,
+      baseRev,
+      covered,
+      snapshot: state ? { rev: state.rev, exact: state.exact, workbook: state.workbook } : null,
+      records,
+      authors: authorsOf(records.map((record) => record.author)),
+    }
   }
 
   /** @param {Request} req */
