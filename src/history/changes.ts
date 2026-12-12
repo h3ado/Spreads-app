@@ -9,7 +9,9 @@
  * change journal, moved forward to today's addresses (journal.ts), names the
  * people behind each cell; when the server could not rebuild the exact revision
  * (it was compacted away) the journal's cells are added to the marks too, so
- * nothing changed in between is missed.
+ * nothing changed in between is missed. When the journal holds every change
+ * since that time (the usual case) it alone gives the answer: its addresses are
+ * exact, where aligning a sparse sheet by content has to guess.
  */
 import { compareWorkbooks, type Difference } from '../compare/compare'
 import { columnName } from '../io/a1'
@@ -63,6 +65,11 @@ export interface JournalInput {
   authors: Record<string, Author | null>
   /** Whether the "before" snapshot is exactly the revision asked for. */
   exact: boolean
+  /**
+   * Whether the journal holds every change since then. It then is the whole
+   * answer (exact addresses, no alignment guesswork) and the compare is skipped.
+   */
+  complete?: boolean
 }
 
 const CELL_KINDS: Partial<Record<Difference['kind'], MarkKind>> = {
@@ -80,7 +87,7 @@ export const cellKey = (sheetId: string, row: number, col: number) => `${sheetId
 /** The marks and summary for the open workbook against `before`. */
 export function changesBetween(before: Snapshot, after: Snapshot, journal?: JournalInput, options: { maxCells?: number } = {}): ChangesResult {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const compare = compareWorkbooks(before, after, { maxCellChanges: options.maxCells ?? 200_000 })
+  const compare = journal?.complete ? null : compareWorkbooks(before, after, { maxCellChanges: options.maxCells ?? 200_000 })
   const marks = new Map<string, ChangeMark>()
   const insertedRows = new Map<string, Map<number, Set<string>>>()
   const insertedCols = new Map<string, Map<number, Set<string>>>()
@@ -103,7 +110,7 @@ export function changesBetween(before: Snapshot, after: Snapshot, journal?: Jour
     else if (RANK[mark.kind] < RANK[existing.kind]) marks.set(key, { ...mark, authors: existing.authors, time: existing.time })
   }
 
-  for (const difference of compare.differences) {
+  for (const difference of compare?.differences ?? []) {
     const sheetId = difference.sheetId
     const kind = CELL_KINDS[difference.kind]
     if (kind && sheetId && difference.row !== undefined && difference.column !== undefined) {
@@ -119,14 +126,16 @@ export function changesBetween(before: Snapshot, after: Snapshot, journal?: Jour
 
   const counts: Record<string, number> = {}
   if (journal) {
+    const fromJournal = !journal.exact || !!journal.complete
     const forward = forwardRecords(journal.records)
+    const journalKinds = new Map<string, Set<string>>()
     // Newest record last: walk backwards so the most recent author comes first.
     for (let i = forward.cells.length - 1; i >= 0; i--) {
       const { record, row, col } = forward.cells[i]
       if (!sheetNames[record.sheetId]) continue
       const key = cellKey(record.sheetId, row, col)
       let mark = marks.get(key)
-      if (!mark && !journal.exact) {
+      if (!mark && fromJournal) {
         const kind: MarkKind = record.kind === 'format' ? 'format' : record.kind === 'formula' ? 'formula' : 'value'
         mark = { sheetId: record.sheetId, row, col, kind, before: summaryText(record.before), after: summaryText(record.after), authors: [] }
         marks.set(key, mark)
@@ -134,14 +143,34 @@ export function changesBetween(before: Snapshot, after: Snapshot, journal?: Jour
       if (!mark) continue
       if (!mark.authors.includes(record.author)) mark.authors.push(record.author)
       mark.time = Math.max(mark.time ?? 0, record.time)
-      if (!journal.exact) mark.before = summaryText(record.before)
+      if (fromJournal) {
+        mark.before = summaryText(record.before)
+        const kinds = journalKinds.get(key) ?? new Set<string>()
+        kinds.add(record.kind)
+        journalKinds.set(key, kinds)
+      }
+    }
+    if (journal.complete) {
+      // Net effect per cell: a value changed and changed back is no change (unless its format changed).
+      for (const [key, kinds] of journalKinds) {
+        const mark = marks.get(key)
+        if (!mark) continue
+        const valueChanged = mark.before !== mark.after
+        if (!valueChanged && !kinds.has('format')) marks.delete(key)
+        else mark.kind = !valueChanged ? 'format' : kinds.has('formula') || mark.before.startsWith('=') || mark.after.startsWith('=') ? 'formula' : 'value'
+      }
+      for (const record of journal.records) {
+        if (!('op' in record) || record.op !== 'remove' || !sheetNames[record.sheetId]) continue
+        if (record.axis === 'row') deletedRows += record.count ?? 0
+        else deletedCols += record.count ?? 0
+      }
     }
     for (const [map, from] of [[insertedRows, forward.insertedRows], [insertedCols, forward.insertedCols]] as const) {
       for (const [sheetId, set] of from) {
         if (!sheetNames[sheetId]) continue
         for (const index of set) {
           const known = map.get(sheetId)?.get(index)
-          if (known || !journal.exact) line(map, sheetId, index)
+          if (known || fromJournal) line(map, sheetId, index)
         }
       }
     }
@@ -182,7 +211,7 @@ export function changesBetween(before: Snapshot, after: Snapshot, journal?: Jour
     byAuthor,
     sheetNames,
     other,
-    truncated: compare.truncated,
+    truncated: compare?.truncated ?? false,
     elapsedMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - started,
   }
 }

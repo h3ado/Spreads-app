@@ -53,13 +53,25 @@ function sheetIn(snapshot: Snapshot, sheetId: string, name?: string): { id: stri
 const one = (snapshot: Snapshot, id: string, sheet: SnapshotSheet): Snapshot => ({ sheetOrder: [id], sheets: { [id]: { ...sheet, id } }, styles: snapshot.styles })
 const same = (a: CellContent | null, b: CellContent | null) => displayContent(a) === displayContent(b) && (a?.formula ?? null) === (b?.formula ?? null)
 
-/** Where `index` of the newer sheet was in the older one: -1 when it did not exist there. */
+/**
+ * Where `index` of the newer sheet was in the older one, or -1 when it did not
+ * exist there. The alignment cannot tell an edited row from a deleted one plus an
+ * inserted one, so an unmatched row is placed by the nearest matched row above
+ * it; it counts as inserted only when that older row is matched elsewhere.
+ */
 function mapBack(map: Int32Array | undefined, index: number): number {
   if (!map || !map.length) return index
-  if (index < map.length) return map[index]
-  // Past the newer sheet's last used row: offset by the last mapped row.
-  for (let i = map.length - 1; i >= 0; i--) if (map[i] >= 0) return map[i] + (index - i)
-  return index
+  if (index < map.length && map[index] >= 0) return map[index]
+  let guess = index
+  for (let i = Math.min(index, map.length) - 1; i >= 0; i--) {
+    if (map[i] >= 0) {
+      guess = map[i] + (index - i)
+      break
+    }
+    if (i === 0) guess = index
+  }
+  if (index < map.length && map.includes(guess)) return -1
+  return guess
 }
 
 /**

@@ -44,6 +44,13 @@ describe('local version history of a cell', () => {
     expect(history.entries[0]).toMatchObject({ text: 'was here', newerText: 'edited', row: 5, col: 1 })
   })
 
+  it('sparse sheet: an edited cell is not mistaken for an inserted row', () => {
+    const old: Snapshot = { sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', cellData: { 2: { 1: { v: 'second' } } } } } }
+    const now: Snapshot = { sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', cellData: { 2: { 1: { v: 'third' } }, 4: { 2: { v: 42 } } } } } }
+    const history = localCellHistory(now, [{ id: 'a', savedAt: 1, kind: 'auto', snapshot: old }], 's1', 2, 1)
+    expect(history.entries.map((e) => [e.text, e.newerText])).toEqual([['second', 'third']])
+  })
+
   it('stops at a version where the row did not exist yet', () => {
     const old = base()
     const now = base()
@@ -94,6 +101,20 @@ describe('show changes since', () => {
     const records: HistoryRecord[] = [{ rev: 3, time: 1, author: 'ann', sheetId: 's1', row: 2, col: 1, kind: 'value', before: { v: 1 }, after: { v: 20 } }]
     const result = changesBetween(snap, snap, { records, authors: {}, exact: false })
     expect(result.marks).toEqual([expect.objectContaining({ row: 2, col: 1, kind: 'value', before: '1', authors: ['ann'] })])
+  })
+
+  it('with a complete journal, uses it alone: exact addresses on a sparse sheet, net changes only', () => {
+    const now: Snapshot = { sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', cellData: { 4: { 1: { v: 'bob-1' } }, 6: { 2: { v: 42 } } } } } }
+    const records: HistoryRecord[] = [
+      { rev: 1, time: 1, author: 'ann', sheetId: 's1', row: 2, col: 1, kind: 'value', before: { v: 'second' }, after: { v: 'ann-1' } },
+      { rev: 2, time: 2, author: 'ann', sheetId: 's1', row: 3, col: 3, kind: 'value', before: null, after: { v: 'x' } },
+      { rev: 3, time: 3, author: 'ann', sheetId: 's1', row: 3, col: 3, kind: 'clear', before: { v: 'x' }, after: null },
+      { rev: 4, time: 4, author: 'bob', sheetId: 's1', op: 'insert', axis: 'row', at: 0, count: 2 },
+      { rev: 5, time: 5, author: 'bob', sheetId: 's1', row: 4, col: 1, kind: 'value', before: { v: 'ann-1' }, after: { v: 'bob-1' } },
+    ]
+    const result = changesBetween({}, now, { records, authors: {}, exact: true, complete: true })
+    expect(result.marks.map((m) => [m.row, m.col, m.kind, m.before, m.after, m.authors])).toEqual([[4, 1, 'value', 'second', 'bob-1', ['bob', 'ann']]])
+    expect(result.insertedRows.map((l) => [l.index, l.authors])).toEqual([[0, ['bob']], [1, ['bob']]])
   })
 
   it('forwardRecords drops cells whose row was removed later', () => {

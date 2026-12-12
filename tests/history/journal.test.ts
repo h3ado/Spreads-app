@@ -287,7 +287,8 @@ describe('history API', () => {
 
     const changes = await call(`/api/collab/docs/${doc.id}/changes?since=0`, { cookie: viewer })
     expect(changes.status).toBe(200)
-    expect(changes.body).toMatchObject({ head: 1, baseRev: 0, snapshot: { exact: true, rev: 0 } })
+    expect(changes.body).toMatchObject({ head: 1, baseRev: 0, covered: true, snapshot: null })
+    expect((await call(`/api/collab/docs/${doc.id}/changes?since=0&snapshot=1`, { cookie: viewer })).body.snapshot).toMatchObject({ exact: true, rev: 0 })
     expect(changes.body.records).toHaveLength(1)
     expect(Object.values(changes.body.authors)[0]).toMatchObject({ name: 'Owner' })
     expect((await call(`/api/collab/docs/${doc.id}/changes?since=0`, { cookie: stranger })).status).toBe(404)

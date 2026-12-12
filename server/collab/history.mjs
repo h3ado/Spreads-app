@@ -591,7 +591,7 @@ export class HistoryJournal {
     return records.slice(lo)
   }
 
-  /** The last revision made before `time` (0 when the journal starts later), and whether the journal reaches back that far. @param {number} time */
+  /** The last revision made before `time` (0 when the journal starts later), and whether the journal holds every change since then. @param {number} time */
   revisionAt(time) {
     const records = this.records()
     let rev = 0
@@ -599,7 +599,8 @@ export class HistoryJournal {
       if (record.time >= time) break
       rev = record.rev
     }
-    return { rev, covered: !records.length || records[0].time < time || this.maxAgeMs === 0 }
+    // Covered when the journal starts at the document's first change, or before `time`.
+    return { rev, covered: !records.length || records[0].rev <= 1 || records[0].time < time }
   }
 }
 

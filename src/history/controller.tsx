@@ -318,21 +318,22 @@ export class HistoryController {
     try {
       let before: Snapshot | null = null
       let note: string | null = null
-      let journal: { records: HistoryRecord[]; authors: Record<string, Author | null>; exact: boolean } | undefined
+      let journal: { records: HistoryRecord[]; authors: Record<string, Author | null>; exact: boolean; complete: boolean } | undefined
       if (shared && choice.time !== undefined) {
         const res = await fetch(`./api/collab/docs/${shared.id}/changes?since=${Math.max(0, Math.floor(choice.time))}`, { credentials: 'same-origin' })
         const data = await res.json().catch(() => ({})) as {
           error?: string
           baseRev: number
           covered: boolean
-          snapshot: { rev: number; exact: boolean; workbook: Snapshot }
+          snapshot: { rev: number; exact: boolean; workbook: Snapshot } | null
           records: HistoryRecord[]
           authors: Record<string, Author | null>
         }
         if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}.`)
-        before = data.snapshot.workbook
-        journal = { records: data.records, authors: data.authors, exact: data.snapshot.exact }
-        if (!data.snapshot.exact) note = `Revision ${data.baseRev} was compacted away on the server: compared with the nearest snapshot (revision ${data.snapshot.rev}); cells changed in between are taken from the change journal.`
+        before = data.snapshot?.workbook ?? {}
+        journal = { records: data.records, authors: data.authors, exact: data.snapshot?.exact ?? true, complete: data.covered }
+        if (data.covered) note = 'From the server’s change journal: every change since then, followed through inserted and deleted rows and columns.'
+        else if (data.snapshot && !data.snapshot.exact) note = `Revision ${data.baseRev} was compacted away on the server: compared with the nearest snapshot (revision ${data.snapshot?.rev}); cells changed in between are taken from the change journal.`
         if (!data.covered) note = `${note ? `${note} ` : ''}The change journal does not reach back that far; older changes are not attributed.`
       } else {
         const versions = await this.versions()

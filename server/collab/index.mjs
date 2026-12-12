@@ -27,7 +27,7 @@
  *   POST   /api/collab/docs/:id/links/:link/revoke
  *   GET    /api/collab/docs/:id/connected        owner only
  *   GET    /api/collab/docs/:id/history?sheet=&row=&col=[&rev=]   changes to one cell, newest first (any member)
- *   GET    /api/collab/docs/:id/changes?since=<ms> | ?rev=        journal since then + the cells at that revision (any member)
+ *   GET    /api/collab/docs/:id/changes?since=<ms> | ?rev= [&snapshot=1]   journal since then (+ the cells at that revision when the journal does not cover it) (any member)
  *   POST   /api/collab/links/redeem              { token } -> { docId, role, name }
  */
 import { resolve } from 'node:path'
@@ -303,13 +303,14 @@ export function createCollabServer(options = {}) {
       covered = found.covered
     }
     baseRev = Math.min(baseRev, doc.rev)
-    const state = hub.stateAt(doc, baseRev)
     const records = journal.after(baseRev)
+    // When the journal holds every change since then, it is the answer; the rebuilt cells are sent only when asked for (snapshot=1) or needed.
+    const state = !covered || query.get('snapshot') === '1' ? hub.stateAt(doc, baseRev) : null
     return {
       head: doc.rev,
       baseRev,
       covered,
-      snapshot: { rev: state.rev, exact: state.exact, workbook: state.workbook },
+      snapshot: state ? { rev: state.rev, exact: state.exact, workbook: state.workbook } : null,
       records,
       authors: authorsOf(records.map((record) => record.author)),
     }
