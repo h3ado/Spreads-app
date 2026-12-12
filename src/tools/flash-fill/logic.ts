@@ -262,7 +262,7 @@ function constCost(text: string, inputs: string[]): number {
   // Letters that also occur in the input were more likely meant to be copied from it than typed as a constant.
   const haystacks = inputs.map((input) => input.toLowerCase())
   for (const run of runs) {
-    if (run.length < 2) continue
+    if (run.length < 2 && !/\d/.test(run)) continue
     const needle = run.toLowerCase()
     // Three letters in a row are enough to suspect a copy ("jdoe" contains the input's "doe").
     const size = Math.min(3, needle.length)
@@ -272,6 +272,8 @@ function constCost(text: string, inputs: string[]): number {
       copied = haystacks.some((input) => input.includes(piece))
     }
     if (copied) cost += 2.5
+    // Digits the input also has ("FY24" from 2024) were likelier copied, and a number typed as a constant is rarely meant.
+    else if ((run.match(/\d+/g) ?? []).some((digits) => haystacks.some((input) => input.includes(digits)))) cost += 4
   }
   return cost
 }
@@ -386,14 +388,134 @@ export interface FlashFillResult {
 
 const MAX_OUTPUT = 160
 
-interface Node {
+/** A path in the search: how far each example's output has been produced, and the atom that got it there. */
+interface Label {
   cost: number
   positions: number[]
   dynamic: boolean
-  previous: Node | null
+  previous: Label | null
   atom: Atom | null
-  done: boolean
+  key: string
+  /** Insertion order, so equal costs are settled first come, first served. */
+  seq: number
 }
+
+/** A binary min-heap of labels by cost, then insertion order. */
+class Frontier {
+  private readonly items: Label[] = []
+
+  get size(): number {
+    return this.items.length
+  }
+
+  private less(a: Label, b: Label): boolean {
+    return a.cost < b.cost || (a.cost === b.cost && a.seq < b.seq)
+  }
+
+  push(label: Label): void {
+    const items = this.items
+    items.push(label)
+    let i = items.length - 1
+    while (i > 0) {
+      const parent = (i - 1) >> 1
+      if (!this.less(items[i], items[parent])) break
+      ;[items[i], items[parent]] = [items[parent], items[i]]
+      i = parent
+    }
+  }
+
+  pop(): Label | undefined {
+    const items = this.items
+    const top = items[0]
+    const last = items.pop()
+    if (items.length && last) {
+      items[0] = last
+      let i = 0
+      for (;;) {
+        const l = i * 2 + 1
+        const r = l + 1
+        let m = i
+        if (l < items.length && this.less(items[l], items[m])) m = l
+        if (r < items.length && this.less(items[r], items[m])) m = r
+        if (m === i) break
+        ;[items[i], items[m]] = [items[m], items[i]]
+        i = m
+      }
+    }
+    return top
+  }
+}
+
+/** 53-bit FNV-style hash of a list of strings, as text; used to tell programs with identical results apart cheaply. */
+function hashTexts(texts: Iterable<string | null>): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (const text of texts) {
+    const s = text ?? '\u0000null'
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      h1 = Math.imul(h1 ^ c, 0x01000193)
+      h2 = Math.imul(h2 ^ c, 0x5bd1e995)
+    }
+    h1 = Math.imul(h1 ^ 0x1f, 0x01000193)
+    h2 = Math.imul(h2 ^ 0x1f, 0x5bd1e995)
+  }
+  return `${(h1 >>> 0).toString(36)}.${(h2 >>> 0).toString(36)}`
+}
+
+/**
+ * The shape of a text: letters, digits and spaces collapsed into runs of their class
+ * ("Doe, Jane" -> "Aa, Aa", "(555) 123-4567" -> "(9) 9-9"), punctuation kept as it is.
+ * A program whose results have the shape of the examples on most rows is the likelier reading.
+ */
+export function shapeOf(text: string): string {
+  let out = ''
+  let last = ''
+  for (const ch of text) {
+    let cls: string
+    if (/\p{Lu}/u.test(ch)) cls = 'A'
+    else if (/\p{L}/u.test(ch)) cls = 'a'
+    else if (/\p{N}/u.test(ch)) cls = '9'
+    else if (/\s/.test(ch)) cls = ' '
+    else cls = ch
+    // "Aa" (a capitalised word) and "A" (initials) are different shapes; "aaa" and "a" are not.
+    if ((cls === 'a' || cls === '9' || cls === ' ') && last === cls) continue
+    if (cls === 'a' && last === 'Aa') continue
+    if (cls === 'A' && (last === 'A' || last === 'Aa')) {
+      if (last === 'Aa') out += 'A'
+      last = 'A'
+      continue
+    }
+    if (cls === 'a' && last === 'A') {
+      out += 'a'
+      last = 'Aa'
+      continue
+    }
+    out += cls
+    last = cls
+  }
+  return out
+}
+
+export interface FlashFillOptions {
+  /** How many different programs to return at most (the best first). Default 1. */
+  alternatives?: number
+}
+
+/** Extra cost an alternative may have over the best program and still be offered. */
+const ALTERNATIVE_WINDOW = 4
+/** How much simpler a program may be and still lose to one whose results have the examples' shape. */
+const SHAPE_WINDOW = 0.6
+/** Below this many rows to fill, a share of rows is too noisy to overrule simplicity. */
+const SHAPE_MIN_ROWS = 5
+/** Labels settled per search state when alternatives are wanted. */
+const LABELS_PER_STATE = 6
+/** Rows to fill beyond which alternatives are searched for on a sample. */
+const SAMPLE_ROWS = 1000
+/** Rows an atom's fingerprint is taken over. */
+const SIGNATURE_ROWS = 500
+/** Hard limit on settled labels, so a pathological input cannot hang the grid. */
+const MAX_SETTLED = 60_000
 
 /**
  * Finds the simplest program that reproduces every example and fills every
@@ -403,6 +525,17 @@ interface Node {
  * not apply to some remaining row.
  */
 export function flashFill(input: FlashFillInput): FlashFillResult | null {
+  return flashFillCandidates(input, { alternatives: 3 })[0] ?? null
+}
+
+/**
+ * Every program consistent with the examples that gives a different result, best first, at most
+ * `alternatives` of them. "Best" is the simplest program, unless a slightly more complex one gives
+ * results shaped like the examples on clearly more rows (two examples "Smith" and "Doe" read as
+ * "the last word" rather than "the third word, or the second" when a row has no third word).
+ */
+export function flashFillCandidates(input: FlashFillInput, options: FlashFillOptions = {}): FlashFillResult[] {
+  const limit = Math.max(1, options.alternatives ?? 1)
   const { sources } = input
   const exampleRows: number[] = []
   const fillRows: number[] = []
@@ -411,15 +544,19 @@ export function flashFill(input: FlashFillInput): FlashFillResult | null {
     if (example !== null && example !== undefined && example !== '') exampleRows.push(r)
     else if (sources[r].some((text) => text !== '' && text !== undefined)) fillRows.push(r)
   }
-  if (!exampleRows.length || !fillRows.length) return null
+  if (!exampleRows.length || !fillRows.length) return []
   const outputs = exampleRows.map((r) => input.examples[r] as string)
-  if (outputs.some((text) => text.length > MAX_OUTPUT)) return null
+  if (outputs.some((text) => text.length > MAX_OUTPUT)) return []
   // An example row whose inputs are all empty cannot have been derived from anything.
-  if (exampleRows.some((r) => sources[r].every((text) => !text))) return null
+  if (exampleRows.some((r) => sources[r].every((text) => !text))) return []
 
   const context: Context = { sources, tokens: new Tokens(), columns: new Columns(sources, [...exampleRows, ...fillRows]) }
   const first = exampleRows[0]
   const firstOutput = outputs[0]
+  const wantAlternatives = limit > 1
+  // Alternatives are searched for on a sample of a long column, then checked on every row.
+  const sampled = wantAlternatives && fillRows.length > SAMPLE_ROWS
+  const searchRows = sampled ? Array.from({ length: SAMPLE_ROWS }, (_, i) => fillRows[Math.floor((i * fillRows.length) / SAMPLE_ROWS)]) : fillRows
 
   const candidateCache = new Map<string, Candidate[]>()
   const candidates = (target: string) => {
@@ -427,40 +564,98 @@ export function flashFill(input: FlashFillInput): FlashFillResult | null {
     if (!list) candidateCache.set(target, list = candidatesFor(context, first, target))
     return list
   }
-  /** Whether an atom yields something on every row to fill; checked once per atom, and only for atoms the search wants to use. */
-  const fillsCache = new Map<string, boolean>()
-  const fillsEveryRow = (candidate: Candidate) => {
-    if (candidate.atom.kind === 'const') return true
-    let ok = fillsCache.get(candidate.key)
-    if (ok === undefined) {
-      ok = true
-      for (const row of fillRows) {
+  /**
+   * Whether an atom yields something on every row to fill, and (when alternatives are wanted) a
+   * fingerprint of everything it yields, so atoms that agree on every row count as one.
+   * Worked out once per atom, and only for atoms the search wants to use.
+   */
+  const infoCache = new Map<string, { fills: boolean; signature: string }>()
+  const infoOf = (candidate: Candidate) => {
+    let info = infoCache.get(candidate.key)
+    if (info) return info
+    if (candidate.atom.kind === 'const') info = { fills: true, signature: `c${candidate.atom.text}` }
+    else if (!wantAlternatives) {
+      let fills = true
+      for (const row of searchRows) {
         if (runAtom(context, candidate.atom, row) === null) {
-          ok = false
+          fills = false
           break
         }
       }
-      fillsCache.set(candidate.key, ok)
+      info = { fills, signature: candidate.key }
+    } else {
+      // The fingerprint covers the first rows only: atoms that agree that far are near enough the same reading.
+      const pieces: (string | null)[] = []
+      let fills = true
+      for (let i = 0; i < searchRows.length; i++) {
+        const piece = runAtom(context, candidate.atom, searchRows[i])
+        if (piece === null) {
+          fills = false
+          break
+        }
+        if (i < SIGNATURE_ROWS) pieces.push(piece)
+      }
+      if (fills) for (const row of exampleRows) pieces.push(runAtom(context, candidate.atom, row))
+      info = { fills, signature: fills ? hashTexts(pieces) : '' }
     }
-    return ok
+    infoCache.set(candidate.key, info)
+    return info
   }
 
-  const nodes = new Map<string, Node>()
-  const start: Node = { cost: 0, positions: outputs.map(() => 0), dynamic: false, previous: null, atom: null, done: false }
-  nodes.set(`${start.positions.join(',')}|0`, start)
-  let goal: Node | null = null
+  const perState = wantAlternatives ? LABELS_PER_STATE : 1
+  const settled = new Map<string, number>()
+  /** Costs of the labels queued per state, cheapest first, at most `perState` of them. */
+  const queued = new Map<string, number[]>()
+  const frontier = new Frontier()
+  let seq = 0
+  const startPositions = outputs.map(() => 0)
+  frontier.push({ cost: 0, positions: startPositions, dynamic: false, previous: null, atom: null, key: `${startPositions.join(',')}|0`, seq: seq++ })
 
-  for (;;) {
-    // The frontier stays small (one node per reachable prefix combination), so a linear scan is enough.
-    let current: Node | null = null
-    for (const node of nodes.values()) if (!node.done && (!current || node.cost < current.cost)) current = node
-    if (!current) break
-    current.done = true
+  const found: Array<{ result: FlashFillResult; cost: number; hash: string }> = []
+  const seen = new Set<string>()
+  let bestCost = Infinity
+  let settledCount = 0
+  let goalsSeen = 0
+
+  while (frontier.size) {
+    const current = frontier.pop()!
+    const done = settled.get(current.key) ?? 0
+    if (done >= perState) continue
+    settled.set(current.key, done + 1)
+    if (++settledCount > MAX_SETTLED) break
+    if (current.cost > bestCost + ALTERNATIVE_WINDOW) break
+
     if (current.dynamic && current.positions.every((p, i) => p === outputs[i].length)) {
-      goal = current
-      break
+      goalsSeen++
+      const program: Program = []
+      for (let label: Label | null = current; label?.atom; label = label.previous) program.unshift(label.atom)
+      const result: (string | null)[] = new Array(sources.length).fill(null)
+      exampleRows.forEach((row, i) => (result[row] = outputs[i]))
+      let complete = true
+      for (const row of searchRows) {
+        const text = runProgram(context, program, row)
+        if (!text) {
+          complete = false
+          break
+        }
+        result[row] = text
+      }
+      if (complete) {
+        const hash = hashTexts(searchRows.map((row) => result[row]))
+        if (!seen.has(hash)) {
+          seen.add(hash)
+          bestCost = Math.min(bestCost, current.cost)
+          found.push({ result: { program, description: describeProgram(program), outputs: result, filled: fillRows }, cost: current.cost, hash })
+          if (found.length >= limit + 2) break
+        }
+      }
+      if (!wantAlternatives && found.length) break
+      if (goalsSeen > 200) break
+      continue
     }
+
     const at = current.positions[0]
+    const used = wantAlternatives ? new Set<string>() : null
     for (let end = at + 1; end <= firstOutput.length; end++) {
       for (const candidate of candidates(firstOutput.slice(at, end))) {
         const cost = current.cost + candidate.cost
@@ -477,26 +672,74 @@ export function flashFill(input: FlashFillInput): FlashFillResult | null {
         if (!consistent) continue
         const dynamic = current.dynamic || candidate.atom.kind !== 'const'
         const key = `${positions.join(',')}|${dynamic ? 1 : 0}`
-        const known = nodes.get(key)
-        if (known && (known.done || known.cost <= cost)) continue
-        if (!fillsEveryRow(candidate)) continue
-        nodes.set(key, { cost, positions, dynamic, previous: current, atom: candidate.atom, done: false })
+        if ((settled.get(key) ?? 0) >= perState) continue
+        const costs = queued.get(key)
+        if (costs && costs.length >= perState && costs[costs.length - 1] <= cost) continue
+        const info = infoOf(candidate)
+        if (!info.fills) continue
+        if (used) {
+          const signature = `${end}|${info.signature}`
+          if (used.has(signature)) continue
+          used.add(signature)
+        }
+        const list = costs ?? []
+        let index = list.length
+        while (index > 0 && list[index - 1] > cost) index--
+        list.splice(index, 0, cost)
+        if (list.length > perState) list.pop()
+        if (!costs) queued.set(key, list)
+        frontier.push({ cost, positions, dynamic, previous: current, atom: candidate.atom, key, seq: seq++ })
       }
     }
   }
-  if (!goal) return null
-
-  const program: Program = []
-  for (let node: Node | null = goal; node?.atom; node = node.previous) program.unshift(node.atom)
-
-  const result: (string | null)[] = new Array(sources.length).fill(null)
-  exampleRows.forEach((row, i) => (result[row] = outputs[i]))
-  for (const row of fillRows) {
-    const text = runProgram(context, program, row)
-    if (!text) return null
-    result[row] = text
+  if (sampled) {
+    // Fill the rows the sample skipped; a program that fails on one of them is dropped.
+    const verified = new Set<string>()
+    for (let i = found.length - 1; i >= 0; i--) {
+      const { result } = found[i]
+      let complete = true
+      for (const row of fillRows) {
+        if (result.outputs[row] !== null) continue
+        const text = runProgram(context, result.program, row)
+        if (!text) {
+          complete = false
+          break
+        }
+        result.outputs[row] = text
+      }
+      const hash = complete ? hashTexts(fillRows.map((row) => result.outputs[row])) : ''
+      if (!complete || verified.has(hash)) found.splice(i, 1)
+      else verified.add(hash)
+    }
+    // Nothing found on the sample holds for the whole column: search again over every row.
+    if (!found.length) return flashFillCandidates(input, { alternatives: 1 })
   }
-  return { program, description: describeProgram(program), outputs: result, filled: fillRows }
+  if (!found.length) return []
+
+  // Shape: the share of filled rows whose result is shaped like one of the examples.
+  const exampleShapes = new Set(outputs.map(shapeOf))
+  const shapeScore = (result: FlashFillResult) => {
+    let matching = 0
+    for (const row of fillRows) if (exampleShapes.has(shapeOf(result.outputs[row] ?? ''))) matching++
+    return matching / fillRows.length
+  }
+  const scored = found.map((entry) => ({ ...entry, shape: shapeScore(entry.result) }))
+  const simplest = scored[0]
+  // A clearly better fit for the column's shape wins over a program that is only a little simpler.
+  // One example says little about shape (its punctuation may be incidental: "john" from "john@…" is
+  // still the part before the "@" when another row has "jane.doe"), so shape counts only once two or
+  // more examples agree on one.
+  const window = outputs.length >= 2 && exampleShapes.size === 1 ? SHAPE_WINDOW : -1
+  // And only when the simplest program misses the shape on most rows: "/etc" among "/home/ada" and
+  // "/var/log" is a different shape but still the right answer.
+  let best = simplest
+  if (simplest.shape < 0.5 && fillRows.length >= SHAPE_MIN_ROWS) {
+    for (const entry of scored) {
+      if (entry.shape >= best.shape + 0.3 && entry.cost <= simplest.cost + window) best = entry
+    }
+  }
+  const ordered = [best, ...scored.filter((entry) => entry !== best)]
+  return ordered.slice(0, limit).map((entry) => entry.result)
 }
 
 function runProgram(context: Context, program: Program, row: number): string | null {

@@ -38,8 +38,8 @@ declare global {
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const isDesktop = Boolean(desktop)
 
-/** Formats this app writes: the workbook formats, plus PDF from Print. */
-export type SaveFormat = ExportFormat | 'pdf'
+/** Formats this app writes: the workbook formats, plus PDF from Print and Parquet from the data engine. */
+export type SaveFormat = ExportFormat | 'pdf' | 'parquet'
 
 const MIME: Record<SaveFormat, string> = {
   sheet: 'application/json',
@@ -47,10 +47,19 @@ const MIME: Record<SaveFormat, string> = {
   xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
   csv: 'text/csv',
   pdf: 'application/pdf',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  md: 'text/markdown',
+  html: 'text/html',
+  parquet: 'application/vnd.apache.parquet',
 }
-const EXTENSION: Record<SaveFormat, string> = { sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf' }
-const LABEL: Record<SaveFormat, string> = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document' }
-const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv']
+const EXTENSION: Record<SaveFormat, string> = {
+  sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet',
+}
+const LABEL: Record<SaveFormat, string> = {
+  sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
+  ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file',
+}
+const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']
 
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'

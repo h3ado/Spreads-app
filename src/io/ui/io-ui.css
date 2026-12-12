@@ -126,3 +126,44 @@
   gap: 8px;
   margin-top: 12px;
 }
+
+/* Export as Parquet */
+.io-parquet {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.io-parquet__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dk-surface-d9dce1, #d9dce1);
+  border-radius: 6px;
+}
+
+.io-parquet__choices label,
+.io-parquet__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.io-modal__box .io-parquet__choices input,
+.io-modal__box .io-parquet__header input {
+  width: auto;
+  margin: 0;
+}
+
+.io-parquet__choices select {
+  margin-left: 4px;
+  max-width: 220px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.io-parquet__note {
+  margin: 8px 0 0;
+  color: var(--dk-text-57606a, #57606a);
+  font-size: 12px;
+}

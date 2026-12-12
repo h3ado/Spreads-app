@@ -245,7 +245,12 @@ function BuildForm({ controller, busy }: { controller: AssistantController; busy
 function Chat({ controller, fake }: { controller: AssistantController; fake: boolean }) {
   const session = controller.session
   const state = useSyncExternalStore(session.subscribe, session.getState)
-  const [input, setInput] = useState(controller.draft)
+  const [input, setInput] = useState(() => {
+    // Prefilled text is used once.
+    const draft = controller.draft
+    controller.draft = ''
+    return draft
+  })
   const buildForm = useSyncExternalStore(controller.subscribeUi, controller.getBuildForm)
   const [inserting, setInserting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -259,6 +264,13 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
       controller.focusInput = null
     }
   }, [controller])
+  // Text another feature asked to put in the box (Analyse with AI), for the user to edit and send.
+  useEffect(() => controller.subscribeUi(() => {
+    if (controller.draft) {
+      setInput(controller.draft)
+      controller.draft = ''
+    }
+  }), [controller])
   useEffect(() => {
     // The sidebar is the scrolling box (the input sticks to its bottom); keep the newest item in view.
     let box: HTMLElement | null = listRef.current

@@ -13,6 +13,7 @@ import { ConsolidateDialog } from './consolidate/ui'
 import { type DedupeRequest, removeDuplicateRows } from './dedupe/command'
 import { RemoveDuplicatesDialog } from './dedupe/ui'
 import { flashFillColumn } from './flash-fill/command'
+import { FlashFillPreview } from './flash-fill/preview'
 import {
   type Axis, autoOutlineSheet, clearOutline, type GroupRequest, groupSelection, outlineOf, setGroupCollapsed, showOutlineLevel, ungroupSelection,
 } from './outline/command'
@@ -46,6 +47,8 @@ const DIALOG_COMPONENT = 'sheet-tools-dialog-body'
 export class DataTools {
   private readonly context: ToolContext
   private readonly gutter: OutlineGutter
+  /** Flash Fill's ghost preview and its suggestion bar. */
+  readonly flashPreview: FlashFillPreview
   private readonly disposables: IDisposable[] = []
   private dialog: { name: DialogName; handle: IDisposable } | null = null
 
@@ -61,6 +64,7 @@ export class DataTools {
     this.disposables.push(engine.univerAPI.registerComponent(DIALOG_COMPONENT, Body))
     // A dialog belongs to the workbook it was opened on.
     this.disposables.push(engine.univerAPI.addEvent(engine.univerAPI.Event.WorkbookDisposed, () => this.closeDialog()))
+    this.flashPreview = new FlashFillPreview(this.context)
     this.gutter = new OutlineGutter(this.context, {
       toggle: (axis, group, collapse) => void this.guard(() => setGroupCollapsed(this.context, axis, group.start, collapse, group.level)),
       showLevel: (axis, level) => void this.guard(() => showOutlineLevel(this.context, axis, level)),
@@ -69,6 +73,7 @@ export class DataTools {
 
   dispose(): void {
     this.closeDialog()
+    this.flashPreview.dispose()
     this.gutter.dispose()
     this.disposables.forEach((d) => d.dispose())
     this.disposables.length = 0
@@ -147,9 +152,21 @@ export class DataTools {
     return { ...outline, rowGroups: groupsOf(outline.rows.levels), columnGroups: groupsOf(outline.columns.levels) }
   }
 
-  /** Flash Fill from the menu or the shortcut: reports the outcome as a message. */
+  /** Shows Flash Fill's preview for the column of a cell the user just typed in (called while typing). */
+  flashFillAutoPreview = (unitId: string, sheetId: string, row: number, column: number) => this.flashPreview.autoPreview(unitId, sheetId, row, column)
+  /** Shows Flash Fill's preview for the active cell's column without writing anything. */
+  flashFillPreview = () => this.flashPreview.previewActive()
+  /** What the preview shows, for tests. */
+  flashFillPreviewState = () => this.flashPreview.current()
+  flashFillChoose = (choice: number) => this.flashPreview.choose(choice)
+  flashFillDismiss = () => this.flashPreview.clear()
+
+  /**
+   * Flash Fill from the menu or the shortcut: applies the preview on show (with the pattern
+   * picked in its bar), or fills the active column straight away. Reports the outcome.
+   */
   async flashFillWithMessage(): Promise<void> {
-    const outcome = await this.guard(() => flashFillColumn(this.context))
+    const outcome = await this.guard(() => (this.flashPreview.active ? this.flashPreview.apply().then((result) => result ?? flashFillColumn(this.context)) : flashFillColumn(this.context)))
     if (outcome) notify(this.context.engine, outcome.message, outcome.filled ? 'success' : 'warning')
   }
 }

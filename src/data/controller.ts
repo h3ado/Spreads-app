@@ -18,7 +18,7 @@ import type { SqlFunctionRequest, SqlFunctionResponse } from '../functions/sql'
 import { type Connection, Engine, type ExtensionOrigin } from './db/engine'
 import { bindArguments, checkAst, guardSelect, type SqlArgument } from './db/guard'
 import { fingerprint } from './db/hash'
-import { exportCsvSql, exportParquetSql, extensionFor, importSql } from './db/import'
+import { exportCsvSql, exportParquetSql, extensionFor, importSql, readerSql } from './db/import'
 import { listOpfs, readOpfs, removeOpfs, writeOpfs } from './db/opfs'
 import { fromBase64, planStorage, toBase64 } from './db/persist'
 import { createRangeTableSql, rangeTable } from './db/range-table'
@@ -445,6 +445,64 @@ export class DataController {
       this.scheduleRecalculation(unit.unitId)
     } catch (error) {
       this.setStatus(unit, table.id, { state: 'error', message: messageOf(error) })
+    }
+  }
+
+  // ----------------------------------------------------------- Parquet files (Open / Export)
+
+  /** The first `limit` rows of a Parquet file and how many it has, for opening it as a sheet. */
+  async readParquet(bytes: Uint8Array, limit: number): Promise<{ columns: Column[]; rows: CellScalar[][]; total: number }> {
+    const engine = await this.db()
+    await this.extension('parquet')
+    const name = engine.fileName('parquet')
+    // A copy: the buffer is handed over to the database worker, and the caller may still need the bytes.
+    await engine.registerBuffer(name, bytes.slice())
+    try {
+      const reader = readerSql(name, 'parquet')
+      const total = await engine.count(reader)
+      const result = await engine.query(sql`SELECT * FROM ${reader} LIMIT ${int(limit)}`)
+      return { columns: result.columns, rows: result.rows, total }
+    } finally {
+      await engine.dropFile(name)
+    }
+  }
+
+  /**
+   * Cells of a sheet range (column types inferred: number, date, boolean, text) or a data
+   * table, written as a Parquet file. Without `header`, the columns are named column_1….
+   */
+  async exportParquet(source: { kind: 'range'; sheetId: string; range: { startRow: number; endRow: number; startColumn: number; endColumn: number }; header: boolean } | { kind: 'table'; tableId: string }): Promise<Uint8Array> {
+    const unitId = this.activeUnitId()
+    if (!unitId) throw new Error('No workbook is open.')
+    const engine = await this.db()
+    await this.extension('parquet')
+    const out = engine.fileName('parquet')
+    if (source.kind === 'table') {
+      const unit = await this.attach(unitId)
+      if (!unit) throw new Error('The workbook was closed.')
+      if (!this.store.table(unitId, source.tableId)) throw new Error('That data table no longer exists.')
+      try {
+        await engine.exec(inlineOf(exportParquetSql(sql`(SELECT * FROM ${this.relationOf(unit, source.tableId)})`, out)))
+        return await engine.readFile(out)
+      } finally {
+        await engine.dropFile(out)
+      }
+    }
+    const { rows, isDate } = this.pivots.readCells(unitId, { sheetId: source.sheetId, range: source.range })
+    const width = source.range.endColumn - source.range.startColumn + 1
+    const cells = rangeTable(source.header ? rows : [new Array(width).fill(null), ...rows], isDate)
+    if (cells.columns.length === 0) throw new Error('The range is empty.')
+    const temp = ident(`__parquet_export_${newId('x').replace(/\W/g, '_')}`)
+    const file = engine.fileName('csv')
+    try {
+      if (cells.rowCount) await engine.registerText(file, cells.csv)
+      await engine.exec(createRangeTableSql(temp, cells, file, true))
+      await engine.exec(inlineOf(exportParquetSql(temp, out)))
+      return await engine.readFile(out)
+    } finally {
+      await engine.dropFile(file)
+      await engine.dropFile(out)
+      await engine.exec(sql`DROP TABLE IF EXISTS ${temp}`).catch(() => {})
     }
   }
 
