@@ -20,6 +20,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { publicUser } from './auth.mjs'
+import { CellShadow, HistoryJournal } from './history.mjs'
 import { canEdit, roleFor } from './store.mjs'
 
 /**
@@ -42,6 +43,7 @@ import { canEdit, roleFor } from './store.mjs'
  *   clients: Set<Client>,
  *   compactRequestedAt: number,
  *   hashes: Map<number, Map<string, Set<string>>>,
+ *   history?: { shadow: CellShadow, journal: HistoryJournal } | null,
  * }} LiveDoc
  */
 
@@ -81,10 +83,12 @@ function plainText(text) {
 
 export class CollabHub {
   /**
-   * @param {{ store: DocStore, users: UserStore, compactEvery?: number, log?: (message: string) => void }} options
+   * @param {{ store: DocStore, users: UserStore, compactEvery?: number, historyDays?: number, log?: (message: string) => void }} options
    */
   constructor(options) {
     this.store = options.store
+    /** Cell history kept this many days (server/collab/history.mjs). */
+    this.historyDays = options.historyDays
     this.users = options.users
     this.compactEvery = Math.max(2, options.compactEvery ?? 200)
     this.logMessage = options.log ?? (() => {})
@@ -245,11 +249,67 @@ export class CollabHub {
     doc.log.push(entry)
     doc.committed.set(key, entry.rev)
     if (doc.committed.size > COMMITTED_MEMORY) doc.committed.delete(doc.committed.keys().next().value ?? '')
+    this.recordHistory(doc, entry)
     this.send(client, { t: 'ack', changeId, rev: entry.rev })
     for (const other of doc.clients) if (other !== client) this.send(other, { t: 'op', ...entry })
     this.notifyMentions(client, doc, entry)
     this.maybeRequestCompaction(doc, client)
     this.touch(doc.id)
+  }
+
+  /**
+   * The document's cell shadow and change journal, built on first use: the shadow
+   * from the snapshot plus the log; log entries the journal does not have yet
+   * (documents shared before the journal existed, or a crash between the two
+   * appends) are journaled on the way.
+   * @param {LiveDoc} doc
+   */
+  history(doc) {
+    if (doc.history) return doc.history
+    const journal = new HistoryJournal(this.store.historyPath(doc.id), { maxAgeDays: this.historyDays })
+    journal.thin()
+    const snapshot = this.store.snapshot(doc.id)
+    const shadow = new CellShadow(snapshot.workbook)
+    const known = journal.lastRev()
+    for (const entry of doc.log) {
+      const records = shadow.apply(entry.muts)
+      if (entry.rev > known) journal.append(records.map((record) => ({ rev: entry.rev, time: entry.time, author: entry.userId, ...record })))
+    }
+    doc.history = { shadow, journal }
+    return doc.history
+  }
+
+  /** Journals one accepted change. History must never stop a change, so failures are only logged. @param {LiveDoc} doc @param {LogEntry} entry */
+  recordHistory(doc, entry) {
+    try {
+      if (!doc.history) {
+        // Building replays the log, which already holds this entry.
+        this.history(doc)
+        return
+      }
+      const records = doc.history.shadow.apply(entry.muts)
+      doc.history.journal.append(records.map((record) => ({ rev: entry.rev, time: entry.time, author: entry.userId, ...record })))
+    } catch (error) {
+      doc.history = null
+      this.logMessage(`[collab] ${doc.id}: cell history: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * The workbook's cells at revision `rev`, rebuilt from the compaction snapshot and
+   * the log. When `rev` was compacted away, the snapshot (the nearest revision
+   * still known) is returned with `exact: false`.
+   * @param {LiveDoc} doc @param {number} rev
+   */
+  stateAt(doc, rev) {
+    const snapshot = this.store.snapshot(doc.id)
+    if (rev < snapshot.rev) return { rev: snapshot.rev, exact: false, workbook: snapshot.workbook }
+    const shadow = new CellShadow(snapshot.workbook)
+    for (const entry of doc.log) {
+      if (entry.rev > rev) break
+      shadow.apply(entry.muts)
+    }
+    return { rev: Math.min(rev, doc.rev), exact: true, workbook: shadow.workbook() }
   }
 
   /** @param {string} docId */
