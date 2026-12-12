@@ -57,6 +57,8 @@ function installableApp() {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
             'application/vnd.ms-excel.sheet.macroEnabled.12': ['.xlsm'],
             'text/csv': ['.csv'],
+            'application/vnd.oasis.opendocument.spreadsheet': ['.ods'],
+            'application/vnd.apache.parquet': ['.parquet'],
             'application/x-spreadsheet-app': ['.sheet'],
           },
         },

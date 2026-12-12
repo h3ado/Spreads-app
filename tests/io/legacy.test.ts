@@ -13,10 +13,12 @@ const has = {
   'legacy.xlsb': { formulas: false, names: true, comments: true },
 } as const
 
-describe('.xls, .ods and .xlsb import', () => {
+describe('.xls, .ods and .xlsb import (SheetJS-written fixtures)', () => {
   it('recognises the formats as import-only', () => {
     expect(importOnlyFormatOf('old.XLS')).toBe('xls')
-    expect(importOnlyFormatOf('calc.ods')).toBe('ods')
+    // .ods has its own reader and writer now (src/io/ods).
+    expect(importOnlyFormatOf('calc.ods')).toBeNull()
+    expect(formatOf('calc.ods')).toBe('ods')
     expect(importOnlyFormatOf('big.xlsb')).toBe('xlsb')
     expect(formatOf('old.xls')).toBeNull()
   })
@@ -41,6 +43,7 @@ describe('.xls, .ods and .xlsb import', () => {
       const notes = book.resource<Record<string, Record<string, Record<string, { note: string }>>>>('SHEET_NOTE_PLUGIN')
       expect(notes?.[sheet.id as string]?.[1]?.[0]?.note).toContain('Fresh stock')
     }
-    expect(book.report.items.some((item) => item.part === 'File format' && item.severity === 'approximated')).toBe(true)
+    if (name === 'legacy.ods') expect(book.report.items.some((item) => item.part === 'OpenDocument')).toBe(true)
+    else expect(book.report.items.some((item) => item.part === 'File format' && item.severity === 'approximated')).toBe(true)
   })
 })

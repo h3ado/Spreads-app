@@ -168,6 +168,20 @@ export class AssistantController {
     this.uiListeners.forEach((listener) => listener())
   }
 
+  /** Opens the panel with `text` in its box, for the user to edit and send (nothing is sent). */
+  prefill(text: string): void {
+    this.draft = text
+    this.open()
+    this.uiListeners.forEach((listener) => listener())
+    setTimeout(() => this.focusInput?.(), 60)
+  }
+
+  /** "Analyse with AI" on a block of data: the question is prefilled with the range. */
+  analyseRange(range: string | null = this.activeRange()): void {
+    if (!range) return
+    this.prefill(`Analyse the data in ${range}: summarise what it contains, the main patterns, trends and outliers, and suggest a chart or pivot that would show them.`)
+  }
+
   /** "Build a model…": the user's description starts a build conversation. */
   buildModel(description: string): void {
     const text = description.trim()

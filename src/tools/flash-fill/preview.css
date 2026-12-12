@@ -5,30 +5,30 @@
   gap: 6px;
   margin-left: 6px;
   padding: 3px 4px 3px 8px;
-  border: 1px solid #d9dce1;
+  border: 1px solid var(--dk-surface-d9dce1, #d9dce1);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--dk-surface-ffffff, #ffffff);
   box-shadow: 0 2px 8px rgba(30, 34, 43, 0.15);
-  color: #1e222b;
+  color: var(--dk-text-1e222b, #1e222b);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .ffp-bar__icon {
-  color: #e7a10a;
+  color: var(--dk-text-e7a10a, #e7a10a);
 }
 
 .ffp-bar__text {
-  color: #5f6574;
+  color: var(--dk-text-5f6574, #5f6574);
 }
 
 .ffp-bar__select {
   max-width: 220px;
   height: 22px;
-  border: 1px solid #d9dce1;
+  border: 1px solid var(--dk-surface-d9dce1, #d9dce1);
   border-radius: 4px;
-  background: #ffffff;
-  color: #1e222b;
+  background: var(--dk-surface-ffffff, #ffffff);
+  color: var(--dk-text-1e222b, #1e222b);
   font-size: 12px;
 }
 
@@ -49,12 +49,12 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: #5f6574;
+  color: var(--dk-text-5f6574, #5f6574);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
 }
 
 .ffp-bar__close:hover {
-  background: #f0f1f4;
+  background: var(--dk-surface-f0f1f4, #f0f1f4);
 }

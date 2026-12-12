@@ -7,13 +7,15 @@ import type { XlsxExportOptions } from './xlsx'
 const loadXlsx = () => import('./xlsx')
 const loadLegacy = () => import('./legacy')
 const loadCrypto = () => import('./crypto')
+const loadOds = () => import('./ods')
+const loadTables = () => import('./tables')
 
 export { FileReport, formatReportItem, type ReportItem } from './xlsx/report'
 export { PasswordRequiredError, WrongPasswordError } from './errors'
 
-export type FileFormat = 'sheet' | 'xlsx' | 'csv'
+export type FileFormat = 'sheet' | 'xlsx' | 'csv' | 'ods'
 /** Formats that can be opened but not written: read through the legacy reader. */
-export type ImportOnlyFormat = 'xls' | 'ods' | 'xlsb'
+export type ImportOnlyFormat = 'xls' | 'xlsb'
 
 /** Native file extension. The file is JSON holding the complete workbook, including features xlsx cannot carry yet. */
 export const NATIVE_EXTENSION = 'sheet'
@@ -31,13 +33,14 @@ export function formatOf(fileName: string): FileFormat | null {
   if (ext === NATIVE_EXTENSION) return 'sheet'
   if (ext === 'xlsx' || ext === 'xlsm') return 'xlsx'
   if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return 'csv'
+  if (ext === 'ods') return 'ods'
   return null
 }
 
-/** Excel 97-2003, OpenDocument and Excel binary workbooks: opened, never written. */
+/** Excel 97-2003 and Excel binary workbooks: opened, never written. */
 export function importOnlyFormatOf(fileName: string): ImportOnlyFormat | null {
   const ext = fileName.toLowerCase().split('.').pop()
-  if (ext === 'xls' || ext === 'ods' || ext === 'xlsb') return ext
+  if (ext === 'xls' || ext === 'xlsb') return ext
   return null
 }
 
@@ -82,6 +85,11 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
     if (legacy === 'xls' && isZip(bytes)) return (await loadXlsx()).xlsxToWorkbook(bytes, name, { report })
     return (await loadLegacy()).legacyToWorkbook(bytes, name, legacy, report)
   }
+  if (format === 'ods') {
+    // A flat .fods (plain XML) or something else renamed: the open-source reader copes with more variants.
+    if (!isZip(bytes)) return (await loadLegacy()).legacyToWorkbook(bytes, name, 'ods', report)
+    return (await loadOds()).odsToWorkbook(bytes, name, report)
+  }
   if (format === 'csv') return csvToWorkbook(bytes, name)
   if (format === 'sheet') {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<NativeFile>
@@ -97,10 +105,12 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
 export interface EncodeOptions extends XlsxExportOptions {
   /** Sheet to write when the format holds only one sheet (CSV). */
   activeSheetId?: string
+  /** Markdown/HTML: the sheets as displayed (formatted text and styles), read from the live grid. */
+  tables?: import('./tables').SheetTable[]
 }
 
-/** Formats Export can write: the workbook formats plus a macro-enabled Excel workbook. */
-export type ExportFormat = FileFormat | 'xlsm'
+/** Formats Export can write: the workbook formats, a macro-enabled Excel workbook, and Markdown/HTML tables. */
+export type ExportFormat = FileFormat | 'xlsm' | 'md' | 'html'
 
 /** Writes workbook data in the requested format. */
 export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, options: EncodeOptions = {}): Promise<Uint8Array> {
@@ -109,6 +119,13 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
   if (format === 'csv') {
     const sheetId = options.activeSheetId ?? workbook.sheetOrder[0]
     return sheetToCsv(workbook.sheets[sheetId] ?? {})
+  }
+  if (format === 'ods') return (await loadOds()).workbookToOds(workbook, options.report ?? new FileReport())
+  if (format === 'md' || format === 'html') {
+    if (!options.tables) throw new Error('Markdown and HTML export need the live workbook.')
+    const tables = await loadTables()
+    const text = format === 'md' ? tables.sheetsToMarkdown(options.tables) : tables.sheetsToHtmlDocument(options.tables, workbook.name || 'Workbook')
+    return new TextEncoder().encode(text)
   }
   const file: NativeFile = { app: NATIVE_APP_ID, formatVersion: NATIVE_FORMAT_VERSION, workbook }
   return new TextEncoder().encode(JSON.stringify(file))

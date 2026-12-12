@@ -8,20 +8,24 @@ const KEY = 'sa.suggestions.enabled'
 const DISMISSED_KEY = 'sa.suggestions.dismissed'
 const listeners = new Set<() => void>()
 
-function storage(): Storage | null {
+/** Stand-in where the browser's storage is unavailable (private modes, tests): kept for the session. */
+const memory = new Map<string, string>()
+const memoryStorage = { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => void memory.set(key, value) }
+
+function storage(): Pick<Storage, 'getItem' | 'setItem'> {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage
+    return typeof localStorage === 'undefined' ? memoryStorage : localStorage
   } catch {
-    return null
+    return memoryStorage
   }
 }
 
 export function suggestionsEnabled(): boolean {
-  return storage()?.getItem(KEY) !== 'off'
+  return storage().getItem(KEY) !== 'off'
 }
 
 export function setSuggestionsEnabled(on: boolean): void {
-  storage()?.setItem(KEY, on ? 'on' : 'off')
+  storage().setItem(KEY, on ? 'on' : 'off')
   listeners.forEach((listener) => listener())
 }
 
@@ -32,7 +36,7 @@ export function onSuggestionsSetting(listener: () => void): () => void {
 
 function dismissedList(): string[] {
   try {
-    const parsed = JSON.parse(storage()?.getItem(DISMISSED_KEY) ?? '[]') as unknown
+    const parsed = JSON.parse(storage().getItem(DISMISSED_KEY) ?? '[]') as unknown
     return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
   } catch {
     return []
@@ -47,6 +51,6 @@ export function isDismissed(workbookKey: string): boolean {
 export function dismissFor(workbookKey: string): void {
   // The most recent 200 workbooks are remembered.
   const list = [workbookKey, ...dismissedList().filter((key) => key !== workbookKey)].slice(0, 200)
-  storage()?.setItem(DISMISSED_KEY, JSON.stringify(list))
+  storage().setItem(DISMISSED_KEY, JSON.stringify(list))
   listeners.forEach((listener) => listener())
 }

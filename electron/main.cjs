@@ -10,8 +10,8 @@ const APP_SCHEME = 'app'
 const APP_ORIGIN = `${APP_SCHEME}://spreadsheet`
 const DIST = path.join(__dirname, '..', 'dist')
 const APP_NAME = 'Spreadsheet'
-const OPEN_EXTENSIONS = ['sheet', 'xlsx', 'xlsm', 'csv', 'tsv']
-const FILTER_NAMES = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV' }
+const OPEN_EXTENSIONS = ['sheet', 'xlsx', 'xlsm', 'csv', 'tsv', 'ods', 'parquet']
+const FILTER_NAMES = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV', ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file' }
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null

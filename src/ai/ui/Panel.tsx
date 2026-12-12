@@ -259,6 +259,13 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
       controller.focusInput = null
     }
   }, [controller])
+  // Text another feature asked to put in the box (Analyse with AI), for the user to edit and send.
+  useEffect(() => controller.subscribeUi(() => {
+    if (controller.draft) {
+      setInput(controller.draft)
+      controller.draft = ''
+    }
+  }), [controller])
   useEffect(() => {
     // The sidebar is the scrolling box (the input sticks to its bottom); keep the newest item in view.
     let box: HTMLElement | null = listRef.current

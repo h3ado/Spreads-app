@@ -3,6 +3,7 @@ import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
+import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getCollab } from '../collab/current'
@@ -11,6 +12,7 @@ import { getPrintActions } from '../print/current'
 import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
 import { getWorkbookActions } from '../workbook'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
+import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall } from './pwa'
 
@@ -47,6 +49,8 @@ export function App() {
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
   const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null; busy?: boolean } | null>(null)
+  // Export → Parquet: the dialog's choices while it is open.
+  const [parquetRequest, setParquetRequest] = useState<{ choices: ParquetChoices; tables: Array<{ id: string; name: string; rows: number }>; busy: boolean; error: string | null } | null>(null)
   const docRef = useRef(doc)
   docRef.current = doc
 
@@ -96,11 +100,13 @@ export function App() {
   }, [])
 
   /** Snapshot of the open workbook in the requested file format. */
-  const snapshot = useCallback(async (format: ExportFormat, report?: FileReport): Promise<Uint8Array> => {
+  const snapshot = useCallback(async (format: ExportFormat, report?: FileReport, scope: 'active' | 'all' = 'all'): Promise<Uint8Array> => {
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
     await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
     return encodeFile(format, workbook.save(), {
+      // Markdown and HTML are written from the cells as the grid shows them.
+      tables: format === 'md' || format === 'html' ? await liveTables(engineRef.current!.univerAPI, scope) : undefined,
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
       // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
@@ -130,6 +136,24 @@ export function App() {
   /** Decodes an opened file (with a password for encrypted workbooks) and shows it. */
   const openDecoded = useCallback(async (file: OpenedFile, password?: string) => {
     const fileReport = new FileReport()
+    if (/\.parquet$/i.test(file.name)) {
+      // Parquet goes through the data engine: the first rows as a sheet, a bigger file also as a data table.
+      try {
+        const parquet = await import('../io/parquet')
+        const opened = await parquet.openParquet(baseName(file.name), file.bytes)
+        loadWorkbook(opened.data, { name: baseName(file.name), ref: null })
+        report('info', `Imported ${file.name}`)
+        if (opened.total > opened.shown) {
+          const table = await parquet.importParquetAsTable(file.name, file.bytes)
+          fileReport.approximated('Parquet', `The file has ${opened.total.toLocaleString()} rows: the first ${opened.shown.toLocaleString()} are in the sheet, and all of them are in the data table "${table.name}" (Data › Data tables)`)
+        }
+        fileReport.info('Parquet', `${opened.columns} column${opened.columns === 1 ? '' : 's'} read; dates and times keep their values with a date format`)
+        setFileReport({ title: `Imported ${file.name}`, items: fileReport.items })
+      } catch (error) {
+        report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      return
+    }
     try {
       const data = await decodeFile(file.name, file.bytes, { report: fileReport, password })
       setPasswordRequest(null)
@@ -187,11 +211,23 @@ export function App() {
     }
   }, [handleSaveAs, report, snapshot])
 
-  const handleExport = useCallback(async (format: 'xlsx' | 'xlsm' | 'csv') => {
+  const handleExport = useCallback(async (choice: ExportChoice) => {
     setExportOpen(false)
+    if (choice === 'parquet') {
+      const api = engineRef.current?.univerAPI
+      if (!api) return
+      try {
+        const { dataTables } = await import('../io/parquet')
+        setParquetRequest({ choices: await parquetChoices(api), tables: await dataTables(), busy: false, error: null })
+      } catch (error) {
+        report('error', `Could not export: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      return
+    }
+    const format: ExportFormat = choice === 'md-all' ? 'md' : choice
     try {
       const exportReport = new FileReport()
-      const bytes = await snapshot(format, exportReport)
+      const bytes = await snapshot(format, exportReport, choice === 'md' ? 'active' : 'all')
       const saved = await saveFileAs(docRef.current.name, bytes, format)
       if (saved) {
         report('info', `Exported ${saved.name}`)
@@ -318,7 +354,12 @@ export function App() {
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
                 <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
                 <button type="button" role="menuitem" title="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')}>Excel macro-enabled workbook (.xlsm)</button>
+                <button type="button" role="menuitem" title="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')}>OpenDocument spreadsheet (.ods)</button>
                 <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
+                <button type="button" role="menuitem" onClick={() => void handleExport('md')}>Current sheet as Markdown (.md)</button>
+                <button type="button" role="menuitem" onClick={() => void handleExport('md-all')}>All sheets as Markdown (.md)</button>
+                <button type="button" role="menuitem" onClick={() => void handleExport('html')}>Web page (.html)</button>
+                <button type="button" role="menuitem" title="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')}>Parquet (.parquet)…</button>
                 <button type="button" role="menuitem" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }}>PDF…</button>
               </div>
             )}
@@ -332,6 +373,29 @@ export function App() {
       </header>
       <main ref={containerRef} className="app-grid" />
       {fileReport && <ReportPanel report={fileReport} onClose={() => setFileReport(null)} />}
+      {parquetRequest && (
+        <ParquetDialog
+          choices={parquetRequest.choices}
+          tables={parquetRequest.tables}
+          busy={parquetRequest.busy}
+          error={parquetRequest.error}
+          onCancel={() => setParquetRequest(null)}
+          onSubmit={(source, name) => {
+            setParquetRequest((current) => current && { ...current, busy: true, error: null })
+            void (async () => {
+              try {
+                const { exportParquet } = await import('../io/parquet')
+                const bytes = await exportParquet(source)
+                setParquetRequest(null)
+                const saved = await saveFileAs(name, bytes, 'parquet')
+                if (saved) report('info', `Exported ${saved.name}`)
+              } catch (error) {
+                setParquetRequest((current) => current && { ...current, busy: false, error: error instanceof Error ? error.message : String(error) })
+              }
+            })()
+          }}
+        />
+      )}
       {passwordRequest && (
         <PasswordDialog
           fileName={passwordRequest.file.name}
