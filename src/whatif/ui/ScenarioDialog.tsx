@@ -19,7 +19,7 @@ export function ScenarioDialog() {
   return <ScenarioManager controller={controller} context={context} />
 }
 
-const cellsText = (cells: Array<{ row: number; column: number }>) => cells.map((cell) => cellName(cell, true)).join(',')
+const cellsText = (cells: Array<{ row: number; column: number; broken?: true }>) => cells.map((cell) => (cell.broken ? '#REF!' : cellName(cell, true))).join(',')
 const valueText = (value: CellValue) => (value === null ? '' : typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value))
 const stamp = (time: number) => (time ? new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 

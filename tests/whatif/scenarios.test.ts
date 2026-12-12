@@ -198,11 +198,31 @@ describe('scenarios on the formula engine', () => {
     sheet.insertRowBefore(1)
     expect(rig.service.scenarios('s1')[0].cells).toEqual([{ row: 0, column: 1, value: 150 }, { row: 2, column: 1, value: 22 }])
     sheet.deleteRow(2)
-    expect(rig.service.scenarios('s1')[0].cells).toEqual([{ row: 0, column: 1, value: 150 }])
-    expect(rig.service.scenarios('s1')[1].cells).toEqual([{ row: 0, column: 1, value: 60 }, { row: 2, column: 1, value: 14 }])
+    // A deleted changing cell is kept as #REF! (broken), not dropped, and the scenario refuses to run.
+    expect(rig.service.scenarios('s1')[0].cells).toEqual([{ row: 0, column: 1, value: 150 }, { row: 2, column: 1, value: 22, broken: true }])
+    expect(() => rig.service.showScenario('s1', best.id)).toThrow(/#REF!/)
+    await expect(rig.service.compareScenarios('s1', [])).rejects.toThrow(/deleted cell/)
     await rig.engine.univerAPI.undo()
+    expect(rig.service.scenarios('s1')[0].cells).toEqual([{ row: 0, column: 1, value: 150 }, { row: 2, column: 1, value: 22 }])
     await rig.engine.univerAPI.undo()
     expect(rig.service.scenarios('s1')).toEqual([best, worst])
+    await rig.engine.univerAPI.redo()
+    expect(rig.service.scenarios('s1')[0].cells).toEqual([{ row: 0, column: 1, value: 150 }, { row: 2, column: 1, value: 22 }])
+    await rig.engine.univerAPI.redo()
+    expect(rig.service.scenarios('s1')[0].cells[1].broken).toBe(true)
+  })
+
+  it('ignores inserts after its cells and on other sheets, follows inserted columns, and still compares', async () => {
+    const { best, worst } = await model()
+    const book = rig.engine.univerAPI.getActiveWorkbook()!
+    book.getSheetBySheetId('s2')!.insertRowBefore(0)
+    book.getSheetBySheetId('s1')!.insertRowBefore(10)
+    expect(rig.service.scenarios('s1')).toEqual([best, worst])
+    book.getSheetBySheetId('s1')!.insertColumnBefore(0)
+    expect(rig.service.scenarios('s1')[1].cells).toEqual([{ row: 0, column: 2, value: 60 }, { row: 2, column: 2, value: 14 }])
+    await rig.engine.set({})
+    const result = await rig.service.compareScenarios('s1', [at('C6')])
+    expect(result.values.map((row) => row[0])).toEqual([150 * 22 - 150 * 12, 60 * 20 - 60 * 14])
   })
 
   it('is saved in the workbook snapshot', async () => {

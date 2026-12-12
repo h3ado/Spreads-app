@@ -808,6 +808,56 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// 35: horizontal bar chart category order (charts-export.ts): app order is first category on top,
+// written as Excel's "Categories in reverse order" with the value axis crossing at the maximum category.
+{
+  const { tornadoReport } = await server.ssrLoadModule('/src/risk/reports.ts')
+  const { reportChartSpec } = await server.ssrLoadModule('/src/risk/charts.ts')
+  const chartEntry = (sheetId, spec, left, top) => ({ subUnitId: sheetId, drawingId: spec.id, drawingType: 8, componentKey: 'sheet-chart', allowTransform: true, data: { spec }, transform: { left, top, width: 420, height: 280 } })
+  const barRows = [['Item', 'Value'], ['A', 10], ['B', 20], ['C', 30], ['D', 40], ['E', 50]]
+  const barCells = {}
+  barRows.forEach((line, r) => { barCells[r] = Object.fromEntries(line.map((v, c) => [c, { v, t: typeof v === 'number' ? 2 : 1 }])) })
+  const bar = { ...createSpec({ id: 'bar-order', type: 'bar', subtype: 'clustered', source: { sheetId: 'bars', range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 1 } } }), title: 'A to E, top to bottom' }
+  const report = tornadoReport({
+    outputLabel: 'NPV',
+    base: 100,
+    rows: [
+      { label: 'Growth', base: 0.05, low: 0.03, high: 0.07, outputLow: 80, outputHigh: 130, swing: 50 },
+      { label: 'Margin', base: 0.2, low: 0.18, high: 0.22, outputLow: 95, outputHigh: 115, swing: 20 },
+      { label: 'Discount rate', base: 0.08, low: 0.07, high: 0.09, outputLow: 108, outputHigh: 93, swing: 15 },
+      { label: 'Tax', base: 0.25, low: 0.2, high: 0.3, outputLow: 104, outputHigh: 98, swing: 6 },
+    ],
+  })
+  const tornadoCells = {}
+  for (const [r, line] of report.grid.cells) {
+    for (const [c, cell] of line) {
+      if (typeof cell.value === 'number' || typeof cell.value === 'string') (tornadoCells[r] ??= {})[c] = { v: cell.value, t: typeof cell.value === 'number' ? 2 : 1 }
+    }
+  }
+  const tornadoChart = report.charts.find((chart) => chart.type === 'bar')
+  const tornado = reportChartSpec(tornadoChart, 'tornado', 'tornado-chart')
+  await write('35-bar-order-tornado.xlsx', {
+    sheetOrder: ['bars', 'tornado'],
+    sheets: {
+      bars: { id: 'bars', name: 'Bars', cellData: barCells },
+      tornado: { id: 'tornado', name: 'Tornado', cellData: tornadoCells, columnData: { 0: { w: 140 } } },
+    },
+    resources: [{
+      name: 'SHEET_DRAWING_PLUGIN',
+      data: JSON.stringify({
+        bars: { data: { [bar.id]: chartEntry('bars', bar, 220, 20) }, order: [bar.id] },
+        tornado: { data: { [tornado.id]: chartEntry('tornado', tornado, 900, 20) }, order: [tornado.id] },
+      }),
+    }],
+  }, [
+    'Opens without a repair prompt.',
+    'Bars: the horizontal bar chart lists A at the top and E at the bottom (A shortest, E longest), the same order as the cells and as the app draws it; the value axis (0 to 50) is along the bottom.',
+    'Bars: Format Axis on the vertical (category) axis shows "Categories in reverse order" ticked and "Horizontal axis crosses: At maximum category".',
+    'Tornado: the chart lists Growth (widest bar) at the top, then Margin, Discount rate, Tax (narrowest) at the bottom; the two series overlap so each input is one bar running left and right of the base.',
+    'Tornado: the value axis is along the bottom.',
+  ])
+}
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()

@@ -453,6 +453,9 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   }
   spec.axes.x = axisSpec(xAxis, spec.axes.x)
   spec.axes.y = axisSpec(yAxis, spec.axes.y)
+  // Horizontal bars: Excel's normal order puts the first category at the bottom, the app's at the
+  // top. Excel's "Categories in reverse order" (maxMin) is therefore the app's normal order.
+  if (spec.type === 'bar') spec.axes.x.reverse = !spec.axes.x.reverse
   // Where each axis crosses the other: on the category (or X) axis it is a value of the value axis.
   spec.axes.y.crossesAt = xAxis?.extras.crossesAt ?? null
   if (xy) spec.axes.x.crossesAt = yAxis?.extras.crossesAt ?? null

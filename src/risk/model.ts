@@ -8,6 +8,7 @@ import type { CellRef } from '../whatif/refs'
 import { cholesky, correlateUniforms, correlationMatrixProblem, type Matrix } from './correlation'
 import { type Distribution, distributionProblem, readDistribution, sample, type Truncation, truncationProblem } from './distributions'
 import { createRandom } from './random'
+import { type InsertRemove, shiftPoint } from '../util/ref-shift'
 
 export const MODEL_VERSION = 1
 export const DEFAULT_TRIALS = 10_000
@@ -22,12 +23,16 @@ export interface RiskInput {
   truncation?: Truncation
   /** Shown in reports instead of the cell's name. */
   label?: string
+  /** Its row, column or sheet was deleted (#REF!): the set-up cannot run until it is fixed. */
+  broken?: true
 }
 
 export interface RiskOutput {
   id: string
   cell: CellRef
   label?: string
+  /** Its row, column or sheet was deleted (#REF!). */
+  broken?: true
   /** Report P(output > threshold) and P(output < threshold). */
   threshold?: number | null
 }
@@ -80,13 +85,17 @@ export function readModel(raw: unknown): RiskModel {
       id: item.id, cell, distribution,
       ...(lower != null || upper != null ? { truncation: { lower: lower ?? null, upper: upper ?? null } } : {}),
       ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
+      ...(item.broken === true ? { broken: true as const } : {}),
     })
   }
   for (const item of Array.isArray(source.outputs) ? source.outputs : []) {
     const cell = readCell(item?.cell)
     if (!cell || typeof item.id !== 'string') continue
     const threshold = finiteOrNull(item.threshold)
-    model.outputs.push({ id: item.id, cell, ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}), ...(threshold != null ? { threshold } : {}) })
+    model.outputs.push({
+      id: item.id, cell, ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}), ...(threshold != null ? { threshold } : {}),
+      ...(item.broken === true ? { broken: true as const } : {}),
+    })
   }
   const ids = new Set(model.inputs.map((input) => input.id))
   for (const item of Array.isArray(source.correlations) ? source.correlations : []) {
@@ -96,6 +105,26 @@ export function readModel(raw: unknown): RiskModel {
   model.seed = source.seed === null ? null : isIndex(source.seed) ? source.seed : model.seed
   model.rawTrials = source.rawTrials === true
   return model
+}
+
+/**
+ * The set-up after rows or columns are inserted or deleted, or a sheet is deleted: input and
+ * output cells move with their cells; one whose row, column or sheet is gone is marked broken
+ * (and keeps its last position). Correlations refer to inputs by id, so they need nothing.
+ * Returns the same object when nothing changed.
+ */
+export function shiftModel(model: RiskModel, change: InsertRemove | { kind: 'remove-sheet'; sheetId: string }): RiskModel {
+  let changed = false
+  const move = <T extends { cell: CellRef; broken?: true }>(item: T): T => {
+    if (item.broken || item.cell.sheetId !== change.sheetId) return item
+    const cell = change.kind === 'remove-sheet' ? null : shiftPoint(item.cell, item.cell.sheetId, change)
+    if (cell === item.cell) return item
+    changed = true
+    return cell ? { ...item, cell } : { ...item, broken: true as const }
+  }
+  const inputs = model.inputs.map(move)
+  const outputs = model.outputs.map(move)
+  return changed ? { ...model, inputs, outputs } : model
 }
 
 /** The correlation matrix over the inputs that take part in a correlation, and which inputs those are. */
@@ -120,8 +149,15 @@ export function modelProblems(model: RiskModel, options: { needsOutputs?: boolea
   const name = (input: RiskInput, i: number) => input.label || `Input ${i + 1}`
   if (!model.inputs.length && !options.riskCells) problems.push('Add at least one uncertain input (or use RISK.* functions in the model).')
   if (options.needsOutputs !== false && !model.outputs.length) problems.push('Add at least one output cell.')
+  model.inputs.forEach((input, i) => {
+    if (input.broken) problems.push(`${name(input, i)} refers to a deleted cell (#REF!). Pick its cell again or remove it.`)
+  })
+  model.outputs.forEach((output, i) => {
+    if (output.broken) problems.push(`${output.label || `Output ${i + 1}`} refers to a deleted cell (#REF!). Pick its cell again or remove it.`)
+  })
   const seen = new Set<string>()
   model.inputs.forEach((input, i) => {
+    if (input.broken) return
     const key = `${input.cell.sheetId}!${input.cell.row},${input.cell.column}`
     if (seen.has(key)) problems.push(`${name(input, i)}: that cell is already an input.`)
     seen.add(key)

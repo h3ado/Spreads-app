@@ -29,6 +29,7 @@ the app.
 | `view.ts`, `theme.ts` | view, theme, calculation settings |
 | `whatif.ts` | data tables, scenarios, watch window, things only one side has |
 | `solver.ts` | Solver models <-> Excel's hidden `solver_*` names |
+| `risk.ts` | Monte Carlo set-up and RISK.* formulas <-> custom XML part `urn:spreadsheet-app:risk` (Excel sees the mean values) |
 | `extras.ts` | the resources that keep Excel settings Univer has no model for |
 
 `../legacy.ts` reads .xls/.ods/.xlsb with SheetJS and hands an in-memory .xlsx to this
@@ -112,6 +113,9 @@ App feature resources (read through their own modules' types):
 - `SHEET_SOLVER_PLUGIN` (src/analysis/store.ts): `{ version: 1, models: { [sheetId]:
   SolverModel } }` (src/analysis/solver/model.ts); in .xlsx the hidden sheet-level
   `solver_*` names Excel's Solver add-in uses (`solver.ts`).
+- `SHEET_RISK_PLUGIN` (src/risk/store.ts): `RiskModel` (src/risk/model.ts); in .xlsx a
+  custom XML part (`risk.ts`) with the model (cells carry `sheetName`) and every RISK.*
+  cell's formula and exported value, restored on import when the cell is unchanged.
 - `SHEET_DATA_PLUGIN` (src/data/db/persist.ts): `{ version: 1, tables, pivots }`; pivots
   write their results into ordinary cells.
 

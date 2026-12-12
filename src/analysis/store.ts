@@ -7,8 +7,10 @@
  * Loaded at startup, so it stays small: no solving, no UI.
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
-import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
-import { isEmptyModel, readModel, type SolverModel } from './solver/model'
+import type { IMutationInfo, Workbook } from '@univerjs/presets'
+import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, IUniverInstanceService, UniverInstanceType } from '@univerjs/presets'
+import { followStructure, type StructureEvent } from '../util/follow-structure'
+import { dropSheetInModel, isEmptyModel, readModel, renameSheetInModel, shiftSolverModel, type SolverModel } from './solver/model'
 
 /** Name of the resource inside a saved workbook. Stored in files: never rename. */
 export const SOLVER_RESOURCE = 'SHEET_SOLVER_PLUGIN'
@@ -79,7 +81,28 @@ export class SolverStore {
           this.states.delete(unitId)
         },
       }),
+      // References follow inserted/deleted rows and columns and renamed sheets, in the same undo step.
+      followStructure(injector, (event) => this.follow(event)),
     )
+  }
+
+  private follow(event: StructureEvent): { redos: IMutationInfo[]; undos: IMutationInfo[] } | null {
+    const state = this.states.get(event.unitId)
+    if (!state) return null
+    const workbook = this.injector.get(IUniverInstanceService).getUnit<Workbook>(event.unitId, UniverInstanceType.UNIVER_SHEET)
+    const sheets = workbook?.getSheets().map((sheet) => ({ id: sheet.getSheetId(), name: sheet.getName() })) ?? []
+    const redos: IMutationInfo[] = []
+    const undos: IMutationInfo[] = []
+    for (const [sheetId, model] of Object.entries(state.models)) {
+      let next: SolverModel
+      if (event.kind === 'rename') next = renameSheetInModel(model, event.oldName, event.newName)
+      else if (event.kind === 'remove-sheet') next = sheetId === event.sheetId ? model : dropSheetInModel(model, event.name)
+      else next = shiftSolverModel(model, event, { homeSheetId: sheetId, sheets })
+      if (next === model) continue
+      redos.push({ id: SET_SOLVER_MODEL_MUTATION, params: { unitId: event.unitId, subUnitId: sheetId, model: next } satisfies SetSolverModelParams })
+      undos.push({ id: SET_SOLVER_MODEL_MUTATION, params: { unitId: event.unitId, subUnitId: sheetId, model } satisfies SetSolverModelParams })
+    }
+    return redos.length ? { redos, undos } : null
   }
 
   model(unitId: string, sheetId: string): SolverModel | null {

@@ -36,11 +36,15 @@ import {
 } from './scenarios'
 import type { ScratchEngine } from './scratch'
 import { type ReportChart, scenarioChartBlock } from '../risk/reports'
-import { type Scenario, shiftState, type StructureChange, type WhatIfState } from './state'
+import { type Scenario, scenarioBroken, shiftState, type StructureChange, type WhatIfState } from './state'
 import {
   SET_DATA_TABLES_MUTATION, SET_SCENARIOS_MUTATION, type SetDataTablesParams, type SetScenariosParams, type WhatIfStore,
 } from './store'
 import { connectScratchEngine } from './worker'
+
+/** Why a scenario whose changing cell was deleted cannot be used. */
+const brokenScenarioMessage = (name: string) =>
+  `Scenario "${name}" refers to a deleted cell (#REF!): a row or column holding one of its changing cells was deleted. Edit the scenario's changing cells or delete it.`
 
 /** A problem the user can fix (a bad reference, a missing formula): shown as is, never logged as a failure. */
 export class WhatIfError extends Error {}
@@ -179,7 +183,7 @@ export class WhatIfService {
   private awaitingCalculation = 0
   private calculating = false
   /** State before a removal, so undoing the removal brings back exactly what was lost. */
-  private memory: Array<{ unitId: string; key: string; before: WhatIfState; after: string }> = []
+  private memory: Array<{ unitId: string; key: string; before: WhatIfState; after: string; tablesOnly: boolean }> = []
 
   constructor(private readonly api: FUniver, readonly store: WhatIfStore, private readonly hooks: WhatIfHooks = {}) {
     this.injector = (api as unknown as { _injector: Injector })._injector
@@ -606,7 +610,8 @@ export class WhatIfService {
     const unitId = params?.unitId
     if (!unitId || !command.id.startsWith('sheet.mutation.')) return
 
-    if (!options?.onlyLocal) this.followStructure(unitId, command)
+    // Remote changes arrive with their own resource mutations (collaboration): nothing to recompute.
+    if (!options?.onlyLocal && !(options as { fromCollab?: boolean } | undefined)?.fromCollab) this.followStructure(unitId, command)
     if (!this.store.hasTables(unitId)) return
     if (options?.onlyLocal) {
       // Of the local-only mutations, only freshly applied formula results change what a table should show.
@@ -650,10 +655,12 @@ export class WhatIfService {
     if (!change) return
     const key = change.kind === 'remove-sheet' ? `sheet:${sheetId}` : `${sheetId}:${change.axis}:${change.at}:${change.count}`
     if (change.kind === 'insert' && this.recall(unitId, key)) return
-    const next = shiftState(state, change)
+    // Scenarios follow inserts and removals through the command interceptor (WhatIfStore), in the same undo step.
+    const tablesOnly = change.kind === 'insert' || change.kind === 'remove'
+    const next = shiftState(state, change, { scenarios: !tablesOnly })
     if (next === state) return
     if (change.kind === 'remove' || change.kind === 'remove-sheet') {
-      this.memory.push({ unitId, key, before: state, after: JSON.stringify(next) })
+      this.memory.push({ unitId, key, before: state, after: JSON.stringify(tablesOnly ? next.tables : next), tablesOnly })
       if (this.memory.length > 100) this.memory.shift()
     }
     this.replaceState(unitId, state, next)
@@ -664,9 +671,10 @@ export class WhatIfService {
     for (let i = this.memory.length - 1; i >= 0; i--) {
       const entry = this.memory[i]
       if (entry.unitId !== unitId || entry.key !== key) continue
-      if (entry.after !== JSON.stringify(this.store.get(unitId))) return false
+      const current = this.store.get(unitId)
+      if (entry.after !== JSON.stringify(entry.tablesOnly ? current.tables : current)) return false
       this.memory.splice(i, 1)
-      this.replaceState(unitId, this.store.get(unitId), entry.before)
+      this.replaceState(unitId, current, entry.tablesOnly ? { ...current, tables: entry.before.tables } : entry.before)
       return true
     }
     return false
@@ -736,6 +744,7 @@ export class WhatIfService {
   showScenario(sheetId: string, id: string, unitId = this.activeUnitId()): boolean {
     const scenario = this.store.scenarios(unitId, sheetId).find((item) => item.id === id)
     if (!scenario) return false
+    if (scenarioBroken(scenario)) throw new WhatIfError(brokenScenarioMessage(scenario.name))
     const value: Record<number, Record<number, ICellData>> = {}
     for (const cell of scenario.cells) (value[cell.row] ??= {})[cell.column] = cellOfValue(cell.value)
     // The range is only what the command needs to run without a selection; the matrix says which cells change.
@@ -777,6 +786,8 @@ export class WhatIfService {
     const scenarios = options.scenarioIds ? all.filter((scenario) => options.scenarioIds!.includes(scenario.id)) : all
     if (!scenarios.length) throw new WhatIfError('Pick at least one scenario to compare.')
     if (options.chart && !resultCells.length) throw new WhatIfError('Result cells: the chart needs at least one result cell.')
+    const broken = scenarios.find(scenarioBroken)
+    if (broken) throw new WhatIfError(brokenScenarioMessage(broken.name))
     const cells = changingCells(scenarios).map((cell) => ({ sheetId, ...cell }))
     await this.settled()
     const { values, cancelled } = await this.evaluator(unitId).evaluateBatch(

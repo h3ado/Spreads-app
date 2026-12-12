@@ -7,6 +7,10 @@
  * "Save Model" writes. Pure functions; no workbook access.
  */
 
+import {
+  dropSheetInRefText, hasRefError, type InsertRemove, type RefTextContext, renameSheetInRefText, shiftRefText,
+} from '../../util/ref-shift'
+
 export type Relation = '<=' | '=' | '>=' | 'int' | 'bin' | 'dif'
 export type Method = 'grg' | 'simplex' | 'evolutionary'
 export type Goal = 'max' | 'min' | 'value'
@@ -134,6 +138,54 @@ export function constraintText(c: SolverConstraint): string {
   if (c.relation === 'bin') return `${c.left} = binary`
   if (c.relation === 'dif') return `${c.left} = AllDifferent`
   return `${c.left} ${c.relation} ${c.right}`
+}
+
+// ------------------------------------------------ following the sheet's structure
+
+/** Applies `edit` to every reference field of a model; the same object when nothing changes. */
+function mapRefs(model: SolverModel, edit: (text: string) => string): SolverModel {
+  const objective = edit(model.objective)
+  const variables = edit(model.variables)
+  let changed = objective !== model.objective || variables !== model.variables
+  const constraints = model.constraints.map((c) => {
+    const left = edit(c.left)
+    const right = c.right && !isNumberText(c.right) ? edit(c.right) : c.right
+    if (left === c.left && right === c.right) return c
+    changed = true
+    return { ...c, left, right }
+  })
+  return changed ? { ...model, objective, variables, constraints } : model
+}
+
+/**
+ * A model after rows or columns are inserted or removed: references move with their cells, ranges
+ * grow and shrink, and a reference whose cells were all removed becomes `#REF!` (which the dialog
+ * shows and Solver refuses to run with). `context.homeSheetId` is the model's own sheet, where its
+ * unqualified references are.
+ */
+export function shiftSolverModel(model: SolverModel, change: InsertRemove, context: RefTextContext): SolverModel {
+  return mapRefs(model, (text) => shiftRefText(text, change, context))
+}
+
+/** A model after a sheet is renamed: references naming it follow. */
+export function renameSheetInModel(model: SolverModel, oldName: string, newName: string): SolverModel {
+  return mapRefs(model, (text) => renameSheetInRefText(text, oldName, newName))
+}
+
+/** A model after another sheet is deleted: references to it become `#REF!`. */
+export function dropSheetInModel(model: SolverModel, sheetName: string): SolverModel {
+  return mapRefs(model, (text) => dropSheetInRefText(text, sheetName))
+}
+
+/** Which fields of a model hold an invalid reference, in the dialog's words. */
+export function brokenFields(model: SolverModel): string[] {
+  const fields: string[] = []
+  if (hasRefError(model.objective)) fields.push('Set Objective')
+  if (hasRefError(model.variables)) fields.push('By Changing Variable Cells')
+  model.constraints.forEach((c, i) => {
+    if (hasRefError(c.left) || hasRefError(c.right)) fields.push(`constraint ${i + 1} (${constraintText(c)})`)
+  })
+  return fields
 }
 
 // --------------------------------------------------------- Excel defined names

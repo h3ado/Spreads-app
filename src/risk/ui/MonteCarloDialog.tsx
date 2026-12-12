@@ -7,6 +7,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { DialogContext, WhatIfController } from '../../whatif/controller'
 import { getController } from '../../whatif/current'
+import { hasRefError } from '../../util/ref-shift'
 import { cellName, type CellRef, parseCellList, parseCellRef, type RangeRef } from '../../whatif/refs'
 import { Button, Buttons, DialogForm, ErrorText, Field, RefField } from '../../whatif/ui/common'
 import { DISTRIBUTION_LABELS, type Distribution, type DistributionKind } from '../distributions'
@@ -111,17 +112,21 @@ function MonteCarlo({ controller, context }: { controller: WhatIfController; con
   const saved = useMemo(() => risk.model(unitId), [risk, unitId])
   const refOf = (cell: CellRef) => controller.refText({ sheetId: cell.sheetId, startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column } as RangeRef, context)
   const [inputs, setInputs] = useState<DraftInput[]>(() => saved.inputs.map((input) => ({
-    id: input.id, ref: refOf(input.cell), kind: input.distribution.kind, params: paramsOf(input.distribution),
+    id: input.id, ref: input.broken ? '#REF!' : refOf(input.cell), kind: input.distribution.kind, params: paramsOf(input.distribution),
     lower: input.truncation?.lower != null ? String(input.truncation.lower) : '', upper: input.truncation?.upper != null ? String(input.truncation.upper) : '',
   })))
-  const [outputs, setOutputs] = useState<DraftOutput[]>(() => saved.outputs.map((output) => ({ id: output.id, ref: refOf(output.cell), threshold: output.threshold != null ? String(output.threshold) : '' })))
+  const [outputs, setOutputs] = useState<DraftOutput[]>(() => saved.outputs.map((output) => ({ id: output.id, ref: output.broken ? '#REF!' : refOf(output.cell), threshold: output.threshold != null ? String(output.threshold) : '' })))
   const [correlations, setCorrelations] = useState<DraftCorrelation[]>(() => saved.correlations.map((c) => ({ ...c, r: String(c.r) })))
   const [trials, setTrials] = useState(String(saved.trials ?? DEFAULT_TRIALS))
   const [seed, setSeed] = useState(saved.seed === null ? '' : String(saved.seed))
   const [raw, setRaw] = useState(saved.rawTrials)
   const [addInputs, setAddInputs] = useState(() => (context.selection ? controller.refText(context.selection, context) : ''))
   const [addOutputs, setAddOutputs] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => (
+    saved.inputs.some((input) => input.broken) || saved.outputs.some((output) => output.broken)
+      ? 'Some cells of this set-up were deleted (#REF!). Pick their cells again or remove them before running.'
+      : null
+  ))
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const cancelled = useRef(false)
   const riskCells = useMemo(() => risk.riskCells(unitId), [risk, unitId])
@@ -159,6 +164,7 @@ function MonteCarlo({ controller, context }: { controller: WhatIfController; con
   const build = (): RiskModel | string => {
     const model: RiskModel = { version: 1, inputs: [], outputs: [], correlations: [], trials: Number(trials), seed: seed.trim() === '' ? null : Number(seed), rawTrials: raw }
     for (const input of inputs) {
+      if (hasRefError(input.ref)) return 'An input refers to a deleted cell (#REF!). Pick its cell again or remove it.'
       const cell = parseCellRef(input.ref, sheets, sheetId)
       if (!cell) return `"${input.ref}" is not a cell.`
       const lower = input.lower.trim() === '' ? null : Number(input.lower)
@@ -166,6 +172,7 @@ function MonteCarlo({ controller, context }: { controller: WhatIfController; con
       model.inputs.push({ id: input.id, cell, distribution: toDistribution(input.kind, input.params), ...(lower !== null || upper !== null ? { truncation: { lower, upper } } : {}) })
     }
     for (const output of outputs) {
+      if (hasRefError(output.ref)) return 'An output refers to a deleted cell (#REF!). Pick its cell again or remove it.'
       const cell = parseCellRef(output.ref, sheets, sheetId)
       if (!cell) return `"${output.ref}" is not a cell.`
       const threshold = output.threshold.trim() === '' ? null : Number(output.threshold)

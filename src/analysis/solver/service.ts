@@ -17,7 +17,7 @@ import { SET_SOLVER_MODEL_MUTATION, type SetSolverModelParams, type SolverStore 
 import { AnalysisError, WorkbookAccess } from '../workbook'
 import { computeLimits } from './limits'
 import {
-  absolute, constraintText, emptyModel, readSavedModel, savedModelCells, type SolverConstraint, type SolverModel, splitRefs,
+  absolute, brokenFields, constraintText, emptyModel, readSavedModel, savedModelCells, type SolverConstraint, type SolverModel, splitRefs,
 } from './model'
 import {
   type Control, type Evaluation, isSuccess, type Problem, type RowKind, type SolveResult, SolverStatus, STATUS_MESSAGES, statusDetail,
@@ -124,6 +124,10 @@ export class SolverService {
   /** Checks a model against its sheet and turns it into what the solving methods need. Throws Excel-worded problems. */
   prepare(model: SolverModel, sheetId?: string, unitId = this.access.activeUnitId()): Prepared {
     const sheet = sheetId ?? this.access.activeSheetId(unitId)
+    const broken = brokenFields(model)
+    if (broken.length) {
+      throw new AnalysisError(`The model refers to deleted cells (#REF!) in ${broken.join(', ')}: rows or columns it used were deleted. Enter those references again before solving.`)
+    }
     if (!model.objective.trim() && model.goal !== 'value') throw new AnalysisError('Set Objective: enter the cell to maximize, minimize or set to a value.')
     const objectiveCells = model.objective.trim() ? this.cells(model.objective, unitId, sheet, 'Set Objective') : []
     if (objectiveCells.length !== 1) throw new AnalysisError('Objective Cell must be a single cell on the active sheet.')
