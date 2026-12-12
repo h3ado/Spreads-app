@@ -68,6 +68,8 @@ export interface ExportContext {
   chartEx: ChartExMode
   /** Tables as written by tables.ts, by Univer table id (slicers.ts points slicer caches at them). */
   tableParts?: Map<string, ExportedTable>
+  /** RISK.* cells written as values, with their formulas (risk.ts keeps them in its part). */
+  riskFormulas?: Array<{ sheetId: string; row: number; column: number; formula: string; value: unknown }>
 }
 
 /** One table part written to the file. */

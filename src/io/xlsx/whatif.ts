@@ -203,7 +203,7 @@ export function formulaFilter(report: ExportContext['report'], links?: { formula
       return null
     }
     if (/(^|[^A-Za-z0-9_.])RISK\.(NORMAL|LOGNORMAL|TRIANGULAR|UNIFORM|PERT|DISCRETE)\s*\(/i.test(formula)) {
-      report.approximated('Formulas', 'Formulas with RISK.* distribution functions were exported as their current values, i.e. with each distribution at its mean (Excel has no such functions)')
+      report.approximated('Formulas', 'Formulas with RISK.* distribution functions show their mean values in Excel (Excel has no such functions); the formulas are kept in the file for this app and come back when it is opened here')
       return null
     }
     if (hasExternalReference(formula)) {

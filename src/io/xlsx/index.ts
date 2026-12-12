@@ -34,6 +34,7 @@ import { exportCustomViews, importCustomViews } from './custom-views'
 import { exportScripts, importScripts } from './scripts'
 import { exportConnections, importConnections } from './connections'
 import { exportQueries, importQueries } from './queries'
+import { exportRisk, importRisk, isRiskFormula } from './risk'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
@@ -114,6 +115,8 @@ const importSteps: ImportStep[] = [
   importScripts,
   importConnections,
   importQueries,
+  // After cells: puts RISK.* formulas back into cells that still hold their exported values.
+  importRisk,
   importChecks,
 ]
 const exportSteps: ExportStep[] = [
@@ -139,6 +142,7 @@ const exportSteps: ExportStep[] = [
   exportCustomViews,
   exportConnections,
   exportQueries,
+  exportRisk,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -229,6 +233,8 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   const resources = readResources(data)
   // References to other workbooks: numbered as formulas are written, parts added below.
   const links = new LinkExport(resources)
+  const riskFormulas: NonNullable<ExportContext['riskFormulas']> = []
+  const filter = formulaFilter(report, links)
 
   for (const sheetId of data.sheetOrder) {
     const sheet = data.sheets[sheetId]
@@ -243,7 +249,10 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       styles: data.styles,
       spills: options.spills?.[sheetId],
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
-      filterFormula: formulaFilter(report, links),
+      filterFormula: (formula, row, column) => {
+        if (isRiskFormula(formula)) riskFormulas.push({ sheetId, row, column, formula, value: sheet.cellData?.[row]?.[column]?.v ?? null })
+        return filter(formula)
+      },
     }))
     const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))
     applyCellProtection(ws, sheetId, resources, used)
@@ -266,7 +275,7 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
     sheets.push({ id: entry.id, name: entry.name, index, path: rel.target, doc, data: entry.data })
   }
 
-  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources, chartEx: options.chartEx ?? 'auto' }
+  const ctx: ExportContext = { pkg, report, data, workbookPath, workbookDoc, sheets, resources, chartEx: options.chartEx ?? 'auto', riskFormulas }
   await exportDynamicArrays(ctx, dynamicCells)
   for (const step of exportSteps) await step(ctx)
   await exportView(ctx, options.activeSheetId)
