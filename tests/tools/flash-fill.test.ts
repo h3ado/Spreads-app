@@ -98,6 +98,8 @@ const CASES: Case[] = [
   { name: 'day name from ISO date', rows: ['2024-03-05', '2023-11-20', '2025-01-09'], examples: { 0: 'Tuesday' }, expect: ['Tuesday', 'Monday', 'Thursday'] },
   { name: 'phone numbers in mixed formats normalised', rows: ['(555) 123-4567', '555.987.6543', '555 222 3333', '555-444-5555'], examples: { 0: '555-123-4567', 1: '555-987-6543' }, expect: ['555-123-4567', '555-987-6543', '555-222-3333', '555-444-5555'] },
   { name: 'phone with country code to national format', rows: ['+1 555 123 4567', '+1 212 555 0199', '+1 415 555 0000'], examples: { 0: '(555) 123-4567' }, expect: ['(555) 123-4567', '(212) 555-0199', '(415) 555-0000'] },
+  { name: 'initials of names with different word counts', rows: ['John Ronald Tolkien', 'Ada Lovelace', 'Grace Brewster Hopper', 'Alan Turing'], examples: { 0: 'JRT', 1: 'AL' }, expect: ['JRT', 'AL', 'GBH', 'AT'] },
+  { name: 'dotted initials of names with different word counts', rows: ['John Ronald Tolkien', 'Ada Lovelace', 'Mary-Kate Olsen'], examples: { 0: 'J.R.T.' }, expect: ['J.R.T.', 'A.L.', 'M.K.O.'] },
   { name: 'initials of three names', rows: ['Mary Ann Smith', 'John Quincy Adams', 'Ana Maria Souza'], examples: { 0: 'MAS', 1: 'JQA' }, expect: ['MAS', 'JQA', 'AMS'] },
   { name: 'lower-case initials from two columns', rows: [['Jane', 'Doe'], ['John', 'Smith'], ['Ada', 'Lovelace']], examples: { 0: 'jd' }, expect: ['jd', 'js', 'al'] },
   { name: '"Last, First" to "First Last" with a middle initial kept', rows: ['Doe, Jane A.', 'Smith, John B.', 'Hopper, Grace M.'], examples: { 0: 'Jane A. Doe' }, expect: ['Jane A. Doe', 'John B. Smith', 'Grace M. Hopper'] },

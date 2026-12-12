@@ -35,6 +35,8 @@ export type Atom =
   | { kind: 'sub'; column: number; start: Position; end: End; case: Case }
   | { kind: 'date'; column: number; part: DatePart }
   | { kind: 'number'; column: number; decimals: number; grouping: boolean }
+  /** The first letter of every word, joined by `sep` (and after the last one when `trailing`): "JRT", "J.R.T.", "j r t". */
+  | { kind: 'initials'; column: number; sep: string; trailing: boolean; case: 'none' | 'upper' | 'lower' }
 
 export type Program = Atom[]
 
@@ -199,6 +201,16 @@ interface Context {
   columns: Columns
 }
 
+const INITIAL_SEPARATORS = ['', '.', '. ', ' ', '-']
+
+/** First letters of the words of `text` (words split on spaces and hyphens), or null when it has none. */
+function initialsOf(text: string, sep: string, trailing: boolean, mode: 'none' | 'upper' | 'lower'): string | null {
+  const letters = text.split(/[\s\-]+/).map((word) => word.match(/\p{L}|\p{N}/u)?.[0]).filter((c): c is string => !!c)
+  if (!letters.length) return null
+  const cased = letters.map((c) => (mode === 'upper' ? c.toUpperCase() : mode === 'lower' ? c.toLowerCase() : c))
+  return cased.join(sep) + (trailing ? sep.trimEnd() : '')
+}
+
 /** Runs one atom on one row. `null` means the atom does not apply there (a token is missing, the piece is empty…). */
 function runAtom(context: Context, atom: Atom, row: number): string | null {
   if (atom.kind === 'const') return atom.text
@@ -210,6 +222,7 @@ function runAtom(context: Context, atom: Atom, row: number): string | null {
     if (end <= start || end > text.length) return null
     return recase(text.slice(start, end), atom.case)
   }
+  if (atom.kind === 'initials') return initialsOf(text, atom.sep, atom.trailing, atom.case)
   if (atom.kind === 'date') {
     const serial = context.columns.dateColumn(atom.column)?.[row]
     return serial === null || serial === undefined ? null : datePart(serial, atom.part)
@@ -342,6 +355,18 @@ function candidatesFor(context: Context, row: number, target: string): Candidate
               cost: subCost(start, end, mode),
               key: `s${column}|${positionKey(start)}|${positionKey(end)}|${mode}`,
             })
+          }
+        }
+      }
+    }
+    // Initials of every word: one atom, so names with different numbers of words share one rule.
+    if (target.length <= 24 && /\s|-/.test(text.trim())) {
+      for (const sep of INITIAL_SEPARATORS) {
+        for (const trailing of sep.trim() ? [false, true] : [false]) {
+          for (const mode of ['none', 'upper', 'lower'] as const) {
+            if (initialsOf(text, sep, trailing, mode) !== target) continue
+            found.push({ atom: { kind: 'initials', column, sep, trailing, case: mode }, cost: 0.85 + (mode === 'none' ? 0 : 0.05) + (sep ? 0.02 : 0), key: `i${column}|${sep}|${trailing}|${mode}` })
+            break
           }
         }
       }
@@ -788,6 +813,7 @@ export function describeProgram(program: Program, names?: string[]): string {
     if (atom.kind === 'const') return JSON.stringify(atom.text)
     const column = names?.[atom.column] ?? `column ${atom.column + 1}`
     if (atom.kind === 'date') return `${atom.part} of the date in ${column}`
+    if (atom.kind === 'initials') return `initials of ${column}${atom.sep ? ` separated by ${JSON.stringify(atom.sep)}` : ''}${atom.case === 'none' ? '' : `, ${atom.case} case`}`
     if (atom.kind === 'number') return `${column} as a number with ${atom.decimals} decimals${atom.grouping ? ' and thousands separators' : ''}`
     const { start, end } = atom
     let what: string
