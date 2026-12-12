@@ -12,7 +12,8 @@
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, UniverInstanceType } from '@univerjs/presets'
 import type { DataTable } from './datatable'
-import { emptyState, isEmptyState, readState, type Scenario, type WhatIfState } from './state'
+import { followStructure } from '../util/follow-structure'
+import { emptyState, isEmptyState, readState, type Scenario, shiftScenarios, type WhatIfState } from './state'
 
 /** Name of the resource inside a saved workbook. Stored in files: never rename. */
 export const WHATIF_RESOURCE = 'SHEET_WHATIF_PLUGIN'
@@ -96,9 +97,25 @@ export class WhatIfStore {
         },
       }),
     )
+    this.followScenarios(injector)
   }
 
   /** The state of a workbook; an empty one if it has none. Treat as read-only. */
+  /**
+   * Scenario changing cells follow inserted and deleted rows and columns in the same undo step
+   * (src/util/follow-structure.ts). Data tables follow through WhatIfService's mutation listener.
+   */
+  private followScenarios(injector: Injector): void {
+    this.disposables.push(followStructure(injector, (event) => {
+      if (event.kind !== 'insert' && event.kind !== 'remove') return null
+      const list = this.scenarios(event.unitId, event.sheetId)
+      const next = shiftScenarios(list, event.sheetId, event)
+      if (next === list) return null
+      const params = (scenarios: Scenario[]): SetScenariosParams => ({ unitId: event.unitId, subUnitId: event.sheetId, scenarios })
+      return { redos: [{ id: SET_SCENARIOS_MUTATION, params: params(next) }], undos: [{ id: SET_SCENARIOS_MUTATION, params: params(list) }] }
+    }))
+  }
+
   get(unitId: string): WhatIfState {
     return this.states.get(unitId) ?? emptyState()
   }

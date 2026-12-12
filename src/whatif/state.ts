@@ -5,6 +5,7 @@
  * columns or sheets are inserted, removed or moved. Pure functions.
  */
 import type { DataTable } from './datatable'
+import { type AxisChange, type InsertRemove, shiftIndex, shiftPoint } from '../util/ref-shift'
 import type { CellRange, CellRef, CellValue } from './refs'
 
 export const STATE_VERSION = 1
@@ -13,6 +14,8 @@ export interface ScenarioCell {
   row: number
   column: number
   value: CellValue
+  /** Its row or column was deleted: the cell is shown as #REF! and the scenario cannot be shown or compared. */
+  broken?: true
 }
 
 export interface Scenario {
@@ -80,7 +83,7 @@ export function readState(raw: unknown): WhatIfState {
     for (const item of list as Array<Partial<Scenario>>) {
       if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' || !Array.isArray(item.cells)) continue
       const cells = item.cells.filter((cell) => cell && isIndex(cell.row) && isIndex(cell.column) && isCellValue(cell.value))
-        .map(({ row, column, value }) => ({ row, column, value }))
+        .map(({ row, column, value, broken }) => ({ row, column, value, ...(broken === true ? { broken: true as const } : {}) }))
       scenarios.push({
         id: item.id,
         name: item.name,
@@ -99,26 +102,7 @@ export function readState(raw: unknown): WhatIfState {
 // Following structural changes
 // ---------------------------------------------------------------------------
 
-export type StructureChange =
-  | { kind: 'insert' | 'remove'; axis: 'row' | 'column'; sheetId: string; at: number; count: number }
-  /** `count` rows or columns starting at `at` are moved to sit before position `to` (as counted before the move). */
-  | { kind: 'move'; axis: 'row' | 'column'; sheetId: string; at: number; count: number; to: number }
-  | { kind: 'remove-sheet'; sheetId: string }
-
-/** Where position `index` ends up; null when it was removed. */
-function shiftIndex(index: number, change: Exclude<StructureChange, { kind: 'remove-sheet' }>): number | null {
-  const { at, count } = change
-  if (change.kind !== 'move') {
-    if (change.kind === 'insert') return index >= at ? index + count : index
-    return index < at ? index : index < at + count ? null : index - count
-  }
-  const destination = change.to > at ? change.to - count : change.to
-  if (index >= at && index < at + count) return index - at + destination
-  let next = index
-  if (index >= at + count) next -= count
-  if (next >= destination) next += count
-  return next
-}
+export type StructureChange = AxisChange | { kind: 'remove-sheet'; sheetId: string }
 
 export function shiftCell<T extends { row: number; column: number }>(cell: T, sheetId: string, change: StructureChange): T | null {
   if (change.sheetId !== sheetId) return cell
@@ -164,8 +148,40 @@ function shiftInput(input: CellRef | undefined, change: StructureChange): CellRe
   return input && shiftCell(input, input.sheetId, change)
 }
 
-/** The state after a structural change. Returns the same object when nothing in it moved. */
-export function shiftState(state: WhatIfState, change: StructureChange): WhatIfState {
+/**
+ * Scenarios of one sheet after an insert or removal there (the change is applied through the
+ * command interceptor, src/util/follow-structure.ts). A changing cell whose row or column is
+ * removed stays in the list, marked broken (#REF!), so undo and the user can see what was lost.
+ * Returns the same array when nothing moved.
+ */
+export function shiftScenarios(list: Scenario[], sheetId: string, change: InsertRemove): Scenario[] {
+  if (change.sheetId !== sheetId) return list
+  let changed = false
+  const next = list.map((scenario) => {
+    let moved = false
+    const cells = scenario.cells.map((cell) => {
+      if (cell.broken) return cell
+      const shifted = shiftPoint(cell, sheetId, change)
+      if (shifted === cell) return cell
+      moved = true
+      return shifted ?? { ...cell, broken: true as const }
+    })
+    if (!moved) return scenario
+    changed = true
+    return { ...scenario, cells }
+  })
+  return changed ? next : list
+}
+
+/** Whether a scenario lost a changing cell to a deleted row or column. */
+export const scenarioBroken = (scenario: Scenario): boolean => scenario.cells.some((cell) => cell.broken)
+
+/**
+ * The state after a structural change. Returns the same object when nothing in it moved.
+ * `scenarios: false` leaves scenarios alone (inserts and removals reach them through the
+ * command interceptor instead).
+ */
+export function shiftState(state: WhatIfState, change: StructureChange, parts: { scenarios?: boolean } = {}): WhatIfState {
   let changed = false
   const tables: WhatIfState['tables'] = {}
   for (const [sheetId, list] of Object.entries(state.tables)) {
@@ -197,7 +213,7 @@ export function shiftState(state: WhatIfState, change: StructureChange): WhatIfS
 
   const scenarios: WhatIfState['scenarios'] = {}
   for (const [sheetId, list] of Object.entries(state.scenarios)) {
-    if (change.sheetId !== sheetId) {
+    if (change.sheetId !== sheetId || parts.scenarios === false) {
       scenarios[sheetId] = list
       continue
     }
@@ -205,7 +221,7 @@ export function shiftState(state: WhatIfState, change: StructureChange): WhatIfS
     if (change.kind === 'remove-sheet') continue
     scenarios[sheetId] = list.map((scenario) => ({
       ...scenario,
-      cells: scenario.cells.flatMap((cell) => shiftCell(cell, sheetId, change) ?? []),
+      cells: scenario.cells.flatMap((cell) => (cell.broken ? [cell] : shiftCell(cell, sheetId, change) ?? [])),
     }))
   }
   return changed ? { version: state.version, tables, scenarios } : state

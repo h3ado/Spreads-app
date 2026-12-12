@@ -7,7 +7,8 @@
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, UniverInstanceType } from '@univerjs/presets'
-import { emptyModel, isEmptyModel, readModel, type RiskModel } from './model'
+import { followStructure } from '../util/follow-structure'
+import { emptyModel, isEmptyModel, readModel, type RiskModel, shiftModel } from './model'
 
 /** Name of the resource inside a saved workbook. Stored in files: never rename. */
 export const RISK_RESOURCE = 'SHEET_RISK_PLUGIN'
@@ -57,6 +58,18 @@ export class RiskStore {
           this.models.delete(unitId)
           this.emit(unitId)
         },
+      }),
+      // Inputs and outputs follow inserted/deleted rows and columns in the same undo step.
+      followStructure(injector, (event) => {
+        if (event.kind === 'rename') return null
+        const model = this.models.get(event.unitId)
+        if (!model) return null
+        const next = shiftModel(model, event)
+        if (next === model) return null
+        return {
+          redos: [{ id: SET_RISK_MODEL_MUTATION, params: { unitId: event.unitId, model: next } satisfies SetRiskModelParams }],
+          undos: [{ id: SET_RISK_MODEL_MUTATION, params: { unitId: event.unitId, model } satisfies SetRiskModelParams }],
+        }
       }),
     )
   }
