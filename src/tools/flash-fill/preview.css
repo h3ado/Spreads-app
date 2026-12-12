@@ -1,0 +1,60 @@
+/* The Flash Fill suggestion bar beside the column being filled. */
+.ffp-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid #d9dce1;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(30, 34, 43, 0.15);
+  color: #1e222b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ffp-bar__icon {
+  color: #e7a10a;
+}
+
+.ffp-bar__text {
+  color: #5f6574;
+}
+
+.ffp-bar__select {
+  max-width: 220px;
+  height: 22px;
+  border: 1px solid #d9dce1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1e222b;
+  font-size: 12px;
+}
+
+.ffp-bar__apply {
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid #2c53f1;
+  border-radius: 4px;
+  background: #2c53f1;
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ffp-bar__close {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #5f6574;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ffp-bar__close:hover {
+  background: #f0f1f4;
+}

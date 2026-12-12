@@ -2,6 +2,8 @@ import { IconManager, IMenuManagerService, IShortcutService, KeyCode, MenuItemTy
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
+import { onSuggestionsSetting, suggestionsEnabled } from '../suggest/settings'
+import { registerGhostExtension } from './flash-fill/ghost'
 import { ToolState } from './shared/state'
 
 type Runtime = typeof import('./runtime')
@@ -73,6 +75,36 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
   // The gutter lives in the lazy chunk; an outline in a freshly opened workbook needs it straight away.
   disposables.push({ dispose: state.subscribe(() => { if (!tools && state.hasOutline()) void load() }) })
 
+  // ---- Flash Fill's preview while typing: the ghost painter starts with the grid, the rest loads on demand.
+  registerGhostExtension()
+  let previewTimer: ReturnType<typeof setTimeout> | null = null
+  disposables.push(engine.univerAPI.addEvent(engine.univerAPI.Event.CommandExecuted, ({ id, params, options }) => {
+    if (id !== 'sheet.mutation.set-range-values' || options?.onlyLocal || (options as { fromCollab?: boolean } | undefined)?.fromCollab) return
+    if (!suggestionsEnabled()) return
+    const { unitId, subUnitId, cellValue } = (params ?? {}) as { unitId?: string; subUnitId?: string; cellValue?: Record<string, Record<string, { v?: unknown; f?: unknown } | null>> }
+    if (!unitId || !subUnitId || !cellValue) return
+    const rows = Object.keys(cellValue)
+    if (rows.length !== 1) return
+    const columns = Object.keys(cellValue[rows[0]] ?? {})
+    if (columns.length !== 1) return
+    const cell = cellValue[rows[0]][columns[0]]
+    if (!cell || cell.f || cell.v === undefined || cell.v === null || cell.v === '') return
+    const row = Number(rows[0])
+    const column = Number(columns[0])
+    // Cheap gate before loading anything: the next row has data beside this column but none in it.
+    const sheet = engine.univerAPI.getWorkbook(unitId)?.getSheetBySheetId(subUnitId)?.getSheet()
+    if (!sheet) return
+    const has = (r: number, c: number) => c >= 0 && sheet.getCellRaw(r, c)?.v !== undefined && sheet.getCellRaw(r, c)?.v !== null && sheet.getCellRaw(r, c)?.v !== ''
+    if (has(row + 1, column) || !(has(row + 1, column - 1) || has(row + 1, column + 1))) return
+    if (previewTimer) clearTimeout(previewTimer)
+    previewTimer = setTimeout(() => {
+      previewTimer = null
+      void load().then((loaded) => loaded?.flashFillAutoPreview(unitId, subUnitId, row, column))
+    }, 200)
+  }))
+  disposables.push({ dispose: onSuggestionsSetting(() => { if (!suggestionsEnabled()) tools?.flashFillDismiss() }) })
+  disposables.push({ dispose: () => { if (previewTimer) clearTimeout(previewTimer) } })
+
   const icons = injector.get(IconManager)
   for (const [key, paths] of Object.entries(ICONS)) disposables.push(icons.register(key, icon(paths)))
 
@@ -104,6 +136,15 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
   const duplicates = register({ id: `${P}.remove-duplicates`, title: 'Remove Duplicates', icon: 'sheet-tools-icon-duplicates', tooltip: 'Delete rows that repeat an earlier row', run: dialog('removeDuplicates') })
   const split = register({ id: `${P}.text-to-columns`, title: 'Text to Columns', icon: 'sheet-tools-icon-split', tooltip: 'Split one column of text into several', run: dialog('textToColumns') })
   const flash = register({ id: `${P}.flash-fill`, title: 'Flash Fill', icon: 'sheet-tools-icon-flash', tooltip: 'Fill this column from the examples typed in it (Ctrl/Cmd+E)', run: (t) => t.flashFillWithMessage() })
+  const flashPreview = register({
+    id: `${P}.flash-fill-preview`,
+    title: 'Flash Fill Preview',
+    tooltip: 'Show what Flash Fill would write, and the other patterns that fit, before filling',
+    run: (t) => {
+      const message = t.flashFillPreview()
+      if (message) engine.univerAPI.showMessage({ content: message, type: 'warning' as never, duration: 4000 })
+    },
+  })
   const consolidate = register({ id: `${P}.consolidate`, title: 'Consolidate', icon: 'sheet-tools-icon-consolidate', tooltip: 'Combine several ranges into one', run: dialog('consolidate') })
   const sort = register({ id: `${P}.custom-sort`, title: 'Advanced Sort', icon: 'sheet-tools-icon-sort', tooltip: 'Sort by colour, custom list, case or left to right', run: dialog('sort') })
   const subtotal = register({ id: `${P}.subtotal`, title: 'Subtotal', icon: 'sheet-tools-icon-subtotal', tooltip: 'Insert subtotals and a grand total', run: dialog('subtotal') })
@@ -134,6 +175,7 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
         ...button(duplicates, 0),
         ...button(split, 1),
         ...button(flash, 2),
+        ...button({ ...flashPreview, icon: 'sheet-tools-icon-flash' }, 2.5),
         ...button(consolidate, 3),
       },
       'ribbon.data.outline': {
@@ -148,6 +190,7 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
     'contextMenu.mainArea': {
       'contextMenu.data': {
         ...button({ ...flash, icon: undefined }, 20),
+        ...button(flashPreview, 20.5),
         ...button({ ...duplicates, icon: undefined, title: 'Remove Duplicates…' }, 21),
         ...button({ ...split, icon: undefined, title: 'Text to Columns…' }, 22),
         ...button({ ...group, icon: undefined }, 23),

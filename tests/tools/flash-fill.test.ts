@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyProgram, describeProgram, flashFill } from '../../src/tools/flash-fill/logic'
+import { applyProgram, describeProgram, flashFill, flashFillCandidates, shapeOf } from '../../src/tools/flash-fill/logic'
 
 interface Case {
   name: string
@@ -92,6 +92,30 @@ const CASES: Case[] = [
   { name: 'zip from "City, ST zip"', rows: ['Springfield, IL 62704', 'Austin, TX 73301', 'Salem, OR 97301'], examples: { 0: '62704' }, expect: ['62704', '73301', '97301'] },
   { name: 'blank source rows are left alone', rows: ['Jane Doe', '', 'Ada Lovelace'], examples: { 0: 'Jane' }, expect: ['Jane', '', 'Ada'] },
 
+  // ---- Wave 5b: more classic cases
+  { name: 'ISO date to dd/mm/yyyy (2024-03-05)', rows: ['2024-03-05', '2023-11-20', '2025-01-09'], examples: { 0: '05/03/2024' }, expect: ['05/03/2024', '20/11/2023', '09/01/2025'] },
+  { name: 'ISO date to mm/dd/yyyy needs a second example when day and month could swap', rows: ['2024-03-05', '2023-11-20', '2025-01-09'], examples: { 0: '03/05/2024', 1: '11/20/2023' }, expect: ['03/05/2024', '11/20/2023', '01/09/2025'] },
+  { name: 'day name from ISO date', rows: ['2024-03-05', '2023-11-20', '2025-01-09'], examples: { 0: 'Tuesday' }, expect: ['Tuesday', 'Monday', 'Thursday'] },
+  { name: 'phone numbers in mixed formats normalised', rows: ['(555) 123-4567', '555.987.6543', '555 222 3333', '555-444-5555'], examples: { 0: '555-123-4567', 1: '555-987-6543' }, expect: ['555-123-4567', '555-987-6543', '555-222-3333', '555-444-5555'] },
+  { name: 'phone with country code to national format', rows: ['+1 555 123 4567', '+1 212 555 0199', '+1 415 555 0000'], examples: { 0: '(555) 123-4567' }, expect: ['(555) 123-4567', '(212) 555-0199', '(415) 555-0000'] },
+  { name: 'initials of three names', rows: ['Mary Ann Smith', 'John Quincy Adams', 'Ana Maria Souza'], examples: { 0: 'MAS', 1: 'JQA' }, expect: ['MAS', 'JQA', 'AMS'] },
+  { name: 'lower-case initials from two columns', rows: [['Jane', 'Doe'], ['John', 'Smith'], ['Ada', 'Lovelace']], examples: { 0: 'jd' }, expect: ['jd', 'js', 'al'] },
+  { name: '"Last, First" to "First Last" with a middle initial kept', rows: ['Doe, Jane A.', 'Smith, John B.', 'Hopper, Grace M.'], examples: { 0: 'Jane A. Doe' }, expect: ['Jane A. Doe', 'John B. Smith', 'Grace M. Hopper'] },
+  { name: 'e-mail domain without the top-level domain', rows: ['jane@example.com', 'john@acme.org', 'ada@maths.net'], examples: { 0: 'example' }, expect: ['example', 'acme', 'maths'] },
+  { name: 'e-mail to a display name', rows: ['jane.doe@example.com', 'john.smith@acme.org', 'ada.lovelace@maths.net'], examples: { 0: 'Jane Doe' }, expect: ['Jane Doe', 'John Smith', 'Ada Lovelace'] },
+  { name: 'number of a product code', rows: ['SKU-00123-BLK', 'SKU-04567-RED', 'SKU-00009-WHT'], examples: { 0: '00123' }, expect: ['00123', '04567', '00009'] },
+  { name: 'colour suffix of a product code, lower-cased', rows: ['SKU-00123-BLK', 'SKU-04567-RED', 'SKU-00009-WHT'], examples: { 0: 'blk' }, expect: ['blk', 'red', 'wht'] },
+  { name: 'product code rebuilt from its parts', rows: [['Shirt', 'Large', 'Blue'], ['Hat', 'Small', 'Red'], ['Coat', 'Medium', 'Green']], examples: { 0: 'SHI-L-BLU' }, expect: ['SHI-L-BLU', 'HAT-S-RED', 'COA-M-GRE'] },
+  { name: 'amount from a price string', rows: ['Total: $1,234.50', 'Total: $99.00', 'Total: $5.75'], examples: { 0: '1,234.50' }, expect: ['1,234.50', '99.00', '5.75'] },
+  { name: 'percentage digits', rows: ['Growth 12% YoY', 'Growth 7% YoY', 'Growth 145% YoY'], examples: { 0: '12' }, expect: ['12', '7', '145'] },
+  { name: 'split on a semicolon, second field', rows: ['red;green;blue', 'cyan;magenta;yellow', 'black;white;grey'], examples: { 0: 'green' }, expect: ['green', 'magenta', 'white'] },
+  { name: 'split on a pipe, last field', rows: ['a|b|c', 'one|two|three', 'x|y|zed'], examples: { 0: 'c', 1: 'three' }, expect: ['c', 'three', 'zed'] },
+  { name: 'city from "City, ST zip"', rows: ['Springfield, IL 62704', 'Austin, TX 73301', 'Salt Lake City, UT 84101'], examples: { 0: 'Springfield', 2: 'Salt Lake City' }, expect: ['Springfield', 'Austin', 'Salt Lake City'] },
+  { name: 'time to hours', rows: ['09:30', '14:05', '23:59'], examples: { 0: '09' }, expect: ['09', '14', '23'] },
+  { name: 'proper case from a snake_case identifier', rows: ['first_name', 'last_name', 'zip_code'], examples: { 0: 'First Name' }, expect: ['First Name', 'Last Name', 'Zip Code'] },
+  { name: 'folder of a path', rows: ['/home/ada/notes.txt', '/var/log/system.log', '/etc/hosts'], examples: { 0: '/home/ada', 1: '/var/log' }, expect: ['/home/ada', '/var/log', '/etc'] },
+  { name: 'year and quarter label', rows: [['2024', '1'], ['2024', '2'], ['2025', '3']], examples: { 0: 'FY24 Q1' }, expect: ['FY24 Q1', 'FY24 Q2', 'FY25 Q3'] },
+
   // ---- no program
   { name: 'NONE: output unrelated to the input', rows: NAMES, examples: { 0: 'xyz' }, expect: null },
   { name: 'NONE: contradictory examples', rows: ['Jane Doe', 'Jane Doe', 'Ada Lovelace'], examples: { 0: 'Jane', 1: 'Doe' }, expect: null },
@@ -138,6 +162,42 @@ describe('flash fill', () => {
   it('a synthesised program runs on rows it has never seen', () => {
     const result = flashFill({ sources: NAMES.map((n) => [n]), examples: ['jane.doe@x.com', null, null, null, null] })!
     expect(applyProgram(result.program, [['Marie Curie'], ['Madonna']])).toEqual(['marie.curie@x.com', null])
+  })
+
+  it('offers alternatives when one example fits several programs', () => {
+    const sources = [['Mary Ann Smith'], ['John Doe'], ['Ana Maria Souza'], ['Li Wei']]
+    const results = flashFillCandidates({ sources, examples: ['Smith', null, null, null] }, { alternatives: 4 })
+    expect(results.length).toBeGreaterThan(1)
+    const columns = results.map((r) => r.outputs.join('|'))
+    expect(new Set(columns).size).toBe(columns.length)
+    // "the last word" is one of them.
+    expect(columns).toContain('Smith|Doe|Souza|Wei')
+  })
+
+  it('every alternative reproduces the examples', () => {
+    const sources = NAMES.map((n) => [n])
+    for (const result of flashFillCandidates({ sources, examples: ['J', null, null, null, null] }, { alternatives: 4 })) {
+      expect(result.outputs[0]).toBe('J')
+      expect(result.outputs.slice(1).every((text) => !!text)).toBe(true)
+    }
+  })
+
+  it('rows of another shape (no extension) still fill from two examples', () => {
+    // Two examples both shaped "9-9"; rows without "ext" take the same program.
+    const sources = [['tel 555 1234 ext 9'], ['tel 555 9876 ext 12'], ['tel 555 1111'], ['tel 555 2222'], ['tel 555 3333 ext 4'], ['tel 555 4444'], ['tel 555 5555']]
+    const result = flashFill({ sources, examples: ['555-1234', '555-9876', null, null, null, null, null] })!
+    expect(result.outputs).toEqual(['555-1234', '555-9876', '555-1111', '555-2222', '555-3333', '555-4444', '555-5555'])
+  })
+
+  it('describes shapes by character class', () => {
+    expect(shapeOf('Doe, Jane')).toBe('Aa, Aa')
+    expect(shapeOf('(555) 123-4567')).toBe('(9) 9-9')
+    expect(shapeOf('JD')).toBe('A')
+    expect(shapeOf('jane.doe')).toBe('a.a')
+  })
+
+  it('a single program is returned when alternatives are not asked for', () => {
+    expect(flashFillCandidates({ sources: NAMES.map((n) => [n]), examples: ['Jane', null, null, null, null] })).toHaveLength(1)
   })
 
   it('fills 20,000 rows quickly', () => {
