@@ -347,7 +347,15 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
   const primary = '<c:axId val="111"/><c:axId val="222"/>'
   const secondary = '<c:axId val="333"/><c:axId val="444"/>'
   const categoryAxes = (horizontal = false) => {
-    axes.push(catAxXml(111, 222, horizontal ? 'l' : 'b', spec.axes.x, false, crossY, dateAxis && !horizontal), valAxXml(222, 111, horizontal ? 'b' : 'l', spec.axes.y))
+    if (horizontal) {
+      // The app lists bar categories top to bottom; Excel draws the first at the bottom unless the
+      // category axis is reversed ("Categories in reverse order", maxMin), with the value axis then
+      // crossing at the maximum category so it stays at the bottom. The app's own "reverse" flips that.
+      const topDown = !spec.axes.x.reverse
+      axes.push(catAxXml(111, 222, 'l', { ...spec.axes.x, reverse: topDown }, false, crossY), valAxXml(222, 111, 'b', spec.axes.y, topDown ? 'max' : 'autoZero'))
+      return
+    }
+    axes.push(catAxXml(111, 222, 'b', spec.axes.x, false, crossY, dateAxis), valAxXml(222, 111, 'l', spec.axes.y))
   }
   const grouping = subtype === 'stacked' ? 'stacked' : subtype === 'percent' ? 'percentStacked' : null
   const resolve = (text: string) => absoluteRef(ctx, spec, text)
@@ -673,7 +681,7 @@ export function classicStandIn(ctx: ExportContext, spec: ChartSpec, refs: DataRe
       ctx.report.approximated(PART, `Chart "${name}": exported as a bar chart (Excel cannot open this app's ${spec.type} chart parts yet); it still follows the cells`)
       const ser = serXml({ idx: 0, spec, ref: first, refs, kind: 'bar' })
       const axisX = catAxXml(111, 222, 'l', spec.axes.x).replace('<c:orientation val="minMax"/>', '<c:orientation val="maxMin"/>')
-      return chartSpaceXml(spec, `<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${spec.type === 'funnel' ? 30 : 80}"/>${PRIMARY_AXES}</c:barChart>${axisX}${valAxXml(222, 111, 'b', spec.axes.y)}`, 1, false)
+      return chartSpaceXml(spec, `<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="${spec.type === 'funnel' ? 30 : 80}"/>${PRIMARY_AXES}</c:barChart>${axisX}${valAxXml(222, 111, 'b', spec.axes.y, 'max')}`, 1, false)
     }
     case 'waterfall': {
       fixed()
