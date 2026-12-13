@@ -1,0 +1,291 @@
+/* Customise panel (src/app/customise/CustomisePanel.tsx). Colours come from the --sa-* variables, so every theme applies. */
+.cz-panel {
+  position: fixed;
+  top: 48px;
+  right: 12px;
+  z-index: 1200;
+  width: 360px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 10px 32px var(--sa-shadow);
+  font-size: 13px;
+  outline: none;
+}
+
+.cz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.cz-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cz-panel button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cz-panel button:focus-visible,
+.cz-switch:focus-visible {
+  outline: 2px solid var(--sa-accent);
+  outline-offset: 1px;
+}
+
+.cz-icon-button {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.cz-icon-button:hover {
+  background: var(--sa-hover);
+}
+
+.cz-section {
+  padding: 10px 0 6px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.cz-section:first-of-type {
+  border-top: 0;
+}
+
+.cz-section__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--sa-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- theme swatches */
+
+.cz-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.cz-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.cz-swatch:hover {
+  background: var(--sa-hover);
+}
+
+.cz-swatch--on {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+}
+
+.cz-swatch__name {
+  font-size: 11px;
+}
+
+/* A thumbnail of each theme: a bar, a few gridlines and one selected cell. */
+.cz-preview {
+  --pv-bg: #fff;
+  --pv-bar: #f7f8fa;
+  --pv-line: #e3e5e8;
+  --pv-accent: #3370ff;
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid var(--sa-border);
+  border-radius: 5px;
+  background: var(--pv-bg);
+}
+
+.cz-preview__bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9px;
+  background: var(--pv-bar);
+  border-bottom: 1px solid var(--pv-line);
+}
+
+.cz-preview__grid {
+  position: absolute;
+  inset: 10px 0 0;
+  background-image: linear-gradient(var(--pv-line) 1px, transparent 1px), linear-gradient(90deg, var(--pv-line) 1px, transparent 1px);
+  background-size: 13px 7px;
+}
+
+.cz-preview__cell {
+  position: absolute;
+  top: 17px;
+  left: 13px;
+  width: 13px;
+  height: 7px;
+  outline: 1.5px solid var(--pv-accent);
+}
+
+.cz-preview--dark {
+  --pv-bg: #1e1f22;
+  --pv-bar: #26282c;
+  --pv-line: #3a3d43;
+  --pv-accent: #5b8cff;
+}
+
+.cz-preview--blackout {
+  --pv-bg: #000;
+  --pv-bar: #0a0a0a;
+  --pv-line: #222;
+  --pv-accent: #5b8cff;
+}
+
+.cz-preview--paper {
+  --pv-bg: #f4f1ea;
+  --pv-bar: #ece8df;
+  --pv-line: #d6d1c6;
+  --pv-accent: #2b2b2b;
+}
+
+/* System: light and dark split diagonally. */
+.cz-preview--system::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 50%, #1e1f22 50%);
+  opacity: 0.92;
+}
+
+/* ---------------------------------------------------------------- option rows */
+
+.cz-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cz-row:hover {
+  background: var(--sa-hover);
+}
+
+.cz-row__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--sa-muted);
+}
+
+.cz-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cz-row__hint {
+  color: var(--sa-muted);
+  font-size: 11px;
+}
+
+/* A switch drawn on a checkbox (keeps the native keyboard and screen-reader behaviour). */
+.cz-switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 17px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--sa-border);
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.cz-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 120ms;
+}
+
+.cz-switch:checked {
+  background: var(--sa-accent);
+}
+
+.cz-switch:checked::after {
+  transform: translateX(13px);
+}
+
+.cz-segments {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--sa-border);
+  border-radius: 7px;
+}
+
+.cz-segment {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+
+.cz-segment--on {
+  background: var(--sa-accent);
+  color: var(--sa-accent-text) !important;
+}
+
+.cz-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 10px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.cz-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.cz-reset:hover {
+  background: var(--sa-hover);
+}

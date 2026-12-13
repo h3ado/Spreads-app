@@ -1,6 +1,7 @@
 /**
  * Icons for the top file bar, drawn like the ribbon icons (16×16, 1.2 stroke,
- * current colour), and the app's logo (the same picture as public/icons/icon.svg).
+ * current colour), the Customise panel's option icons, and the app's logo (the same
+ * letter mark as public/icons/icon.svg, here in the theme's accent colour).
  */
 import type { ReactNode } from 'react'
 
@@ -22,16 +23,36 @@ export const BarIcon = {
   Print: () => <Svg><path d="M4.5 6V2.5h7V6" /><path d="M4.5 11.5h-2v-5h11v5h-2" /><path d="M4.5 9.5h7v4h-7z" /></Svg>,
   Export: () => <Svg><path d="M3.5 1.5h6l3 3v3" /><path d="M3.5 1.5v13h5" /><path d="M9.5 1.5v3h3" /><path d="M10 12h4.5M12.5 10l2 2-2 2" /></Svg>,
   Install: () => <Svg><path d="M8 2v8M5 7l3 3 3-3" /><path d="M2.5 11v2.5h11V11" /></Svg>,
+  Settings: () => <Svg><path d={COG} /><circle cx="8" cy="8" r="2" /></Svg>,
 }
+
+const COG = 'M12.34 5.52L14.26 5.92L14.26 10.08L12.34 10.48L12.32 10.52L12.93 12.39L9.33 14.46L8.02 13L7.98 13L6.67 14.46L3.07 12.39L3.68 10.52L3.66 10.48L1.74 10.08L1.74 5.92L3.66 5.52L3.68 5.48L3.07 3.61L6.67 1.54L7.98 3L8.02 3L9.33 1.54L12.93 3.61L12.32 5.48z'
+
+/** Icons beside the options in the Customise panel (same drawing style). */
+export const PrefIcon = {
+  Theme: () => <Svg><path d="M8 2a6 6 0 1 0 0 12z" fill="currentColor" /><path d="M8 2a6 6 0 1 1 0 12" /></Svg>,
+  AutoHide: () => <Svg><path d="M1.5 2.5h13" /><path d="M2 5h12v2.5H2z" strokeDasharray="1.4 1.2" /><path d="M8 14V9.5M5.8 11.5 8 9.3l2.2 2.2" /></Svg>,
+  Labels: () => <Svg><path d="M1.5 4.5h4v4h-4z" /><path d="M7.5 5.5h7M7.5 7.5h5" /><path d="M1.5 11.5h13" strokeWidth={0.9} /></Svg>,
+  FormulaBar: () => <Svg><path d="M1.5 3.5h13v4h-13z" /><path d="M3.6 6.5l.5-2.2c.1-.5.5-.6.9-.5" strokeWidth={1} /><path d="M3.2 5.1h1.6" strokeWidth={0.9} /><path d="M1.5 10h13M1.5 12.5h13" strokeWidth={0.9} /></Svg>,
+  SheetTabs: () => <Svg><path d="M1.5 2.5h13v7h-13z" strokeWidth={0.9} /><path d="M2.5 9.5v3.5h4l1-3.5M7.5 9.5l.8 3.5h3.5l.7-3.5" /></Svg>,
+  StatusBar: () => <Svg><path d="M1.5 2.5h13v11h-13z" /><path d="M1.5 10.5h13" /><path d="M3.5 12h3M10 12h2.5" strokeWidth={0.9} /></Svg>,
+  Gridlines: () => <Svg><path d="M2 2h12v12H2z" /><path d="M6 2v12M10 2v12M2 6h12M2 10h12" strokeWidth={0.8} /></Svg>,
+  Ribbon: () => <Svg><path d="M1.5 3.5h13v5h-13z" /><path d="M3.5 6h2M7 6h2M10.5 6h2" strokeWidth={1.4} /><path d="M8 13.5v-3M6.5 12 8 13.5 9.5 12" /></Svg>,
+  Suggestions: () => <Svg><path d="M8 1.5a4.5 4.5 0 0 0-2.5 8.2V11.5h5V9.7A4.5 4.5 0 0 0 8 1.5z" /><path d="M6 13.5h4M7 15h2" /></Svg>,
+  Assistant: () => <Svg><path d="M7 1.5l1.3 3.7L12 6.5 8.3 7.8 7 11.5 5.7 7.8 2 6.5l3.7-1.3z" /><path d="M12.5 10l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" strokeWidth={0.9} /></Svg>,
+  Motion: () => <Svg><circle cx="10.5" cy="8" r="3" /><path d="M1.5 6h4M2.5 8h3M1.5 10h4" /></Svg>,
+  Reset: () => <Svg><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" /><path d="M2.5 2.5v2.5H5" /></Svg>,
+  Close: () => <Svg><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></Svg>,
+}
+
+/** The letter mark's "S", drawn as one stroke (no font needed) in a 100 × 100 box; scripts/pwa-icons.mjs draws the same curve. */
+export const LOGO_S_PATH = 'M66 34C62 27 54 25 48 25 39 25 33 30 33 37 33 45 41 48 50 50 59 52 67 55 67 63 67 70 60 75 51 75 44 75 37 72 34 66'
 
 export function AppLogo() {
   return (
     <svg className="app-bar__logo" viewBox="0 0 100 100" width="22" height="22" role="img" aria-label="Spreadsheet">
-      <rect x="4" y="4" width="92" height="92" rx="20" fill="#1f6feb" />
-      <rect x="20" y="20" width="60" height="60" fill="#ffffff" />
-      <rect x="20" y="20" width="60" height="13.2" fill="#d6e4fb" />
-      <path d="M38 20v60M59 20v60M20 33.2h60M20 48.8h60M20 64.4h60" stroke="#9db7e8" strokeWidth="2.2" />
-      <g fill="#2da44e"><rect x="62" y="64.4" width="6" height="13" /><rect x="69.2" y="54.8" width="6" height="22.6" /></g>
+      <rect x="4" y="4" width="92" height="92" rx="22" fill="var(--sa-accent, #3370ff)" />
+      <path d={LOGO_S_PATH} fill="none" stroke="var(--sa-accent-text, #fff)" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
