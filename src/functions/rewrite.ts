@@ -31,6 +31,7 @@ import { type Node, parseFormula, tokenize } from '../audit/formula/parse'
 import { type CellRange, parseRange } from '../io/a1'
 import { rewriteExternalReferences } from '../links/refs'
 import { rewriteDataSheetReferences } from '../bigsheet/rewrite'
+import { type FormulaPosition, rewriteTableReferences } from '../tables/rewrite'
 
 type Term =
   /** Text passed through as it is: numbers, strings, references, array constants. */
@@ -379,9 +380,9 @@ export function rewriteIntersections(formula: string): string {
 }
 
 /** What the engine is given in place of `formula`. The same text when nothing needs rewriting. */
-export function rewriteForEngine(formula: string): string {
+export function rewriteForEngine(formula: string, at?: FormulaPosition): string {
   if (typeof formula !== 'string' || formula.length < 3) return formula
   // References to other workbooks first: they become calls (src/links/refs.ts) the later steps treat like any other.
   // Ranges on data sheets (src/bigsheet) become database calls before anything else looks at references.
-  return rewriteLambdas(rewriteIntersections(rewriteSpillOperator(rewriteDataSheetReferences(rewriteExternalReferences(formula)))))
+  return rewriteLambdas(rewriteIntersections(rewriteSpillOperator(rewriteDataSheetReferences(rewriteExternalReferences(rewriteTableReferences(formula, at))))))
 }
