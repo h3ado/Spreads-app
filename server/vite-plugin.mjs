@@ -1,6 +1,10 @@
 // @ts-check
+import { createServer as createHttpServer } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import { createAiProxy } from './ai-proxy.mjs'
 import { collabOptionsFromEnv, createCollabServer } from './collab/index.mjs'
+import { lanBanner, lanSettings, readTls } from './collab/lan.mjs'
+import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
@@ -15,9 +19,15 @@ import { sandboxCsp } from './sandbox-csp.mjs'
  * never by `vite preview` or the production server. MARKET_FAKE=1 does the same for
  * market data (server/market/providers/fake.mjs).
  *
+ * LAN mode (server/collab/lan.mjs) needs `vite --mode lan` (`npm run dev:lan`) and
+ * COLLAB_LAN=1: Vite itself stays on localhost, and a second listener on the private
+ * address hands its requests and upgrades to the same server.
+ *
  * @returns {import('vite').Plugin}
  */
 export function aiProxyPlugin() {
+  /** @type {import('./collab/lan.mjs').LanSettings} */
+  let lan = { enabled: false, reason: 'off' }
   /** @param {{ middlewares: { use: (fn: (req: any, res: any, next: () => void) => void) => void }, httpServer?: import('node:http').Server | import('node:http2').Http2SecureServer | null }} server @param {boolean} dev */
   const mount = async (server, dev) => {
     loadServerEnv(process.cwd())
@@ -31,11 +41,18 @@ export function aiProxyPlugin() {
     const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
     const connections = createConnectionsProxy({ extraHosts })
     // Live collaboration (server/collab/): REST under /api/collab/*, WebSocket upgrades at /api/collab.
-    const collab = process.env.COLLAB === 'off' ? null : createCollabServer(collabOptionsFromEnv(process.cwd()))
+    const collab = process.env.COLLAB === 'off' ? null : createCollabServer({ ...collabOptionsFromEnv(process.cwd()), lan })
     if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
+    if (collab && lan.enabled && server.httpServer) listenOnLan(/** @type {import('node:http').Server} */ (server.httpServer), lan, collab)
+    else for (const line of lanBanner(lan, 0)) console.log(line)
+    // LAN mode: requests from other devices need an allowed host and a pass before anything else (server/collab/lan.mjs).
+    server.middlewares.use((req, res, next) => {
+      if (collab && !String(req.url ?? '').startsWith('/api/collab') && collab.gate(req, res)) return
+      next()
+    })
     // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
     server.middlewares.use((req, res, next) => {
-      const csp = sandboxCsp(req.url)
+      const csp = sandboxCsp(req.url, { local: isLoopbackRequest(req) })
       if (csp) res.setHeader('Content-Security-Policy', csp)
       next()
     })
@@ -51,7 +68,47 @@ export function aiProxyPlugin() {
   }
   return {
     name: 'ai-proxy',
+    config: (_config, env) => {
+      loadServerEnv(process.cwd())
+      lan = lanSettings({ env: process.env, run: env.mode === 'lan', root: process.cwd() })
+      if (!lan.enabled) return {}
+      // Vite refuses Host names it does not know (IP addresses are always allowed).
+      const https = lan.tls ? readTls(lan.tls) : undefined
+      // COLLAB_BIND=0.0.0.0 (asked for explicitly): Vite itself listens everywhere; otherwise it stays on localhost.
+      const host = lan.bind === '0.0.0.0' ? '0.0.0.0' : undefined
+      return { server: { allowedHosts: lan.allowedHosts, https, host }, preview: { allowedHosts: lan.allowedHosts, https, host } }
+    },
     configureServer: (server) => mount(server, true),
     configurePreviewServer: (server) => mount(server, false),
   }
+}
+
+/**
+ * Listens on the LAN address on the same port as Vite, once Vite listens, passing
+ * requests and upgrades (the collaboration socket, hot reload) to Vite's own server.
+ * @param {import('node:http').Server} vite
+ * @param {import('./collab/lan.mjs').LanOn} lan
+ * @param {ReturnType<typeof createCollabServer>} collab
+ */
+function listenOnLan(vite, lan, collab) {
+  vite.once('listening', () => {
+    const address = vite.address()
+    const port = typeof address === 'object' && address ? address.port : 5173
+    /** @type {import('node:http').RequestListener} */
+    const forward = (req, res) => void vite.emit('request', req, res)
+    const extra = lan.tls ? createHttpsServer(readTls(lan.tls), forward) : createHttpServer(forward)
+    extra.on('upgrade', (req, socket, head) => {
+      // The collaboration socket checks itself; others (hot reload) need what the page needs.
+      if (!String(req.url ?? '').startsWith('/api/collab') && !collab.allowUpgrade(req)) return socket.destroy()
+      vite.emit('upgrade', req, socket, head)
+    })
+    const hosts = lan.listen.filter((host) => host !== '127.0.0.1' && host !== '0.0.0.0')
+    if (!hosts.length) for (const line of lanBanner(lan, port)) console.log(line)
+    for (const host of hosts) {
+      extra.listen(port, host, () => {
+        for (const line of lanBanner(lan, port)) console.log(line)
+      })
+    }
+    vite.once('close', () => extra.close())
+  })
 }

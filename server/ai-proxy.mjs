@@ -1,6 +1,7 @@
 // @ts-check
 import Anthropic from '@anthropic-ai/sdk'
 import { loadConfig } from '@anthropic-ai/sdk/lib/credentials'
+import { isLoopbackRequest, LOCAL_ONLY_MESSAGE } from './local-only.mjs'
 import { checkOrigin, MAX_BODY_BYTES, validateMessagesRequest } from './validate.mjs'
 
 /**
@@ -102,6 +103,11 @@ export function createAiProxy(options = {}) {
   async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (!url.pathname.startsWith('/api/ai/')) return false
+    // Spends the owner's credits: never for another device, even when the app is shared on the network.
+    if (!isLoopbackRequest(req)) {
+      sendJson(res, 403, { error: { type: 'forbidden', message: LOCAL_ONLY_MESSAGE } })
+      return true
+    }
 
     const verdict = checkOrigin({
       method: req.method,

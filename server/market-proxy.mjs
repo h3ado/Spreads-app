@@ -1,6 +1,7 @@
 // @ts-check
 import { ERROR_STATUS, MarketError, NOT_CONFIGURED_MESSAGE } from './market/provider.mjs'
 import { isProviderName, MAX_MARKET_BODY_BYTES, validateFxRequest, validateHistoryRequest, validateQuoteRequest } from './market/validate.mjs'
+import { isLoopbackRequest, LOCAL_ONLY_MESSAGE } from './local-only.mjs'
 import { checkOrigin } from './validate.mjs'
 
 /**
@@ -164,6 +165,11 @@ export function createMarketProxy(options) {
   async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (!url.pathname.startsWith('/api/market/')) return false
+    // Uses the owner's provider key: this machine only, even when the app is shared on the network.
+    if (!isLoopbackRequest(req)) {
+      sendError(res, 'forbidden', LOCAL_ONLY_MESSAGE)
+      return true
+    }
 
     const verdict = checkOrigin({
       method: req.method,

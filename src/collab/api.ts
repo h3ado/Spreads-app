@@ -23,6 +23,8 @@ export interface ShareLinkInfo {
   expires: string | null
   revoked: boolean
   active: boolean
+  /** Whether new guests from another device may join through it (LAN mode). */
+  guests?: boolean
 }
 
 export interface ConnectedInfo {
@@ -31,6 +33,31 @@ export interface ConnectedInfo {
   role: Role
   since: string
   sheetId: string | null
+  /** Device address and whether it is this computer: owner controls only. */
+  address?: string | null
+  local?: boolean
+}
+
+/** Whether the server is shared on the local network (server/collab/lan.mjs). Read-only: no request can turn it on. */
+export interface NetworkInfo {
+  lan: boolean
+  bind: string | null
+  open: boolean
+  tls: boolean
+  /** Addresses for other devices (owner controls only). */
+  urls?: string[]
+  you: { local: boolean; admin: boolean }
+}
+
+export interface SessionInfo {
+  sessionId: string
+  user: PublicUser
+  docId: string | null
+  docName: string | null
+  role: Role | null
+  address: string | null
+  local: boolean
+  since: string
 }
 
 export class CollabApiError extends Error {
@@ -68,13 +95,31 @@ export const collabApi = {
   createDoc: (name: string, workbook: unknown) => call<DocSummary>('/docs', { method: 'POST', body: { name, workbook } }),
   deleteDoc: (id: string) => call<{ ok: true }>(`/docs/${id}`, { method: 'DELETE' }),
   links: (id: string) => call<{ links: ShareLinkInfo[] }>(`/docs/${id}/links`),
-  createLink: (id: string, role: 'view' | 'edit', expiresInHours: number | null) => call<{ link: ShareLinkInfo; token: string }>(`/docs/${id}/links`, { method: 'POST', body: { role, expiresInHours } }),
+  createLink: (id: string, role: 'view' | 'edit', expiresInHours: number | null, guests = true) => call<{ link: ShareLinkInfo; token: string }>(`/docs/${id}/links`, { method: 'POST', body: { role, expiresInHours, guests } }),
   revokeLink: (id: string, linkId: string) => call<{ link: ShareLinkInfo }>(`/docs/${id}/links/${linkId}/revoke`, { method: 'POST' }),
   connected: (id: string) => call<{ connected: ConnectedInfo[] }>(`/docs/${id}/connected`),
   redeem: (token: string) => call<{ docId: string; name: string; role: Role }>('/links/redeem', { method: 'POST', body: { token } }),
+  /** Exchanges a share token for this device's LAN pass (a no-op on the server's own computer or with LAN mode off). */
+  enter: (token: string) => call<{ ok: true; needed: boolean; guests?: boolean }>('/lan/enter', { method: 'POST', body: { token } }),
+  network: () => call<NetworkInfo>('/network').then((info) => {
+    lanBase = info.lan && info.urls?.length ? info.urls[0] : null
+    return info
+  }),
+  sessions: (docId?: string) => call<{ sessions: SessionInfo[] }>(`/sessions${docId ? `?doc=${encodeURIComponent(docId)}` : ''}`),
+  kick: (sessionId: string) => call<{ ok: true; closed: number }>(`/sessions/${encodeURIComponent(sessionId)}/kick`, { method: 'POST' }),
 }
 
-/** The link to hand out: the token travels in the fragment, which browsers never send to a server. */
+/** In LAN mode, the address other devices use (set by `collabApi.network()` for the owner). */
+let lanBase: string | null = null
+
+const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/
+
+/**
+ * The link to hand out: the token travels in the fragment, which browsers never send
+ * to a server. In LAN mode a link made on this computer (localhost) uses the network
+ * address instead, so it works on the other devices.
+ */
 export function shareUrl(token: string): string {
-  return `${location.origin}${location.pathname}#share=${token}`
+  const base = lanBase && LOOPBACK.test(location.hostname) ? lanBase : `${location.origin}${location.pathname}`
+  return `${base}#share=${token}`
 }

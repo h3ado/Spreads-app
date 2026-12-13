@@ -19,6 +19,7 @@
  * Mounted by the Vite dev server (server/vite-plugin.mjs) and the production
  * server (server/index.mjs).
  */
+import { isLoopbackRequest, LOCAL_ONLY_MESSAGE } from '../local-only.mjs'
 import { checkOrigin } from '../validate.mjs'
 import { createCsvTableBuilder } from './csv.mjs'
 import { ConnectionError, ERROR_STATUS, isConnectionError } from './errors.mjs'
@@ -207,6 +208,11 @@ export function createConnectionsProxy(options = {}) {
   async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (!url.pathname.startsWith('/api/connections/')) return false
+    // Uses secrets from .env.local and reaches the owner's network: this machine only.
+    if (!isLoopbackRequest(req)) {
+      sendError(res, 'forbidden', LOCAL_ONLY_MESSAGE)
+      return true
+    }
 
     const verdict = checkOrigin({
       method: req.method,

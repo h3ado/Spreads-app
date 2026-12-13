@@ -13,7 +13,9 @@
     "test": "vitest run",
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
-    "serve": "node server/index.mjs"
+    "serve": "node server/index.mjs",
+    "dev:lan": "vite --mode lan",
+    "serve:lan": "node server/index.mjs --lan"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",

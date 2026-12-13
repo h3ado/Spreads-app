@@ -349,3 +349,10 @@
 .cb-mention__item:hover {
   background: var(--sa-selected);
 }
+
+/* Network access (LAN mode) in the Share dialog */
+.cb-network { margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: var(--cb-subtle, rgba(127, 127, 127, 0.1)); }
+.cb-network p { margin: 4px 0; }
+.cb-network--on { border-left: 3px solid #2f9e44; }
+.cb-network code { font-size: 0.92em; }
+.cb-qr { display: block; margin: 8px 0 0; image-rendering: pixelated; }
