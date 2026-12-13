@@ -2,7 +2,8 @@
 /**
  * Draws the installable app's icons in code (no downloads, no image tools):
  * public/icons/icon.svg plus PNGs at 192 and 512 px and a 512 px maskable
- * one (full-bleed background, artwork inside the 80% safe zone).
+ * one (full-bleed background, artwork inside the 80% safe zone). The design
+ * is the app's letter mark: a white "S" on a blue rounded square.
  *
  * Usage: node scripts/pwa-icons.mjs
  */
@@ -14,37 +15,63 @@ import { deflateSync } from 'node:zlib'
 const OUT = fileURLToPath(new URL('../public/icons/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
 
-const BG = [0x1f, 0x6f, 0xeb]
-const SHEET = [0xff, 0xff, 0xff]
-const HEADER = [0xd6, 0xe4, 0xfb]
-const LINE = [0x9d, 0xb7, 0xe8]
-const ACCENT = [0x2d, 0xa4, 0x4e]
+const BG = [0x33, 0x70, 0xff]
+const INK = [0xff, 0xff, 0xff]
+
+/**
+ * The letter mark: a white "S" drawn as one round-capped stroke, the same curve as
+ * LOGO_S_PATH in src/app/bar-icons.tsx (cubic Bézier segments in a 100 × 100 box).
+ */
+const S_START = [66, 34]
+const S_SEGMENTS = [
+  [[62, 27], [54, 25], [48, 25]],
+  [[39, 25], [33, 30], [33, 37]],
+  [[33, 45], [41, 48], [50, 50]],
+  [[59, 52], [67, 55], [67, 63]],
+  [[67, 70], [60, 75], [51, 75]],
+  [[44, 75], [37, 72], [34, 66]],
+]
+const S_WIDTH = 12
+const S_POINTS = (() => {
+  const points = [S_START]
+  let from = S_START
+  for (const [c1, c2, to] of S_SEGMENTS) {
+    for (let i = 1; i <= 40; i++) {
+      const t = i / 40
+      const u = 1 - t
+      points.push([0, 1].map((k) => u * u * u * from[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * to[k]))
+    }
+    from = to
+  }
+  return points.map(([x, y]) => [x / 100, y / 100])
+})()
+
+function distanceToS(x, y) {
+  let best = Infinity
+  for (let i = 1; i < S_POINTS.length; i++) {
+    const [ax, ay] = S_POINTS[i - 1]
+    const [bx, by] = S_POINTS[i]
+    const dx = bx - ax
+    const dy = by - ay
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy))
+  }
+  return best
+}
 
 /** Colour of a pixel in unit coordinates (0..1), or null for transparent. */
 function paint(x, y, { maskable }) {
   const inset = maskable ? 0 : 0.04
-  const radius = maskable ? 0 : 0.2
+  const radius = maskable ? 0 : 0.22
   // Rounded-square background.
   const bx = Math.max(inset + radius - x, 0, x - (1 - inset - radius))
   const by = Math.max(inset + radius - y, 0, y - (1 - inset - radius))
   if (x < inset || x > 1 - inset || y < inset || y > 1 - inset || Math.hypot(bx, by) > radius) return null
-  // The sheet, smaller on the maskable icon so it stays in the safe zone.
-  const s0 = maskable ? 0.27 : 0.2
-  const s1 = 1 - s0
-  if (x < s0 || x > s1 || y < s0 || y > s1) return BG
-  const u = (x - s0) / (s1 - s0)
-  const v = (y - s0) / (s1 - s0)
-  const line = 0.018
-  const columns = [0.3, 0.65]
-  const rows = [0.22, 0.48, 0.74]
-  if (columns.some((c) => Math.abs(u - c) < line) || rows.some((r) => Math.abs(v - r) < line)) return LINE
-  if (v < 0.22) return HEADER
-  // A small bar chart in the last column.
-  if (u > 0.65 && v > 0.48) {
-    const bars = [[0.7, 0.8, 0.74], [0.82, 0.92, 0.58]]
-    if (bars.some(([a, b, top]) => u > a && u < b && v > top && v < 0.96)) return ACCENT
-  }
-  return SHEET
+  // The maskable icon keeps the letter a little smaller, well inside the 80% safe zone.
+  const scale = maskable ? 0.85 : 1
+  const u = (x - 0.5) / scale + 0.5
+  const v = (y - 0.5) / scale + 0.5
+  return distanceToS(u, v) <= S_WIDTH / 200 ? INK : BG
 }
 
 function crc32(bytes) {
@@ -98,12 +125,10 @@ function png(size, options) {
 }
 
 const hex = (c) => `#${c.map((n) => n.toString(16).padStart(2, '0')).join('')}`
+const path = `M${S_START.join(' ')}C${S_SEGMENTS.map((seg) => seg.map((p) => p.join(' ')).join(' ')).join(' ')}`
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect x="4" y="4" width="92" height="92" rx="20" fill="${hex(BG)}"/>
-  <rect x="20" y="20" width="60" height="60" fill="${hex(SHEET)}"/>
-  <rect x="20" y="20" width="60" height="13.2" fill="${hex(HEADER)}"/>
-  <g stroke="${hex(LINE)}" stroke-width="2.2"><path d="M38 20v60M59 20v60M20 33.2h60M20 48.8h60M20 64.4h60"/></g>
-  <g fill="${hex(ACCENT)}"><rect x="62" y="64.4" width="6" height="13"/><rect x="69.2" y="54.8" width="6" height="22.6"/></g>
+  <rect x="4" y="4" width="92" height="92" rx="22" fill="${hex(BG)}"/>
+  <path d="${path}" fill="none" stroke="${hex(INK)}" stroke-width="${S_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 `
 writeFileSync(join(OUT, 'icon.svg'), svg)

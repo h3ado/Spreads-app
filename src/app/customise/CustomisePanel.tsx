@@ -1,0 +1,162 @@
+/**
+ * Customise: the app's look and a few switches in one place (theme, layout, features).
+ * Opened from the file bar's gear, View → Appearance → Customise…, or the command palette.
+ * Everything here is a per-browser preference (src/app/ui-settings.ts) except gridlines,
+ * which belong to the active sheet and are saved with the workbook.
+ *
+ * A lazy chunk: App.tsx imports it the first time the panel opens.
+ */
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
+import { PrefIcon } from '../bar-icons'
+import { setColorSchemeSetting } from '../theme'
+import { type BarLabels, type ColorSchemeSetting, getUiSettings, resetUiSettings, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
+import { useEscapeToClose } from '../use-escape'
+import './customise.css'
+
+export interface CustomisePanelProps {
+  onClose: () => void
+  /** The active sheet's gridlines: null when no sheet is open. */
+  gridlines: { get(): boolean | null; set(show: boolean): void }
+}
+
+const THEMES: Array<{ id: ColorSchemeSetting; name: string; hint: string }> = [
+  { id: 'system', name: 'System', hint: 'Light or dark, as the operating system' },
+  { id: 'light', name: 'Light', hint: 'The standard light look' },
+  { id: 'dark', name: 'Dark', hint: 'The standard dark look' },
+  { id: 'blackout', name: 'Blackout', hint: 'True black, for OLED screens and dark rooms' },
+  { id: 'paper', name: 'Paper', hint: 'Warm paper and ink, like an e-reader' },
+]
+
+const LABELS: Array<{ id: BarLabels; name: string }> = [
+  { id: 'auto', name: 'Auto' },
+  { id: 'always', name: 'Always' },
+  { id: 'never', name: 'Icons only' },
+]
+
+function Toggle({ icon, label, hint, checked, onChange }: { icon: ReactNode; label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="cz-row">
+      <span className="cz-row__icon">{icon}</span>
+      <span className="cz-row__text">
+        <span className="cz-row__label">{label}</span>
+        {hint && <span className="cz-row__hint">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="cz-switch" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  )
+}
+
+export default function CustomisePanel({ onClose, gridlines }: CustomisePanelProps) {
+  const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
+  const suggestions = useSyncExternalStore(onSuggestionsSetting, suggestionsEnabled)
+  const [showGridlines, setShowGridlines] = useState<boolean | null>(() => gridlines.get())
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEscapeToClose(onClose)
+
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
+
+  const set = (patch: Partial<UiSettings>) => setUiSettings(patch)
+
+  return (
+    <div
+      ref={panelRef}
+      className="cz-panel"
+      role="dialog"
+      aria-label="Customise"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        // The panel has switches but no text fields, so Esc on any of them closes it.
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <div className="cz-head">
+        <h2 className="cz-title">Customise</h2>
+        <button type="button" className="cz-icon-button" aria-label="Close" title="Close (Esc)" onClick={onClose}><PrefIcon.Close /></button>
+      </div>
+
+      <section className="cz-section" aria-labelledby="cz-theme">
+        <h3 id="cz-theme" className="cz-section__title"><PrefIcon.Theme /> Theme</h3>
+        <div className="cz-swatches" role="radiogroup" aria-label="Theme">
+          {THEMES.map((theme) => (
+            <button
+              key={theme.id}
+              type="button"
+              role="radio"
+              aria-checked={settings.theme === theme.id}
+              className={`cz-swatch${settings.theme === theme.id ? ' cz-swatch--on' : ''}`}
+              title={theme.hint}
+              onClick={() => setColorSchemeSetting(theme.id)}
+            >
+              <span className={`cz-preview cz-preview--${theme.id}`} aria-hidden="true">
+                <span className="cz-preview__bar" />
+                <span className="cz-preview__grid" />
+                <span className="cz-preview__cell" />
+              </span>
+              <span className="cz-swatch__name">{theme.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="cz-section" aria-labelledby="cz-layout">
+        <h3 id="cz-layout" className="cz-section__title"><PrefIcon.Ribbon /> Layout</h3>
+        <Toggle icon={<PrefIcon.AutoHide />} label="Auto-hide file bar" hint="Shows when the pointer reaches the top edge" checked={settings.autoHideBar} onChange={(on) => set({ autoHideBar: on })} />
+        <div className="cz-row">
+          <span className="cz-row__icon"><PrefIcon.Labels /></span>
+          <span className="cz-row__text">
+            <span className="cz-row__label" id="cz-labels">File bar labels</span>
+            <span className="cz-row__hint">Auto hides the words in narrow windows</span>
+          </span>
+          <span className="cz-segments" role="radiogroup" aria-labelledby="cz-labels">
+            {LABELS.map((option) => (
+              <button key={option.id} type="button" role="radio" aria-checked={settings.barLabels === option.id} className={`cz-segment${settings.barLabels === option.id ? ' cz-segment--on' : ''}`} onClick={() => set({ barLabels: option.id })}>
+                {option.name}
+              </button>
+            ))}
+          </span>
+        </div>
+        <Toggle icon={<PrefIcon.FormulaBar />} label="Formula bar" checked={settings.formulaBar} onChange={(on) => set({ formulaBar: on })} />
+        <Toggle icon={<PrefIcon.SheetTabs />} label="Sheet tabs" checked={settings.sheetTabs} onChange={(on) => set({ sheetTabs: on })} />
+        <Toggle icon={<PrefIcon.StatusBar />} label="Status bar" hint="Sum, count and zoom under the grid" checked={settings.statusBar} onChange={(on) => set({ statusBar: on })} />
+        <Toggle icon={<PrefIcon.Ribbon />} label="Compact ribbon" hint="One row: tabs in a menu beside the buttons" checked={settings.compactRibbon} onChange={(on) => set({ compactRibbon: on })} />
+        {showGridlines !== null && (
+          <Toggle
+            icon={<PrefIcon.Gridlines />}
+            label="Gridlines on this sheet"
+            hint="Saved with the workbook"
+            checked={showGridlines}
+            onChange={(on) => {
+              gridlines.set(on)
+              setShowGridlines(gridlines.get())
+            }}
+          />
+        )}
+      </section>
+
+      <section className="cz-section" aria-labelledby="cz-features">
+        <h3 id="cz-features" className="cz-section__title"><PrefIcon.Suggestions /> Features</h3>
+        <Toggle icon={<PrefIcon.Suggestions />} label="Suggestions" hint="Quick-analysis button and Flash Fill preview" checked={suggestions} onChange={setSuggestionsEnabled} />
+        <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Start tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
+        <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
+      </section>
+
+      <div className="cz-foot">
+        <button
+          type="button"
+          className="cz-reset"
+          onClick={() => {
+            resetUiSettings()
+            setSuggestionsEnabled(true)
+          }}
+        >
+          <PrefIcon.Reset /> Reset to defaults
+        </button>
+      </div>
+    </div>
+  )
+}

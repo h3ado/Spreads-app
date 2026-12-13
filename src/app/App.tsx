@@ -1,6 +1,6 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { appLocale } from './locale'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
@@ -17,6 +17,11 @@ import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall, registerServiceWorkerWhenIdle } from './pwa'
 import { AppLogo, BarIcon } from './bar-icons'
+import { AutoHideBar } from './auto-hide'
+import { getUiSettings, onOpenCustomise, subscribeUiSettings } from './ui-settings'
+
+// The Customise panel is its own chunk, loaded the first time it opens.
+const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
 
 interface DocumentState {
   name: string
@@ -71,6 +76,12 @@ export function App() {
   const [parquetRequest, setParquetRequest] = useState<{ choices: ParquetChoices; tables: Array<{ id: string; name: string; rows: number }>; busy: boolean; error: string | null } | null>(null)
   const docRef = useRef(doc)
   docRef.current = doc
+  const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
+  const [customiseOpen, setCustomiseOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+  const [barVisible, setBarVisible] = useState(true)
+  const autoHideRef = useRef<AutoHideBar | null>(null)
+  if (!autoHideRef.current) autoHideRef.current = new AutoHideBar(setBarVisible)
 
   const report = useCallback((kind: 'info' | 'error', text: string) => setStatus({ kind, text }), [])
 
@@ -430,9 +441,64 @@ export function App() {
     return () => clearTimeout(timer)
   }, [status])
 
+  // The Customise panel opens from the file bar's gear, View → Appearance and the command palette.
+  useEffect(() => onOpenCustomise(() => setCustomiseOpen(true)), [])
+
+  // Animations off (Customise → Features): one attribute on <html> that app.css keys on.
+  useEffect(() => {
+    if (settings.reduceMotion) document.documentElement.dataset.reduceMotion = ''
+    else delete document.documentElement.dataset.reduceMotion
+  }, [settings.reduceMotion])
+
+  // Auto-hide file bar: pointer, keyboard focus and open menus decide when it shows (src/app/auto-hide.ts).
+  useEffect(() => {
+    const bar = autoHideRef.current!
+    bar.setEnabled(settings.autoHideBar)
+    if (!settings.autoHideBar) return
+    const inBar = (target: EventTarget | null) => target instanceof Node && !!headerRef.current?.contains(target)
+    const onMove = (event: PointerEvent) => bar.pointerAt(event.clientY, inBar(event.target))
+    const onLeave = () => bar.pointerLeftWindow()
+    const onDown = (event: PointerEvent) => {
+      if (!inBar(event.target) && !(event.target instanceof Element && event.target.closest('.app-bar-handle'))) bar.pressOutside()
+    }
+    // Only keyboard focus keeps the bar: a mouse click leaves focus on the button it pressed.
+    const onFocusIn = (event: FocusEvent) => {
+      let keyboard = false
+      try {
+        keyboard = inBar(event.target) && (event.target as Element).matches(':focus-visible')
+      } catch {
+        keyboard = inBar(event.target)
+      }
+      bar.setFocusWithin(keyboard)
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (!inBar(event.relatedTarget)) bar.setFocusWithin(false)
+    }
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerdown', onDown, true)
+    document.documentElement.addEventListener('mouseleave', onLeave)
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerdown', onDown, true)
+      document.documentElement.removeEventListener('mouseleave', onLeave)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [settings.autoHideBar])
+  useEffect(() => autoHideRef.current!.setPopupOpen(exportOpen), [exportOpen])
+  useEffect(() => () => autoHideRef.current?.dispose(), [])
+
+  const barHidden = settings.autoHideBar && !barVisible
+  const activeSheet = () => engineRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet() as { hasHiddenGridLines?(): boolean; setHiddenGridlines?(hidden: boolean): unknown } | undefined
+
   return (
-    <div className="app">
-      <header className="app-bar">
+    <div className={`app${settings.autoHideBar ? ' app--autohide' : ''}`}>
+      {settings.autoHideBar && barHidden && (
+        <button type="button" className="app-bar-handle" aria-label="Show the file bar" title="Show the file bar" onClick={() => autoHideRef.current!.tap()}>▾</button>
+      )}
+      <header ref={headerRef} className={`app-bar app-bar--labels-${settings.barLabels}${barHidden ? ' app-bar--hidden' : ''}`} data-hidden={barHidden ? 'true' : undefined}>
         <AppLogo />
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
           <span className="app-bar__name">{doc.name}</span>
@@ -472,7 +538,28 @@ export function App() {
         <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
           {status?.text}
         </div>
+        <button type="button" className="app-bar__settings" title="Customise: theme, layout and features" aria-label="Customise" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
+          <BarIcon.Settings />
+        </button>
       </header>
+      {customiseOpen && (
+        <Suspense fallback={null}>
+          <CustomisePanel
+            onClose={() => setCustomiseOpen(false)}
+            gridlines={{
+              get: () => {
+                try {
+                  const sheet = activeSheet()
+                  return sheet?.hasHiddenGridLines ? !sheet.hasHiddenGridLines() : null
+                } catch {
+                  return null
+                }
+              },
+              set: (show) => void activeSheet()?.setHiddenGridlines?.(!show),
+            }}
+          />
+        </Suspense>
+      )}
       <main ref={containerRef} className="app-grid" />
       {fileReport && <ReportPanel report={fileReport} onClose={() => setFileReport(null)} />}
       {parquetRequest && (
