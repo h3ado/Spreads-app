@@ -55,7 +55,7 @@ Custom functions must be registered in both `setup.ts` (UI thread) and `worker.t
 Full plan: ~/.claude/plans/how-can-we-recreate-jiggly-possum-of-6aa7bdd7-4753-44ff-9eca-d95e8abb305c.md
 - Wave 0 real-world checks (need the user): Excel files 30–35 (the .xlsm left Excel stuck at "Opening…"), live Claude after `ant auth login`, a market data provider, desktop dialogs by hand.
 - Wave 1 performance pass (lazy chunks, entry < 3 MB, editable < 1.5 s cold) — in progress.
-- Wave 2 AI agent mode (`src/ai/agent/`: planned multi-step tasks, per-step approval, self-checks, budgets, Undo task) — in progress.
+- Wave 2 AI task mode — merged 2026-12-12 in `src/ai/agent/` (runner, plan, verify, budget, undo, query-tools; prompts/task.ts): Task… / Run a task… → `propose_plan` checklist you can edit → each step a constrained sub-conversation making one proposal (one undo step) → code-side self-check (new errors, failing spreadsheet tests, FALSE check cells) forcing `propose_fix_step` → report; approve each step or the whole plan; Stop; Undo task (refuses if you edited in between); budgets 12 steps / 60 tool calls / 2M tokens. New tools create_query/add_query_steps/load_query (also in chat), 34 tools total. Stand-in scripts in `server/fake-tasks.mjs`; e2e `tests/e2e/flows/ai-task.spec.ts` passes. Not tried live yet.
 - Wave 3 structured references, linked data types, accessibility checker; Wave 4 diagnostics, backup to a chosen folder, independent security review; Wave 5 notebook view, plugin system, mobile layout.
 
 ## Phase 3 roadmap (approved 2026-12-11)
