@@ -1,8 +1,6 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { appLocale } from './locale'
-import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readSpills } from '../functions/spills'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
@@ -11,12 +9,13 @@ import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getCollab } from '../collab/current'
 import { CollabBar } from '../collab/ui/CollabUI'
 import { getPrintActions } from '../print/current'
-import { createSpreadsheet, type SpreadsheetEngine } from '../univer/setup'
-import { getWorkbookActions } from '../workbook'
+import { startFormulaWorker } from '../univer/formula-worker'
+import type { SpreadsheetEngine } from '../univer/setup'
+import { getWorkbookActions } from '../workbook/current'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
-import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall } from './pwa'
+import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall, registerServiceWorkerWhenIdle } from './pwa'
 
 interface DocumentState {
   name: string
@@ -31,6 +30,20 @@ type Status = { kind: 'info' | 'error'; text: string } | null
 
 const UNTITLED = 'Untitled'
 
+/**
+ * The grid (Univer and every feature) is a separate chunk. Its download starts as soon as this module runs,
+ * so it arrives while the app bar paints (docs/performance.md).
+ */
+const gridModule = import('../univer/setup')
+// The formula worker's bundle downloads and starts alongside it (src/univer/formula-worker.ts).
+startFormulaWorker()
+
+let resolveEngine: (engine: SpreadsheetEngine) => void = () => {}
+/** Resolves once the grid has started (file opens and saves asked for earlier wait for it). */
+const engineStarted = new Promise<SpreadsheetEngine>((resolve) => {
+  resolveEngine = resolve
+})
+
 function blankWorkbook(): Partial<IWorkbookData> {
   return {
     name: UNTITLED,
@@ -42,6 +55,8 @@ function blankWorkbook(): Partial<IWorkbookData> {
 export function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<SpreadsheetEngine | null>(null)
+  // A workbook to show once the grid has started (asked for before it was ready: a file the OS opened with the app, New).
+  const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, string | undefined] | null>(null)
   const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
   const [status, setStatus] = useState<Status>(null)
@@ -59,9 +74,13 @@ export function App() {
   const report = useCallback((kind: 'info' | 'error', text: string) => setStatus({ kind, text }), [])
 
   /** Replaces the open workbook with new data. */
-  const loadWorkbook = useCallback((data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>, unitId?: string) => {
-    const api = engineRef.current?.univerAPI
-    if (!api) return
+  const loadWorkbook = useCallback(function loadWorkbook(data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>, unitId?: string): void {
+    const engine = engineRef.current
+    if (!engine) {
+      pendingLoadRef.current = [data, next, unitId]
+      return
+    }
+    const api = engine.univerAPI
     dirtyListenerRef.current?.dispose()
     const current = api.getActiveWorkbook()
     if (current) api.disposeUnit(current.getId())
@@ -70,7 +89,7 @@ export function App() {
     const workbookId = workbook.getId()
     dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
       // Mutations are the actual data changes; local-only ones are formula results, not user edits.
-      if (type !== CommandType.MUTATION || options?.onlyLocal) return
+      if (type !== engine.CommandType.MUTATION || options?.onlyLocal) return
       // Any change to this workbook counts: cells, formatting, drawings, charts, validation rules.
       if ((params as { unitId?: string } | undefined)?.unitId !== workbookId) return
       // A shared workbook is saved by the collaboration server as it changes.
@@ -82,17 +101,34 @@ export function App() {
     emitDocumentEvent({ type: 'loaded', name: next.name, shared: !!next.shared })
   }, [])
 
-  // Boot the grid once.
+  // Boot the grid once, as soon as its chunk has arrived.
   useEffect(() => {
-    if (!containerRef.current) return
-    const engine = createSpreadsheet(containerRef.current)
-    engineRef.current = engine
-    // Handle for automated tests and console debugging in development builds only.
-    if (import.meta.env.DEV) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
-    loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+    const container = containerRef.current
+    if (!container) return
+    let engine: SpreadsheetEngine | null = null
+    let stopped = false
+    void gridModule.then(({ createSpreadsheet }) => {
+      if (stopped) return
+      engine = createSpreadsheet(container)
+      engineRef.current = engine
+      // Handle for automated tests and console debugging in development builds only, and for the start-up
+      // timing test against the production build when the page is opened with ?perf (tests/e2e/perf.spec.ts).
+      if (import.meta.env.DEV || new URLSearchParams(location.search).has('perf')) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
+      const pending = pendingLoadRef.current
+      pendingLoadRef.current = null
+      if (pending) loadWorkbook(...pending)
+      else loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+      resolveEngine(engine)
+      // Offline support starts after the grid, when the page is idle.
+      registerServiceWorkerWhenIdle()
+    }, (error: unknown) => {
+      console.error('The grid could not be loaded', error)
+      setStatus({ kind: 'error', text: 'The spreadsheet could not be loaded. Reload the page to try again.' })
+    })
     return () => {
+      stopped = true
       dirtyListenerRef.current?.dispose()
-      engine.dispose()
+      engine?.dispose()
       engineRef.current = null
     }
   }, [loadWorkbook])
@@ -103,6 +139,7 @@ export function App() {
 
   /** Snapshot of the open workbook in the requested file format. */
   const snapshot = useCallback(async (format: ExportFormat, report?: FileReport, scope: 'active' | 'all' = 'all'): Promise<Uint8Array> => {
+    await engineStarted
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
     await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
@@ -113,7 +150,7 @@ export function App() {
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
       // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
-      spills: format === 'xlsx' || format === 'xlsm' ? readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
+      spills: format === 'xlsx' || format === 'xlsm' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
     })
   }, [])
@@ -138,6 +175,8 @@ export function App() {
 
   /** Decodes an opened file (with a password for encrypted workbooks) and shows it. */
   const openDecoded = useCallback(async (file: OpenedFile, password?: string) => {
+    // A file the OS hands over at launch can arrive before the grid has started.
+    await engineStarted
     const fileReport = new FileReport()
     // Data files with more rows than a sheet should hold open as a data sheet (src/bigsheet): rows stay in the database.
     if (/\.(csv|tsv|tab|txt|parquet|pq)$/i.test(file.name)) {

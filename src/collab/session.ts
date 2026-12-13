@@ -8,8 +8,8 @@ import type { FUniver, Injector, IWorkbookData, Univer } from '@univerjs/presets
 import { CanceledError, CommandType, ICommandService, UserManagerService } from '@univerjs/presets'
 import { appActions, onDocumentEvent } from '../app/documents'
 import { collabApi, type ConnectedInfo, type DocSummary, shareUrl, type ShareLinkInfo } from './api'
-import { type ClientStatus, CollabClient, type LogEntry, type MentionNotification, type Peer, type PublicUser, type Role } from './client'
-import { UniverReplica } from './replica'
+import type { ClientStatus, CollabClient, LogEntry, MentionNotification, Peer, PublicUser, Role } from './client'
+import type { UniverReplica } from './replica'
 
 export type Dialog = 'signin' | 'share' | 'open' | null
 
@@ -236,7 +236,8 @@ export class CollabController {
     if (!actions) return
     if (!options.skipConfirm && !actions.confirmDiscard()) return
     this.leave()
-    const meta = await collabApi.doc(docId)
+    // The sync client and the transforms are their own chunk, loaded when a shared workbook opens.
+    const [meta, { UniverReplica }, { CollabClient }] = await Promise.all([collabApi.doc(docId), import('./replica'), import('./client')])
     const unitId = `shared-${docId}`
     this.replica = new UniverReplica(this.injector, unitId, {
       load: (data, id) => {

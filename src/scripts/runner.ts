@@ -10,7 +10,7 @@
  */
 import type { FUniver, Injector } from '@univerjs/presets'
 import { IUndoRedoService } from '@univerjs/presets'
-import { ScriptHost } from './api'
+import type { ScriptHost } from './api'
 import type { MainToWorker, ScriptError, WorkerToMain } from './protocol'
 
 export interface WorkerLike {
@@ -71,7 +71,8 @@ export class ScriptRunner {
       // Another feature is grouping changes right now: this run's changes are then separate steps.
       group = null
     }
-    const host = new ScriptHost(this.api, options.unitId)
+    // The workbook API (and the AI tools it shares code with) is its own chunk, loaded by the first run.
+    const hostReady: Promise<ScriptHost> = import('./api').then(({ ScriptHost }) => new ScriptHost(this.api, options.unitId))
     const worker = this.createWorker({ allowNetwork: options.allowNetwork === true })
     let finished = false
     let resolveDone!: (outcome: RunOutcome) => void
@@ -79,7 +80,10 @@ export class ScriptRunner {
       resolveDone = resolve
     })
     // Calls are carried out one at a time, in the order the script made them.
-    let queue: Promise<void> = Promise.resolve()
+    let queue: Promise<void> = hostReady.then(
+      () => undefined,
+      (error: unknown) => finish({ ok: false, error: { message: `The script API could not be loaded: ${error instanceof Error ? error.message : String(error)}` } }, true),
+    )
 
     type Outcome = { ok: true; result?: string } | { ok: false; error: ScriptError; stopped?: boolean; timedOut?: boolean }
     const finish = (outcome: Outcome, terminate: boolean) => {
@@ -104,13 +108,13 @@ export class ScriptRunner {
       const message = event.data
       switch (message.type) {
         case 'bind':
-          queue = queue.then(() => host.bind(message.token, message.spec))
+          queue = queue.then(async () => (await hostReady).bind(message.token, message.spec))
           break
         case 'call':
           queue = queue.then(async () => {
             if (finished) return
             try {
-              const value = await host.call(message.op, message.target, message.args)
+              const value = await (await hostReady).call(message.op, message.target, message.args)
               if (!finished) worker.postMessage({ type: 'result', id: message.id, ok: true, value: value === undefined ? null : value })
             } catch (error) {
               if (!finished) worker.postMessage({ type: 'result', id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) })

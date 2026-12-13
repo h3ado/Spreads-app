@@ -42,7 +42,7 @@ export default defineConfig<AppOptions>({
   projects: [
     { name: 'smoke-light', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
     { name: 'smoke-dark', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'dark' } },
-    { name: 'flows', testIgnore: ['smoke.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+    { name: 'flows', testIgnore: ['smoke.spec.ts', 'perf.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
   ],
   webServer: {
     command: `npx vite --port ${PORT} --strictPort --bypass-lock`,

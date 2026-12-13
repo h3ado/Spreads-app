@@ -20,7 +20,7 @@ import { UniverSheetsTablePreset } from '@univerjs/preset-sheets-table'
 import tableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
 import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment'
 import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
-import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+import { CommandType, createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { installAi } from '../ai'
 import { installAnalysis } from '../analysis'
 import { installAudit } from '../audit'
@@ -46,6 +46,8 @@ import { installScripts } from '../scripts'
 import { installSuggestions } from '../suggest'
 import { installDataTools } from '../tools'
 import { installWhatIf } from '../whatif'
+import { skipUniverMountDelay } from './fast-mount'
+import { takeFormulaWorker } from './formula-worker'
 import { installWorkbook } from '../workbook'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
@@ -68,8 +70,10 @@ export type SpreadsheetEngine = ReturnType<typeof createSpreadsheet>
  * collaboration are built in this repo rather than taken from Univer Pro.
  */
 export function createSpreadsheet(container: HTMLElement) {
+  // Univer waits 300 ms before it puts the grid on screen; that wait is skipped (./fast-mount.ts).
+  const restoreTimers = skipUniverMountDelay()
   // Formulas calculate off the main thread so large recalculations never freeze the grid.
-  const formulaWorker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  const formulaWorker = takeFormulaWorker()
 
   const { univer, univerAPI } = createUniver({
     locale: LocaleType.EN_US,
@@ -114,7 +118,10 @@ export function createSpreadsheet(container: HTMLElement) {
   return {
     univer,
     univerAPI,
+    /** Univer's command kinds, for the app shell (which does not load Univer's code itself). */
+    CommandType,
     dispose() {
+      restoreTimers()
       for (const dispose of disposers.reverse()) dispose()
       univerAPI.dispose()
       formulaWorker.terminate()

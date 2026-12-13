@@ -9,9 +9,4 @@ applyDocumentScheme()
 
 createRoot(document.getElementById('root')!).render(<App />)
 
-// The installable app's service worker (production builds served over http(s); see vite.config.ts).
-if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((error: unknown) => console.warn('Offline support is unavailable:', error))
-  })
-}
+// The service worker is registered by the app shell once the grid is up (src/app/pwa.ts).
