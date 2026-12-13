@@ -87,7 +87,7 @@ export function FilterEditor({ column, filter, onChange, loadDistinct }: Props) 
             : !distinct.complete ? <p className="sd-note">This column has too many different values for a list. Use Text{column.kind === 'number' ? ' or Range' : ''} instead.</p>
               : (
                 <>
-                  {distinct.values.length > 12 && <input className="sd-input" placeholder="Find a value" value={find} onChange={(event) => setFind(event.target.value)} />}
+                  {distinct.values.length > 12 && <input className="sd-input" aria-label="Find a value" placeholder="Find a value" value={find} onChange={(event) => setFind(event.target.value)} />}
                   <div className="sd-filter__actions">
                     <button type="button" className="sd-link" onClick={() => onChange(null)}>Select all</button>
                     <button type="button" className="sd-link" onClick={() => onChange({ column: column.name, op: 'in', values: [] })}>Clear</button>
@@ -111,6 +111,7 @@ export function FilterEditor({ column, filter, onChange, loadDistinct }: Props) 
         <div className="sd-filter__row">
           <select
             className="sd-input"
+            aria-label="Text test"
             value={filter?.op === 'text' ? filter.match : 'contains'}
             onChange={(event) => onChange({ column: column.name, op: 'text', match: event.target.value as TextOp, text: filter?.op === 'text' ? filter.text : '' })}
           >
@@ -118,6 +119,7 @@ export function FilterEditor({ column, filter, onChange, loadDistinct }: Props) 
           </select>
           <input
             className="sd-input"
+            aria-label="Text to match"
             placeholder="text"
             value={filter?.op === 'text' ? filter.text : ''}
             onChange={(event) => onChange(event.target.value === '' ? null : { column: column.name, op: 'text', match: filter?.op === 'text' ? filter.match : 'contains', text: event.target.value })}
@@ -132,6 +134,7 @@ export function FilterEditor({ column, filter, onChange, loadDistinct }: Props) 
               key={bound}
               className="sd-input"
               type="number"
+              aria-label={bound === 'min' ? 'At least' : 'At most'}
               placeholder={bound === 'min' ? 'at least' : 'at most'}
               value={filter?.op === 'range' && typeof filter[bound] === 'number' ? String(filter[bound]) : ''}
               onChange={(event) => {

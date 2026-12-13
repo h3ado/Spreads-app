@@ -41,8 +41,9 @@ function Field({ value, onCommit, type = 'text', placeholder, step }: { value: s
   )
 }
 
+// The row's controls are read inside a group named by the label.
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="so-row">
+  <div className="so-row" role="group" aria-label={label}>
     <label>{label}</label>
     {children}
   </div>

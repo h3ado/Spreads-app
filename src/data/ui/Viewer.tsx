@@ -280,7 +280,7 @@ function Viewer({ controller, source }: { controller: DataController; source: Vi
             {working ? 'Working…' : `${formatCount(rowCount)} row${rowCount === 1 ? '' : 's'}${filtered ? ` of ${formatCount(source.totalRows)}` : ''}, ${columns.length} column${columns.length === 1 ? '' : 's'}`}
           </span>
         </div>
-        <input className="sd-input sd-viewer__search" type="search" placeholder="Search all columns" value={searchText} onChange={(event) => setSearchText(event.target.value)} />
+        <input className="sd-input sd-viewer__search" type="search" aria-label="Search all columns" placeholder="Search all columns" value={searchText} onChange={(event) => setSearchText(event.target.value)} />
         <button type="button" className="sd-button" aria-pressed={sqlOpen} onClick={() => setSqlOpen((open) => !open)}>SQL</button>
         <button type="button" className="sd-button" onClick={() => void exportCsv()} disabled={!session || !!busy}>Export CSV</button>
         <button type="button" className="sd-button" onClick={() => void copyToSheet()} disabled={!session || !!busy}>Copy to sheet</button>

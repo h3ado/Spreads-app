@@ -252,9 +252,9 @@ function ConnectionEditor({ controller, initial, isNew }: { controller: Connecti
             : <label className="conn-field"><span>URL</span><input type="url" placeholder="https://api.example.com/items" value={s.url ?? ''} onChange={(e) => setSettings({ url: e.target.value })} /></label>}
           <div className="conn-field conn-field--inline">
             <span>Method</span>
-            <select value={s.method ?? 'GET'} onChange={(e) => setSettings({ method: e.target.value as 'GET' | 'POST' })}><option>GET</option><option>POST</option></select>
+            <select aria-label="Method" value={s.method ?? 'GET'} onChange={(e) => setSettings({ method: e.target.value as 'GET' | 'POST' })}><option>GET</option><option>POST</option></select>
             <span>Answer</span>
-            <select value={s.format ?? 'json'} onChange={(e) => setSettings({ format: e.target.value as 'csv' | 'json' })}><option value="json">JSON</option><option value="csv">CSV</option></select>
+            <select aria-label="Answer" value={s.format ?? 'json'} onChange={(e) => setSettings({ format: e.target.value as 'csv' | 'json' })}><option value="json">JSON</option><option value="csv">CSV</option></select>
           </div>
           {s.method === 'POST' && <label className="conn-field"><span>Body (JSON)</span><textarea rows={3} value={s.body ?? ''} onChange={(e) => setSettings({ body: e.target.value })} /></label>}
         </>
@@ -277,9 +277,9 @@ function ConnectionEditor({ controller, initial, isNew }: { controller: Connecti
       {showsCsv && (
         <div className="conn-field conn-field--inline">
           <span>Delimiter</span>
-          <select value={s.csv?.delimiter ?? ''} onChange={(e) => setCsv({ delimiter: e.target.value || undefined })}>{DELIMITERS.map((d) => <option key={d.label} value={d.value}>{d.label}</option>)}</select>
+          <select aria-label="Delimiter" value={s.csv?.delimiter ?? ''} onChange={(e) => setCsv({ delimiter: e.target.value || undefined })}>{DELIMITERS.map((d) => <option key={d.label} value={d.value}>{d.label}</option>)}</select>
           <span>Encoding</span>
-          <select value={s.csv?.encoding ?? 'utf-8'} onChange={(e) => setCsv({ encoding: e.target.value })}>{ENCODINGS.map((name) => <option key={name}>{name}</option>)}</select>
+          <select aria-label="Encoding" value={s.csv?.encoding ?? 'utf-8'} onChange={(e) => setCsv({ encoding: e.target.value })}>{ENCODINGS.map((name) => <option key={name}>{name}</option>)}</select>
           <label><input type="checkbox" checked={s.csv?.header !== false} onChange={(e) => setCsv({ header: e.target.checked })} /> Header row</label>
         </div>
       )}
@@ -305,7 +305,7 @@ function ConnectionEditor({ controller, initial, isNew }: { controller: Connecti
       <fieldset className="conn-group">
         <legend>Refresh</legend>
         <div className="conn-field conn-field--inline">
-          <select value={draft.refresh.mode} onChange={(e) => set({ refresh: e.target.value === 'interval' ? { mode: 'interval', minutes: draft.refresh.minutes ?? 60 } : { mode: e.target.value as 'manual' | 'open' } })}>
+          <select aria-label="Refresh" value={draft.refresh.mode} onChange={(e) => set({ refresh: e.target.value === 'interval' ? { mode: 'interval', minutes: draft.refresh.minutes ?? 60 } : { mode: e.target.value as 'manual' | 'open' } })}>
             <option value="manual">Only when I refresh</option>
             <option value="open">When the workbook opens</option>
             <option value="interval">Every N minutes while open</option>

@@ -67,7 +67,7 @@ export function RelationshipsHost({ controller }: { controller: DataController }
   }
   return (
     <div className="sd-model-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && model.closeDialog()}>
-      <div className="sd-model" role="dialog" aria-label="Data model" onKeyDown={onKeyDown}>
+      <div className="sd-model" role="dialog" aria-modal="true" aria-label="Data model" onKeyDown={onKeyDown}>
         <div className="sd-model__head">
           <strong>Data model</strong>
           <div className="sd-model__tabs" role="tablist">

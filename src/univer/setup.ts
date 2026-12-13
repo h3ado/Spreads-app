@@ -21,6 +21,7 @@ import tableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
 import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment'
 import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
 import { CommandType, createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+import { installAccessibility } from '../a11y'
 import { installAi } from '../ai'
 import { installAnalysis } from '../analysis'
 import { installAudit } from '../audit'
@@ -113,7 +114,7 @@ export function createSpreadsheet(container: HTMLElement) {
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installFileFormats, installSuggestions].map((install) => install({ univer, univerAPI }))
+  const disposers = [installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installFileFormats, installSuggestions, installAccessibility].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

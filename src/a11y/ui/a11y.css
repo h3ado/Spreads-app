@@ -1,0 +1,119 @@
+/* Accessibility: the status-bar button and the checker panel (which also uses the Spreadsheet Tests panel's ck-* look). */
+
+.a11y-status {
+  align-self: center;
+  margin: 0 8px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-muted);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.a11y-status:hover {
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}
+
+.a11y-status--investigate {
+  color: var(--sa-warn);
+}
+
+.a11y-panel .a11y-title {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+}
+
+.a11y-panel h3,
+.a11y-panel h4 {
+  margin: 0;
+  font: inherit;
+}
+
+.a11y-panel .a11y-group__toggle {
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+}
+
+.a11y-panel .a11y-rule .a11y-group__toggle {
+  padding-left: 24px;
+  font-weight: 500;
+}
+
+.a11y-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a11y-issue {
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.a11y-panel .a11y-issue__main {
+  width: 100%;
+  padding: 5px 14px 5px 34px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.a11y-issue--open .a11y-issue__main {
+  background: var(--sa-selected);
+}
+
+.a11y-issue__detail {
+  padding: 4px 14px 10px 34px;
+  font-size: 12px;
+}
+
+.a11y-issue__detail p {
+  margin: 4px 0;
+}
+
+.a11y-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.a11y-fix textarea {
+  resize: vertical;
+}
+
+.a11y-fix__buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.a11y-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--sa-border);
+  vertical-align: -1px;
+}
+
+.a11y-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--sa-muted);
+}
+
+.a11y-foot {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}

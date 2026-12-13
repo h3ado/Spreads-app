@@ -248,7 +248,7 @@ export function CompareDialog({ controller }: { controller: CompareController })
   }
   return (
     <div className="cmp-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && controller.close()}>
-      <div className="cmp-dialog" role="dialog" aria-label="Compare Workbooks">
+      <div className="cmp-dialog" role="dialog" aria-modal="true" aria-label="Compare Workbooks">
         <div className="cmp-head">
           <span>Compare Workbooks</span>
           <button type="button" onClick={() => controller.close()} aria-label="Close">×</button>

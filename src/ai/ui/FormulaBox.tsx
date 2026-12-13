@@ -75,6 +75,7 @@ export function FormulaBox({ onClose }: { onClose: () => void }) {
       <div className="ai-fx__row">
         <input
           ref={inputRef}
+          aria-label="Describe the formula"
           value={text}
           disabled={!configured || !target}
           placeholder="e.g. sum sales for West in Q2"

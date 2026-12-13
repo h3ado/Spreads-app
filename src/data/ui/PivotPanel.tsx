@@ -326,6 +326,7 @@ function DeferredInput({ value, onCommit, placeholder, type = 'text' }: { value:
       className="sd-input"
       type={type}
       value={text}
+      aria-label={placeholder}
       placeholder={placeholder}
       onChange={(event) => setText(event.target.value)}
       onBlur={() => text !== value && onCommit(text)}

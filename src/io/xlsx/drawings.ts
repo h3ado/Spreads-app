@@ -61,10 +61,51 @@ export interface UniverDrawing {
   componentKey?: string
   data?: unknown
   allowTransform?: boolean
+  /** Alternative text (`descr` on `xdr:cNvPr`). */
+  description?: string
+  /** Office's "Mark as decorative": no alternative text needed. */
+  decorative?: boolean
   [key: string]: unknown
 }
 
 export type DrawingResource = Record<string, { data: Record<string, UniverDrawing>; order: string[] }>
+
+// ------------------------------------------------------------------ alternative text
+
+/** Office's "Mark as decorative" extension inside `xdr:cNvPr`. */
+const DECORATIVE_URI = '{C183D7F6-B498-43B3-948B-1728B52AA6E4}'
+const NS_DECORATIVE = 'http://schemas.microsoft.com/office/drawing/2017/decorative'
+
+/**
+ * An object's alternative text from its `xdr:cNvPr`: `descr` (Excel's Alt Text box)
+ * becomes the drawing's `description`, and Office's decorative mark `decorative`.
+ * The legacy `title` attribute is used when there is no `descr`.
+ */
+export function altTextIn(object: Element | null | undefined): Pick<UniverDrawing, 'description' | 'decorative'> {
+  const cNvPr = descendants(object, 'cNvPr')[0]
+  if (!cNvPr) return {}
+  const out: Pick<UniverDrawing, 'description' | 'decorative'> = {}
+  const description = attr(cNvPr, 'descr') || attr(cNvPr, 'title')
+  if (description) out.description = description
+  if (descendants(cNvPr, 'decorative').some((el) => attr(el, 'val') !== '0')) out.decorative = true
+  return out
+}
+
+/** `descr` for an exported object's `xdr:cNvPr` (omitted when there is no alt text). */
+export function altTextAttrs(drawing: UniverDrawing | null | undefined): { descr?: string } {
+  const description = typeof drawing?.description === 'string' ? drawing.description.trim() : ''
+  return description ? { descr: description } : {}
+}
+
+/** The decorative mark as a `xdr:cNvPr` child, or '' when the object is not decorative. */
+export function decorativeXml(drawing: UniverDrawing | null | undefined): string {
+  return drawing?.decorative === true ? `<a:extLst><a:ext uri="${DECORATIVE_URI}"><adec:decorative xmlns:adec="${NS_DECORATIVE}" val="1"/></a:ext></a:extLst>` : ''
+}
+
+/** A complete `xdr:cNvPr` with the drawing's alt text. */
+export function cNvPrXml(id: number, name: string, drawing: UniverDrawing | null | undefined, attrs: Record<string, string | number | undefined> = {}): string {
+  return xml('xdr:cNvPr', { id, name, ...attrs, ...altTextAttrs(drawing) }, decorativeXml(drawing))
+}
 
 /** Column and row sizes in pixels as the app draws them, for turning markers into positions. */
 export class SheetGeometry {
@@ -256,8 +297,11 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
       const object = objects[0]?.localName === 'AlternateContent' ? children(child(objects[0], 'Choice') ?? child(objects[0], 'Fallback'))[0] : objects[0]
       if (!object) continue
       const name = attr(descendants(object, 'cNvPr')[0], 'name') ?? object.localName
+      const alt = altTextIn(object)
+      const withAlt = (drawing: UniverDrawing): UniverDrawing => ({ ...alt, ...drawing })
       const camera = object.localName === 'pic' && descendants(object, 'cameraTool').length > 0
       if (shapeImporter && (camera || object.localName === 'sp' || object.localName === 'cxnSp' || object.localName === 'grpSp')) {
+        // Shapes read their own alt text (a group's members each have theirs).
         for (const drawing of await shapeImporter({ ctx, sheet, drawingPath: rel.target, anchor, object, geometry, name })) add(drawing)
       } else if (object.localName === 'pic') {
         const placement = placementOf(anchor, geometry, path(object, 'spPr', 'xfrm'))
@@ -280,7 +324,8 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
           imageSourceType: 'URL',
           source: `data:${MIME[ext] ?? 'image/png'};base64,${base64(bytes)}`,
           title: name,
-          description: attr(descendants(object, 'cNvPr')[0], 'descr') ?? '',
+          description: '',
+          ...alt,
           ...drawingPosition(placement),
         })
       } else if (object.localName === 'graphicFrame') {
@@ -290,10 +335,10 @@ export async function importDrawings(ctx: ImportContext): Promise<void> {
         if (!placement) continue
         if (/slicer|timeslicer/.test(uri) && slicerImporter) {
           const slicer = await slicerImporter({ ctx, sheet, drawingPath: rel.target, frame: object, placement, name })
-          if (slicer) add(slicer)
+          if (slicer) add(withAlt(slicer))
         } else if (/chart/.test(uri) && chartImporter) {
           const chart = await chartImporter({ ctx, sheet, drawingPath: rel.target, frame: object, placement, name })
-          if (chart) add(chart)
+          if (chart) add(withAlt(chart))
         } else if (/chart/.test(uri)) {
           ctx.report.dropped('Charts', `Chart "${name}" on ${sheet.name} was left out`)
         } else if (/diagram/.test(uri)) {
@@ -392,7 +437,7 @@ function imageAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: UniverDraw
       await ctx.pkg.addDefault(ext, m[1])
       const id = await ctx.pkg.addRel(drawingPath, REL.image, mediaPath)
       return xml('xdr:pic', {},
-        xml('xdr:nvPicPr', {}, xml('xdr:cNvPr', { id: shapeId, name, descr: typeof drawing.description === 'string' && drawing.description ? drawing.description : undefined }), xml('xdr:cNvPicPr', {}, xml('a:picLocks', { noChangeAspect: 1 }))),
+        xml('xdr:nvPicPr', {}, cNvPrXml(shapeId, name, drawing), xml('xdr:cNvPicPr', {}, xml('a:picLocks', { noChangeAspect: 1 }))),
         xml('xdr:blipFill', {}, xml('a:blip', { 'r:embed': id }), xml('a:stretch', {}, xml('a:fillRect'))),
         xml('xdr:spPr', {}, xml('a:xfrm', {}, xml('a:off', { x: 0, y: 0 }), xml('a:ext', { cx: Math.round(placement.width * EMU_PER_PX), cy: Math.round(placement.height * EMU_PER_PX) })), xml('a:prstGeom', { prst: 'rect' }, xml('a:avLst'))))
     },

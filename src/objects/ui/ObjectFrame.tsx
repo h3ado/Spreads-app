@@ -275,6 +275,7 @@ function ControlView({ spec, objectRef, w, h }: { spec: ControlSpec; objectRef: 
           <button type="button" aria-label="Decrease" onClick={() => controller.step(id, -1)}>{horizontal ? '◀' : '▲'}</button>
           <input
             type="range"
+            aria-label={spec.name}
             min={min}
             max={max}
             step={spec.step ?? 1}
