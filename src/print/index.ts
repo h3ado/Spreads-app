@@ -229,7 +229,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
             }),
           }),
           ...button('print.open-preview', 'Print…', 1, { icon: 'print-icon', tooltip: 'Print Preview (Ctrl+P)' }),
-          ...button('print.export-pdf', 'Export PDF…', 2, { icon: 'print-icon', tooltip: 'Save as a PDF file' }),
+          ...button('print.export-pdf', 'Export PDF…', 2, { icon: 'print-pdf-icon', tooltip: 'Save as a PDF file' }),
         },
       },
     },

@@ -2,15 +2,78 @@
  * Applies the app's colour scheme (src/app/theme.ts) to everything that draws:
  * the page's CSS variables, Univer's own UI and grid chrome (its dark mode
  * keeps cell fill colours as authored), and the charts.
+ *
+ * Blackout and Paper also swap Univer's theme palette (ThemeService): Univer
+ * writes the palette into CSS variables for its UI, and the grid canvas resolves
+ * its colour tokens (gray.0 cell background, gray.50 headers, gray.200/900 for
+ * gridlines, primary.* for the selection) through the same palette, so the
+ * variants reach the grid too. In dark mode the canvas inverts those tokens,
+ * which is why Blackout darkens the dark end of the scale while Paper tints the
+ * light end. Cells with their own fill keep it.
  */
 import type { FUniver, IDisposable } from '@univerjs/presets'
-import { applyDocumentScheme, onColorSchemeChange } from '../app/theme'
+import { applyDocumentScheme, onColorSchemeChange, themeVariant, type ThemeVariant } from '../app/theme'
 import { getController as getChartController } from '../charts/current'
 
-export function installColorScheme(api: FUniver): IDisposable {
+type Palette = Record<string, unknown>
+
+/** The part of Univer's ThemeService this needs. */
+export interface ThemeServiceLike {
+  getCurrentTheme(): Palette
+  setTheme(theme: Palette): void
+}
+
+const BLACKOUT_GRAYS = { 600: '#2a2a2a', 700: '#1c1c1c', 800: '#0a0a0a', 900: '#000000', 1000: '#000000' }
+
+const PAPER_GRAYS = {
+  0: '#F4F1EA',
+  50: '#EFEBE3',
+  100: '#E7E2D8',
+  200: '#DCD6CA',
+  300: '#A9A397',
+  400: '#7D786E',
+  500: '#55524B',
+  600: '#3A3833',
+  700: '#2B2A26',
+  800: '#22211E',
+  900: '#1B1B1B',
+  1000: '#000000',
+}
+
+const PAPER_PRIMARY = {
+  50: '#ECEBE7',
+  100: '#E2E0DB',
+  200: '#D0CDC6',
+  300: '#B5B1A9',
+  400: '#7A776F',
+  500: '#55524C',
+  600: '#3A3833',
+  700: '#2B2A26',
+  800: '#22211E',
+  900: '#1B1B1B',
+}
+
+/** Univer's palette for a variant, built on the palette Univer started with. */
+export function variantPalette(base: Palette, variant: ThemeVariant | null): Palette {
+  if (variant === 'blackout') return { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS } }
+  if (variant === 'paper') {
+    // Greyscale accents: the selection, buttons and links turn ink-grey.
+    return { ...base, gray: { ...(base.gray as object), ...PAPER_GRAYS }, primary: { ...(base.primary as object), ...PAPER_PRIMARY }, indigo: { ...(base.indigo as object), ...PAPER_PRIMARY } }
+  }
+  return base
+}
+
+export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDisposable {
+  const base = themes?.getCurrentTheme()
+  let appliedVariant: ThemeVariant | null = null
   const apply = () => {
     const scheme = applyDocumentScheme()
+    const variant = themeVariant()
     try {
+      if (themes && base && variant !== appliedVariant) {
+        themes.setTheme(variantPalette(base, variant))
+        appliedVariant = variant
+      }
       if (api.isDarkMode() !== (scheme === 'dark')) api.toggleDarkMode(scheme === 'dark')
     } catch {
       // A grid being torn down: nothing to switch.
@@ -26,5 +89,15 @@ export function installColorScheme(api: FUniver): IDisposable {
     })
   }
   apply()
-  return { dispose: onColorSchemeChange(apply) }
+  const off = onColorSchemeChange(apply)
+  return {
+    dispose: () => {
+      off()
+      try {
+        if (themes && base && appliedVariant) themes.setTheme(base)
+      } catch {
+        // Already disposed.
+      }
+    },
+  }
 }

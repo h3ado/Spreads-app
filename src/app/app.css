@@ -40,6 +40,56 @@
   --sa-focus: #8ab4ff;
 }
 
+/* Blackout: true black for OLED screens. A dark scheme (data-theme='dark' as well), so everything dark mode does applies. */
+:root[data-theme='dark'][data-variant='blackout'] {
+  --sa-bg: #000;
+  --sa-surface: #0a0a0a;
+  --sa-text: #e8e8e8;
+  --sa-muted: #9a9a9a;
+  --sa-border: #222;
+  --sa-hover: #1a1a1a;
+  --sa-selected: #10213f;
+  --sa-accent: #5b8cff;
+  --sa-input-bg: #111;
+  --sa-shadow: rgb(0 0 0 / 70%);
+  --sa-overlay: rgb(0 0 0 / 60%);
+  --sa-dot: #9a9a9a;
+}
+
+/* Paper: an e-ink screen. Warm paper, near-black ink, greyscale accents, no shadows. A light scheme. */
+:root[data-theme='light'][data-variant='paper'] {
+  --sa-bg: #f4f1ea;
+  --sa-surface: #ece8df;
+  --sa-text: #1b1b1b;
+  --sa-muted: #5c5a55;
+  --sa-border: #d6d1c6;
+  --sa-hover: #e2ddd2;
+  --sa-selected: #dcd8cf;
+  --sa-accent: #2b2b2b;
+  --sa-accent-text: #f4f1ea;
+  --sa-danger: #8a1c1c;
+  --sa-good: #2f5d32;
+  --sa-warn: #6b4d00;
+  --sa-input-bg: #f8f6f0;
+  --sa-shadow: transparent;
+  --sa-overlay: rgb(27 27 27 / 12%);
+  --sa-dot: #5c5a55;
+}
+
+:root[data-variant='paper'] ::selection {
+  background: #cfcac0;
+}
+
+/* Animations off: the Customise panel's switch, or the system's reduced-motion setting for the app's own parts. */
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
 html,
 body,
 #root {
@@ -58,6 +108,64 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  position: relative;
+}
+
+/*
+ * Auto-hide file bar (Customise): the bar leaves the layout (the ribbon and grid move up)
+ * and slides in over the content when the pointer reaches the top edge, so the grid never
+ * jumps. src/app/auto-hide.ts decides when.
+ */
+.app--autohide .app-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  transform: translateY(0);
+  transition: transform 160ms ease-out;
+  box-shadow: 0 4px 14px var(--sa-shadow);
+}
+
+.app--autohide .app-bar--hidden {
+  /* Moved out of view but still in the tab order: Tab into it brings it back. */
+  transform: translateY(-100%);
+  box-shadow: none;
+  transition: transform 160ms ease-in, box-shadow 0s 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app--autohide .app-bar,
+  .app--autohide .app-bar--hidden {
+    transition: none;
+  }
+}
+
+/* Touch screens have no pointer to bring the bar in: a small tab at the top does. */
+.app-bar-handle {
+  display: none;
+}
+
+@media (hover: none) {
+  .app--autohide .app-bar-handle {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 1099;
+    display: block;
+    width: 44px;
+    height: 14px;
+    margin-left: -22px;
+    padding: 0;
+    border: 1px solid var(--sa-border);
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    background: var(--sa-surface);
+    color: var(--sa-muted);
+    font-size: 9px;
+    line-height: 12px;
+    cursor: pointer;
+  }
 }
 
 .app-bar {
@@ -71,6 +179,43 @@ body {
   flex: none;
   font-size: 13px;
   user-select: none;
+}
+
+.app-bar__logo {
+  flex: none;
+  margin-right: -6px;
+}
+
+.app-bar__icon {
+  flex: none;
+  color: var(--sa-muted, currentColor);
+}
+
+/* Narrow windows: the file bar keeps its icons and drops the words (the
+   button keeps its name for screen readers and its tooltip). */
+@media (max-width: 1180px) {
+  .app-bar--labels-auto .app-bar__actions .app-bar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.app-bar--labels-never .app-bar__actions .app-bar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The Customise button sits at the right end, after the status text. */
+.app-bar__settings {
+  flex: none;
 }
 
 .app-bar__doc {
@@ -103,9 +248,12 @@ body {
 }
 
 .app-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font: inherit;
   color: inherit;
-  padding: 5px 10px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -194,18 +342,6 @@ body {
   clip: rect(0 0 0 0) !important;
   white-space: nowrap !important;
   border: 0 !important;
-}
-
-/* Less movement for people who ask their system for it. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }
 
 /* Windows High Contrast and other forced colours: keep focus and selection visible with system colours. */
