@@ -28,8 +28,14 @@
   padding: 0 8px;
   border-bottom: 1px solid var(--sa-border, var(--dk-surface-d9dce1, #d9dce1));
   background: var(--sa-surface, var(--dk-surface-f7f8fa, #f7f8fa));
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   white-space: nowrap;
+}
+
+.bs-toolbar > * {
+  flex: none;
 }
 
 .bs-title {

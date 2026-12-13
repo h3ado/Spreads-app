@@ -48,17 +48,36 @@ const views: Array<[string, DataSheetView]> = [
   ['date filter, sort by date', { ...EMPTY_VIEW, filters: [{ column: 'day', op: 'dateRange', from: '2024-03-01', to: '2024-06-30' }], sort: [{ column: 'day', descending: false }] }],
 ]
 
+const MODES = [
+  ['sorted copy', {}],
+  ['index only', { directCopyRows: 0, maxCopyCells: 0 }],
+  ['index, then copy in the background', { directCopyRows: 0 }],
+] as const
+
 describe('keyset pages equal LIMIT/OFFSET pages', () => {
-  it.each(views)('%s', async (_, view) => {
-    const session = new SheetSession(database, source, N)
-    const count = await session.setView(view)
-    const keyset = await allKeyset(session)
-    expect(keyset).toHaveLength(count)
-    const offset: unknown[][] = []
-    for (let start = 0; start < count; start += 700) offset.push(...db.run(offsetPageSql(source, view, start, 700)).rows)
-    expect(keyset).toEqual(offset)
-    await session.dispose()
-  })
+  for (const [mode, options] of MODES) {
+    it.each(views)(`%s (${mode})`, async (_, view) => {
+      const session = new SheetSession(database, source, N, options)
+      const count = await session.setView(view)
+      const keyset = await allKeyset(session)
+      expect(keyset).toHaveLength(count)
+      const offset: unknown[][] = []
+      for (let start = 0; start < count; start += 700) offset.push(...db.run(offsetPageSql(source, view, start, 700)).rows)
+      expect(keyset).toEqual(offset)
+      if (mode === 'index, then copy in the background' && view !== EMPTY_VIEW) {
+        await session.copying
+        expect(session.pagingMode).toBe('copy')
+        // Pages read again from the copy are the same rows.
+        const again = new SheetSession(database, source, N, options)
+        await again.setView(view)
+        await again.copying
+        expect(await allKeyset(again)).toEqual(offset)
+        expect(await again.rids(3, 2)).toEqual(offset.slice(3, 5).map((row) => row[0]))
+        await again.dispose()
+      }
+      await session.dispose()
+    })
+  }
 
   it('sorts text without regard to case, empty cells last both ways', async () => {
     const session = new SheetSession(database, source, N)

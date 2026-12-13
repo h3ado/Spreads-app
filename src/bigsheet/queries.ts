@@ -82,6 +82,26 @@ export function indexSql(index: Sql, source: SheetSource, view: Pick<DataSheetVi
   return sql`CREATE OR REPLACE TEMP TABLE ${index} AS SELECT ${rid} FROM ${rowsRelation(source)} AS s WHERE ${viewWhere(source, view)} ORDER BY ${orderSql(allColumns(source), view.sort)}`
 }
 
+/**
+ * The rows in view, in display order, copied with every column (`__rid` first). Its
+ * own row ids are display positions, so a page anywhere is a direct range read, and
+ * it doubles as the index (it has `__rid`).
+ */
+export function sortedCopySql(target: Sql, source: SheetSource, view: Pick<DataSheetView, 'sort' | 'filters' | 'search'>): Sql {
+  const names = join(allColumns(source).map((column) => (column.kind === 'other' ? sql`CAST(s.${ident(column.name)} AS VARCHAR) AS ${ident(column.name)}` : sql`s.${ident(column.name)}`)))
+  return sql`CREATE OR REPLACE TEMP TABLE ${target} AS SELECT s.${rid}, ${names} FROM ${rowsRelation(source)} AS s WHERE ${viewWhere(source, view)} ORDER BY ${orderSql(allColumns(source), view.sort)}`
+}
+
+/** The same copy made from an existing index table (in the background, after the index gave the first rows). */
+export function copyFromIndexSql(target: Sql, index: Sql, source: SheetSource): Sql {
+  return sql`CREATE OR REPLACE TEMP TABLE ${target} AS SELECT v.${rid}, ${projection(source, sql`t`)} FROM ${index} AS v JOIN ${source.table} AS t ON t.rowid = v.${rid} ORDER BY v.rowid`
+}
+
+/** A page of a sorted copy. */
+export function copyPageSql(copy: Sql, offset: number, limit: number): Sql {
+  return sql`SELECT * FROM ${copy} WHERE rowid >= ${int(offset)} AND rowid < ${int(offset + limit)} ORDER BY rowid`
+}
+
 export function countSql(relation: Sql): Sql {
   return sql`SELECT CAST(count(*) AS DOUBLE) FROM ${relation}`
 }

@@ -80,6 +80,23 @@ export function DataSheetGrid({ controller, active }: { controller: BigSheetCont
   const [columns, setColumns] = useState<Column[]>(table.columns)
 
   const rootRef = useRef<HTMLDivElement>(null)
+  /** Keys go to the grid again once a menu or dialog closes (otherwise focus falls to the page). */
+  const refocus = () => requestAnimationFrame(() => {
+    const root = rootRef.current
+    if (root && !root.contains(document.activeElement)) root.focus()
+  })
+  const closeMenu = () => {
+    setMenu(null)
+    refocus()
+  }
+  const closeDialog = () => {
+    setDialog(null)
+    refocus()
+  }
+  // The grid takes the keyboard when its sheet is shown.
+  useEffect(() => {
+    rootRef.current?.focus({ preventScroll: true })
+  }, [sheetId])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const expected = useRef({ top: -1, left: -1 })
   const dragging = useRef(false)
@@ -112,7 +129,12 @@ export function DataSheetGrid({ controller, active }: { controller: BigSheetCont
       setColumns(session.columns())
       setRowCount(count)
       setWorking(false)
-      setTop((current) => Math.min(current, Math.max(0, count * ROW_H - 1)))
+      // A new sort or filter starts at the top, with the selection kept inside the rows in view.
+      setTop(0)
+      setSelection((current) => {
+        const clamp = (cell: Cell) => ({ r: Math.max(0, Math.min(Math.max(0, count - 1), cell.r)), c: cell.c })
+        return { anchor: clamp(current.anchor), focus: clamp(current.focus) }
+      })
       ;(window as unknown as { __bigsheetLastView?: number }).__bigsheetLastView = performance.now() - started
     }, (reason: unknown) => {
       if (!live) return
@@ -343,6 +365,7 @@ export function DataSheetGrid({ controller, active }: { controller: BigSheetCont
     if (event.key === 'Escape') {
       setMenu(null)
       setDialog(null)
+      refocus()
       return
     }
     if (typing) return
@@ -412,11 +435,12 @@ export function DataSheetGrid({ controller, active }: { controller: BigSheetCont
   }
   const selectColumn = (c: number, extend: boolean) => {
     rootRef.current?.focus()
-    select({ anchor: { r: 0, c: extend ? selection.anchor.c : c }, focus: { r: rowCount - 1, c } }, false)
+    // The active cell stays at the top, as in Excel.
+    select({ anchor: { r: rowCount - 1, c: extend ? selection.anchor.c : c }, focus: { r: 0, c } }, false)
   }
   const selectRow = (r: number, extend: boolean) => {
     rootRef.current?.focus()
-    select({ anchor: { r: extend ? selection.anchor.r : r, c: 0 }, focus: { r, c: columns.length - 1 } }, false)
+    select({ anchor: { r: extend ? selection.anchor.r : r, c: columns.length - 1 }, focus: { r, c: 0 } }, false)
   }
 
   const startResize = (event: ReactPointerEvent, column: Column) => {
@@ -571,18 +595,18 @@ export function DataSheetGrid({ controller, active }: { controller: BigSheetCont
             remove={() => {
               const calc = controller.data.store.calculatedColumns(unitId, table.id).find((column) => column.name === menuColumn.name)
               if (calc) controller.data.model.removeCalculatedColumn(calc.id)
-              setMenu(null)
+              closeMenu()
             }}
-            close={() => setMenu(null)}
+            close={closeMenu}
           />
         )}
-        {dialog === 'sort' && <SortDialog columns={columns} sort={view.sort} apply={(sort) => { setView({ sort }); setDialog(null) }} close={() => setDialog(null)} />}
-        {dialog === 'computed' && <ComputedDialog controller={controller} tableId={table.id} columns={columns} close={() => setDialog(null)} />}
-        {dialog === 'summary' && <SummaryDialog controller={controller} unitId={unitId} sheetId={sheetId} columns={columns} filtered={filtered} close={() => setDialog(null)} />}
+        {dialog === 'sort' && <SortDialog columns={columns} sort={view.sort} apply={(sort) => { setView({ sort }); closeDialog() }} close={closeDialog} />}
+        {dialog === 'computed' && <ComputedDialog controller={controller} tableId={table.id} columns={columns} close={closeDialog} />}
+        {dialog === 'summary' && <SummaryDialog controller={controller} unitId={unitId} sheetId={sheetId} columns={columns} filtered={filtered} close={closeDialog} />}
       </div>
 
       <div className="bs-status" style={{ height: STATUS_H }} data-testid="bigsheet-status">
-        <span>{columnLetters(selection.focus.c)}{selection.focus.r + 2}{multiCell ? `:${columnLetters(sel.c1 === selection.focus.c ? sel.c0 : sel.c1)}${(sel.r1 === selection.focus.r ? sel.r0 : sel.r1) + 2}` : ''}</span>
+        <span>{columnLetters(sel.c0)}{sel.r0 + 2}{multiCell ? `:${columnLetters(sel.c1)}${sel.r1 + 2}` : ''}</span>
         {multiCell && (stats
           ? <span className="bs-stats">
             {stats.numbers > 0 && <>Average: {number(stats.sum / stats.numbers)}</>}

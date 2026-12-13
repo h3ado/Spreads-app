@@ -9,7 +9,7 @@ import { ident, type Sql, sql } from '../data/db/sql'
 import type { CellScalar } from '../data/model'
 import { type DataSheetView, isPlainView } from './model'
 import {
-  allColumns, countSql, distinctSql, indexSql, pageSql, readSelectionStats, ridsSql, selectionStatsSql, type SelectionStats, type SheetSource, viewRowsSql,
+  allColumns, copyFromIndexSql, copyPageSql, countSql, distinctSql, indexSql, pageSql, sortedCopySql, readSelectionStats, ridsSql, selectionStatsSql, type SelectionStats, type SheetSource, viewRowsSql,
 } from './queries'
 
 export interface Database {
@@ -22,6 +22,17 @@ export const PAGE_ROWS = 500
 const MAX_PAGES = 40
 export const PICK_LIST_LIMIT = 1000
 
+export interface SessionOptions {
+  /**
+   * Views of at most this many rows are copied, sorted, in one step (pages then read
+   * straight from the copy). Larger views first get an index of row ids (quick to
+   * build; pages join back to the table) and the copy is made in the background.
+   */
+  directCopyRows?: number
+  /** Views with more cells than this keep the index only (memory). */
+  maxCopyCells?: number
+}
+
 export interface PageRow {
   /** Row id in storage order. */
   rid: number
@@ -32,19 +43,32 @@ let seq = 0
 
 export class SheetSession {
   private readonly indexName = `__bigsheet_view_${++seq}`
+  private readonly copyName = `__bigsheet_copy_${seq}`
+  /** Which table answers pages: none (plain view), the index of row ids, or the sorted copy. */
+  private mode: 'plain' | 'index' | 'copy' = 'plain'
+  private readonly options: Required<SessionOptions>
+  /** The background copy in progress, for tests. */
+  copying: Promise<void> | null = null
   private readonly pages = new Map<number, PageRow[]>()
   private readonly loading = new Map<number, Promise<PageRow[] | null>>()
-  private hasIndex = false
   private generation = 0
   rowCount: number
   view: DataSheetView | null = null
 
-  constructor(private readonly db: Database, public source: SheetSource, private totalRows: number) {
+  constructor(private readonly db: Database, public source: SheetSource, private totalRows: number, options: SessionOptions = {}) {
     this.rowCount = totalRows
+    this.options = { directCopyRows: options.directCopyRows ?? 2_000_000, maxCopyCells: options.maxCopyCells ?? 120_000_000 }
   }
 
+  /** A table of the row ids in view (its own row ids are display positions), or null for a plain view. */
   get index(): Sql | null {
-    return this.hasIndex ? ident(this.indexName) : null
+    if (this.mode === 'copy') return ident(this.copyName)
+    return this.mode === 'index' ? ident(this.indexName) : null
+  }
+
+  /** How pages are read: 'plain', 'index' or 'copy'. */
+  get pagingMode(): 'plain' | 'index' | 'copy' {
+    return this.mode
   }
 
   get total(): number {
@@ -77,16 +101,37 @@ export class SheetSession {
     this.clearPages()
     const generation = this.generation
     if (isPlainView(view)) {
-      if (this.hasIndex) await this.dropIndex()
+      await this.dropTables()
       if (generation === this.generation) this.rowCount = this.totalRows
       return this.totalRows
     }
+    const width = allColumns(this.source).length + 1
+    if (this.totalRows <= this.options.directCopyRows) {
+      await this.db.query(sortedCopySql(ident(this.copyName), this.source, view))
+      await this.db.query(sql`DROP TABLE IF EXISTS ${ident(this.indexName)}`).catch(() => undefined)
+      this.mode = 'copy'
+      const count = Number((await this.db.query(countSql(ident(this.copyName)))).rows[0]?.[0] ?? 0)
+      if (generation === this.generation) this.rowCount = count
+      return count
+    }
     await this.db.query(indexSql(ident(this.indexName), this.source, view))
-    this.hasIndex = true
-    const result = await this.db.query(countSql(ident(this.indexName)))
-    const count = Number(result.rows[0]?.[0] ?? 0)
+    this.mode = 'index'
+    const count = Number((await this.db.query(countSql(ident(this.indexName)))).rows[0]?.[0] ?? 0)
     if (generation === this.generation) this.rowCount = count
+    if (count * width <= this.options.maxCopyCells) this.copying = this.copyInBackground(generation)
     return count
+  }
+
+  /** Makes the sorted copy from the index; pages switch to it when it is ready (same order, so cached pages stay valid). */
+  private async copyInBackground(generation: number): Promise<void> {
+    try {
+      await this.db.query(copyFromIndexSql(ident(this.copyName), ident(this.indexName), this.source))
+      if (generation !== this.generation || this.mode !== 'index') return
+      this.mode = 'copy'
+      await this.db.query(sql`DROP TABLE IF EXISTS ${ident(this.indexName)}`).catch(() => undefined)
+    } catch {
+      // Out of memory or cancelled: the index keeps working.
+    }
   }
 
   /** The row at a display position, when its page is in memory. */
@@ -105,7 +150,8 @@ export class SheetSession {
     let request = this.loading.get(page)
     if (request) return request
     const generation = this.generation
-    request = this.db.query(pageSql(this.source, this.index, page * PAGE_ROWS, PAGE_ROWS)).then((result) => {
+    const statement = this.mode === 'copy' ? copyPageSql(ident(this.copyName), page * PAGE_ROWS, PAGE_ROWS) : pageSql(this.source, this.index, page * PAGE_ROWS, PAGE_ROWS)
+    request = this.db.query(statement).then((result) => {
       if (generation !== this.generation) return null
       const rows = result.rows.map((row) => ({ rid: Number(row[0]), values: row.slice(1) }))
       this.loading.delete(page)
@@ -149,13 +195,16 @@ export class SheetSession {
     return allColumns(this.source)
   }
 
-  private async dropIndex(): Promise<void> {
-    this.hasIndex = false
+  private async dropTables(): Promise<void> {
+    const had = this.mode !== 'plain'
+    this.mode = 'plain'
+    if (!had) return
     await this.db.query(sql`DROP TABLE IF EXISTS ${ident(this.indexName)}`).catch(() => undefined)
+    await this.db.query(sql`DROP TABLE IF EXISTS ${ident(this.copyName)}`).catch(() => undefined)
   }
 
   async dispose(): Promise<void> {
     this.clearPages()
-    if (this.hasIndex) await this.dropIndex()
+    await this.dropTables()
   }
 }
