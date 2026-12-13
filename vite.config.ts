@@ -99,6 +99,13 @@ export default defineConfig({
   // The AI proxy keeps API credentials in the server process; the page calls it at /api/ai/*.
   plugins: [react(), contentSecurityPolicy(), aiProxyPlugin(), installableApp(), buildStats()],
   server: { port: 5173, strictPort: true },
+  // Dev server: scan every source file up front (workers and modules reached only through import() too), so
+  // the first run after an install finds every dependency before the page loads. Otherwise Vite discovers
+  // one later, re-optimises and reloads the page mid-session (the e2e suite's first run used to fail so).
+  optimizeDeps: {
+    entries: ['index.html', 'src/**/*.{ts,tsx}'],
+    holdUntilCrawlEnd: true,
+  },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 6000, sourcemap: !!process.env.SOURCEMAP },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
