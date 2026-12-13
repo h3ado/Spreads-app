@@ -1,0 +1,437 @@
+// @ts-check
+/**
+ * Pure helpers for the desktop shell: file types, IPC argument checks, window
+ * routing for opened files, the recent-files list, the menu model built from the
+ * command palette, and the Content-Security-Policy. Nothing here touches Electron,
+ * so it runs (and is unit-tested) in plain Node: tests/desktop/.
+ */
+const path = require('node:path')
+
+/** Files the app opens, with how each is treated. Only `.sheet` is written back to; the rest are imported. */
+const FILE_TYPES = [
+  { ext: 'sheet', name: 'Spreadsheet', role: 'Editor', native: true, mime: 'application/json' },
+  { ext: 'xlsx', name: 'Excel workbook', role: 'Editor', native: false, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  { ext: 'xlsm', name: 'Excel macro-enabled workbook', role: 'Editor', native: false, mime: 'application/vnd.ms-excel.sheet.macroEnabled.12' },
+  { ext: 'csv', name: 'CSV document', role: 'Editor', native: false, mime: 'text/csv' },
+  { ext: 'tsv', name: 'Tab-separated values', role: 'Editor', native: false, mime: 'text/tab-separated-values' },
+  { ext: 'ods', name: 'OpenDocument spreadsheet', role: 'Editor', native: false, mime: 'application/vnd.oasis.opendocument.spreadsheet' },
+  { ext: 'parquet', name: 'Parquet file', role: 'Viewer', native: false, mime: 'application/vnd.apache.parquet' },
+]
+const OPEN_EXTENSIONS = FILE_TYPES.map((t) => t.ext)
+
+/** Formats the page may write through Save As / Export, with the dialog filter name. */
+const SAVE_TYPES = {
+  sheet: 'Spreadsheet',
+  xlsx: 'Excel workbook',
+  xlsm: 'Excel macro-enabled workbook',
+  csv: 'CSV',
+  ods: 'OpenDocument spreadsheet',
+  md: 'Markdown',
+  html: 'Web page',
+  parquet: 'Parquet file',
+  pdf: 'PDF document',
+}
+
+/** Largest file the shell reads or writes for the page (the page holds it in memory). */
+const MAX_FILE_BYTES = 1024 * 1024 * 1024
+const MAX_RECENT = 12
+
+/** @param {string} file */
+function extensionOf(file) {
+  return path.extname(String(file)).slice(1).toLowerCase()
+}
+
+/** How a file is treated, or null if the app does not open it. @param {string} file */
+function fileTypeOf(file) {
+  if (typeof file !== 'string' || !file) return null
+  return FILE_TYPES.find((t) => t.ext === extensionOf(file)) ?? null
+}
+
+/** Strips control characters (and bidi overrides, which can disguise a name) and trims. @param {string} text */
+function cleanText(text) {
+  return text.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim()
+}
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** @param {unknown} value @returns {Uint8Array | null} */
+function bytesOf(value) {
+  if (!(value instanceof Uint8Array)) return null
+  if (value.byteLength > MAX_FILE_BYTES) return null
+  return value
+}
+
+/** @param {unknown} value @param {number} max */
+function shortString(value, max) {
+  if (typeof value !== 'string' || value.length > max) return null
+  return cleanText(value)
+}
+
+/**
+ * A path the page sent back to the shell: an absolute path to a file, no NUL bytes,
+ * normalised. Whether the page may touch it is a separate check (the shell's
+ * per-window allow list).
+ * @param {unknown} value
+ */
+function validPath(value) {
+  if (typeof value !== 'string' || !value || value.length > 4096 || value.includes('\0')) return null
+  if (!path.isAbsolute(value)) return null
+  const normal = path.normalize(value)
+  return normal === value ? normal : null
+}
+
+/**
+ * file:save-as: `{ defaultName, data }`. The name only suggests the dialog's file
+ * name; its extension must be a format the app writes.
+ * @param {unknown} request
+ * @returns {{ defaultName: string, extension: string, data: Uint8Array } | null}
+ */
+function validateSaveAsRequest(request) {
+  if (!isObject(request)) return null
+  const name = shortString(request.defaultName, 255)
+  const data = bytesOf(request.data)
+  if (!name || !data) return null
+  const defaultName = path.basename(name.replace(/[\\/]/g, '-')).replace(/^\.+/, '')
+  const extension = extensionOf(defaultName)
+  if (!Object.hasOwn(SAVE_TYPES, extension) || !path.basename(defaultName, `.${extension}`)) return null
+  return { defaultName, extension, data }
+}
+
+/**
+ * file:save: `{ path, data }`, only for a path this window opened or saved through a dialog.
+ * @param {unknown} request
+ * @param {ReadonlySet<string>} writable
+ * @returns {{ path: string, data: Uint8Array } | null}
+ */
+function validateSaveRequest(request, writable) {
+  if (!isObject(request)) return null
+  const file = validPath(request.path)
+  const data = bytesOf(request.data)
+  if (!file || !data || !writable.has(file)) return null
+  return { path: file, data }
+}
+
+/**
+ * file:read (Revert to Saved): a path this window already holds.
+ * @param {unknown} request
+ * @param {ReadonlySet<string>} readable
+ */
+function validateReadRequest(request, readable) {
+  if (!isObject(request)) return null
+  const file = validPath(request.path)
+  if (!file || !readable.has(file) || !fileTypeOf(file)) return null
+  return { path: file }
+}
+
+/**
+ * document:state: what the window shows. `path` is ignored unless the window owns it.
+ * @param {unknown} state
+ * @param {ReadonlySet<string>} known
+ * @returns {{ title: string, dirty: boolean, path: string | null } | null}
+ */
+function validateDocumentState(state, known) {
+  if (!isObject(state)) return null
+  const title = shortString(state.title, 255)
+  if (title === null || typeof state.dirty !== 'boolean') return null
+  const file = state.path === null || state.path === undefined ? null : validPath(state.path)
+  return { title: title || 'Untitled', dirty: state.dirty, path: file && known.has(file) ? file : null }
+}
+
+/**
+ * menu:commands: the command palette's list, used to build the Insert/Format/Data/View/Help menus.
+ * Invalid entries are dropped; a malformed list is refused.
+ * @param {unknown} list
+ * @returns {Array<{ id: string, title: string, detail: string, shortcut: string | null }> | null}
+ */
+function validateMenuCommands(list) {
+  if (!Array.isArray(list) || list.length > 5000) return null
+  /** @type {Array<{ id: string, title: string, detail: string, shortcut: string | null }>} */
+  const out = []
+  const seen = new Set()
+  for (const entry of list) {
+    if (!isObject(entry)) continue
+    const id = shortString(entry.id, 300)
+    const title = shortString(entry.title, 200)
+    if (!id || !title || seen.has(id) || !/^(app|cmd):/.test(id)) continue
+    const detail = entry.detail === undefined || entry.detail === null ? '' : shortString(entry.detail, 300)
+    const shortcut = entry.shortcut === undefined || entry.shortcut === null ? null : shortString(entry.shortcut, 40)
+    if (detail === null) continue
+    seen.add(id)
+    out.push({ id, title, detail, shortcut: shortcut || null })
+  }
+  return out
+}
+
+/**
+ * A link the page wants opened: only http(s) URLs without credentials go to the system browser.
+ * @param {unknown} url
+ * @returns {string | null} the normalised URL
+ */
+function safeExternalUrl(url) {
+  if (typeof url !== 'string' || url.length > 8192) return null
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+  if (parsed.username || parsed.password || !parsed.hostname) return null
+  return parsed.href
+}
+
+/** Whether a frame URL belongs to the app itself. @param {string} url @param {string} origin */
+function isAppUrl(url, origin) {
+  if (typeof url !== 'string') return false
+  try {
+    return new URL(url).origin === origin
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where a file the OS or the user asks to open should go.
+ * - already open in a window: bring that window forward;
+ * - the focused window is an empty untitled document: load it there;
+ * - otherwise a new window.
+ * @param {string} file
+ * @param {Array<{ id: number, path: string | null, pristine: boolean, focused: boolean }>} windows
+ * @returns {{ action: 'focus' | 'load', id: number } | { action: 'new-window' }}
+ */
+function routeOpen(file, windows) {
+  const open = windows.find((w) => w.path === file)
+  if (open) return { action: 'focus', id: open.id }
+  const target = windows.find((w) => w.focused && w.pristine) ?? (windows.length === 1 && windows[0].pristine ? windows[0] : undefined)
+  if (target) return { action: 'load', id: target.id }
+  return { action: 'new-window' }
+}
+
+/**
+ * Files named on a command line (first launch or a second instance): existing-looking
+ * absolute or relative paths with a type the app opens. Flags and the app's own path are skipped.
+ * @param {string[]} argv
+ * @param {string} cwd
+ */
+function filesFromArgv(argv, cwd) {
+  /** @type {string[]} */
+  const files = []
+  for (const arg of argv.slice(1)) {
+    if (typeof arg !== 'string' || !arg || arg.startsWith('-')) continue
+    if (!fileTypeOf(arg)) continue
+    files.push(path.resolve(cwd, arg))
+  }
+  return files
+}
+
+/** Recent files, newest first, without duplicates. @param {string[]} list @param {string} file */
+function addRecent(list, file) {
+  return [file, ...list.filter((f) => f !== file)].slice(0, MAX_RECENT)
+}
+
+/** A stored recent list read back from disk; anything odd is dropped. @param {unknown} stored */
+function parseRecent(stored) {
+  const list = isObject(stored) && Array.isArray(stored.files) ? stored.files : []
+  /** @type {string[]} */
+  const out = []
+  for (const entry of list) {
+    const file = validPath(entry)
+    if (file && fileTypeOf(file) && !out.includes(file)) out.push(file)
+  }
+  return out.slice(0, MAX_RECENT)
+}
+
+/**
+ * Electron accelerator for a shortcut as the palette shows it (Univer's "⌘+⇧+B" on a
+ * Mac, "Ctrl+Shift+B" elsewhere, or the app's own "Ctrl+O"). Null when it has no
+ * accelerator form. The shell shows these next to menu items without registering
+ * them, so the key still reaches the page, which handles it exactly as on the web.
+ * @param {string | null | undefined} display
+ */
+function acceleratorFor(display) {
+  if (!display || typeof display !== 'string') return null
+  const parts = display.split('+').map((p) => p.trim()).filter(Boolean)
+  if (display.endsWith('++')) parts.push('Plus')
+  if (!parts.length) return null
+  const keyPart = parts.pop()
+  /** @type {string[]} */
+  const mods = []
+  for (const part of parts) {
+    const p = part.toLowerCase()
+    if (p === '⌘' || p === 'cmd' || p === 'command' || p === 'ctrl' || p === 'control' || p === 'cmdorctrl') {
+      if (!mods.includes('CmdOrCtrl')) mods.push('CmdOrCtrl')
+    } else if (p === '⇧' || p === 'shift') mods.push('Shift')
+    else if (p === '⌥' || p === 'alt' || p === 'option') mods.push('Alt')
+    else if (p === '⌃') mods.push('Ctrl')
+    else return null
+  }
+  /** @type {Record<string, string>} */
+  const KEYS = { '←': 'Left', '→': 'Right', '↑': 'Up', '↓': 'Down', del: 'Delete', esc: 'Escape', '=': '=', '-': '-', '.': '.', ',': ',', '\\': '\\', plus: 'Plus', enter: 'Enter', tab: 'Tab', space: 'Space', home: 'Home', end: 'End', backspace: 'Backspace' }
+  const raw = keyPart ?? ''
+  let key = KEYS[raw.toLowerCase()] ?? null
+  if (!key && /^[a-z0-9]$/i.test(raw)) key = raw.toUpperCase()
+  if (!key && /^f([1-9]|1[0-9]|2[0-4])$/i.test(raw)) key = raw.toUpperCase()
+  if (!key) return null
+  return [...mods, key].join('+')
+}
+
+/**
+ * Which top menu a ribbon tab's commands go in. Tabs not listed get a submenu of
+ * their own name under Data (they are all data or analysis tools).
+ * `submenu`: the tab gets a submenu of its own name inside that menu; `flatten`: no group submenus.
+ * @type {Record<string, { menu: 'edit' | 'view' | 'insert' | 'format' | 'data' | 'help', submenu?: boolean, flatten?: boolean }>}
+ */
+const TAB_MENUS = {
+  Start: { menu: 'format' },
+  Home: { menu: 'format' },
+  Insert: { menu: 'insert' },
+  Formulas: { menu: 'insert', submenu: true },
+  Formula: { menu: 'insert', submenu: true },
+  'Page Layout': { menu: 'format', submenu: true },
+  Data: { menu: 'data' },
+  Review: { menu: 'edit' },
+  View: { menu: 'view' },
+  Others: { menu: 'format' },
+  Help: { menu: 'help', flatten: true },
+}
+
+/**
+ * The palette's command list as menus. Ribbon commands (`cmd:` ids, detail "Tab ›
+ * Group ›...") become Menu › Tab group › item; app actions (`app:` ids, detail
+ * File/View/Help) are placed by the shell next to its own items.
+ *
+ * @param {Array<{ id: string, title: string, detail: string, shortcut: string | null }>} commands
+ * @returns {Record<'file' | 'edit' | 'view' | 'insert' | 'format' | 'data' | 'help', Array<MenuNode>>}
+ *
+ * @typedef {{ label: string, id?: string, accelerator?: string | null, submenu?: MenuNode[] }} MenuNode
+ */
+function buildCommandMenus(commands) {
+  /** @type {Record<'file' | 'edit' | 'view' | 'insert' | 'format' | 'data' | 'help', MenuNode[]>} */
+  const menus = { file: [], edit: [], view: [], insert: [], format: [], data: [], help: [] }
+  /** @type {Map<string, MenuNode>} */
+  const groups = new Map()
+  /** @param {MenuNode[]} parent @param {string} label @param {string} key */
+  const group = (parent, label, key) => {
+    let node = groups.get(key)
+    if (!node) {
+      node = { label, submenu: [] }
+      groups.set(key, node)
+      parent.push(node)
+    }
+    return /** @type {MenuNode[]} */ (node.submenu)
+  }
+  for (const command of commands) {
+    const item = { label: command.title, id: command.id, accelerator: acceleratorFor(command.shortcut) }
+    if (command.id.startsWith('app:')) {
+      const where = command.detail === 'View' ? 'view' : command.detail === 'Help' ? 'help' : command.detail === 'File' ? 'file' : null
+      if (where && !menus[where].some((node) => node.label === item.label)) menus[where].push(item)
+      continue
+    }
+    const [tab = '', ...rest] = command.detail.split('›').map((s) => s.trim()).filter(Boolean)
+    if (!tab) continue
+    const placement = TAB_MENUS[tab]
+    const top = placement ? menus[placement.menu] : group(menus.data, tab, `tab:${tab}`)
+    // Tabs that share a menu with others (Formulas in Insert) get a submenu of their own.
+    const base = placement?.submenu ? group(top, tab, `tab:${tab}`) : top
+    let target = base
+    let key = `tab:${tab}`
+    for (const label of placement?.flatten ? [] : rest) {
+      key += `>${label}`
+      target = group(target, label, key)
+    }
+    // The same command reachable twice in one place (an app action and its ribbon button) is listed once.
+    if (!target.some((node) => node.label === item.label && !node.submenu)) target.push(item)
+  }
+  return menus
+}
+
+/**
+ * Content-Security-Policy the shell adds to every page response: the app's own
+ * origin and the local server only (no remote scripts, frames or connections).
+ * @param {string} origin e.g. http://127.0.0.1:53111
+ */
+function contentSecurityPolicy(origin) {
+  const ws = origin.replace(/^http/, 'ws')
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "worker-src 'self' blob:",
+    `connect-src 'self' ${origin} ${ws}`,
+    "frame-src 'self' blob: data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join('; ')
+}
+
+/** Variables the local server reads from `.env.local` (same set as server/env.mjs). */
+const SERVER_ENV = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN|COLLAB)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$/
+
+/**
+ * Reads a `.env.local` from the user's config folder: only the server's variables, never
+ * the bind address (the desktop server always listens on 127.0.0.1 with its own port).
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
+function parseServerEnv(text) {
+  /** @type {Record<string, string>} */
+  const out = {}
+  for (const line of String(text).split(/\r?\n/)) {
+    const match = SERVER_ENV.exec(line)
+    if (!match) continue
+    const [, name, raw] = match
+    if (name === 'AI_ALLOWED_HOSTS' || name === 'COLLAB_ALLOWED_HOSTS') continue
+    if (!(name in out)) out[name] = raw.replace(/^(['"])(.*)\1$/, '$2')
+  }
+  return out
+}
+
+/**
+ * Environment for the local server process: the shell's environment (shell values win
+ * over the config file, as in server/env.mjs), minus anything that would widen who can
+ * reach it, plus the fixed address and port.
+ * @param {Record<string, string | undefined>} base process.env
+ * @param {Record<string, string>} fromConfig parseServerEnv of the user's .env.local
+ * @param {{ port: number, dataDir: string }} options
+ */
+function serverEnvironment(base, fromConfig, options) {
+  /** @type {Record<string, string>} */
+  const env = {}
+  for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value
+  for (const [key, value] of Object.entries(fromConfig)) if (env[key] === undefined) env[key] = value
+  for (const key of ['HOST', 'AI_ALLOWED_HOSTS', 'COLLAB_ALLOWED_HOSTS', 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']) delete env[key]
+  env.HOST = '127.0.0.1'
+  env.PORT = String(options.port)
+  if (!env.COLLAB_DATA_DIR) env.COLLAB_DATA_DIR = options.dataDir
+  return env
+}
+
+module.exports = {
+  parseServerEnv,
+  serverEnvironment,
+  FILE_TYPES,
+  OPEN_EXTENSIONS,
+  SAVE_TYPES,
+  MAX_FILE_BYTES,
+  MAX_RECENT,
+  extensionOf,
+  fileTypeOf,
+  validateSaveAsRequest,
+  validateSaveRequest,
+  validateReadRequest,
+  validateDocumentState,
+  validateMenuCommands,
+  safeExternalUrl,
+  isAppUrl,
+  routeOpen,
+  filesFromArgv,
+  addRecent,
+  parseRecent,
+  acceleratorFor,
+  buildCommandMenus,
+  contentSecurityPolicy,
+}

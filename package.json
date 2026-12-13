@@ -13,6 +13,7 @@
     "test": "vitest run",
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
+    "desktop:smoke": "vite build && node scripts/desktop-smoke.mjs",
     "serve": "node server/index.mjs"
   },
   "dependencies": {
