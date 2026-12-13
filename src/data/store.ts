@@ -8,6 +8,7 @@
 import { decodeState, emptyState, encodeState, type PersistedState, STATE_VERSION, tableOf } from './db/persist'
 import type { DataTable, PersistedTable, StorageMode } from './model'
 import type { PivotDef } from './pivot/model'
+import type { DataSheetDef } from '../bigsheet/model'
 import { type CalculatedColumn, type DiagramPosition, emptyModel, type Measure, type ModelState, type Relationship } from './model/types'
 
 /** Saved form of a table's rows. Not part of undo: it always describes the rows as they are now. */
@@ -27,6 +28,8 @@ export interface UnitState {
   calculatedColumns: Map<string, CalculatedColumn>
   /** Diagram box positions, by table id. */
   diagram: Map<string, DiagramPosition>
+  /** Data sheets (src/bigsheet), by sheet id. */
+  dataSheets: Map<string, DataSheetDef>
 }
 
 /** The data model's parts, each changed by its own mutation. */
@@ -38,6 +41,7 @@ export type StoreEvent =
   | { type: 'table'; unitId: string; id: string; before: DataTable | null; after: DataTable | null }
   | { type: 'pivot'; unitId: string; id: string; before: PivotDef | null; after: PivotDef | null }
   | { type: 'model'; unitId: string; part: ModelPart; id: string; before: unknown; after: unknown }
+  | { type: 'dataSheet'; unitId: string; id: string; before: DataSheetDef | null; after: DataSheetDef | null }
 
 export const SET_TABLE_MUTATION = 'data.mutation.set-table'
 export const SET_PIVOT_MUTATION = 'data.mutation.set-pivot'
@@ -45,6 +49,8 @@ export const SET_RELATIONSHIP_MUTATION = 'data.mutation.set-relationship'
 export const SET_MEASURE_MUTATION = 'data.mutation.set-measure'
 export const SET_CALCULATED_COLUMN_MUTATION = 'data.mutation.set-calculated-column'
 export const SET_DIAGRAM_POSITION_MUTATION = 'data.mutation.set-diagram-position'
+/** A data sheet's definition and view (sort, filters, widths), keyed by sheet id. */
+export const SET_DATA_SHEET_MUTATION = 'data.mutation.set-data-sheet'
 
 /**
  * Params of the four model mutations: one item by id (a relationship, measure or
@@ -103,7 +109,7 @@ export class DataStore {
   unit(unitId: string): UnitState {
     let unit = this.units.get(unitId)
     if (!unit) {
-      unit = { tables: new Map(), pivots: new Map(), payloads: new Map(), relationships: new Map(), measures: new Map(), calculatedColumns: new Map(), diagram: new Map() }
+      unit = { tables: new Map(), pivots: new Map(), payloads: new Map(), relationships: new Map(), measures: new Map(), calculatedColumns: new Map(), diagram: new Map(), dataSheets: new Map() }
       this.units.set(unitId, unit)
     }
     return unit
@@ -111,7 +117,7 @@ export class DataStore {
 
   isEmpty(unitId: string): boolean {
     const unit = this.units.get(unitId)
-    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0 && unit.relationships.size === 0 && unit.measures.size === 0 && unit.calculatedColumns.size === 0)
+    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0 && unit.relationships.size === 0 && unit.measures.size === 0 && unit.calculatedColumns.size === 0 && unit.dataSheets.size === 0)
   }
 
   tables(unitId: string): DataTable[] {
@@ -141,6 +147,14 @@ export class DataStore {
   calculatedColumns(unitId: string, tableId?: string): CalculatedColumn[] {
     const all = [...(this.units.get(unitId)?.calculatedColumns.values() ?? [])]
     return tableId ? all.filter((column) => column.tableId === tableId) : all
+  }
+
+  dataSheets(unitId: string): DataSheetDef[] {
+    return [...(this.units.get(unitId)?.dataSheets.values() ?? [])]
+  }
+
+  dataSheet(unitId: string, sheetId: string): DataSheetDef | null {
+    return this.units.get(unitId)?.dataSheets.get(sheetId) ?? null
   }
 
   diagram(unitId: string): Map<string, DiagramPosition> {
@@ -173,6 +187,8 @@ export class DataStore {
     unit.measures.clear()
     unit.calculatedColumns.clear()
     unit.diagram.clear()
+    unit.dataSheets.clear()
+    for (const sheet of state.dataSheets ?? []) unit.dataSheets.set(sheet.id, sheet)
     for (const rel of state.model.relationships) unit.relationships.set(rel.id, rel)
     for (const measure of state.model.measures) unit.measures.set(measure.id, measure)
     for (const column of state.model.calculatedColumns) unit.calculatedColumns.set(column.id, column)
@@ -200,7 +216,7 @@ export class DataStore {
         ? { ...table, storage: 'embedded', data: payload.data, bytes: payload.bytes }
         : { ...table, storage: 'opfs', bytes: payload?.bytes }
     })
-    return { version: STATE_VERSION, tables, pivots: [...unit.pivots.values()], model: this.model(unitId) }
+    return { version: STATE_VERSION, tables, pivots: [...unit.pivots.values()], model: this.model(unitId), dataSheets: [...unit.dataSheets.values()] }
   }
 
   serialize(unitId: string): string {
@@ -243,6 +259,16 @@ export class DataStore {
     if (value) map.set(id, value)
     else map.delete(id)
     this.emit({ type: 'model', unitId, part, id, before, after: value ?? null })
+    return true
+  }
+
+  /** Handler of the set-data-sheet mutation. */
+  setDataSheet({ unitId, id, value }: SetModelParams<DataSheetDef>): boolean {
+    const unit = this.unit(unitId)
+    const before = unit.dataSheets.get(id) ?? null
+    if (value) unit.dataSheets.set(id, value)
+    else unit.dataSheets.delete(id)
+    this.emit({ type: 'dataSheet', unitId, id, before, after: value ?? null })
     return true
   }
 

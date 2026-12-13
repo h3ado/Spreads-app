@@ -5,7 +5,7 @@ import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { attachSqlWorker, setSqlHost } from '../functions/sql'
 import { DATA_RESOURCE, type PersistedState } from './db/persist'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
-import { DataStore, MODEL_MUTATIONS, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
+import { DataStore, MODEL_MUTATIONS, SET_DATA_SHEET_MUTATION, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').DataController
@@ -105,6 +105,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     commands.registerCommand({ id: SET_TABLE_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetTableParams) => store.setTable(params) }),
     commands.registerCommand({ id: SET_PIVOT_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetPivotParams) => store.setPivot(params) }),
     // The data model: relationships, measures, calculated columns, diagram positions.
+    // Data sheets (src/bigsheet): which sheet tabs show a data table, and how.
+    commands.registerCommand({ id: SET_DATA_SHEET_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetModelParams<import('../bigsheet/model').DataSheetDef>) => store.setDataSheet(params) }),
     ...Object.entries(MODEL_MUTATIONS).map(([id, part]) => commands.registerCommand({ id, type: CommandType.MUTATION, handler: (_accessor, params: SetModelParams<unknown>) => store.setModel(part, params) })),
     injector.get(IResourceManagerService).registerPluginResource<PersistedState>({
       pluginName: DATA_RESOURCE,
