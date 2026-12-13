@@ -267,4 +267,9 @@ export class UserStore {
   endSession(token) {
     if (token && this.sessions.delete(sha256(token))) this.saveSessions()
   }
+
+  /** Ends a session known only by its stored hash (owner controls: kick). @param {string | null} hash */
+  endSessionHash(hash) {
+    if (hash && this.sessions.delete(hash)) this.saveSessions()
+  }
 }

@@ -4,13 +4,15 @@
  * share links under /api/collab/*, and the WebSocket at /api/collab that carries
  * the mutation sync and presence (hub.mjs).
  *
- * Hosting is this machine only for now: the servers that mount this bind to
+ * By default hosting is this machine only: the servers that mount this bind to
  * 127.0.0.1, every request must carry a Host (and, for writes and the socket, an
  * Origin) naming localhost on the server's port, and access to a document needs a
  * session (HttpOnly cookie) plus ownership or a share-link grant. Nothing trusts
- * the network. Later LAN or internet hosting would set COLLAB_ALLOWED_HOSTS (the
- * names the page is served under), bind HOST to an interface, put TLS in front and
- * turn on COLLAB_SECURE_COOKIES; none of that is on by default.
+ * the network. LAN mode (lan.mjs; opt-in, off by default) adds a private address,
+ * and for requests from other devices: allowed host names, a LAN pass from a share
+ * link before anything else is served, guests only through links that allow them,
+ * rate limits, and owner controls (device addresses, kick) for this Mac's own
+ * sessions and accounts named in COLLAB_OWNERS.
  *
  *   GET    /api/collab/status                    { enabled, user }
  *   POST   /api/collab/auth/register             { name, password, color? }
@@ -29,11 +31,17 @@
  *   GET    /api/collab/docs/:id/history?sheet=&row=&col=[&rev=]   changes to one cell, newest first (any member)
  *   GET    /api/collab/docs/:id/changes?since=<ms> | ?rev= [&snapshot=1]   journal since then (+ the cells at that revision when the journal does not cover it) (any member)
  *   POST   /api/collab/links/redeem              { token } -> { docId, role, name }
+ *   POST   /api/collab/lan/enter                 { token } -> sets the LAN pass cookie (other devices, LAN mode)
+ *   GET    /api/collab/network                   { lan, bind?, urls?, open, tls, you: { local, admin } }
+ *   GET    /api/collab/sessions[?doc=]           every live connection with its device address (owner controls)
+ *   POST   /api/collab/sessions/:id/kick         closes it, ends its sign-in and LAN pass (owner controls)
  */
 import { resolve } from 'node:path'
 import { WebSocketServer } from 'ws'
+import { isLoopbackAddress } from '../local-only.mjs'
 import { checkOrigin } from '../validate.mjs'
-import { AuthError, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, UserStore } from './auth.mjs'
+import { AuthError, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, sha256, UserStore } from './auth.mjs'
+import { lanPassCookie, LanPasses, lanUrls, RateLimiter, readLanPassCookie, GATE_PAGE } from './lan.mjs'
 import { CollabHub } from './hub.mjs'
 import { DocStore, isDocId, isLinkRole, roleFor } from './store.mjs'
 
@@ -50,6 +58,11 @@ const SOCKET_PATH = '/api/collab'
  *   extraHosts?: string[],
  *   secureCookies?: boolean,
  *   log?: (message: string) => void,
+ *   lan?: import('./lan.mjs').LanSettings,
+ *   port?: number,
+ *   owners?: string[],
+ *   clientAddress?: (req: Request) => string | undefined,
+ *   limits?: { signIn?: number, links?: number, windowMs?: number },
  * }} CollabOptions
  */
 
@@ -62,6 +75,7 @@ export function collabOptionsFromEnv(root) {
     historyDays: process.env.COLLAB_HISTORY_DAYS ? Number(process.env.COLLAB_HISTORY_DAYS) : undefined,
     extraHosts: list(process.env.COLLAB_ALLOWED_HOSTS),
     secureCookies: process.env.COLLAB_SECURE_COOKIES === '1',
+    owners: list(process.env.COLLAB_OWNERS),
   }
 }
 
@@ -103,12 +117,48 @@ export function createCollabServer(options = {}) {
   const store = new DocStore(dataDir)
   const log = options.log ?? ((message) => console.log(message))
   const hub = new CollabHub({ store, users, compactEvery: options.compactEvery, historyDays: options.historyDays, log })
-  const cookieOptions = { secure: !!options.secureCookies }
+  // LAN mode (lan.mjs): only when the caller passes enabled settings; nothing here can turn it on.
+  const lan = options.lan?.enabled ? options.lan : null
+  const extraHosts = lan ? [...new Set([...lan.allowedHosts, ...(options.extraHosts ?? [])])] : options.extraHosts
+  // Secure only over HTTPS: browsers drop a Secure cookie set over plain HTTP on a LAN address.
+  const cookieOptions = { secure: !!options.secureCookies || !!lan?.tls }
+  const passes = lan ? new LanPasses(dataDir) : null
+  const owners = new Set((options.owners ?? []).map((name) => name.toLowerCase()))
+  const windowMs = options.limits?.windowMs ?? 60_000
+  const signInLimit = new RateLimiter({ limit: options.limits?.signIn ?? 10, windowMs })
+  const linkLimit = new RateLimiter({ limit: options.limits?.links ?? 20, windowMs })
   const sweep = setInterval(() => hub.sweepExpired(), 30_000)
   sweep.unref?.()
 
   /** @param {Request} req */
   const userOf = (req) => users.userForToken(readSessionCookie(req.headers.cookie))
+
+  /** The TCP peer address (never a header). @param {Request} req */
+  const addressOf = (req) => (options.clientAddress ? options.clientAddress(req) : req.socket.remoteAddress) ?? ''
+  /** Whether a request comes from this machine. @param {Request} req */
+  const isLocal = (req) => isLoopbackAddress(addressOf(req))
+
+  /** @param {string} docId @param {string} linkId */
+  const linkActive = (docId, linkId) => {
+    const link = store.meta(docId)?.links.find((candidate) => candidate.id === linkId)
+    return !!link && !link.revoked && (!link.expires || Date.parse(link.expires) > Date.now())
+  }
+  /** The device's LAN pass, if it has a good one. @param {Request} req */
+  const passOf = (req) => (passes ? passes.check(readLanPassCookie(req.headers.cookie), linkActive) : null)
+
+  /**
+   * Owner controls (device addresses, kick, the network addresses): a session on
+   * this machine, or a signed-in account named in COLLAB_OWNERS.
+   * @param {Request} req @param {import('./auth.mjs').StoredUser | null} user
+   */
+  const isAdmin = (req, user) => isLocal(req) || (!!user && !user.guest && owners.has(user.name.toLowerCase()))
+
+  /** @param {RateLimiter} limiter @param {Request} req */
+  const limit = (limiter, req) => {
+    if (!lan || isLocal(req)) return
+    const verdict = limiter.hit(addressOf(req))
+    if (!verdict.ok) throw Object.assign(new AuthError(429, 'Too many attempts from this device. Wait a minute and try again.'), { retryAfter: verdict.retryAfter })
+  }
 
   /** @param {Request} req */
   const origin = (req) => checkOrigin({
@@ -116,7 +166,42 @@ export function createCollabServer(options = {}) {
     host: req.headers.host,
     origin: /** @type {string | undefined} */ (req.headers.origin),
     secFetchSite: /** @type {string | undefined} */ (req.headers['sec-fetch-site']),
-  }, { port: req.socket.localPort ?? 0, extraHosts: options.extraHosts })
+  }, { port: req.socket.localPort ?? 0, extraHosts })
+
+  /**
+   * LAN mode: gates everything that is not the collaboration API (the page, its
+   * files, other endpoints) for requests from other devices. Returns true when it
+   * answered the request itself.
+   * @param {Request} req @param {Response} res
+   */
+  function gate(req, res) {
+    if (!lan || isLocal(req)) return false
+    const verdict = origin(req)
+    if (!verdict.ok) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(verdict.message)
+      return true
+    }
+    if (lan.open || passOf(req)) return false
+    const accept = String(req.headers.accept ?? '')
+    if ((req.method === 'GET' || req.method === 'HEAD') && accept.includes('text/html')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' })
+      res.end(req.method === 'HEAD' ? undefined : GATE_PAGE)
+    } else {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('Open the share link you were sent first.')
+    }
+    return true
+  }
+
+  /**
+   * LAN mode: whether a WebSocket upgrade that is not the collaboration socket (Vite's
+   * hot reload) may go ahead. From other devices: an allowed Host/Origin and a pass.
+   * @param {Request} req
+   */
+  function allowUpgrade(req) {
+    if (!lan || isLocal(req)) return true
+    if (!checkOrigin({ method: 'GET', host: req.headers.host, origin: /** @type {string | undefined} */ (req.headers.origin) }, { port: req.socket.localPort ?? 0, extraHosts }).ok) return false
+    return lan.open || !!passOf(req)
+  }
 
   /** @param {import('./store.mjs').DocMeta} meta @param {string} userId */
   const docSummary = (meta, userId) => {
@@ -139,12 +224,21 @@ export function createCollabServer(options = {}) {
     }
     const method = req.method ?? 'GET'
     const parts = url.pathname.slice(SOCKET_PATH.length).split('/').filter(Boolean)
+    // From another device in LAN mode, only the status and the link check work before a pass (or COLLAB_LAN_OPEN=1).
+    if (lan && !isLocal(req) && !lan.open && !passOf(req)) {
+      const before = (method === 'GET' && (parts[0] === 'status' || parts[0] === 'network')) || (method === 'POST' && parts[0] === 'lan' && parts[1] === 'enter')
+      if (!before) {
+        sendJson(res, 403, { error: 'This spreadsheet is shared on the network by invitation: open the share link you were sent.' })
+        return true
+      }
+    }
     try {
       await route(req, res, method, parts)
     } catch (error) {
       const status = error instanceof AuthError ? error.status : 500
       if (status === 500) log(`[collab] ${error instanceof Error ? error.message : String(error)}`)
-      if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'The collaboration server failed.' : /** @type {Error} */ (error).message })
+      const retryAfter = /** @type {{ retryAfter?: number }} */ (error).retryAfter
+      if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'The collaboration server failed.' : /** @type {Error} */ (error).message }, retryAfter ? { 'retry-after': String(retryAfter) } : {})
       else res.end()
     }
     return true
@@ -157,8 +251,50 @@ export function createCollabServer(options = {}) {
       const user = userOf(req)
       return sendJson(res, 200, { enabled: true, user: user ? publicUser(user) : null })
     }
+    if (head === 'network' && method === 'GET') {
+      const user = userOf(req)
+      const admin = isAdmin(req, user)
+      const port = options.port ?? req.socket.localPort ?? 0
+      return sendJson(res, 200, {
+        lan: !!lan,
+        bind: lan ? lan.bind : null,
+        open: !!lan?.open,
+        tls: !!lan?.tls,
+        ...(lan && admin ? { urls: lanUrls(lan, port) } : {}),
+        you: { local: isLocal(req), admin },
+      })
+    }
+    if (head === 'lan' && id === 'enter' && method === 'POST') {
+      // Not needed on this machine or when LAN mode is off; answered the same so the page can always ask.
+      if (!lan || !passes || isLocal(req)) return sendJson(res, 200, { ok: true, needed: false })
+      limit(linkLimit, req)
+      const body = /** @type {Record<string, unknown>} */ (await readJsonBody(req, 4 * 1024))
+      const { link, meta } = activeLink(body.token)
+      const token = passes.issue({ docId: meta.id, linkId: link.id, guests: link.guests !== false })
+      return sendJson(res, 200, { ok: true, needed: true, guests: link.guests !== false }, { 'set-cookie': lanPassCookie(token, { secure: cookieOptions.secure }) })
+    }
+    if (head === 'sessions') {
+      const user = userOf(req)
+      if (!isAdmin(req, user)) throw new AuthError(403, 'Only the owner of this server sees and ends sessions.')
+      if (!id && method === 'GET') {
+        const docId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('doc')
+        return sendJson(res, 200, { sessions: hub.sessions(docId || null) })
+      }
+      if (id && sub === 'kick' && method === 'POST') {
+        const kicked = hub.kick(id)
+        if (!kicked) throw new AuthError(404, 'That session is not connected.')
+        users.endSessionHash(kicked.sessionHash)
+        if (kicked.passHash) passes?.revoke(kicked.passHash)
+        return sendJson(res, 200, { ok: true, closed: kicked.count })
+      }
+    }
     if (head === 'auth') {
       if (method === 'POST' && (id === 'register' || id === 'login' || id === 'guest')) {
+        if (lan && !isLocal(req)) {
+          limit(signInLimit, req)
+          // New people from another device only through a link that allows them.
+          if (id !== 'login' && !passOf(req)?.guests) throw new AuthError(403, 'Joining from another device needs a share link that allows guests. Ask the owner for one.')
+        }
         const body = /** @type {Record<string, unknown>} */ (await readJsonBody(req, 16 * 1024))
         const user = id === 'register' ? await users.register(body) : id === 'login' ? await users.login(body) : users.guest(body)
         users.endSession(readSessionCookie(req.headers.cookie))
@@ -180,6 +316,7 @@ export function createCollabServer(options = {}) {
       if (!id) {
         if (method === 'GET') return sendJson(res, 200, { docs: store.list().filter((meta) => roleFor(meta, user.id)).map((meta) => docSummary(meta, user.id)).sort((a, b) => b.updated.localeCompare(a.updated)) })
         if (method === 'POST') {
+          if (lan && !isAdmin(req, user)) throw new AuthError(403, 'Only the owner of this server shares new workbooks from another device.')
           const body = /** @type {Record<string, unknown>} */ (await readJsonBody(req, MAX_UPLOAD_BYTES))
           const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : 'Shared workbook'
           if (!body.workbook || typeof body.workbook !== 'object' || Array.isArray(body.workbook)) throw new AuthError(400, 'Send the workbook to share.')
@@ -206,7 +343,7 @@ export function createCollabServer(options = {}) {
         return sendJson(res, 200, sub === 'history' ? cellHistory(id, query) : changesSince(id, query))
       }
       if (role !== 'owner') throw new AuthError(403, 'Only the owner manages sharing.')
-      if (sub === 'connected' && method === 'GET') return sendJson(res, 200, { connected: hub.connected(id) })
+      if (sub === 'connected' && method === 'GET') return sendJson(res, 200, { connected: hub.connected(id, { devices: isAdmin(req, user) }) })
       if (sub === 'links') {
         if (!linkId && method === 'GET') return sendJson(res, 200, { links: meta.links.map(publicLink) })
         if (!linkId && method === 'POST') {
@@ -215,7 +352,7 @@ export function createCollabServer(options = {}) {
           if (!isLinkRole(linkRole)) throw new AuthError(400, 'A link gives view or edit access.')
           const hours = body.expiresInHours == null ? null : Number(body.expiresInHours)
           if (hours !== null && (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 366)) throw new AuthError(400, 'Expiry is 1 hour to a year.')
-          const { link, token } = store.addLink(meta, { role: linkRole, expiresInHours: hours, createdBy: user.id })
+          const { link, token } = store.addLink(meta, { role: linkRole, expiresInHours: hours, createdBy: user.id, guests: body.guests !== false })
           return sendJson(res, 200, { link: publicLink(link), token })
         }
         if (linkId && action === 'revoke' && method === 'POST') {
@@ -230,12 +367,9 @@ export function createCollabServer(options = {}) {
     }
     if (head === 'links' && id === 'redeem' && method === 'POST') {
       const user = requireUser(req)
+      limit(linkLimit, req)
       const body = /** @type {Record<string, unknown>} */ (await readJsonBody(req, 4 * 1024))
-      const found = store.findLink(typeof body.token === 'string' ? body.token : '')
-      if (!found) throw new AuthError(404, 'That share link is not valid.')
-      const { meta, link } = found
-      if (link.revoked) throw new AuthError(410, 'That share link was revoked.')
-      if (link.expires && Date.parse(link.expires) <= Date.now()) throw new AuthError(410, 'That share link has expired.')
+      const { meta, link } = activeLink(body.token)
       if (meta.ownerId !== user.id && !meta.grants.some((grant) => grant.userId === user.id && grant.linkId === link.id)) {
         meta.grants.push({ userId: user.id, linkId: link.id, at: new Date().toISOString() })
         store.saveMeta(meta)
@@ -244,6 +378,15 @@ export function createCollabServer(options = {}) {
       return sendJson(res, 200, { docId: meta.id, name: meta.name, role: roleFor(meta, user.id) })
     }
     throw new AuthError(404, 'Not found.')
+  }
+
+  /** The document and link a share token names, if the link is still good. @param {unknown} token */
+  function activeLink(token) {
+    const found = store.findLink(typeof token === 'string' ? token : '')
+    if (!found) throw new AuthError(404, 'That share link is not valid.')
+    if (found.link.revoked) throw new AuthError(410, 'That share link was revoked.')
+    if (found.link.expires && Date.parse(found.link.expires) <= Date.now()) throw new AuthError(410, 'That share link has expired.')
+    return found
   }
 
   /** Author ids to { id, name, color } (null for accounts that no longer exist). @param {Iterable<string>} ids */
@@ -340,9 +483,13 @@ export function createCollabServer(options = {}) {
       }
       // A WebSocket handshake always carries Origin in browsers; require it so other sites cannot connect.
       if (!req.headers.origin) return refuse(403, 'Forbidden')
-      const verdict = checkOrigin({ method: 'POST', host: req.headers.host, origin: req.headers.origin, secFetchSite: undefined }, { port: req.socket.localPort ?? 0, extraHosts: options.extraHosts })
+      const verdict = checkOrigin({ method: 'POST', host: req.headers.host, origin: req.headers.origin, secFetchSite: undefined }, { port: req.socket.localPort ?? 0, extraHosts })
       if (!verdict.ok) return refuse(403, 'Forbidden')
-      const user = userOf(req)
+      const local = isLocal(req)
+      const passToken = readLanPassCookie(req.headers.cookie)
+      if (lan && !local && !lan.open && !passOf(req)) return refuse(403, 'Forbidden')
+      const token = readSessionCookie(req.headers.cookie)
+      const user = users.userForToken(token)
       if (!user) return refuse(401, 'Unauthorized')
       wss.handleUpgrade(req, socket, head, (ws) => {
         const session = hub.connect({
@@ -350,7 +497,7 @@ export function createCollabServer(options = {}) {
             if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message))
           },
           close: (code, reason) => ws.close(code, reason),
-        }, user)
+        }, user, { address: addressOf(req) || null, local, sessionHash: token ? sha256(token) : null, passHash: passToken ? LanPasses.hashOf(passToken) : null })
         ws.on('message', (data) => {
           let message
           try {
@@ -369,6 +516,9 @@ export function createCollabServer(options = {}) {
   return {
     handle,
     attach,
+    gate,
+    allowUpgrade,
+    lan,
     hub,
     users,
     store,
@@ -382,6 +532,6 @@ export function createCollabServer(options = {}) {
 
 /** A link as the owner sees it: never the token or its hash. @param {import('./store.mjs').ShareLink} link */
 function publicLink(link) {
-  return { id: link.id, role: link.role, hint: link.hint, created: link.created, expires: link.expires, revoked: link.revoked, active: !link.revoked && (!link.expires || Date.parse(link.expires) > Date.now()) }
+  return { id: link.id, role: link.role, hint: link.hint, created: link.created, expires: link.expires, revoked: link.revoked, guests: link.guests !== false, active: !link.revoked && (!link.expires || Date.parse(link.expires) > Date.now()) }
 }
 

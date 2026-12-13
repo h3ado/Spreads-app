@@ -32,7 +32,8 @@ import { canEdit, roleFor } from './store.mjs'
  * @typedef {import('./auth.mjs').UserStore} UserStore
  * @typedef {{ send(message: unknown): void, close(code?: number, reason?: string): void }} Connection
  * @typedef {{ sheetId?: string, ranges?: Array<{ startRow: number, endRow: number, startColumn: number, endColumn: number }>, cell?: { row: number, column: number } | null }} Presence
- * @typedef {{ id: string, conn: Connection, user: StoredUser, docId: string | null, role: Role | null, clientId: string, presence: Presence, lastPresence: number, joinedAt: number }} Client
+ * @typedef {{ address?: string | null, local?: boolean, sessionHash?: string | null, passHash?: string | null }} ClientInfo
+ * @typedef {{ id: string, conn: Connection, user: StoredUser, docId: string | null, role: Role | null, clientId: string, presence: Presence, lastPresence: number, joinedAt: number, address: string | null, local: boolean, sessionHash: string | null, passHash: string | null }} Client
  * @typedef {{ id: string, docId: string, docName: string, from: { id: string, name: string, color: string }, commentId: string, sheetId: string, ref: string, text: string, at: number }} Notification
  * @typedef {{
  *   id: string,
@@ -73,6 +74,34 @@ export function checkMutations(muts, unitId) {
     if ('unitId' in mut.params && mut.params.unitId !== unitId) return 'Mutation for another workbook.'
   }
   return null
+}
+
+export const SCRIPTS_MUTATION = 'scripts.mutation.set-state'
+export const SCRIPTS_RESOURCE = 'SHEET_SCRIPTS_PLUGIN'
+
+/**
+ * Whether a change would let the workbook's scripts use the network
+ * (src/scripts/store.ts). Only a client on this machine may send that: scripts and
+ * custom functions run in every replica, so one from another device would reach the
+ * owner's network from the owner's browser.
+ * @param {unknown} muts
+ */
+export function enablesScriptNetwork(muts) {
+  return Array.isArray(muts) && muts.some((mut) => isObject(mut) && mut.id === SCRIPTS_MUTATION && isObject(mut.params) && isObject(mut.params.state) && mut.params.state.allowNetwork === true)
+}
+
+/** Whether a workbook snapshot has scripts with network access switched on. @param {Record<string, unknown>} workbook */
+export function snapshotAllowsScriptNetwork(workbook) {
+  const resources = Array.isArray(workbook.resources) ? workbook.resources : []
+  return resources.some((resource) => {
+    if (!isObject(resource) || resource.name !== SCRIPTS_RESOURCE || typeof resource.data !== 'string') return false
+    try {
+      const state = JSON.parse(resource.data)
+      return isObject(state) && state.allowNetwork === true
+    } catch {
+      return false
+    }
+  })
 }
 
 /** Plain text of a comment body (Univer IDocumentBody), for notifications. @param {unknown} text */
@@ -128,10 +157,11 @@ export class CollabHub {
    * A new connection by a signed-in user. Returns the handlers the transport calls.
    * @param {Connection} conn
    * @param {StoredUser} user
+   * @param {ClientInfo} [info] where it comes from (device address, whether it is this machine) and the sign-in session and LAN pass it used
    */
-  connect(conn, user) {
+  connect(conn, user, info = {}) {
     /** @type {Client} */
-    const client = { id: randomUUID(), conn, user, docId: null, role: null, clientId: '', presence: {}, lastPresence: 0, joinedAt: Date.now() }
+    const client = { id: randomUUID(), conn, user, docId: null, role: null, clientId: '', presence: {}, lastPresence: 0, joinedAt: Date.now(), address: info.address ?? null, local: info.local !== false, sessionHash: info.sessionHash ?? null, passHash: info.passHash ?? null }
     this.clients.add(client)
     return {
       /** @param {unknown} message */
@@ -241,6 +271,9 @@ export class CollabHub {
     if (baseRev < doc.rev) return this.send(client, { t: 'stale', changeId, head: doc.rev })
     const problem = checkMutations(message.muts, unitIdFor(doc.id))
     if (problem) return this.send(client, { t: 'reject', changeId, reason: 'invalid', message: problem })
+    if (!client.local && enablesScriptNetwork(message.muts)) {
+      return this.send(client, { t: 'reject', changeId, reason: 'local-only', message: 'Scripts with network access can be set up only on the computer running the app.' })
+    }
 
     /** @type {LogEntry} */
     const entry = { rev: doc.rev + 1, clientId: client.clientId, changeId, userId: client.user.id, time: Date.now(), muts: /** @type {Mutation[]} */ (message.muts) }
@@ -332,8 +365,9 @@ export class CollabHub {
   maybeRequestCompaction(doc, prefer) {
     if (doc.log.length < this.compactEvery) return
     if (Date.now() - doc.compactRequestedAt < COMPACT_RETRY_MS) return
-    const editors = [...doc.clients].filter((c) => canEdit(c.role))
-    const target = prefer && canEdit(prefer.role) ? prefer : editors[0]
+    // Prefer an editor on this machine: a snapshot from another device is checked more strictly (compact()).
+    const editors = [...doc.clients].filter((c) => canEdit(c.role)).sort((a, b) => Number(b.local) - Number(a.local))
+    const target = prefer && canEdit(prefer.role) && (prefer.local || !editors[0]?.local) ? prefer : editors[0]
     if (!target) return
     doc.compactRequestedAt = Date.now()
     this.send(target, { t: 'compact', rev: doc.rev })
@@ -344,6 +378,8 @@ export class CollabHub {
     if (!canEdit(client.role)) return this.send(client, { t: 'error', message: 'Only editors send snapshots.' })
     const rev = message.rev
     if (typeof rev !== 'number' || rev <= doc.snapshotRev || rev > doc.rev || !isObject(message.workbook)) return
+    // A snapshot from another device must not switch on script network access (see enablesScriptNetwork).
+    if (!client.local && snapshotAllowsScriptNetwork(message.workbook)) return
     this.store.saveSnapshot(doc.id, { rev, workbook: message.workbook })
     doc.snapshotRev = rev
     doc.log = doc.log.filter((entry) => entry.rev > rev)
@@ -501,10 +537,43 @@ export class CollabHub {
     this.docs.delete(docId)
   }
 
-  /** Who is connected to a document, for its owner. @param {string} docId */
-  connected(docId) {
+  /** Who is connected to a document, for its owner; `devices` adds each one's address (owner controls). @param {string} docId @param {{ devices?: boolean }} [options] */
+  connected(docId, options = {}) {
     const doc = this.docs.get(docId)
-    return doc ? [...doc.clients].map((client) => ({ sessionId: client.id, user: publicUser(client.user), role: client.role, since: new Date(client.joinedAt).toISOString(), sheetId: client.presence.sheetId ?? null })) : []
+    return doc ? [...doc.clients].map((client) => ({ sessionId: client.id, user: publicUser(client.user), role: client.role, since: new Date(client.joinedAt).toISOString(), sheetId: client.presence.sheetId ?? null, ...(options.devices ? { address: client.address, local: client.local } : {}) })) : []
+  }
+
+  /** Every live connection (owner controls), optionally only those in one document. @param {string | null} [docId] */
+  sessions(docId = null) {
+    return [...this.clients].filter((client) => !docId || client.docId === docId).map((client) => ({
+      sessionId: client.id,
+      user: publicUser(client.user),
+      docId: client.docId,
+      docName: client.docId ? this.store.meta(client.docId)?.name ?? null : null,
+      role: client.role,
+      address: client.address,
+      local: client.local,
+      since: new Date(client.joinedAt).toISOString(),
+    }))
+  }
+
+  /**
+   * Ends a connection and every other one that used the same sign-in (other tabs of
+   * that browser). Returns what the caller should also end (the sign-in session and
+   * the LAN pass), or null when there is no such connection.
+   * @param {string} sessionId
+   * @param {string} [message]
+   */
+  kick(sessionId, message = 'The owner ended your session.') {
+    const target = [...this.clients].find((client) => client.id === sessionId)
+    if (!target) return null
+    const victims = [...this.clients].filter((client) => client === target || (target.sessionHash && client.sessionHash === target.sessionHash))
+    for (const client of victims) {
+      this.send(client, { t: 'revoked', message })
+      this.leave(client)
+      client.conn.close(4403, 'kicked')
+    }
+    return { sessionHash: target.sessionHash, passHash: target.passHash, count: victims.length }
   }
 
   /** Expiry is checked when it matters (connect, submit); this sweeps live connections whose link ran out. */

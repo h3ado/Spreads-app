@@ -1,6 +1,6 @@
 # Live collaboration
 
-Several people (browser tabs or windows on this Mac) edit one workbook at the same time. Built on open-source Univer only: the sync, transforms, presence, accounts and share links are in this repo (`src/collab/`, `server/collab/`). Nothing from `@univerjs-pro`.
+Several people (browser tabs or windows on this Mac, or, opt-in, other devices on your network: see "Using it on your network") edit one workbook at the same time. Built on open-source Univer only: the sync, transforms, presence, accounts and share links are in this repo (`src/collab/`, `server/collab/`). Nothing from `@univerjs-pro`.
 
 ## Using it
 
@@ -101,7 +101,7 @@ If the socket drops you keep editing; changes queue and the pill shows how many 
 ### Accounts, sessions, share links (`server/collab/auth.mjs`, `index.mjs`)
 
 - Accounts: name + password (≥ 8 characters), stored as `scrypt$16384$8$1$salt$hash` (16-byte salt, 64-byte key, constant-time compare; a failed login costs the same time whether or not the name exists). Guests have a name only.
-- Sessions: 256-bit random tokens in the `sa_collab` cookie: `HttpOnly; SameSite=Strict; Path=/api/collab`, 30 days (`Secure` with `COLLAB_SECURE_COOKIES=1`, for HTTPS later). Only their SHA-256 is stored.
+- Sessions: 256-bit random tokens in the `sa_collab` cookie: `HttpOnly; SameSite=Strict; Path=/api/collab`, 30 days (`Secure` with `COLLAB_SECURE_COOKIES=1` or LAN mode over HTTPS). Only their SHA-256 is stored.
 - Share links: 128-bit random tokens, role `view` or `edit`, optional expiry, revocable. Only the SHA-256 and a 4-character hint are stored, so a link is shown once, when made. Redeeming a link records a grant; access is re-checked on connect, on every change, every 30 s and whenever links change: a revoked or expired link closes the connections that depended on it ("Your access … was removed"; the workbook stays open as a local copy).
 - Roles: owner (edit + manage links + delete), edit, view. **View** is enforced twice: the page refuses editing commands and mutations before they run (and sets the workbook read-only), and the server rejects every `submit` from a view connection.
 - Every REST request must carry a Host (and for writes an Origin) naming this server; the WebSocket handshake must carry an Origin naming it and a valid session. Request bodies are capped (64 MB for an uploaded workbook).
@@ -122,18 +122,70 @@ If the socket drops you keep editing; changes queue and the pill shows how many 
 | `COLLAB` | on | `off` disables the server side |
 | `COLLAB_DATA_DIR` | `.collab-data` | where documents, users and sessions live |
 | `COLLAB_COMPACT_EVERY` | 200 | log entries before a snapshot is requested |
-| `COLLAB_ALLOWED_HOSTS` | (none) | extra host names the page may be served under |
+| `COLLAB_ALLOWED_HOSTS` | (none; in LAN mode: the bound address, the Mac's `.local` name, localhost) | host names the page may be served under |
 | `COLLAB_SECURE_COOKIES` | off | add `Secure` to the session cookie (HTTPS only) |
+| `COLLAB_LAN` | off | `1` allows LAN mode; it starts only with `npm run dev:lan` / `npm run serve:lan` |
+| `COLLAB_BIND` | the primary private IPv4 | LAN mode: the private address to listen on (public ones refused; `0.0.0.0` only if written here) |
+| `COLLAB_LAN_OPEN` | off | LAN mode: `1` lets anyone on the network load the page without a share link |
+| `COLLAB_OWNERS` | (none) | account names (not guests) that get owner controls from other devices |
+| `COLLAB_TLS_CERT`, `COLLAB_TLS_KEY` | (none) | LAN mode over HTTPS with your own certificate and key (paths) |
 
 They are read from the environment or `.env.local`.
 
-## Hosting beyond this Mac (not built)
+## Using it on your network
 
-Today the server binds 127.0.0.1 (`npm run serve`; `vite` dev likewise) and accepts only `localhost`/`127.0.0.1`/`[::1]` hosts. Nothing trusts the network: access always needs a session and ownership or a link grant. To host on a LAN or the internet later:
+Off by default. With no setting, the server listens on 127.0.0.1 only and nothing on the network can reach it. Turning it on takes two deliberate steps, so neither a stray setting nor a web page can open it: no button or API request in the app can switch it on (the Share dialog only shows the state).
+
+### Turn it on
+
+1. Add `COLLAB_LAN=1` to `.env.local` in the project folder.
+2. Start the app for the network: `npm run dev:lan` (development) or `npm run build && npm run serve:lan` (production). Plain `npm run dev` / `npm run serve` stay on this Mac even with `COLLAB_LAN=1` (they print a reminder).
+3. The terminal prints the addresses for other devices, e.g. `http://192.168.1.23:5173/` and `http://your-mac.local:5173/`. macOS may ask **"Do you want the application node to accept incoming network connections?"** — click **Allow** (System Settings → Network → Firewall → Options lists it afterwards; Deny there blocks the network again).
+4. On this Mac keep using `http://localhost:5173/`. Share the workbook, then **Create link**: in LAN mode the link uses the network address, and the dialog shows a QR code for phones and tablets. Send the link (or show the QR code) to people on the same Wi-Fi.
+
+The Share dialog shows **Network access: on (192.168.x.x)** or **off — this computer only**.
+
+### What another device can and cannot do
+
+- **The share link is the invitation.** A device that opens the app without one sees only a page asking for a link; the app's files are not served to it. Opening a share link gives that browser a *LAN pass* (cookie `sa_lan`, valid 30 days or until the link is revoked or expires). With `COLLAB_LAN_OPEN=1` anyone on the network can load the page, but still needs to sign in and needs a link for each workbook.
+- **New guests and accounts** from another device only through a link that allows them ("new guests may join", on by default; untick it to make a link for people who already have an account here). Signing in to an existing account works with any link.
+- **Host names are checked** on every request and on the WebSocket: Host and Origin must be one of `COLLAB_ALLOWED_HOSTS` (default: the bound address, the Mac's `.local` name, localhost). This stops DNS-rebinding pages and other sites.
+- **Rate limits** per device address: 10 sign-in/guest/account attempts and 20 share-link uses per minute (429 after that). This Mac is not limited.
+- **Sharing a new workbook** from another device needs an owner account (below); others work in workbooks shared with them.
+- **Stays on this Mac**, refused (403) for any connection that is not loopback, whatever the settings: the AI assistant and `=AI()` (`/api/ai`, spends your Claude credits), market data (`/api/market`, your provider key), data connections (`/api/connections`, secrets in `.env.local` and your network), and scripts' network access (another device's script sandbox is served with `connect-src 'none'`; a change or snapshot from another device that switches on "Allow network" for scripts is refused, because scripts and custom functions also run in your browser). The check is the TCP peer address, not a header (`server/local-only.mjs`).
+
+### Owner controls
+
+An owner is a session on this Mac (loopback), or a signed-in account named in `COLLAB_OWNERS`. Owners see, in the Share dialog, the network addresses, every connected person with their device address (or "this computer"), and **Disconnect**: it closes that person's connections, ends their sign-in and their LAN pass on that device. To keep them out, also **Revoke** the link they used (revoking a link also ends the passes it gave). The document owner makes and revokes links as before.
+
+### Cookies and HTTPS
+
+Over plain HTTP on a LAN the cookies cannot be `Secure` (browsers drop Secure cookies set over HTTP on an IP address), so they are `HttpOnly` (page scripts cannot read them) and `SameSite=Strict` (other sites cannot send them), and that is all. The trade-off: anyone who can watch traffic on the same network (an open or shared Wi-Fi) can read the workbook and copy a session or pass cookie. Use it on a network you trust, such as your home Wi-Fi with WPA2/WPA3.
+
+For HTTPS, create a certificate (for example with `mkcert 192.168.1.23 your-mac.local localhost`) and set `COLLAB_TLS_CERT=` and `COLLAB_TLS_KEY=` to the file paths. Both servers then speak HTTPS, both cookies get `Secure`, and links start with `https://`. Each device must trust the certificate (install mkcert's root), or the browser warns.
+
+### Turn it off
+
+Stop the server (Ctrl+C) and start it with `npm run dev` / `npm run serve`; remove `COLLAB_LAN=1` from `.env.local` to make sure. Nothing is left listening. Passes and sessions stay on disk but are useless while the server is local only; revoke links to end them for good.
+
+### Where it listens
+
+`127.0.0.1` for this Mac, plus one private address (`COLLAB_BIND`, default the primary private IPv4: Wi-Fi/Ethernet `en0`, `en1`… first, VPN and virtual interfaces last). Public addresses, loopback and non-IPv4 values in `COLLAB_BIND` are refused at start-up; `0.0.0.0` (every interface, including VPNs) only when `COLLAB_BIND=0.0.0.0` says so. In development a second listener on the private address hands requests and upgrades to Vite (hot reload works on the other device too, behind the same pass check).
+
+### Risks
+
+- Everyone with an edit link can change the workbook; everyone with any link can read it. Treat links like keys, use expiries, revoke links you no longer need.
+- Plain HTTP on a shared network exposes the data and cookies (see above).
+- The server is meant for a home or small office network, not the internet; do not forward its port on your router.
+- Sign-in passwords are protected by scrypt and rate limits, but guest names are not verified: anyone with a guest-enabled link can call themselves anything.
+
+## Hosting on the internet (not built)
+
+By default the server binds 127.0.0.1 (`npm run serve`; `vite` dev likewise) and accepts only `localhost`/`127.0.0.1`/`[::1]` hosts; LAN mode (above) adds one private address. Nothing trusts the network: access always needs a session and ownership or a link grant. To host on a LAN or the internet later:
 
 1. Put TLS in front (a reverse proxy such as Caddy or nginx terminating HTTPS and proxying WebSocket upgrades to `/api/collab`), set `COLLAB_SECURE_COOKIES=1`.
-2. Bind the app server to the proxy's side only (`HOST=127.0.0.1` behind the proxy), and set `COLLAB_ALLOWED_HOSTS=sheets.example.com` (and `AI_ALLOWED_HOSTS` only if the AI proxy should be reachable, which spends the owner's credits).
-3. Add what a public server needs that a single machine does not: rate limits on sign-in and link redemption, account sign-up control (invite-only), password reset, a way to list and end sessions, backups of the data directory, and a size/count quota per user.
+2. Bind the app server to the proxy's side only (`HOST=127.0.0.1` behind the proxy), and set `COLLAB_ALLOWED_HOSTS=sheets.example.com`.
+3. Add what a public server needs beyond LAN mode (which already has rate limits, link-gated sign-up and session kicking): password reset, backups of the data directory, and a size/count quota per user. The AI, market data and data connections answer only loopback connections, so behind a proxy on the same machine they would be reachable to everyone: keep them off such a host.
 4. Share links then become `https://sheets.example.com/#share=…`; nothing in the protocol changes.
 
 Scaling past one server process would need the hub's in-memory state (connected clients, recent change ids, unread mentions) moved to shared storage; the log format already allows it.

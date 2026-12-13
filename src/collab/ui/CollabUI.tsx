@@ -4,10 +4,11 @@
  * signed-in user, and the Sign in / Share / Open Shared dialogs.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { DocSummary, ShareLinkInfo } from '../api'
+import type { DocSummary, NetworkInfo, SessionInfo, ShareLinkInfo } from '../api'
 import { collabApi } from '../api'
 import type { Peer } from '../client'
 import { getCollab, onCollabChange } from '../current'
+import { qrSvg } from '../qr'
 import type { CollabController, CollabState } from '../session'
 import './collab.css'
 
@@ -151,15 +152,31 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
   const [made, setMade] = useState<{ url: string; role: string } | null>(null)
   const [role, setRole] = useState<'view' | 'edit'>('edit')
   const [expiry, setExpiry] = useState<string>('')
+  const [guests, setGuests] = useState(true)
+  const [network, setNetwork] = useState<NetworkInfo | null>(null)
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null)
   const doc = state.doc
   const owner = doc?.role === 'owner'
+  const admin = !!network?.you.admin
   useEffect(() => {
     if (owner) controller.links().then(setLinks, (err) => setError(message(err)))
   }, [controller, owner, doc?.id])
+  useEffect(() => {
+    collabApi.network().then(setNetwork, () => setNetwork(null))
+  }, [])
+  // Owner controls: who is connected from which device, refreshed while the dialog is open.
+  useEffect(() => {
+    if (!admin || !doc) return
+    const load = () => collabApi.sessions(doc.id).then((r) => setSessions(r.sessions), () => setSessions(null))
+    void load()
+    const timer = window.setInterval(load, 5000)
+    return () => window.clearInterval(timer)
+  }, [admin, doc?.id])
   if (!doc) {
     return (
       <Modal title="Share workbook" onClose={close}>
         <p className="cb-muted">Uploads this workbook to the collaboration server on this computer and opens it as a shared workbook. Others open it with a share link.</p>
+        <NetworkStatus network={network} />
         <label className="cb-field">Name <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Shared workbook name" /></label>
         {error && <p className="cb-error" role="alert">{error}</p>}
         <div className="cb-actions">
@@ -174,14 +191,16 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
   }
   return (
     <Modal title={`Share “${doc.name}”`} onClose={close} wide>
+      <NetworkStatus network={network} />
       {!owner && <p className="cb-muted">You have {doc.role} access. Only the owner makes and revokes links.</p>}
       {owner && (
         <>
           <div className="cb-row">
             <label>Anyone with the link can <select value={role} onChange={(e) => setRole(e.target.value as 'view' | 'edit')} aria-label="Link role"><option value="edit">edit</option><option value="view">view</option></select></label>
             <label>Expires <select value={expiry} onChange={(e) => setExpiry(e.target.value)} aria-label="Link expiry"><option value="">never</option><option value="1">in 1 hour</option><option value="24">in 1 day</option><option value="168">in 7 days</option></select></label>
+            {network?.lan && <label title="Whether someone on another device can join through this link as a new guest (or create an account). Off: only people who already have an account here."><input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} aria-label="New guests may join" /> new guests may join</label>}
             <button type="button" className="cb-primary" onClick={() => {
-              controller.createLink(role, expiry ? Number(expiry) : null).then(({ link, url }) => {
+              controller.createLink(role, expiry ? Number(expiry) : null, guests).then(({ link, url }) => {
                 setMade({ url, role: link.role })
                 setLinks((all) => [...all, link])
                 void navigator.clipboard?.writeText(url).catch(() => {})
@@ -193,6 +212,7 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
               <input readOnly value={made.url} aria-label="New share link" data-testid="collab-link" onFocus={(e) => e.currentTarget.select()} />
               <button type="button" onClick={() => void navigator.clipboard?.writeText(made.url)}>Copy</button>
               <p className="cb-muted">A {made.role} link. Copy it now: the server keeps only a hash of it, so it cannot be shown again.</p>
+              {network?.lan && <QrCode text={made.url} />}
             </div>
           )}
           <h3>Links</h3>
@@ -200,7 +220,7 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
           <ul className="cb-list">
             {links.map((link) => (
               <li key={link.id}>
-                <span>{link.role === 'edit' ? 'Can edit' : 'Can view'} · …{link.hint} · made {new Date(link.created).toLocaleString()}{link.expires ? ` · expires ${new Date(link.expires).toLocaleString()}` : ''}</span>
+                <span>{link.role === 'edit' ? 'Can edit' : 'Can view'} · …{link.hint} · made {new Date(link.created).toLocaleString()}{link.expires ? ` · expires ${new Date(link.expires).toLocaleString()}` : ''}{network?.lan && link.guests === false ? ' · no new guests' : ''}</span>
                 {link.active ? <button type="button" onClick={() => controller.revokeLink(link.id).then(({ link: updated }) => setLinks((all) => all.map((l) => (l.id === updated.id ? updated : l))), (err) => setError(message(err)))}>Revoke</button> : <span className="cb-muted">{link.revoked ? 'revoked' : 'expired'}</span>}
               </li>
             ))}
@@ -210,12 +230,47 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
       <h3>Connected now</h3>
       <ul className="cb-list" data-testid="collab-connected">
         {state.user && <li><span><Avatar name={state.user.name} color={state.user.color} small /> {state.user.name} (you) · {doc.role}</span></li>}
-        {state.peers.filter((p) => p.user.id !== state.user?.id).map((peer) => <li key={peer.sessionId}><span><Avatar name={peer.user.name} color={peer.user.color} small /> {peer.user.name} · {peer.role}</span></li>)}
+        {!sessions && state.peers.filter((p) => p.user.id !== state.user?.id).map((peer) => <li key={peer.sessionId}><span><Avatar name={peer.user.name} color={peer.user.color} small /> {peer.user.name} · {peer.role}</span></li>)}
+        {sessions?.filter((s) => s.user.id !== state.user?.id).map((s) => (
+          <li key={s.sessionId}>
+            <span><Avatar name={s.user.name} color={s.user.color} small /> {s.user.name}{s.user.guest ? ' (guest)' : ''} · {s.role} · <span className="cb-muted" data-testid="collab-device">{s.local ? 'this computer' : s.address ?? 'unknown device'}</span></span>
+            <button type="button" title="Disconnect this person and end their sign-in on that device. To keep them out, also revoke the link they used." onClick={() => {
+              if (!window.confirm(`Disconnect ${s.user.name}${s.local ? '' : ` (${s.address})`}? Their sign-in on that device ends; revoke their link to keep them out.`)) return
+              collabApi.kick(s.sessionId).then(() => setSessions((all) => all?.filter((x) => x.sessionId !== s.sessionId) ?? null), (err) => setError(message(err)))
+            }}>Disconnect</button>
+          </li>
+        ))}
       </ul>
       {error && <p className="cb-error" role="alert">{error}</p>}
       <div className="cb-actions"><button type="button" onClick={close}>Done</button></div>
     </Modal>
   )
+}
+
+/** "Network access: on (192.168.x.x)" or "off — this computer only". Read-only: the network is opened only from the server's settings. */
+function NetworkStatus({ network }: { network: NetworkInfo | null }) {
+  const [help, setHelp] = useState(false)
+  if (!network) return null
+  if (!network.lan) {
+    return (
+      <div className="cb-network" data-testid="collab-network">
+        <p><b>Network access:</b> off — this computer only. <button type="button" className="cb-link" onClick={() => setHelp((open) => !open)}>{help ? 'Hide' : 'How to share on your network'}</button></p>
+        {help && <p className="cb-muted">Add <code>COLLAB_LAN=1</code> to <code>.env.local</code>, then start the app with <code>npm run dev:lan</code> (or <code>npm run serve:lan</code>). Share links then work on other devices on the same Wi-Fi. The AI, market data, data connections and script network access stay on this computer. Stop the server and start it with <code>npm run dev</code> to turn it off. Details: docs/collaboration.md, “Using it on your network”.</p>}
+      </div>
+    )
+  }
+  return (
+    <div className="cb-network cb-network--on" data-testid="collab-network">
+      <p><b>Network access:</b> on ({network.bind}){network.tls ? ', HTTPS' : ''}{network.open ? ' — anyone on the network can open the app' : ' — share links are the invitations'}.</p>
+      {network.urls && <p className="cb-muted">Other devices use {network.urls.map((url, i) => <span key={url}>{i ? ' or ' : ''}<code>{url}</code></span>)} with a share link. AI, market data, data connections and script network access stay on this computer.{network.tls ? '' : ' Plain HTTP: use only on a network you trust.'}</p>}
+    </div>
+  )
+}
+
+function QrCode({ text }: { text: string }) {
+  const svg = qrSvg(text)
+  if (!svg) return null
+  return <img className="cb-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} width={180} height={180} alt="QR code of the share link" data-testid="collab-qr" />
 }
 
 function OpenDialog({ controller }: { controller: CollabController }) {

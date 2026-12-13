@@ -15,7 +15,9 @@
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
     "desktop:smoke": "vite build && node scripts/desktop-smoke.mjs",
     "desktop:pack": "vite build && node scripts/desktop-icon.mjs && electron-builder --mac --dir --publish never",
-    "serve": "node server/index.mjs"
+    "serve": "node server/index.mjs",
+    "dev:lan": "vite --mode lan",
+    "serve:lan": "node server/index.mjs --lan"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",

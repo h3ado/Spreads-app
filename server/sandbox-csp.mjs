@@ -11,10 +11,15 @@
  * This is one of several layers; the worker also removes the network APIs itself before any
  * user code runs (src/scripts/sandbox.ts), which is what protects hosts that send no header.
  *
+ * The network switch is honoured only for a page on this machine (`local`, a loopback
+ * connection): when the app is shared on the network, another device's sandbox never gets
+ * connections, even for a workbook that allows them (server/local-only.mjs).
+ *
  * @param {string | undefined} requestUrl
+ * @param {{ local?: boolean }} [client] whether the request came from this machine (default true)
  * @returns {string | null}
  */
-export function sandboxCsp(requestUrl) {
+export function sandboxCsp(requestUrl, client = {}) {
   if (!requestUrl) return null
   let url
   try {
@@ -23,7 +28,7 @@ export function sandboxCsp(requestUrl) {
     return null
   }
   if (!/\/script-sandbox[^/]*$/.test(url.pathname)) return null
-  const network = url.searchParams.get('network') === '1'
+  const network = url.searchParams.get('network') === '1' && client.local !== false
   return [
     "default-src 'none'",
     "script-src 'self' 'unsafe-eval'",

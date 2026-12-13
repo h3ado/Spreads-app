@@ -20,7 +20,7 @@ import { randomToken, readJson, sha256, writeJsonAtomic } from './auth.mjs'
 /**
  * @typedef {'view' | 'edit'} LinkRole
  * @typedef {'owner' | 'edit' | 'view'} Role
- * @typedef {{ id: string, tokenHash: string, hint: string, role: LinkRole, created: string, expires: string | null, revoked: boolean, createdBy: string }} ShareLink
+ * @typedef {{ id: string, tokenHash: string, hint: string, role: LinkRole, created: string, expires: string | null, revoked: boolean, createdBy: string, guests?: boolean }} ShareLink
  * @typedef {{ userId: string, linkId: string, at: string }} Grant
  * @typedef {{ id: string, name: string, ownerId: string, created: string, updated: string, links: ShareLink[], grants: Grant[] }} DocMeta
  * @typedef {{ id: string, params: Record<string, unknown> }} Mutation
@@ -138,7 +138,7 @@ export class DocStore {
    * Adds a share link. Only the SHA-256 of the token is stored: the token itself
    * is returned once, to the owner who made it.
    * @param {DocMeta} meta
-   * @param {{ role: LinkRole, expiresInHours?: number | null, createdBy: string }} input
+   * @param {{ role: LinkRole, expiresInHours?: number | null, createdBy: string, guests?: boolean }} input
    */
   addLink(meta, input) {
     const token = randomToken(16)
@@ -152,6 +152,8 @@ export class DocStore {
       expires: input.expiresInHours ? new Date(Date.now() + input.expiresInHours * 3600_000).toISOString() : null,
       revoked: false,
       createdBy: input.createdBy,
+      // Whether someone arriving from another device (LAN mode) may join as a new guest or account through it.
+      guests: input.guests !== false,
     }
     meta.links.push(link)
     this.saveMeta(meta)

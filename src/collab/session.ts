@@ -162,6 +162,8 @@ export class CollabController {
     const doc = hash.get('doc')
     if (token) {
       history.replaceState(null, '', location.pathname + location.search)
+      // From another device in LAN mode the link is also this device's pass (needed to join as a guest).
+      await collabApi.enter(token).catch(() => {})
       await this.afterSignIn({ redeem: token })
     } else if (doc && doc !== this.state.doc?.id) await this.afterSignIn({ doc })
   }
@@ -412,9 +414,9 @@ export class CollabController {
 
   links = (): Promise<ShareLinkInfo[]> => (this.state.doc ? collabApi.links(this.state.doc.id).then((r) => r.links) : Promise.resolve([]))
 
-  async createLink(role: 'view' | 'edit', expiresInHours: number | null): Promise<{ link: ShareLinkInfo; url: string }> {
+  async createLink(role: 'view' | 'edit', expiresInHours: number | null, guests = true): Promise<{ link: ShareLinkInfo; url: string }> {
     if (!this.state.doc) throw new Error('No shared workbook is open.')
-    const { link, token } = await collabApi.createLink(this.state.doc.id, role, expiresInHours)
+    const { link, token } = await collabApi.createLink(this.state.doc.id, role, expiresInHours, guests)
     return { link, url: shareUrl(token) }
   }
 
