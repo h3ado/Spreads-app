@@ -346,6 +346,11 @@ export class DataController {
       this.bump()
       return
     }
+    // Data sheets are followed by src/bigsheet, which subscribes to the store itself.
+    if (event.type === 'dataSheet') {
+      this.bump()
+      return
+    }
     this.pivots.onStore(event)
     this.bump()
   }

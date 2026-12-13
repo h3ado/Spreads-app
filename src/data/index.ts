@@ -5,7 +5,7 @@ import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { attachSqlWorker, setSqlHost } from '../functions/sql'
 import { DATA_RESOURCE, type PersistedState } from './db/persist'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
-import { DataStore, MODEL_MUTATIONS, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
+import { DataStore, MODEL_MUTATIONS, SET_DATA_SHEET_MUTATION, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').DataController
@@ -59,6 +59,12 @@ export function loadDataController(): Promise<Controller> {
   return dataControllerLoader()
 }
 
+/** The running data store (null before `installData` or after it shut down), for features built on data tables (src/bigsheet). */
+let currentStore: DataStore | null = null
+export function dataStore(): DataStore | null {
+  return currentStore
+}
+
 /**
  * Big data and pivot tables: DuckDB-backed data tables, the pivot builder, slicers and =SQL().
  * Called once on the UI thread after the grid starts. Workbooks are replaced when the
@@ -82,6 +88,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   let controller: Controller | null = null
   let loading: Promise<Runtime> | null = null
   const store = new DataStore()
+  currentStore = store
 
   const load = (): Promise<Runtime> => {
     loading ??= import('./runtime').then((runtime) => {
@@ -105,6 +112,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     commands.registerCommand({ id: SET_TABLE_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetTableParams) => store.setTable(params) }),
     commands.registerCommand({ id: SET_PIVOT_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetPivotParams) => store.setPivot(params) }),
     // The data model: relationships, measures, calculated columns, diagram positions.
+    // Data sheets (src/bigsheet): which sheet tabs show a data table, and how.
+    commands.registerCommand({ id: SET_DATA_SHEET_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params: SetModelParams<import('../bigsheet/model').DataSheetDef>) => store.setDataSheet(params) }),
     ...Object.entries(MODEL_MUTATIONS).map(([id, part]) => commands.registerCommand({ id, type: CommandType.MUTATION, handler: (_accessor, params: SetModelParams<unknown>) => store.setModel(part, params) })),
     injector.get(IResourceManagerService).registerPluginResource<PersistedState>({
       pluginName: DATA_RESOURCE,
@@ -175,6 +184,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   return () => {
     disposed = true
     if (dataControllerLoader === withController) dataControllerLoader = null
+    if (currentStore === store) currentStore = null
     setSqlHost(null)
     controller?.dispose()
     controller = null

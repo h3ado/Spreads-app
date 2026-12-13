@@ -10,6 +10,7 @@ import type { DataTable, PersistedTable, StorageMode } from '../model'
 import { kindOfType } from '../model'
 import { migratePivot, type PivotDef } from '../pivot/model'
 import { emptyModel, migrateModel, type ModelState } from '../model/types'
+import { type DataSheetDef, migrateDataSheet } from '../../bigsheet/model'
 
 /** Name of this feature's resource in a workbook snapshot. */
 export const DATA_RESOURCE = 'SHEET_DATA_PLUGIN'
@@ -20,18 +21,21 @@ export const EMBED_LIMIT = 32 * 1024 * 1024
 /**
  * Version 2 added the data model (relationships, measures, calculated columns,
  * diagram positions). Version 1 files are read as having an empty model.
+ * Version 3 added data sheets (src/bigsheet): sheet tabs whose rows are a data
+ * table, with their sort, filters and column widths. Older files have none.
  */
-export const STATE_VERSION = 2
+export const STATE_VERSION = 3
 
 export interface PersistedState {
   version: typeof STATE_VERSION
   tables: PersistedTable[]
   pivots: PivotDef[]
   model: ModelState
+  dataSheets: DataSheetDef[]
 }
 
 export function emptyState(): PersistedState {
-  return { version: STATE_VERSION, tables: [], pivots: [], model: emptyModel() }
+  return { version: STATE_VERSION, tables: [], pivots: [], model: emptyModel(), dataSheets: [] }
 }
 
 /** Length of the base64 text for `bytes` bytes. */
@@ -121,7 +125,11 @@ export function decodeState(text: string): PersistedState {
   const pivots = (Array.isArray(raw.pivots) ? raw.pivots : []).map(migratePivot).filter((pivot): pivot is PivotDef => pivot !== null)
   // Version 1 had no model; `migrateModel` of nothing is an empty one.
   const model = migrateModel((raw as { model?: Partial<Record<keyof ModelState, unknown>> }).model)
-  return { version: STATE_VERSION, tables, pivots, model }
+  // Versions 1 and 2 had no data sheets.
+  const tableIds = new Set(tables.map((table) => table.id))
+  const dataSheets = (Array.isArray(raw.dataSheets) ? raw.dataSheets : []).map(migrateDataSheet)
+    .filter((sheet): sheet is DataSheetDef => sheet !== null && tableIds.has(sheet.tableId))
+  return { version: STATE_VERSION, tables, pivots, model, dataSheets }
 }
 
 /** The definition without what belongs to the file format only. */

@@ -23,17 +23,18 @@ const V1_PAYLOAD = JSON.stringify({
 })
 
 describe('SHEET_DATA_PLUGIN migration', () => {
-  it('reads a version 1 payload with an empty model and writes version 2', () => {
+  it('reads a version 1 payload with an empty model and writes the current version', () => {
     const state = decodeState(V1_PAYLOAD)
-    expect(state.version).toBe(2)
-    expect(STATE_VERSION).toBe(2)
+    expect(state.version).toBe(3)
+    expect(STATE_VERSION).toBe(3)
+    expect(state.dataSheets).toEqual([])
     expect(state.model).toEqual({ relationships: [], measures: [], calculatedColumns: [], diagram: {} })
     expect(state.tables[0].name).toBe('sales')
     expect(state.pivots[0].values[0]).toEqual({ column: 'amount', aggregate: 'sum', showAs: 'none' })
     expect(state.pivots[0].refreshOnChange).toBeUndefined()
     const store = new DataStore()
     store.load('u', state)
-    expect(JSON.parse(store.serialize('u')).version).toBe(2)
+    expect(JSON.parse(store.serialize('u')).version).toBe(3)
   })
 
   it('round-trips the model and drops damaged entries', () => {
