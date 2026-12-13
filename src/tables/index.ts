@@ -25,7 +25,18 @@ type Autocomplete = import('./autocomplete').TableRefAutocomplete
 
 export function installTables(engine: { univer: Univer; univerAPI: FUniver }): () => void {
   const injector = engine.univer.__getInjector()
-  const controller = new TablesController(injector, engine.univerAPI)
+  // Univer's table plugin registers its services when the units start, after the install functions run.
+  let controller: TablesController | null = null
+  const start = () => {
+    if (controller) return
+    try {
+      controller = new TablesController(injector, engine.univerAPI)
+    } catch {
+      // Not registered yet: the next lifecycle stage tries again.
+    }
+  }
+  start()
+  const lifecycle = engine.univerAPI.addEvent(engine.univerAPI.Event.LifeCycleChanged, start)
 
   // Formula entry help: loaded the first time `[` is typed into a formula.
   let autocomplete: Autocomplete | null = null
@@ -55,7 +66,7 @@ export function installTables(engine: { univer: Univer; univerAPI: FUniver }): (
   if (import.meta.env.DEV) {
     ;(window as unknown as { __tables?: unknown }).__tables = {
       layout: () => tableLayout(),
-      controller,
+      controller: () => controller,
       autocomplete: load,
     }
   }
@@ -64,7 +75,8 @@ export function installTables(engine: { univer: Univer; univerAPI: FUniver }): (
     disposed = true
     document.removeEventListener('keyup', onKey, true)
     autocomplete?.dispose()
-    controller.dispose()
+    lifecycle.dispose()
+    controller?.dispose()
     setTableLayout({ tables: [], sheets: {} })
   }
 }

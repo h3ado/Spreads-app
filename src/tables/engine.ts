@@ -10,7 +10,7 @@
  */
 import type { Injector } from '@univerjs/presets'
 import { AstTreeBuilder, IFormulaCurrentConfigService, IFormulaRuntimeService, ISuperTableService } from '@univerjs/engine-formula'
-import { CommandType, ICommandService } from '@univerjs/presets'
+import { ICommandService } from '@univerjs/presets'
 import { LAYOUT_MESSAGE, type LayoutSnapshot, onTableLayoutChange, setTableLayout } from './layout'
 import { type FormulaPosition, setEngineTableCheck } from './rewrite'
 
@@ -44,8 +44,11 @@ export function positionOf(injector: Injector, rest: unknown[]): FormulaPosition
   return { unitId, sheetId }
 }
 
-/** Run on the worker when a new layout arrives, so the reference graph (src/audit) rebuilds what tables mean. */
-export const LAYOUT_CHANGED_MUTATION = 'tables.mutation.layout-changed'
+/**
+ * Run on the worker when a new layout arrives, so the reference graph (src/audit) rebuilds what
+ * tables mean: the engine's own (idempotent) table-option mutation, which that graph already watches.
+ */
+const LAYOUT_CHANGED_MUTATION = 'formula.mutation.set-super-table-option'
 
 const INSTALLED = Symbol.for('spreadsheet-app.tables.engine')
 
@@ -75,18 +78,12 @@ export function installTableEngine(injector: Injector): void {
 
   const scope = globalThis as unknown as { addEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void; document?: unknown }
   if (scope.document || typeof scope.addEventListener !== 'function') return
-  let registered = false
   scope.addEventListener('message', (event) => {
     const data = event.data as { type?: unknown; layout?: LayoutSnapshot } | null
     if (data?.type !== LAYOUT_MESSAGE || !data.layout) return
     if (!setTableLayout(data.layout)) return
     try {
-      const commands = injector.get(ICommandService)
-      if (!registered) {
-        commands.registerCommand({ id: LAYOUT_CHANGED_MUTATION, type: CommandType.MUTATION, handler: () => true })
-        registered = true
-      }
-      commands.syncExecuteCommand(LAYOUT_CHANGED_MUTATION, {}, { onlyLocal: true })
+      injector.get(ICommandService).syncExecuteCommand(LAYOUT_CHANGED_MUTATION, { tableOption: '#All', tableOptionType: '#All' }, { onlyLocal: true })
     } catch {
       // Not started yet.
     }
