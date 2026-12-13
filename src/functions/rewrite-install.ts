@@ -2,6 +2,7 @@ import type { FUniver, Injector } from '@univerjs/presets'
 import { IFormulaRuntimeService, IFunctionService, Lexer } from '@univerjs/engine-formula'
 import type { AnchorArray, SpillRanges } from './anchor-array'
 import { rewriteForEngine } from './rewrite'
+import { registryGeneration } from '../bigsheet/registry'
 
 /**
  * Puts the rewrites of rewrite.ts between formula text and Univer's parser.
@@ -28,8 +29,14 @@ function wrapLexer(injector: Injector): void {
   if (lexer[WRAPPED]) return
   Object.defineProperty(lexer, WRAPPED, { value: true })
   const cache = new Map<string, string>()
+  let generation = registryGeneration()
   const treeBuilder = lexer.treeBuilder.bind(lexer)
   lexer.treeBuilder = (formula, ...rest) => {
+    // Which sheets are data sheets changed: the same text may now rewrite differently.
+    if (generation !== registryGeneration()) {
+      generation = registryGeneration()
+      cache.clear()
+    }
     let text = cache.get(formula)
     if (text === undefined) {
       try {
