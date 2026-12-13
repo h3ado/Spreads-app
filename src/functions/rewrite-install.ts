@@ -3,6 +3,9 @@ import { IFormulaRuntimeService, IFunctionService, Lexer } from '@univerjs/engin
 import type { AnchorArray, SpillRanges } from './anchor-array'
 import { rewriteForEngine } from './rewrite'
 import { registryGeneration } from '../bigsheet/registry'
+import { tableLayoutGeneration } from '../tables/layout'
+import { installTableEngine, positionOf } from '../tables/engine'
+import { mayHaveTableReferences, positionKey } from '../tables/rewrite'
 
 /**
  * Puts the rewrites of rewrite.ts between formula text and Univer's parser.
@@ -29,24 +32,28 @@ function wrapLexer(injector: Injector): void {
   if (lexer[WRAPPED]) return
   Object.defineProperty(lexer, WRAPPED, { value: true })
   const cache = new Map<string, string>()
-  let generation = registryGeneration()
+  let generation = `${registryGeneration()}:${tableLayoutGeneration()}`
   const treeBuilder = lexer.treeBuilder.bind(lexer)
   lexer.treeBuilder = (formula, ...rest) => {
-    // Which sheets are data sheets changed: the same text may now rewrite differently.
-    if (generation !== registryGeneration()) {
-      generation = registryGeneration()
+    // Which sheets are data sheets, or where the tables are, changed: the same text may now rewrite differently.
+    const now = `${registryGeneration()}:${tableLayoutGeneration()}`
+    if (generation !== now) {
+      generation = now
       cache.clear()
     }
-    let text = cache.get(formula)
+    // Structured references depend on the workbook and, for [@Col], on the cell (src/tables/engine.ts).
+    const at = typeof formula === 'string' && mayHaveTableReferences(formula) ? positionOf(injector, rest) : undefined
+    const cacheKey = at ? `${positionKey(at)}\0${formula}` : formula
+    let text = cache.get(cacheKey)
     if (text === undefined) {
       try {
-        text = rewriteForEngine(formula)
+        text = rewriteForEngine(formula, at)
       } catch {
         // A bug in the rewrite must never cost a formula its calculation.
         text = formula
       }
       if (cache.size >= CACHE_LIMIT) cache.clear()
-      cache.set(formula, text)
+      cache.set(cacheKey, text)
     }
     return treeBuilder(text, ...rest)
   }
@@ -61,6 +68,8 @@ function attachAnchorArray(injector: Injector): void {
 /** Installs the rewrites on the engine behind `univerAPI`. Safe to call more than once. */
 export function installFormulaRewrites(univerAPI: FUniver): void {
   const injector = (univerAPI as unknown as { _injector: Injector })._injector
+  // Structured references: caches follow the table layout; the worker takes it from the UI thread (src/tables).
+  installTableEngine(injector)
   const install = () => {
     for (const step of [wrapLexer, attachAnchorArray]) {
       try {

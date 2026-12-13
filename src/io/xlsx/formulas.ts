@@ -3,6 +3,7 @@
  * on export and removed on import, and one-cell formulas that need array evaluation
  * are found so they can be marked as dynamic-array formulas.
  */
+import { toDisplayForm } from '../../tables/structured-refs'
 
 /**
  * Functions newer than Excel 2007 are stored in files with a prefix.
@@ -130,7 +131,9 @@ export function stripFormulaPrefixes(formula: string): string {
   let out = formula
   if (out.includes('_xlfn.ANCHORARRAY(')) out = unwrapCalls(out, '_xlfn.ANCHORARRAY(', (inner) => `${inner}#`)
   if (out.includes('_xlfn.SINGLE(')) out = unwrapCalls(out, '_xlfn.SINGLE(', (inner) => `@${inner}`)
-  return out.replace(/_xlfn\.|_xlws\.|_xlpm\.|_xludf\./g, '')
+  out = out.replace(/_xlfn\.|_xlws\.|_xlpm\.|_xludf\./g, '')
+  // Files store this row as `Table1[[#This Row],[Qty]]`; Excel shows `Table1[@Qty]` (src/tables).
+  return out.includes('#') && out.includes('[') ? toDisplayForm(out) : out
 }
 
 const SPILL_REFERENCE = /((?:'(?:[^']|'')+'|[A-Za-z0-9_.]+)!)?\$?[A-Za-z]{1,3}\$?\d+#/g
@@ -353,6 +356,26 @@ export function needsArrayEvaluation(formula: string): boolean {
     return 'scalar'
   }
 
+  /** `[...]` after a table name (or alone, inside a table): skipped as a whole, escapes and nesting honoured. */
+  const structuredReference = (): OperandKind => {
+    const start = pos
+    let depth = 0
+    for (; pos < formula.length; pos++) {
+      const ch = formula[pos]
+      if (ch === "'") pos++
+      else if (ch === '[') depth++
+      else if (ch === ']' && --depth === 0) {
+        pos++
+        break
+      }
+    }
+    const body = formula.slice(start, pos)
+    const thisRow = /^\[\s*@|#this\s+row/i.test(body)
+    const columns = body.match(/\[(?!\s*#)[^[\]]*\]/g)?.length ?? 0
+    // [@Qty] or [[#This Row],[Qty]] is one value; a column range or every column is not.
+    return thisRow && !/^\[\s*@\s*\]$/.test(body) && (columns === 1 || /^\[\s*@[^[\]:]+\]$/.test(body)) && !body.includes(':') ? 'scalar' : 'range'
+  }
+
   const operand = (arrayContext: boolean): OperandKind => {
     // "@" is Excel's explicit "this row only": whatever follows is cut down to a single value.
     const single = formula[pos] === '@'
@@ -382,12 +405,10 @@ export function needsArrayEvaluation(formula: string): boolean {
       // column whose size is unknown here, so it is treated as a range.
       const bound = scopes.map((scope) => scope.get(found![0].toUpperCase())).filter(Boolean).pop()
       kind = bound ?? (/^(?:TRUE|FALSE)$/i.test(found[0]) ? 'scalar' : 'range')
-      while (formula[pos] === '[') {
-        const close = formula.indexOf(']', pos)
-        pos = close < 0 ? formula.length : close + 1
-        while (formula[pos] === ']') pos++
-      }
-    } else {
+      // A structured reference: one cell's worth only for this row of one column.
+      if (formula[pos] === '[') kind = structuredReference()
+    } else if (formula[pos] === '[') kind = structuredReference()
+    else {
       needed = true
       pos++
     }

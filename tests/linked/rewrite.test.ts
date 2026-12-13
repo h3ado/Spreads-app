@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setTableLayout } from '../../src/tables/layout'
 import { rewriteForEngine } from '../../src/functions/rewrite'
 import { findDottedFields, fromExcelFieldValues, rewriteLinkedFields, toExcelFieldValues } from '../../src/linked/rewrite'
 import { fieldReference, fieldValue, findField, readLinkedState } from '../../src/linked/model'
@@ -92,5 +93,27 @@ describe('fields', () => {
       },
     })
     expect(state).toEqual({ version: 1, sheets: { s1: { '1_0': { type: 'geography', id: 'FRA', display: 'France', fields: { Population: 1 }, fetchedAt: 5, source: 'x' } } } })
+  })
+})
+
+describe('dot syntax next to structured table references', () => {
+  afterEach(() => setTableLayout({ tables: [], sheets: {} }))
+
+  it('never takes one for the other', () => {
+    setTableLayout({
+      tables: [{ unitId: 'u', sheetId: 's1', id: 't1', name: 'Sales', sheetName: 'Sheet1', range: { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 }, columns: ['Country', 'Price'], hasHeader: true, totalsRowCount: 0 }],
+      sheets: { u: { s1: 'Sheet1' } },
+    })
+    const at = { unitId: 'u', sheetId: 's1', row: 1, column: 3 }
+    // Table references are not dot syntax, even with dots or field-like names inside the brackets.
+    for (const formula of ['=SUM(Sales[Price])', '=Sales[[#This Row],[Price]]', '=[@Price]*2', '=Sales[A2.Price]']) {
+      expect(rewriteLinkedFields(formula), formula).toBe(formula)
+      expect(rewriteForEngine(formula, at), formula).not.toContain('FIELDVALUE')
+    }
+    expect(rewriteForEngine('=SUM(Sales[Price])', at)).toBe('=SUM($B$2:$B$5)')
+    // Dot syntax with brackets is not a table reference; both in one formula.
+    expect(rewriteForEngine('=A2.[52 week high]+SUM(Sales[Price])', at)).toBe('=FIELDVALUE(A2,"52 week high")+SUM($B$2:$B$5)')
+    expect(rewriteForEngine('=A2.Price*[@Price]', at)).toMatch(/^=FIELDVALUE\(A2,"Price"\)\*/)
+    expect(rewriteForEngine('=A2.Price*[@Price]', at)).not.toContain('[')
   })
 })

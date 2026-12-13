@@ -41,7 +41,7 @@ test('Geography: convert, read fields with dot syntax, open the card and insert 
   await expect(card).toBeHidden()
 
   // Inserting a row above keeps formulas and links on their cells.
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().insertRowBefore(0))
+  await page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { insertRowBefore(row: number): void }).insertRowBefore(0))
   expect(await cellFormula(page, 'C2')).toBe('=A2.Capital')
   await expectCell(page, 'C2', 'Paris')
   await undo(page)
