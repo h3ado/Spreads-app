@@ -1,4 +1,4 @@
-import { expect, ribbonMenu, sheetNames, test, undo } from '../fixtures'
+import { clickCell, expect, ribbonMenu, sheetNames, test, undo } from '../fixtures'
 
 test('AI panel (fake provider): build a model, Apply all, then one undo removes it', async ({ app: page }) => {
   const before = await sheetNames(page)
@@ -18,9 +18,12 @@ test('AI panel (fake provider): build a model, Apply all, then one undo removes 
   await expect.poll(() => sheetNames(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['Assumptions', 'Forecast']))
   const after = await sheetNames(page)
   expect(after.length).toBeGreaterThan(before.length)
-  // Wait for the assistant to finish its turn before undoing.
+  // Wait for the assistant to finish its turn (its action buttons are disabled while it works).
   await expect(panel.getByRole('button', { name: 'Apply all' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Explain workbook' })).toBeEnabled({ timeout: 30_000 })
 
+  // Back in the grid, one Ctrl/Cmd+Z takes the whole build away.
+  await clickCell(page, 'H20')
   await undo(page)
   await expect.poll(() => sheetNames(page)).toEqual(before)
 })
