@@ -2,6 +2,7 @@
 
 - `npm test`: Vitest unit tests (`tests/**/*.test.ts`), headless in Node.
 - `npm run test:e2e`: end-to-end UI tests with Playwright (`tests/e2e/**/*.spec.ts`) in a real browser against the dev server.
+- `npm run test:perf`: cold start-up timing of the production build (`tests/e2e/perf.spec.ts`, its own config `playwright.perf.config.ts`, serves `dist/` with `server/index.mjs`; run `npm run build` first). Not part of `test:e2e`. See [performance.md](performance.md).
 
 ## End-to-end tests
 
@@ -22,6 +23,8 @@ Playwright starts its own dev server (`vite --port 5310 --bypass-lock`; change w
 - `AI_FAKE=1`: the assistant answers from the scripted stand-in (`server/fake.mjs`, `server/fake-actions.mjs`), no credentials needed;
 - `MARKET_FAKE=1` + `MARKET_PROVIDER=fake`: generated market data;
 - `COLLAB_DATA_DIR` set to a new temporary folder, so shared workbooks and guest accounts never touch `.collab-data/`.
+
+The first run after `npm install` (or with `node_modules/.vite` deleted) no longer fails: `optimizeDeps.entries` in vite.config.ts makes the dev server scan every source file, workers and lazily imported modules included, before it serves the page, so it never discovers a dependency later and re-optimises (which used to reload the page mid-test with Univer `setConfig` errors). Checked twice by deleting `node_modules/.vite` and running the whole suite (43/43).
 
 If the Mac goes to sleep during a run (idle or maintenance sleep) every browser and the dev server freeze, and the tests that were running time out after several minutes. For unattended runs keep it awake: `caffeinate -i npm run test:e2e`.
 

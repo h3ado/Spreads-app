@@ -1,5 +1,7 @@
 # Recalculation performance
 
+Start-up time (bundle split, lazy chunks, size budget) is in [performance.md](performance.md).
+
 Measured 2026-12-09 on an Apple M3 Pro (Node 24, Chrome in the Claude desktop Browser pane),
 Univer `@univerjs/engine-formula` 1.6.3.
 

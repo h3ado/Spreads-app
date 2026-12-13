@@ -77,3 +77,23 @@ export function handleLaunchedFiles(open: (name: string, bytes: Uint8Array) => P
     }
   })
 }
+
+/**
+ * Registers the installable app's service worker (production builds served over http(s); see
+ * vite.config.ts) once the grid is up and the browser is idle, so its precache downloads never
+ * compete with start-up (docs/performance.md). Same conditions as before: production builds, pages
+ * served over http(s) only.
+ */
+export function registerServiceWorkerWhenIdle(): void {
+  if (!import.meta.env.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return
+  const register = () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((error: unknown) => console.warn('Offline support is unavailable:', error))
+  }
+  whenIdle(register, 5000)
+}
+
+/** Runs `run` when the page is next idle (at the latest after `timeout` ms). */
+export function whenIdle(run: () => void, timeout = 2000): void {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => run(), { timeout })
+  else setTimeout(run, 200)
+}

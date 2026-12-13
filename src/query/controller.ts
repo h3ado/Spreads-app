@@ -18,7 +18,7 @@ import { loadIntoSheetChecked, tableManager } from '../connections/sheet'
 import type { QueryResult } from '../data/db/rows'
 import { type CellScalar, type Column, isoDate, tableNameProblem } from '../data/model'
 import type { QueryBackend } from './backend'
-import { type CompiledQuery, compileQuery, type SourceRows } from './compile'
+import type { CompiledQuery, SourceRows } from './compile'
 import { connectionsOf, directDependents, queriesInCycles, refreshOrder } from './deps'
 import {
   type CellArea, newQueryId, newStepId, type Query, type QueryDestination, type QuerySource, referencedQueries, type Step, type StepBody, uniqueQueryName,
@@ -521,6 +521,8 @@ export class QueryController {
     if (!unitId) throw new Error('No workbook is open.')
     const sources = await this.prepare(unitId, query, !!options.fresh)
     const all = this.store.list(unitId)
+    // The compiler (and the expression language) load with the first query that runs.
+    const { compileQuery } = await import('./compile')
     return compileQuery(query, {
       source: (q) => sources.get(sourceKey(q.source)) ?? 'The source could not be read.',
       query: (id) => (id === query.id ? query : all.find((q) => q.id === id) ?? null),

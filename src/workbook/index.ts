@@ -22,6 +22,7 @@ import { colorSchemeSetting, type ColorSchemeSetting, setColorSchemeSetting } fr
 import { activeCell, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import { WorkbookController } from './controller'
+import { setWorkbookActions } from './current'
 import { installColorScheme } from './darkmode'
 import { idbAll, idbAvailable, STORES } from './idb'
 import { type PaletteItem, ribbonCommands, shortcutOf, workbookItems } from './palette'
@@ -36,20 +37,7 @@ import { mountHost } from './ui/host'
 import { type VersionRecord, VersionsFeature } from './versions/feature'
 import { CustomViewsFeature } from './views/feature'
 
-export interface WorkbookActions {
-  openTemplates(): void
-  openVersions(): void
-  openPalette(): void
-  /** The command palette's list (the desktop shell builds its menu bar from it). */
-  paletteItems(): PaletteItem[]
-}
-
-let current: WorkbookActions | null = null
-
-/** What the app bar can ask of this feature (null before the grid starts). */
-export function getWorkbookActions(): WorkbookActions | null {
-  return current
-}
+export { getWorkbookActions, type WorkbookActions } from './current'
 
 const icon = (...children: ReturnType<typeof createElement>[]) => () =>
   createElement('svg', { viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, ...children)
@@ -368,12 +356,12 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   }
   disposables.push({ dispose: mountHost(services) })
 
-  current = {
+  setWorkbookActions({
     openTemplates: () => controller.open({ kind: 'templates' }),
     openVersions: () => controller.open({ kind: 'versions' }),
     openPalette: () => controller.open({ kind: 'palette' }),
     paletteItems: () => services.paletteItems(),
-  }
+  })
 
   // Unsaved work from a session that ended without saving.
   void versions.startupRecovery.then((record) => {
@@ -414,7 +402,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   }
 
   return () => {
-    current = null
+    setWorkbookActions(null)
     disposables.reverse().forEach((d) => d.dispose())
     versions.dispose()
     views.dispose()

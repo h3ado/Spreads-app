@@ -7,7 +7,10 @@ import type { QueryResult } from '../data/db/rows'
 import { createRangeTableSql, rangeTable } from '../data/db/range-table'
 import { ident, type Sql } from '../data/db/sql'
 import type { CellScalar, Column } from '../data/model'
-import { type SourceRows, tableRows } from './compile'
+import type { SourceRows } from './compile'
+
+/** Query compiler helpers, loaded with the first query that reads a source (not at start-up). */
+const compiler = () => import('./compile')
 
 export interface QueryBackend {
   /** Runs a statement for a workbook. */
@@ -67,7 +70,7 @@ export function dataBackend(load: () => Promise<DataControllerLike>): QueryBacke
       if (status?.state !== 'ready') return `The data of "${table.name}" is not loaded on this computer${status?.message ? ` (${status.message})` : ''}.`
       const physical = data.physical(unit as never, tableId)
       const columns = await (await data.db()).describe(physical, unit.connection)
-      return { rows: tableRows(physical), columns }
+      return { rows: (await compiler()).tableRows(physical), columns }
     },
     async dataTables(unitId) {
       return (await get()).tables(unitId).map(({ table }) => ({ id: table.id, name: table.name }))
@@ -92,7 +95,7 @@ export function dataBackend(load: () => Promise<DataControllerLike>): QueryBacke
       } finally {
         await engine.dropFile(file)
       }
-      return { rows: tableRows(ident(name)), columns: table.columns }
+      return { rows: (await compiler()).tableRows(ident(name)), columns: table.columns }
     },
     async saveTable(unitId, name, statement, replaceId) {
       const data = await get()
