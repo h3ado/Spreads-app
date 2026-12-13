@@ -1,5 +1,6 @@
+import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
-import { expect, ribbonTab, select, setValues, test } from './fixtures'
+import { expect, ribbonTab, setValues, test } from './fixtures'
 
 /**
  * Smoke test over every ribbon tab: every enabled control is clicked, every dropdown opened, and
@@ -65,27 +66,34 @@ async function openSurfaces(page: Page): Promise<Array<{ kind: 'dialog' | 'popup
 
 const CLOSE_BUTTON = /^(Cancel|Close|Done|×|✕|Not now|Exit)$/
 
-/** Closes menus, dialogs and side panels. Returns the titles that did not close with Esc. */
+/**
+ * Closes menus, dialogs and side panels: Esc first, then a dialog's Cancel/Close button. Repeats
+ * until nothing is open (a dialog whose code loads late can appear while this runs). Returns the
+ * titles of dialogs that Esc did not close.
+ */
 async function closeEverything(page: Page): Promise<string[]> {
-  const stubborn: string[] = []
-  for (let i = 0; i < 3; i++) {
-    const surfaces = await openSurfaces(page)
-    const menus = await page.locator('[role=menu]').filter({ visible: true }).count()
-    if (!surfaces.some((s) => s.kind !== 'panel') && menus === 0) break
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(100)
-  }
-  for (const dlg of await page.locator('[role=dialog]').filter({ visible: true }).all()) {
-    const title = (await dlg.getAttribute('aria-label')) ?? (await dlg.innerText()).split('\n')[0]
-    stubborn.push(title)
-    const button = dlg.getByRole('button', { name: CLOSE_BUTTON }).or(dlg.locator('button[aria-label*="lose" i]')).first()
-    if (await button.count()) await button.click()
-  }
-  const sidebarClose = page.locator('button[aria-label="Close sidebar"]').filter({ visible: true })
-  while (await sidebarClose.count()) await sidebarClose.first().click()
-  await expect(page.locator('[role=dialog]').filter({ visible: true }), 'a dialog stayed open').toHaveCount(0)
-  await expect(page.locator('[role=menu]').filter({ visible: true }), 'a menu stayed open').toHaveCount(0)
-  return stubborn
+  const stubborn = new Set<string>()
+  const dialogsOpen = page.locator('[role=dialog]').filter({ visible: true })
+  const menusOpen = page.locator('[role=menu]').filter({ visible: true })
+  await expect(async () => {
+    for (let i = 0; i < 3; i++) {
+      if ((await dialogsOpen.count()) === 0 && (await menusOpen.count()) === 0) break
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(100)
+    }
+    for (const dlg of await dialogsOpen.all()) {
+      const title = ((await dlg.getAttribute('aria-label').catch(() => null)) ?? (await dlg.innerText().catch(() => '')).split('\n')[0]) || '(untitled)'
+      stubborn.add(title)
+      const button = dlg.getByRole('button', { name: CLOSE_BUTTON }).or(dlg.locator('button[aria-label*="lose" i]')).first()
+      if (await button.count()) await button.click({ timeout: 2_000 }).catch(() => {})
+    }
+    const sidebarClose = page.locator('button[aria-label="Close sidebar"]').filter({ visible: true })
+    while (await sidebarClose.count()) await sidebarClose.first().click({ timeout: 2_000 })
+    await page.waitForTimeout(150)
+    expect(await dialogsOpen.count(), 'a dialog stayed open').toBe(0)
+    expect(await menusOpen.count(), 'a menu stayed open').toBe(0)
+  }).toPass({ timeout: 20_000 })
+  return [...stubborn]
 }
 
 async function describe(control: Locator) {
@@ -97,10 +105,34 @@ async function describe(control: Locator) {
   }))
 }
 
+/**
+ * Clicks a control. Some dialogs open late (their code or DuckDB loads first, slower under load)
+ * and cover the ribbon after the previous control was checked: close whatever is in the way and
+ * try once more instead of waiting out the test timeout.
+ */
+async function press(page: Page, target: Locator) {
+  try {
+    await target.click({ timeout: 5_000 })
+  } catch {
+    await closeEverything(page)
+    await target.click({ timeout: 10_000 })
+  }
+}
+
 /** Opens a ribbon dropdown. Combo boxes (font, size) have an input plus a separate arrow button. */
-async function openDropdown(control: Locator) {
+async function openDropdown(page: Page, control: Locator) {
   const arrow = control.locator('button[aria-haspopup=menu]')
-  await ((await arrow.count()) ? arrow.first() : control).click()
+  await press(page, (await arrow.count()) ? arrow.first() : control)
+}
+
+/** Controls whose dialog or panel waits for DuckDB or a lazy chunk before it appears. */
+const SLOW = /^(sheet-data\.|query\.|connections\.open-panel|sheet-analysis\.|scripts\.open-editor|sheet-audit\.(name-manager|create-names|go-to-special|watch-window|model-map)|finance\.model-check|compare\.open|workbook\.(palette|shortcuts|versions|custom-views))/
+
+/** Selects the seeded table through the facade (no click, so nothing on screen can block it). */
+async function selectTable(page: Page) {
+  await page.evaluate(() => {
+    ;(window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('A1:D6') as unknown as { activate(): void }).activate()
+  })
 }
 
 /** Puts a small table on the sheet and selects it, so data tools have something to work on. */
@@ -132,86 +164,92 @@ for (const tabName of TABS) {
     try {
       await runTab()
     } finally {
-      await testInfo.attach('controls.txt', { body: log.join('\n'), contentType: 'text/plain' })
-      if (stubborn.length) await testInfo.attach('closed-with-button.txt', { body: stubborn.join('\n'), contentType: 'text/plain' })
+      // Kept as files in test-results/ as well as in the HTML report.
+      const write = async (name: string, lines: string[]) => {
+        const path = testInfo.outputPath(name)
+        writeFileSync(path, lines.join('\n') + '\n')
+        await testInfo.attach(name, { path, contentType: 'text/plain' })
+      }
+      await write('controls.txt', log)
+      if (stubborn.length) await write('closed-with-button.txt', stubborn)
     }
 
     async function runTab() {
-    const controls = toolbar.locator('[data-u-command]')
-    const count = await controls.count()
-    expect(count, 'controls on the tab').toBeGreaterThan(0)
+      const controls = toolbar.locator('[data-u-command]')
+      const count = await controls.count()
+      expect(count, 'controls on the tab').toBeGreaterThan(0)
 
-    const check = async (what: string, wait: number) => {
-      // Give a dialog or panel time to appear (some load a chunk first), without waiting long when none is coming.
-      await expect.poll(async () => (await openSurfaces(page)).length, { timeout: wait }).toBeGreaterThan(0).catch(() => {})
-      await page.waitForTimeout(150)
-      const surfaces = await openSurfaces(page)
-      for (const s of surfaces) expect(s.title, `${what}: ${s.kind} has a title`).not.toBe('')
-      log.push(`${what} -> ${surfaces.map((s) => `${s.kind}:${s.title.slice(0, 40)}`).join(', ') || '(no dialog)'}`)
-      stubborn.push(...(await closeEverything(page)).map((t) => `${what}: ${t}`))
-      problems.assertClean(what)
-      await ribbonTab(page, tabName)
-    }
-
-    for (let i = 0; i < count; i++) {
-      await closeEverything(page) // anything that opened late belongs to the previous control
-      await select(page, 'A1:D6')
-      await ribbonTab(page, tabName)
-      const control = controls.nth(i)
-      const info = await describe(control)
-      const what = `${tabName} › ${info.command} (${info.label})`
-      if (process.env.SMOKE_TRACE) console.log(`[${testInfo.project.name}] ${what}`)
-      if (info.disabled) {
-        log.push(`${what} -> disabled`)
-        continue
-      }
-      const reason = skipReason(info.command)
-      if (reason) {
-        log.push(`${what} -> skipped: ${reason}`)
-        continue
-      }
-
-      if (!info.menu) {
-        await control.click()
-        if (info.command === 'dashboard.toggle-mode') {
-          // Dashboard mode hides the ribbon; Esc leaves it.
-          await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeHidden()
-          await page.keyboard.press('Escape')
-          await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeVisible()
-        }
-        await check(what, 700)
-        continue
-      }
-
-      // A dropdown: open it, read its items, then choose each item that opens a dialog.
-      await openDropdown(control)
-      const menu = page.locator('[role=menu]').filter({ visible: true }).last()
-      await expect(menu, `${what}: menu opens`).toBeVisible()
-      const items = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-      log.push(`${what} -> menu [${items.join(' | ')}]`)
-      await closeEverything(page)
-      for (const item of items) {
-        if (!(/(…|\.\.\.)$/.test(item) || EXTRA_ITEMS.test(item))) continue
-        const itemWhat = `${what} › ${item}`
-        if (process.env.SMOKE_TRACE) console.log(`[${testInfo.project.name}] ${itemWhat}`)
-        const itemReason = skipReason(info.command, item)
-        if (itemReason) {
-          log.push(`${itemWhat} -> skipped: ${itemReason}`)
-          continue
-        }
-        await select(page, 'A1:D6')
+      const check = async (what: string, wait: number) => {
+        // Give a dialog or panel time to appear (some load a chunk first), without waiting long when none is coming.
+        await expect.poll(async () => (await openSurfaces(page)).length, { timeout: wait }).toBeGreaterThan(0).catch(() => {})
+        await page.waitForTimeout(150)
+        const surfaces = await openSurfaces(page)
+        for (const s of surfaces) expect(s.title, `${what}: ${s.kind} has a title`).not.toBe('')
+        log.push(`${what} -> ${surfaces.map((s) => `${s.kind}:${s.title.slice(0, 40)}`).join(', ') || '(no dialog)'}`)
+        stubborn.push(...(await closeEverything(page)).map((t) => `${what}: ${t}`))
+        problems.assertClean(what)
         await ribbonTab(page, tabName)
-        await openDropdown(controls.nth(i))
-        const entry = page.locator('[role=menu]').filter({ visible: true }).last().getByRole('menuitem', { name: item, exact: true }).first()
-        if (await entry.getAttribute('aria-disabled') === 'true') {
-          log.push(`${itemWhat} -> disabled`)
-          await closeEverything(page)
+      }
+
+      for (let i = 0; i < count; i++) {
+        await closeEverything(page) // anything that opened late belongs to the previous control
+        await selectTable(page)
+        await ribbonTab(page, tabName)
+        const control = controls.nth(i)
+        const info = await describe(control)
+        const what = `${tabName} › ${info.command} (${info.label})`
+        if (process.env.SMOKE_TRACE) console.log(`[${testInfo.project.name}] ${what}`)
+        if (info.disabled) {
+          log.push(`${what} -> disabled`)
           continue
         }
-        await entry.click()
-        await check(itemWhat, 3000)
+        const reason = skipReason(info.command)
+        if (reason) {
+          log.push(`${what} -> skipped: ${reason}`)
+          continue
+        }
+
+        if (!info.menu) {
+          await press(page, control)
+          if (info.command === 'dashboard.toggle-mode') {
+            // Dashboard mode hides the ribbon; Esc leaves it.
+            await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeHidden()
+            await page.keyboard.press('Escape')
+            await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeVisible()
+          }
+          await check(what, SLOW.test(info.command) ? 6000 : 700)
+          continue
+        }
+
+        // A dropdown: open it, read its items, then choose each item that opens a dialog.
+        await openDropdown(page, control)
+        const menu = page.locator('[role=menu]').filter({ visible: true }).last()
+        await expect(menu, `${what}: menu opens`).toBeVisible()
+        const items = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+        log.push(`${what} -> menu [${items.join(' | ')}]`)
+        await closeEverything(page)
+        for (const item of items) {
+          if (!(/(…|\.\.\.)$/.test(item) || EXTRA_ITEMS.test(item))) continue
+          const itemWhat = `${what} › ${item}`
+          if (process.env.SMOKE_TRACE) console.log(`[${testInfo.project.name}] ${itemWhat}`)
+          const itemReason = skipReason(info.command, item)
+          if (itemReason) {
+            log.push(`${itemWhat} -> skipped: ${itemReason}`)
+            continue
+          }
+          await selectTable(page)
+          await ribbonTab(page, tabName)
+          await openDropdown(page, controls.nth(i))
+          const entry = page.locator('[role=menu]').filter({ visible: true }).last().getByRole('menuitem', { name: item, exact: true }).first()
+          if (await entry.getAttribute('aria-disabled') === 'true') {
+            log.push(`${itemWhat} -> disabled`)
+            await closeEverything(page)
+            continue
+          }
+          await entry.click({ timeout: 10_000 })
+          await check(itemWhat, 3000)
+        }
       }
-    }
     }
   })
 }
