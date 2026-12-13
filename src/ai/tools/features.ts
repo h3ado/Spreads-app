@@ -4,6 +4,7 @@
  * controllers (src/ai/glue.ts); tests against the headless engine leave it out, and
  * the tools that depend on it then say the feature is not available.
  */
+import type { QueryApi } from '../agent/query-tools'
 import type { CellScalar } from './workbook'
 
 export interface CellPosition {
@@ -45,4 +46,6 @@ export interface Features {
   evaluateSteps(ref: string): Promise<{ steps: string[]; text: string }>
   createChart(type: string, source: SheetRange, title: string | null): Promise<string>
   createPivot(request: PivotRequest): Promise<string>
+  /** The workbook's queries (src/query), for the query tools; absent where the feature is not installed. */
+  queries?(): QueryApi | null
 }

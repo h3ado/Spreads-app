@@ -14,11 +14,11 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError } from '@anthropic-ai/sdk/error'
-import { ACTIONS, type ActionId } from './actions'
+import { ACTIONS, type ActionId, type ActionSpec } from './actions'
 import { buildRequest, type Effort, type RequestMode, userMessage, type WorkbookContext } from './request'
 import { CELL_STYLE_NAMES } from './tools/build'
 import { describeReadCall, runReadTool, type ToolContext } from './tools/read'
-import { isReadTool, isWriteTool, schemaOf, toolsFor } from './tools/schemas'
+import { isReadTool, isWriteTool, schemaOf, type ToolName, toolsFor } from './tools/schemas'
 import { semanticProblems, validateInput } from './tools/validate'
 import { applyChanges, type Change, prepareChange, previewChange, resultingValues, settle } from './tools/write'
 import { ToolError } from './tools/workbook'
@@ -71,6 +71,40 @@ export interface SendOptions {
   attachments?: string[]
 }
 
+/** What a tool answered by the caller (task mode's propose_plan) returns. */
+export interface ControlResult {
+  content: string
+  isError?: boolean
+  /** End the conversation after this turn's results (no further request). */
+  end?: boolean
+}
+
+/**
+ * A mode set by the caller instead of a guided action (task mode's planning and steps,
+ * src/ai/agent): its own system addition and tool set, tools answered by the caller,
+ * and a cap on applied proposals.
+ */
+export interface SessionMode {
+  title: string
+  system: string
+  tools: readonly ToolName[]
+  afterApply?: ActionSpec['afterApply']
+  control?: Partial<Record<string, (input: Record<string, unknown>) => ControlResult | Promise<ControlResult>>>
+  /** Write calls after this many applied proposals are refused (a task step makes one change). */
+  maxProposals?: number
+}
+
+/** Points where the caller can pause or stop the loop (task budgets) and see applied proposals (undo boundaries). */
+export interface SessionHooks {
+  /** Before each request; false stops the loop. May wait (a paused task). */
+  beforeRequest?(): boolean | Promise<boolean>
+  /** Before a turn's tool calls run; false answers them all "not run" and stops. */
+  beforeTools?(uses: readonly ToolUse[]): boolean | Promise<boolean>
+  /** Right before and after approved changes are applied (synchronously around the undo group). */
+  beforeApply?(proposal: Proposal): void
+  afterApply?(proposal: Proposal): void
+}
+
 export interface SessionOptions {
   transport: AiTransport
   /** The workbook the tools act on, looked up per call (workbooks are replaced on New/Open). */
@@ -80,6 +114,9 @@ export interface SessionOptions {
   /** Resolves when the user decides on a proposal. */
   decide: (proposal: Proposal) => Promise<Decision>
   maxSteps?: number
+  /** A caller-defined mode (task mode); overrides any guided action. */
+  mode?: SessionMode
+  hooks?: SessionHooks
 }
 
 let nextId = 0
@@ -111,6 +148,10 @@ export class AssistantSession {
   private listeners = new Set<() => void>()
   private abort: AbortController | null = null
   private readonly maxSteps: number
+  /** Proposals applied (in whole or part) in this conversation. */
+  private appliedProposals = 0
+  /** A control tool asked to end the conversation after this turn. */
+  private endRequested = false
 
   constructor(private readonly options: SessionOptions) {
     this.maxSteps = options.maxSteps ?? MAX_STEPS
@@ -166,8 +207,23 @@ export class AssistantSession {
 
   /** The request additions of the current guided action. */
   private mode(): RequestMode | null {
+    const custom = this.options.mode
+    if (custom) return { system: custom.system, tools: toolsFor(custom.tools) }
     const action = this.state.action ? ACTIONS[this.state.action] : null
     return action ? { system: action.prompt, tools: toolsFor(action.tools) } : null
+  }
+
+  /** The tools allowed now and the mode's name, or null when every tool is. */
+  private allowed(): { tools: readonly string[]; title: string } | null {
+    const custom = this.options.mode
+    if (custom) return { tools: custom.tools, title: custom.title }
+    const action = this.state.action ? ACTIONS[this.state.action] : null
+    return action ? { tools: action.tools, title: action.title } : null
+  }
+
+  /** How many proposals were applied in this conversation. */
+  get applied(): number {
+    return this.appliedProposals
   }
 
   /** Stops the stream and the loop; a waiting proposal counts as rejected. */
@@ -205,6 +261,8 @@ export class AssistantSession {
     let retries = 0
     for (let step = 1; step <= this.maxSteps; ) {
       if (signal.aborted) return this.notice('info', 'Stopped.')
+      if (this.options.hooks?.beforeRequest && !(await this.options.hooks.beforeRequest())) return
+      if (signal.aborted) return this.notice('info', 'Stopped.')
       const message = await this.request(signal)
       if (message === 'retry') {
         if (++retries > MAX_STREAM_RETRIES) return this.notice('error', 'The reply could not be read (the connection dropped or a tool input was malformed). Try again.')
@@ -239,9 +297,14 @@ export class AssistantSession {
       if (message.stop_reason === 'pause_turn') continue
       if (!uses.length) return
 
+      if (this.options.hooks?.beforeTools && !(await this.options.hooks.beforeTools(uses))) {
+        this.messages.push({ role: 'user', content: uses.map((use) => this.errorResult(use.id, 'Not run: the task was stopped.')) })
+        return
+      }
       const results = await this.runTools(uses, signal)
       this.messages.push({ role: 'user', content: results })
       if (signal.aborted) return this.notice('info', 'Stopped.')
+      if (this.endRequested) return
     }
     this.notice('info', `Stopped after ${this.maxSteps} steps. Send another message to let Claude continue.`)
   }
@@ -318,15 +381,16 @@ export class AssistantSession {
     const results = new Map<string, ToolResult>()
     const changes: Change[] = []
 
-    const action = this.state.action ? ACTIONS[this.state.action] : null
+    const allowed = this.allowed()
     for (const use of uses) {
       const schema = schemaOf(use.name)
       if (!schema) {
         results.set(use.id, this.errorResult(use.id, `There is no tool named ${use.name}.`))
         continue
       }
-      if (action && !(action.tools as readonly string[]).includes(use.name)) {
-        results.set(use.id, this.errorResult(use.id, `${use.name} is not available in this mode (${action.title}).`))
+      if (allowed && !allowed.tools.includes(use.name)) {
+        results.set(use.id, this.errorResult(use.id, `${use.name} is not available in this mode (${allowed.title}).`))
+        this.add({ kind: 'step', id: newId('step'), label: `Refused ${use.name}: not available here`, status: 'error' })
         continue
       }
       // Eager input streaming means the API did not validate this input; check it before anything runs.
@@ -344,6 +408,23 @@ export class AssistantSession {
         continue
       }
       const input = use.input as Record<string, unknown>
+      const control = this.options.mode?.control?.[use.name]
+      if (control) {
+        try {
+          const answer = await control(input)
+          results.set(use.id, answer.isError ? this.errorResult(use.id, answer.content) : { type: 'tool_result', tool_use_id: use.id, content: answer.content })
+          if (answer.end && !answer.isError) this.endRequested = true
+        } catch (error) {
+          results.set(use.id, this.errorResult(use.id, error instanceof Error ? error.message : String(error)))
+        }
+        continue
+      }
+      const cap = this.options.mode?.maxProposals
+      if (isWriteTool(use.name) && cap !== undefined && this.appliedProposals >= cap) {
+        results.set(use.id, this.errorResult(use.id, 'Not proposed: this step\'s change was already applied (a step makes one change). End the step with a short summary; anything else belongs in a later step.'))
+        this.add({ kind: 'step', id: newId('step'), label: `Refused ${use.name}: the step's change is already applied`, status: 'error' })
+        continue
+      }
       if (isReadTool(use.name)) {
         const id = newId('step')
         this.add({ kind: 'step', id, label: describeReadCall(use.name, input), status: 'running' })
@@ -358,7 +439,7 @@ export class AssistantSession {
         }
       } else if (isWriteTool(use.name)) {
         try {
-          const change = prepareChange(ctx, use.id, use.name, input)
+          const change = prepareChange(ctx, use.id, use.name, input, changes)
           await previewChange(ctx, change)
           changes.push(change)
         } catch (error) {
@@ -406,7 +487,9 @@ export class AssistantSession {
 
     const approved = new Set(decision.approved)
     const chosen = changes.filter((c) => approved.has(c.id))
+    if (chosen.length) this.options.hooks?.beforeApply?.(proposal)
     const outcomes = chosen.length ? await applyChanges(ctx, chosen) : []
+    if (chosen.length) this.options.hooks?.afterApply?.(proposal)
     if (chosen.length) await settle(ctx.univerAPI)
     const outcome: Record<string, string> = {}
     for (const change of changes) {
@@ -433,6 +516,7 @@ export class AssistantSession {
       }
     }
     const appliedCount = outcomes.filter((o) => o.ok).length
+    if (appliedCount) this.appliedProposals++
     setProposal({ status: appliedCount === changes.length ? 'applied' : appliedCount ? 'partial' : 'rejected', outcome })
     if (appliedCount) await this.afterApply(ctx, changes.filter((c) => outcomes.some((o) => o.id === c.id && o.ok)), results)
     return results
@@ -440,7 +524,7 @@ export class AssistantSession {
 
   /** The guided action's check after an applied proposal (the model check for a build); its report joins the last tool result. */
   private async afterApply(ctx: ToolContext, applied: Change[], results: Map<string, ToolResult>): Promise<void> {
-    const check = this.state.action ? ACTIONS[this.state.action].afterApply : undefined
+    const check = this.options.mode ? this.options.mode.afterApply : this.state.action ? ACTIONS[this.state.action].afterApply : undefined
     if (!check) return
     const id = newId('step')
     this.add({ kind: 'step', id, label: 'Running the model check', status: 'running' })

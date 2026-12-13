@@ -9,6 +9,7 @@ import type { ChartType } from '../charts/catalog'
 import { getController as getCharts } from '../charts/current'
 import { getController as getData } from '../data/current'
 import type { Aggregate } from '../data/pivot/model'
+import { getQueryController } from '../query/current'
 import type { Features, SheetRange } from './tools/features'
 import { ToolError } from './tools/workbook'
 
@@ -121,6 +122,9 @@ export function appFeatures(api: FUniver, commands: ICommandService, restorePane
       if (!id) throw new ToolError('The pivot table could not be created.')
       restorePanel()
       return `pivot ${id}`
+    },
+    queries() {
+      return getQueryController()
     },
   }
 }
