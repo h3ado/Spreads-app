@@ -29,11 +29,19 @@ export const WRITE_TOOLS = [
   'add_conditional_format', 'add_sheet', 'apply_cell_style', 'build_sheet', 'create_chart', 'create_pivot', 'define_name', 'delete_columns',
   'delete_rows', 'fix_formula', 'format_range', 'freeze_panes', 'insert_columns', 'insert_rows', 'rename_sheet', 'set_column_widths',
   'sort_range', 'write_range',
+  // Queries (src/query), added with task mode.
+  'add_query_steps', 'create_query', 'load_query',
 ] as const
+/**
+ * Tools answered by the caller rather than the workbook: task mode's plan and fix-step
+ * proposals (src/ai/agent). Only sent in task mode, never in a free conversation.
+ */
+export const CONTROL_TOOLS = ['propose_fix_step', 'propose_plan'] as const
 
 export type ReadToolName = typeof READ_TOOLS[number]
 export type WriteToolName = typeof WRITE_TOOLS[number]
-export type ToolName = ReadToolName | WriteToolName
+export type ControlToolName = typeof CONTROL_TOOLS[number]
+export type ToolName = ReadToolName | WriteToolName | ControlToolName
 
 export function isReadTool(name: string): name is ReadToolName {
   return (READ_TOOLS as readonly string[]).includes(name)
@@ -41,6 +49,10 @@ export function isReadTool(name: string): name is ReadToolName {
 
 export function isWriteTool(name: string): name is WriteToolName {
   return (WRITE_TOOLS as readonly string[]).includes(name)
+}
+
+export function isControlTool(name: string): name is ControlToolName {
+  return (CONTROL_TOOLS as readonly string[]).includes(name)
 }
 
 const str = (description: string): Schema => ({ type: 'string', description })
@@ -53,6 +65,7 @@ const obj = (properties: Record<string, Schema>, required: string[] = []): Schem
 const RANGE = 'A1 reference, optionally with a sheet name: "B2", "A1:C10", "Model!A1:F40", "\'My sheet\'!B:B". Without a sheet name the sheet in view is used.'
 const SHEET = 'Sheet name. Omit for the sheet in view.'
 const COLOR = 'CSS hex colour such as "#1f6feb".'
+const QUERY_STEPS = 'Step types and fields (column names as in the source): {"type":"transform","columns":[...],"op":"trim"|"clean"|"upper"|"lower"|"proper"}; {"type":"changeType","changes":[{"column":...,"to":"text"|"number"|"integer"|"boolean"|"date"|"datetime"}]}; {"type":"removeDuplicates","columns":[] (empty = all)}; {"type":"filter","group":{"join":"and"|"or","items":[{"column":...,"op":"equals"|"notEquals"|"contains"|"gt"|"gte"|"lt"|"lte"|"between"|"blank"|"notBlank","value":...,"value2":...}]}}; {"type":"replace","columns":[...],"find":...,"replace":...,"match":"exact"|"contains"}; {"type":"fill","columns":[...],"direction":"down"|"up"}; {"type":"rename","renames":[{"from":...,"to":...}]}; {"type":"keepColumns"|"removeColumns","columns":[...]}; {"type":"addColumn","name":...,"expression":"[Price] * [Units]"}; {"type":"sort","keys":[{"column":...,"descending":true}]}; {"type":"groupBy","keys":[...],"aggregates":[{"name":...,"op":"sum"|"avg"|"min"|"max"|"count"|"countRows"|"countDistinct","column":...}]}; {"type":"split","column":...,"mode":"delimiter","delimiter":",","at":"each","parts":2}; {"type":"unpivot","columns":[...],"mode":"selected","attribute":"Attribute","value":"Value"}; {"type":"keepRows","mode":"top"|"bottom","count":10}.'
 
 interface Definition {
   name: ToolName
@@ -338,6 +351,71 @@ const DEFINITIONS: Definition[] = [
     }, ['range', 'has_header', 'keys']),
     strict: true,
   },
+  // ------------------------------------------------------------------ queries (write: proposals)
+  {
+    name: 'create_query',
+    description: `Proposes a new query (Data > Get & Transform): it reads a source, applies cleaning steps and is saved in the workbook; load it into cells with load_query (in the same turn is fine). Give exactly one source. ${QUERY_STEPS} Before the user decides, the app runs the query and shows its columns and row count; a step that cannot run is refused with the reason. Needs the user's approval.`,
+    schema: obj({
+      name: str('Query name, unique in the workbook, e.g. "Clean sales".'),
+      source_range: str(`Cells whose first row holds the column names. ${RANGE}`),
+      source_query: str('Name of another query whose result this one starts from.'),
+      source_table: str('Name of a data table (listed by list_sheets).'),
+      steps: { type: 'array', description: 'Steps in order.', items: { type: 'object', description: 'One step: {"type": ..., ...its fields}.' } },
+    }, ['name']),
+    strict: false,
+  },
+  {
+    name: 'add_query_steps',
+    description: `Proposes adding steps to the end of an existing query (or one created earlier in this turn). ${QUERY_STEPS} If the query is loaded, load_query it again to refresh the cells. Needs the user's approval.`,
+    schema: obj({
+      query: str('Query name.'),
+      steps: { type: 'array', description: 'Steps to add, in order.', items: { type: 'object', description: 'One step: {"type": ..., ...its fields}.' } },
+    }, ['query', 'steps']),
+    strict: false,
+  },
+  {
+    name: 'load_query',
+    description: 'Proposes loading (or reloading) a query\'s result: into a new sheet, at a cell, into a data table, or nowhere ("connection_only", for other queries to use). The load is one undo step with the rest of the proposal. Needs the user\'s approval.',
+    schema: obj({
+      query: str('Query name.'),
+      destination: { type: 'string', enum: ['new_sheet', 'cell', 'data_table', 'connection_only'] },
+      sheet_name: str('new_sheet: the new sheet\'s name (default: the query name).'),
+      cell: str('cell: top-left cell of the result, e.g. "Report!A1".'),
+      table_name: str('data_table: table name (letters, digits and _).'),
+    }, ['query', 'destination']),
+    strict: false,
+  },
+  // ------------------------------------------------------------------ task mode (answered by the app)
+  {
+    name: 'propose_plan',
+    description: 'Task mode only. Proposes the numbered plan for the user\'s task: each step has a short title, the write tools it will use (read tools are always available), and the result to expect. Nothing runs until the user approves the plan; they may edit or remove steps. After calling this, stop.',
+    schema: obj({
+      summary: str('One sentence: what the plan does.'),
+      steps: {
+        type: 'array',
+        description: 'Steps in order, each one reviewable change.',
+        items: obj({
+          title: str('Imperative title, e.g. "Pivot revenue by region and month".'),
+          tools: { type: 'array', items: { type: 'string' }, description: 'Write tools this step uses (may be empty for a step that only reads).' },
+          expected_result: str('What will exist when the step is done, e.g. "Sheet \'Clean data\' with 120 rows, no blanks in Region".'),
+          details: str('Optional specifics for doing the step (ranges, columns, formulas).'),
+        }, ['title', 'tools', 'expected_result']),
+      },
+    }, ['summary', 'steps']),
+    strict: false,
+  },
+  {
+    name: 'propose_fix_step',
+    description: 'Task mode only. After a step\'s self-check found errors or failing checks: proposes ONE fix step, which is added to the plan right after the step and counts against the task budget. After calling this, stop.',
+    schema: obj({
+      explanation: str('One or two sentences: what went wrong and why.'),
+      title: str('Imperative title of the fix, e.g. "Guard the division against zero units".'),
+      tools: { type: 'array', items: { type: 'string' }, description: 'Write tools the fix uses.' },
+      expected_result: str('What the self-check should show afterwards.'),
+      details: str('Optional specifics: cells and the corrected formulas.'),
+    }, ['explanation', 'title', 'tools', 'expected_result']),
+    strict: false,
+  },
 ]
 
 export function schemaOf(name: string): Schema | null {
@@ -353,7 +431,7 @@ export function schemaOf(name: string): Schema | null {
  * `eager_input_streaming` streams large inputs (a big write_range) as they are
  * generated; the loop validates every parsed input against its schema before use.
  */
-export const TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(
+const ALL_TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(
   [...DEFINITIONS]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((d): Anthropic.Beta.BetaTool => ({
@@ -365,17 +443,20 @@ export const TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(
     })),
 )
 
+/** The free conversation's tools: everything except task mode's control tools. */
+export const TOOLS: readonly Anthropic.Beta.BetaTool[] = Object.freeze(ALL_TOOLS.filter((tool) => !isControlTool(tool.name)))
+
 const subsets = new Map<string, readonly Anthropic.Beta.BetaTool[]>()
 
 /**
- * A fixed subset of TOOLS for a guided action: same order and bytes, so each action's
+ * A fixed subset of the tools (control tools included) for a guided action or a task step: same order and bytes, so each action's
  * tool list caches on its own. Built once per distinct set.
  */
 export function toolsFor(names: readonly ToolName[]): readonly Anthropic.Beta.BetaTool[] {
   const key = [...names].sort().join(',')
   let list = subsets.get(key)
   if (!list) {
-    list = Object.freeze(TOOLS.filter((tool) => names.includes(tool.name as ToolName)))
+    list = Object.freeze(ALL_TOOLS.filter((tool) => names.includes(tool.name as ToolName)))
     subsets.set(key, list)
   }
   return list

@@ -18,6 +18,7 @@ import {
   prepareFreeze, prepareWidths, previewFix,
 } from './build'
 import { localRange } from './validate'
+import { applyQueryChange, isQueryTool, prepareQueryChange, previewQueryChange, queryResultOf } from '../agent/query-tools'
 
 type Input = Record<string, unknown>
 
@@ -312,8 +313,12 @@ function prepareSort(ctx: ToolContext, id: string, input: Input): Change {
   }
 }
 
-/** Checks a write call and describes it. Throws ToolError for input that cannot be applied. */
-export function prepareChange(ctx: ToolContext, id: string, tool: WriteToolName, input: Input): Change {
+/**
+ * Checks a write call and describes it. Throws ToolError for input that cannot be applied.
+ * `batch` holds the changes prepared before it in the same turn (a query created there can be loaded).
+ */
+export function prepareChange(ctx: ToolContext, id: string, tool: WriteToolName, input: Input, batch: readonly Change[] = []): Change {
+  if (isQueryTool(tool)) return prepareQueryChange(ctx, id, tool, input, batch)
   switch (tool) {
     case 'write_range': return prepareWrite(ctx, id, input)
     case 'format_range': return prepareFormat(ctx, id, input)
@@ -342,6 +347,8 @@ export function prepareChange(ctx: ToolContext, id: string, tool: WriteToolName,
  * as it is, with the reason.
  */
 export async function previewChange(ctx: ToolContext, change: Change): Promise<void> {
+  // A query that cannot run is not proposed: the ToolError goes back to Claude.
+  if (isQueryTool(change.tool)) return previewQueryChange(ctx, change)
   if (change.tool !== 'fix_formula') return
   try {
     change.values = await previewFix(ctx, change)
@@ -508,6 +515,9 @@ function applyOne(ctx: ToolContext, change: Change): Promise<string | void> | st
     case 'freeze_panes': return applyFreezeChange(ctx, change)
     case 'apply_cell_style': return applyCellStyle(ctx, change)
     case 'fix_formula': return applyFix(ctx, change)
+    case 'create_query':
+    case 'add_query_steps':
+    case 'load_query': return applyQueryChange(ctx, change)
   }
 }
 
@@ -562,6 +572,7 @@ export async function settle(api: FUniver, timeoutMs = 3000): Promise<void> {
 /** The values a write left behind (formulas recalculated), for Claude to check its work. */
 export function resultingValues(ctx: ToolContext, change: Change): Record<string, unknown> | null {
   if (change.tool === 'build_sheet') return builtValues(ctx, change)
+  if (isQueryTool(change.tool)) return queryResultOf(change)
   if (change.tool === 'fix_formula') {
     try {
       const { sheet, range } = resolveRange(ctx.univerAPI, String(change.input.cell))

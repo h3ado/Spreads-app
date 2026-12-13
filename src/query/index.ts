@@ -6,6 +6,7 @@ import { connectionsController } from '../connections'
 import { loadDataController } from '../data'
 import { dataBackend, type DataControllerLike } from './backend'
 import { QueryController } from './controller'
+import { setQueryController } from './current'
 import type { Query } from './model'
 import { QueryStore } from './store'
 
@@ -55,6 +56,7 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
       void loadHost().then((module) => module.openEditor(controller, draft, isNew))
     },
   })
+  setQueryController(controller)
   disposables.push(univerAPI.addEvent(univerAPI.Event.WorkbookDisposed, () => {
     const open = sidebar
     sidebar = null
@@ -152,6 +154,7 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
     sidebar?.dispose()
     sidebar = null
     void host?.then((module) => module.disposeEditorHost())
+    setQueryController(null)
     controller.dispose()
     disposables.forEach((d) => d.dispose())
     store.dispose()
