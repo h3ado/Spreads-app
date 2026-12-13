@@ -163,3 +163,19 @@ test('F6 brings an auto-hidden file bar into view, and it hides again when focus
   expect(await focused(page)).toMatch(/^tab\|\|\|Start$/)
   await expect(bar).toHaveAttribute('data-hidden', 'true')
 })
+
+test("Univer's popup triggers: the Name Box arrow opens from the keyboard, menus report their state on the button", async ({ app: page }) => {
+  const arrow = page.getByRole('button', { name: 'Defined names' })
+  await arrow.focus()
+  await page.keyboard.press('Enter')
+  await expect(arrow).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false')
+  // aria-expanded moves from Univer's plain-div trigger to the font list's button (src/a11y/labels.ts).
+  const font = page.locator('[data-u-comp=ribbon-toolbar] [data-u-command="sheet.command.set-range-font-family"] button[aria-haspopup]')
+  await expect(font).toHaveAttribute('aria-expanded', 'false')
+  await font.click()
+  await expect(font).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(font).toHaveAttribute('aria-expanded', 'false')
+})

@@ -264,9 +264,12 @@
   white-space: nowrap;
 }
 
+/* Selected tint with the accent as an outline: white on the accent blue is under 4.5:1 at 11px
+   (4.3:1 light, 3.2:1 dark), while text on --sa-selected passes in every theme. */
 .cz-segment--on {
-  background: var(--sa-accent);
-  color: var(--sa-accent-text) !important;
+  background: var(--sa-selected);
+  box-shadow: inset 0 0 0 1px var(--sa-accent);
+  color: var(--sa-text) !important;
 }
 
 .cz-foot {

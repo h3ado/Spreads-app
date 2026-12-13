@@ -22,7 +22,8 @@ export function createFormulaAux(load: () => Promise<unknown>): ComponentType {
           type="button"
           className={`ai-fx__button${open ? ' ai-fx__button--open' : ''}`}
           title="Write a formula for the active cell from a description (AI)"
-          aria-label="Formula from a description"
+          // Starts with the visible "fx" so speech control ("click fx") finds it (WCAG 2.5.3).
+          aria-label="fx Formula from a description"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
