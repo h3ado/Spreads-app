@@ -15,6 +15,13 @@
  * months), identical for the same currency and day. Weekends take Friday's rate and
  * report Friday's date; dates before 2000-01-03 or after "today" have no data; codes
  * not in FX_BASE are unknown.
+ *
+ * Profiles (the Stocks linked data type) come from the same price path: the last bar is
+ * the price, the bar before it the previous close, the last 252 bars the 52-week range;
+ * P/E is a fixed number per symbol. A few well-known tickers have their company names
+ * (DIRECTORY) so that converting "Microsoft" can be tried; their numbers are just as
+ * made up as every other symbol's. `search` finds directory entries by name or ticker
+ * and, for text typed like a ticker (1-5 capital letters), that ticker itself.
  */
 import { aggregate, dayNumber, isoDate, MarketError } from '../provider.mjs'
 
@@ -64,9 +71,29 @@ function perDollar(currency, day) {
   return FX_BASE[currency] * (1 + wave)
 }
 
+/** Company names for a few tickers, so text-to-stock conversion can be tried. Prices stay fake. */
+export const DIRECTORY = /** @type {Array<{ symbol: string, name: string, exchange: string }>} */ ([
+  { symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'XNAS' },
+  { symbol: 'AAPL', name: 'Apple Inc', exchange: 'XNAS' },
+  { symbol: 'GOOGL', name: 'Alphabet Inc Class A', exchange: 'XNAS' },
+  { symbol: 'GOOG', name: 'Alphabet Inc Class C', exchange: 'XNAS' },
+  { symbol: 'AMZN', name: 'Amazon.com Inc', exchange: 'XNAS' },
+  { symbol: 'NVDA', name: 'NVIDIA Corp', exchange: 'XNAS' },
+  { symbol: 'META', name: 'Meta Platforms Inc', exchange: 'XNAS' },
+  { symbol: 'TSLA', name: 'Tesla Inc', exchange: 'XNAS' },
+  { symbol: 'IBM', name: 'International Business Machines Corp', exchange: 'XNYS' },
+  { symbol: 'KO', name: 'Coca-Cola Co', exchange: 'XNYS' },
+  { symbol: 'JPM', name: 'JPMorgan Chase & Co', exchange: 'XNYS' },
+  { symbol: 'MU', name: 'Micron Technology Inc', exchange: 'XNAS' },
+])
+
+/** Lower case, letters and digits only. @param {string} text */
+const fold = (text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()
+
 /**
  * @param {{ today?: () => string, delayMs?: number }} [options]
- * @returns {import('../provider.mjs').MarketProvider & { calls: number, fx: NonNullable<import('../provider.mjs').MarketProvider['fx']> }}
+ * @returns {import('../provider.mjs').MarketProvider & { calls: number, fx: NonNullable<import('../provider.mjs').MarketProvider['fx']>,
+ *   profile: NonNullable<import('../provider.mjs').MarketProvider['profile']>, search: NonNullable<import('../provider.mjs').MarketProvider['search']> }}
  */
 export function createProvider(options = {}) {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10))
@@ -124,6 +151,55 @@ export function createProvider(options = {}) {
       while ((day + 3) % 7 > 4) day--
       if (day < EPOCH) throw new MarketError('no-data', `No ${from}/${to} rate on ${date}.`)
       return { from, to, rate: significant(perDollar(to, day) / perDollar(from, day)), date: isoDate(day) }
+    },
+    async profile(/** @type {string} */ symbol) {
+      provider.calls++
+      await wait()
+      check(symbol)
+      const ticker = symbol.split(':').pop() ?? symbol
+      const known = DIRECTORY.find((entry) => entry.symbol === ticker)
+      const bars = barsUntil(ticker, dayNumber(today()))
+      const last = bars[bars.length - 1]
+      const previous = bars[bars.length - 2] ?? last
+      const year = bars.slice(-252)
+      const change = round2(last.close - previous.close)
+      const seed = hash(ticker)
+      return {
+        symbol: ticker,
+        name: known?.name ?? `${ticker} Corp (fake data)`,
+        exchange: symbol.includes(':') ? symbol.split(':')[0] : known?.exchange ?? 'XNAS',
+        currency: 'USD',
+        price: last.close,
+        change,
+        changePercent: Math.round((change / previous.close) * 1e6) / 1e6,
+        marketCap: Math.round(last.close * (50_000_000 + (seed % 1000) * 1_000_000)),
+        volume: last.volume,
+        high52: Math.max(...year.map((bar) => bar.high)),
+        low52: Math.min(...year.map((bar) => bar.low)),
+        pe: round2(8 + (seed % 4000) / 100),
+        open: last.open,
+        high: last.high,
+        low: last.low,
+        previousClose: previous.close,
+        lastTradeTime: `${last.date}T20:00:00Z`,
+      }
+    },
+    async search(/** @type {string} */ query) {
+      provider.calls++
+      await wait()
+      const typed = query.trim()
+      const wanted = fold(typed)
+      if (!wanted || typed.toUpperCase().includes('INVALID')) return []
+      const words = (/** @type {string} */ name) => fold(name).split(' ')
+      const hits = DIRECTORY.filter((entry) => entry.symbol.toLowerCase() === wanted || fold(entry.name).startsWith(wanted)
+        || words(entry.name).some((word) => word.startsWith(wanted) && wanted.length >= 3))
+      const ticker = /^(?:[A-Z]{4}:)?[A-Z]{1,5}$/.test(typed) ? typed : null
+      if (ticker && !hits.some((hit) => hit.symbol === ticker.split(':').pop())) {
+        hits.push({ symbol: ticker.split(':').pop() ?? ticker, name: `${ticker.split(':').pop()} Corp (fake data)`, exchange: ticker.includes(':') ? ticker.split(':')[0] : 'XNAS' })
+      }
+      // Exact ticker or exact name first.
+      hits.sort((a, b) => Number(b.symbol.toLowerCase() === wanted || fold(b.name) === wanted) - Number(a.symbol.toLowerCase() === wanted || fold(a.name) === wanted))
+      return hits.slice(0, 10).map((hit) => ({ ...hit }))
     },
     async quote(/** @type {string} */ symbol) {
       provider.calls++
