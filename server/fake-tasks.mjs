@@ -234,15 +234,6 @@ function salesStep(title, details, turns, results) {
     }
     return closing(results, 'the query "Clean sales" loaded the cleaned rows into "Clean data".')
   }
-  if (/pivot/i.test(title)) {
-    if (turns === 0) return calls(say('Checking the size of the clean data.'), call('list_sheets', {}))
-    if (turns === 1) {
-      const sheet = sheetFrom(results, (s) => s.name === 'Clean data')
-      const range = sheet?.used_range ?? 'A1:C10'
-      return calls(call('create_pivot', { source_range: `'Clean data'!${range}`, rows: [d.region], columns: [d.month], values: [{ column: d.revenue, aggregate: 'sum' }] }))
-    }
-    return closing(results, 'the pivot of revenue by region and month is on its own sheet.')
-  }
   if (/chart/i.test(title)) {
     if (turns === 0) return calls(say('Finding the pivot.'), call('list_sheets', {}))
     if (turns === 1) {
@@ -251,6 +242,15 @@ function salesStep(title, details, turns, results) {
       return calls(call('create_chart', { chart_type: 'column', source_range: `${quote(sheet.name)}!${sheet.used_range}`, title: 'Revenue by region and month' }))
     }
     return closing(results, 'the column chart sits next to the pivot.')
+  }
+  if (/pivot/i.test(title)) {
+    if (turns === 0) return calls(say('Checking the size of the clean data.'), call('list_sheets', {}))
+    if (turns === 1) {
+      const sheet = sheetFrom(results, (s) => s.name === 'Clean data')
+      const range = sheet?.used_range ?? 'A1:C10'
+      return calls(call('create_pivot', { source_range: `'Clean data'!${range}`, rows: [d.region], columns: [d.month], values: [{ column: d.revenue, aggregate: 'sum' }] }))
+    }
+    return closing(results, 'the pivot of revenue by region and month is on its own sheet.')
   }
   if (turns === 0) {
     return calls(call('build_sheet', {

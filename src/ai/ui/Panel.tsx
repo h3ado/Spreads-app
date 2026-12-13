@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ACTIONS } from '../actions'
+import { TaskForm, TaskView } from '../agent/ui/TaskView'
 import { getAssistant, OPEN_FORMULA_BOX_EVENT } from '../current'
 import type { Item, Proposal } from '../loop'
 import { type Block, type Inline, parseMarkdown } from '../markdown'
@@ -252,6 +253,10 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
     return draft
   })
   const buildForm = useSyncExternalStore(controller.subscribeUi, controller.getBuildForm)
+  const taskForm = useSyncExternalStore(controller.subscribeUi, controller.getTaskForm)
+  const task = useSyncExternalStore(controller.task.subscribe, controller.task.getState)
+  const taskActive = task.phase !== 'idle'
+  const taskBusy = controller.task.busy
   const [inserting, setInserting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -287,7 +292,7 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
   return (
     <div className="ai-chat">
       <div className="ai-toolbar">
-        <button type="button" onClick={() => controller.newConversation()} disabled={!state.items.length}>New conversation</button>
+        <button type="button" onClick={() => controller.newConversation()} disabled={(!state.items.length && !taskActive) || taskBusy}>New conversation</button>
         <label title="How much Claude thinks before answering">
           Effort{' '}
           <select value={state.effort} onChange={(e) => session.setEffort(e.target.value as Effort)}>
@@ -302,20 +307,23 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
       </div>
       {fake && <div className="ai-notice ai-notice--info">Development stand-in (AI_FAKE=1): replies are scripted, not from Claude.</div>}
       <div className="ai-actions" role="group" aria-label="Guided actions">
-        <button type="button" disabled={state.busy} onClick={() => controller.setBuildForm(true)} title="Describe a model; Claude plans it, then proposes the whole build">Build a model…</button>
-        <button type="button" disabled={state.busy} onClick={() => controller.explain()} title="A walkthrough of the inputs, calculations and outputs">Explain workbook</button>
-        <button type="button" disabled={state.busy} onClick={() => controller.explain(controller.activeRange())} title="Explain the selected range">Explain selection</button>
-        <button type="button" disabled={state.busy} onClick={() => void controller.fixError()} title="Fix the error in the active cell (#N/A, #REF!, #DIV/0!, #SPILL!…)">Fix error in cell</button>
+        <button type="button" className="ai-actions__task" disabled={state.busy || taskBusy} onClick={() => controller.setTaskForm(true)} title="Describe a multi-step job; Claude plans it, you approve the plan, then each step runs with a self-check">Task…</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.setBuildForm(true)} title="Describe a model; Claude plans it, then proposes the whole build">Build a model…</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.explain()} title="A walkthrough of the inputs, calculations and outputs">Explain workbook</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.explain(controller.activeRange())} title="Explain the selected range">Explain selection</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => void controller.fixError()} title="Fix the error in the active cell (#N/A, #REF!, #DIV/0!, #SPILL!…)">Fix error in cell</button>
         <button type="button" onClick={() => openFormulaBox()} title="Write a formula for the active cell from a description (the fx ✨ box by the formula bar)">Formula from description</button>
       </div>
       {buildForm && <BuildForm controller={controller} busy={state.busy} />}
-      {state.action && (
+      {taskForm && <TaskForm controller={controller} busy={state.busy || taskBusy} />}
+      {taskActive && <TaskView controller={controller} renderItem={(item) => <ItemView controller={controller} item={item} />} />}
+      {!taskActive && state.action && (
         <div className="ai-mode">
           <span><strong>{ACTIONS[state.action].title}</strong> · Claude has only this task&apos;s tools</span>
           <button type="button" className="ai-link" disabled={state.busy} onClick={() => controller.newConversation()}>End</button>
         </div>
       )}
-      <div className="ai-list" ref={listRef}>
+      {!taskActive && <div className="ai-list" ref={listRef}>
         {!state.items.length && (
           <div className="ai-empty">
             Ask about this workbook, or ask Claude to change it. Every change is shown here for your approval before anything in the workbook changes.
@@ -331,8 +339,8 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
             }}>Insert as a note sheet</button>
           </div>
         )}
-      </div>
-      <div className="ai-composer">
+      </div>}
+      {!taskActive && <div className="ai-composer">
         <div className="ai-quick">
           {QUICK_ACTIONS.map(([label, prompt]) => (
             <button key={label} type="button" disabled={state.busy} onClick={() => { setInput(prompt); inputRef.current?.focus() }}>{label}</button>
@@ -360,7 +368,7 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         </div>
         <div className="ai-usage" title="Input, output and cache-read tokens for this conversation, priced at list rates">{formatUsage(state.usage)}</div>
         <div className="ai-hint">The conversation is kept in memory only: it is not saved in the file and is cleared when you open or start another workbook.</div>
-      </div>
+      </div>}
     </div>
   )
 }

@@ -177,6 +177,11 @@ export class TaskRunner {
     return { ...this.state.used, tokens: tokensOf(usage), cost: usage.cost }
   }
 
+  /** Token usage of all the task's conversations so far (the running one included). */
+  usage(): UsageTotals {
+    return this.live ? this.sumUsage(this.settled, this.live.getState().usage) : this.settled
+  }
+
   private sumUsage(a: UsageTotals, b: UsageTotals): UsageTotals {
     return { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, cost: a.cost + b.cost }
   }
@@ -395,7 +400,9 @@ export class TaskRunner {
     const proposals = proposalsOf(session)
     const applied = proposals.flatMap((p) => p.changes.filter((c) => p.outcome[c.id] === 'Applied'))
     const rejected = !applied.length && proposals.some((p) => p.status === 'rejected')
-    const failed = !applied.length && items.some((item) => item.kind === 'notice' && (item.tone === 'error' || item.tone === 'refusal'))
+    // A step that should write but proposed nothing did not do its job either (Claude gave up, or a call was refused).
+    const silent = !applied.length && !proposals.length && run.step.tools.length > 0
+    const failed = !applied.length && (silent || items.some((item) => item.kind === 'notice' && (item.tone === 'error' || item.tone === 'refusal')))
     this.updateRun(index, { summary: clip(lastText(items)), applied })
 
     if (this.stopRequested && !applied.length) {
@@ -408,7 +415,9 @@ export class TaskRunner {
         kind: rejected ? 'rejected' : 'failed',
         message: rejected
           ? `You rejected step ${index + 1}'s change. Try the step again (add a note to the proposal to say what to change), skip it, or stop the task.`
-          : `Step ${index + 1} did not finish (see the error in the step). Try it again, skip it, or stop the task.`,
+          : silent
+            ? `Step ${index + 1} ended without proposing its change (see the step's conversation). Try it again, skip it, or stop the task.`
+            : `Step ${index + 1} did not finish (see the error in the step). Try it again, skip it, or stop the task.`,
         options: ['retry', 'skip', 'stop'],
       })
       if (choice === 'retry') return this.runStep(index)
@@ -578,7 +587,7 @@ export class TaskRunner {
     const ctx = this.ctx()
     const workbook = ctx.univerAPI.getActiveWorkbook()
     const runs = this.state.runs
-    const done = runs.filter((r) => r.status === 'done' || r.status === 'problems').length
+    const done = runs.filter((r) => (r.status === 'done' || r.status === 'problems') && (r.applied.length || !r.step.tools.length)).length
     const lines = runs.map((run, i) => {
       const status = { done: 'done', problems: 'done, with problems', rejected: 'rejected', skipped: 'skipped', stopped: 'not run (stopped)', failed: 'failed', undone: 'undone', pending: 'not run', running: 'stopped', checking: 'stopped', fixing: 'stopped' }[run.status]
       const what = run.applied.length ? `: ${run.applied.map((c) => c.summary).join('; ')}` : ''

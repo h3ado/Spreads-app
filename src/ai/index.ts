@@ -140,6 +140,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     { id: 'ai-assistant.explain-range', title: 'Explain this range', tooltip: 'Explain how the selected cells are calculated', run: (c) => c.explain(c.activeRange()) },
     { id: 'ai-assistant.fix-error', title: 'Fix this error with AI', tooltip: 'Propose a fix for the error in the active cell, with a preview of the new values', run: (c) => c.fixError() },
     { id: 'ai-assistant.analyse-range', title: 'Analyse this data', tooltip: 'Open the assistant with a question about the selected cells, ready to send', run: (c) => c.analyseRange() },
+    { id: 'ai-assistant.run-task', title: 'Run a task…', tooltip: 'Describe a multi-step job; Claude proposes a plan for your approval, then runs it step by step with self-checks', run: (c) => c.setTaskForm(true) },
   ]
   const commands = injector.get(ICommandService)
   for (const action of actions) {
@@ -171,6 +172,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     ...item(actions[3].id, 'Fix error in active cell', actions[3].tooltip, order + 3),
     ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description (fx ✨ by the formula bar)', order + 4),
     ...item(actions[4].id, actions[4].title, actions[4].tooltip, order + 5),
+    ...item(actions[5].id, actions[5].title, actions[5].tooltip, order + 6),
   })
   /** Shown only on a cell that shows an error or sits in a circular reference. */
   const noError$ = new Observable<boolean>((subscriber) => {
@@ -181,7 +183,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
       'ribbon.start.assistant': {
         'ai-assistant.actions': {
           order: 1,
-          menuItemFactory: () => ({ id: 'ai-assistant.actions', type: MenuItemType.SUBITEMS, icon: ICON_KEY, title: 'AI actions', tooltip: 'Build a model, explain, fix an error, write a formula' }),
+          menuItemFactory: () => ({ id: 'ai-assistant.actions', type: MenuItemType.SUBITEMS, icon: ICON_KEY, title: 'AI actions', tooltip: 'Build a model, run a task, explain, fix an error, write a formula' }),
           ...entries(0),
         },
       },

@@ -6,6 +6,8 @@
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { ICommandService } from '@univerjs/presets'
 import { formatRange } from './a1'
+import type { Limits } from './agent/budget'
+import { type ApprovalMode, TaskRunner } from './agent/runner'
 import { setAssistant } from './current'
 import { appFeatures } from './glue'
 import type { ActionId } from './actions'
@@ -24,6 +26,8 @@ const SIDEBAR_ID = 'ai-assistant-sidebar'
 
 export class AssistantController {
   readonly session: AssistantSession
+  /** Task mode ("Run a task…", src/ai/agent): a plan, then steps with self-checks. */
+  readonly task: TaskRunner
   readonly transport: AiTransport
   private readonly tools: () => ToolContext
   private sidebar: IDisposable | null = null
@@ -46,6 +50,13 @@ export class AssistantController {
       tools: this.tools,
       context: () => this.context(),
       decide: (proposal) => this.awaitDecision(proposal),
+    })
+    this.task = new TaskRunner({
+      transport: this.transport,
+      tools: this.tools,
+      context: () => this.context(),
+      decide: (proposal) => this.awaitDecision(proposal),
+      effort: () => this.session.getState().effort,
     })
     void this.refreshStatus()
   }
@@ -82,8 +93,8 @@ export class AssistantController {
         },
       })
     }
-    // The build form focuses its own box.
-    if (!this.buildForm) setTimeout(() => this.focusInput?.(), 50)
+    // The build and task forms focus their own boxes.
+    if (!this.buildForm && !this.taskForm) setTimeout(() => this.focusInput?.(), 50)
   }
 
   /** Opens the panel again after another feature's panel took the sidebar (Univer shows one at a time). */
@@ -130,9 +141,9 @@ export class AssistantController {
     return formatRange({ sheet: workbook.getActiveSheet().getSheetName(), ...range.getRange() })
   }
 
-  /** Whether a guided action can start now (not while Claude is answering). */
+  /** Whether a guided action can start now (not while Claude is answering or a task runs). */
   canStart(): boolean {
-    return !this.session.busy
+    return !this.session.busy && !this.task.busy
   }
 
   private notify(text: string): void {
@@ -141,6 +152,11 @@ export class AssistantController {
 
   private start(action: ActionId, text: string, options: SendOptions = {}): void {
     this.open()
+    if (this.task.busy) {
+      this.notify('A task is running; stop it first.')
+      return
+    }
+    if (this.task.active) this.task.reset()
     if (this.session.busy) {
       this.notify('Claude is still answering; press Stop or wait, then try again.')
       return
@@ -164,8 +180,54 @@ export class AssistantController {
 
   setBuildForm(open: boolean): void {
     this.buildForm = open
+    if (open) this.taskForm = false
     if (open) this.open()
     this.uiListeners.forEach((listener) => listener())
+  }
+
+  // The panel's "Run a task…" form.
+  private taskForm = false
+  getTaskForm = (): boolean => this.taskForm
+
+  setTaskForm(open: boolean): void {
+    this.taskForm = open
+    if (open) this.buildForm = false
+    if (open) this.open()
+    this.uiListeners.forEach((listener) => listener())
+  }
+
+  /** "Run a task…": Claude plans the described job; nothing runs until the user approves the plan. */
+  startTask(description: string, options: { limits?: Partial<Limits>; mode?: ApprovalMode } = {}): void {
+    const text = description.trim()
+    if (!text) return
+    if (this.session.busy || this.task.busy) {
+      this.notify('Claude is still answering; press Stop or wait, then try again.')
+      return
+    }
+    this.setTaskForm(false)
+    this.open()
+    void this.task.plan(text, options)
+  }
+
+  /** Stops the task; a proposal waiting for approval is dropped (nothing of it is applied). */
+  stopTask(): void {
+    this.task.stop()
+    for (const [id, resolve] of this.waiting) {
+      resolve({ approved: [] })
+      this.clearPreview(id)
+    }
+    this.waiting.clear()
+  }
+
+  /** Leaves task mode (the task's applied steps stay). */
+  endTask(): void {
+    if (this.task.busy) return
+    for (const [id, resolve] of this.waiting) {
+      resolve({ approved: [] })
+      this.clearPreview(id)
+    }
+    this.waiting.clear()
+    this.task.reset()
   }
 
   /** Opens the panel with `text` in its box, for the user to edit and send (nothing is sent). */
@@ -232,6 +294,7 @@ export class AssistantController {
     }
     this.waiting.clear()
     this.session.reset()
+    this.task.reset()
   }
 
   // ---------------------------------------------------------------- context

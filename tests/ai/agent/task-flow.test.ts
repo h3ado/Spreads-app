@@ -23,7 +23,7 @@ describe('a step that causes an error gets a fix step', () => {
     expect(state.plan!.steps.map((s) => s.title)).toEqual(['Add the sample data', 'Add revenue per unit', 'Chart revenue by item'])
     // Nothing changed while planning, and planning offered only reads plus propose_plan.
     expect(sheetNames(engine)).toEqual(['Sheet1'])
-    const planTools = (bodies[0].tools ?? []).map((t) => t.name)
+    const planTools = (bodies[0].tools ?? []).map((t) => (t as { name: string }).name)
     expect(planTools).toContain('propose_plan')
     expect(planTools).not.toContain('write_range')
 
