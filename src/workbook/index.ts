@@ -13,17 +13,19 @@
  */
 import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
-import { CommandType, ICommandService } from '@univerjs/presets'
+import { CommandType, ICommandService, ThemeService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { Observable } from 'rxjs'
 import { appActions, documentOpener } from '../app/documents'
 import { installAvailable, promptInstall } from '../app/pwa'
 import { colorSchemeSetting, type ColorSchemeSetting, setColorSchemeSetting } from '../app/theme'
+import { openCustomise } from '../app/ui-settings'
 import { activeCell, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import { WorkbookController } from './controller'
 import { setWorkbookActions } from './current'
 import { installColorScheme } from './darkmode'
+import { installUiPrefs } from './ui-prefs'
 import { idbAll, idbAvailable, STORES } from './idb'
 import { type PaletteItem, ribbonCommands, shortcutOf, workbookItems } from './palette'
 import { ProtectionFeature } from './protection/feature'
@@ -53,6 +55,13 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'wb-palette-icon': icon(path('M2 3h12v10H2z'), path('M4.5 6.5l2 1.5-2 1.5M8 10h3.5')),
   'wb-keyboard-icon': icon(path('M1.5 4.5h13v7h-13z'), path('M4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M5 9.5h6', { strokeWidth: 1.4 })),
   'wb-scheme-icon': icon(path('M8 2a6 6 0 1 0 0 12z', { fill: 'currentColor' }), path('M8 2a6 6 0 1 1 0 12')),
+  // View → Appearance: one icon per colour scheme, and Customise…
+  'wb-scheme-system-icon': icon(path('M1.5 2.5h13v8.5h-13z'), path('M5.5 14h5M8 11v3')),
+  'wb-scheme-light-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 2.8 }), path('M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1')),
+  'wb-scheme-dark-icon': icon(path('M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z')),
+  'wb-scheme-blackout-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 6, fill: 'currentColor' })),
+  'wb-scheme-paper-icon': icon(path('M3.5 1.5h6l3 3v10h-9z'), path('M9.5 1.5v3h3'), path('M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3', { strokeWidth: 0.9 })),
+  'wb-customise-icon': icon(path('M2 4h5M10 4h4M2 8h2M7 8h7M2 12h7M12 12h2'), createElement('circle', { cx: 8.5, cy: 4, r: 1.5 }), createElement('circle', { cx: 5.5, cy: 8, r: 1.5 }), createElement('circle', { cx: 10.5, cy: 12, r: 1.5 })),
   'wb-comment-icon': icon(path('M2.5 3h11v7.5H7L4 13v-2.5H2.5z')),
   'wb-history-icon': icon(path('M2.5 8a5.5 5.5 0 1 0 1.6-3.9'), path('M2.5 2.5v2.5H5'), path('M8 5v3l2 1.5')),
 }
@@ -168,16 +177,19 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.protect-sheet': { title: 'Protect Sheet', icon: 'wb-lock-icon', tooltip: 'Protect (or unprotect) the active sheet', run: toggleSheetProtection },
     'workbook.protect-workbook': { title: 'Protect Workbook', icon: 'wb-book-lock-icon', tooltip: 'Protect (or unprotect) the workbook structure', run: toggleWorkbookProtection },
     'workbook.allow-edit-ranges': { title: 'Allow Edit Ranges', icon: 'wb-ranges-icon', tooltip: 'Ranges that can be edited on a protected sheet', run: () => controller.open({ kind: 'allowEditRanges' }) },
-    'workbook.lock-cell': { title: 'Lock Cell', icon: 'wb-lock-icon', tooltip: 'Lock or unlock the selected cells (takes effect when the sheet is protected)', run: toggleLock },
+    'workbook.lock-cell': { title: 'Lock Cell', icon: 'wb-cell-lock-icon', tooltip: 'Lock or unlock the selected cells (takes effect when the sheet is protected)', run: toggleLock },
     'workbook.custom-views': { title: 'Custom Views', icon: 'wb-views-icon', tooltip: 'Save and show named views of the workbook', run: () => controller.open({ kind: 'customViews' }) },
     'workbook.palette': { title: 'Command Palette', icon: 'wb-palette-icon', tooltip: 'Search every command (Ctrl+Shift+P or F1)', run: () => controller.open({ kind: 'palette' }) },
     'workbook.shortcuts': { title: 'Keyboard Shortcuts', icon: 'wb-keyboard-icon', tooltip: 'Excel shortcuts and which ones work here', run: () => controller.open({ kind: 'shortcuts' }) },
     'workbook.versions': { title: 'Version History', icon: 'wb-history-icon', tooltip: 'Autosaved and saved versions of this document', run: () => controller.open({ kind: 'versions' }) },
     'workbook.templates': { title: 'New from Template', run: () => controller.open({ kind: 'templates' }) },
     'workbook.save-template': { title: 'Save as Template…', run: () => controller.open({ kind: 'saveTemplate' }) },
-    'workbook.scheme.system': { title: 'Match System', run: scheme('system') },
-    'workbook.scheme.light': { title: 'Light', run: scheme('light') },
-    'workbook.scheme.dark': { title: 'Dark', run: scheme('dark') },
+    'workbook.scheme.system': { title: 'Match System', icon: 'wb-scheme-system-icon', run: scheme('system') },
+    'workbook.scheme.light': { title: 'Light', icon: 'wb-scheme-light-icon', run: scheme('light') },
+    'workbook.scheme.dark': { title: 'Dark', icon: 'wb-scheme-dark-icon', run: scheme('dark') },
+    'workbook.scheme.blackout': { title: 'Blackout', icon: 'wb-scheme-blackout-icon', tooltip: 'True black, for OLED screens', run: scheme('blackout') },
+    'workbook.scheme.paper': { title: 'Paper', icon: 'wb-scheme-paper-icon', tooltip: 'Warm paper and ink, like an e-reader', run: scheme('paper') },
+    'workbook.customise': { title: 'Customise…', icon: 'wb-customise-icon', tooltip: 'Theme, layout and features', run: openCustomise },
   }
   for (const theme of THEMES) {
     actions[`workbook.theme.${theme.id}`] = {
@@ -213,15 +225,15 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   const button = (id: string, order: number, extra: Record<string, unknown> = {}) => ({
     [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title: actions[id].title, tooltip: actions[id].tooltip ?? actions[id].title, icon: actions[id].icon, ...extra }) },
   })
-  const dropdown = (id: string, title: string, iconKey: string, tooltip: string, order: number, entries: string[]) => {
+  const dropdown = (id: string, title: string, iconKey: string, tooltip: string, order: number, entries: string[], withIcons = false) => {
     const children: Record<string, unknown> = {}
     entries.forEach((commandId, i) => {
-      children[commandId] = { order: i, menuItemFactory: () => ({ id: commandId, type: MenuItemType.BUTTON, title: actions[commandId].title }) }
+      children[commandId] = { order: i, menuItemFactory: () => ({ id: commandId, type: MenuItemType.BUTTON, title: actions[commandId].title, ...(withIcons && actions[commandId].icon ? { icon: actions[commandId].icon } : {}) }) }
     })
     return { [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.SUBITEMS, icon: iconKey, title, tooltip }), ...children } }
   }
-  const commentButton = (id: string, title: string, order: number) => ({
-    [`workbook.review.${id}`]: { order, menuItemFactory: () => ({ id: `workbook.review.${id}`, commandId: id, type: MenuItemType.BUTTON, title, tooltip: title, icon: 'wb-comment-icon' }) },
+  const commentButton = (id: string, title: string, order: number, icon: string) => ({
+    [`workbook.review.${id}`]: { order, menuItemFactory: () => ({ id: `workbook.review.${id}`, commandId: id, type: MenuItemType.BUTTON, title, tooltip: title, icon }) },
   })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
@@ -246,8 +258,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
         'ribbon.review.comments': {
           order: 0,
           title: 'Comments',
-          ...commentButton('sheet.operation.show-comment-modal', 'New Comment', 0),
-          ...commentButton('sheet.operation.toggle-comment-panel', 'Show Comments', 1),
+          ...commentButton('sheet.operation.show-comment-modal', 'New Comment', 0, 'wb-comment-add-icon'),
+          ...commentButton('sheet.operation.toggle-comment-panel', 'Show Comments', 1, 'wb-comment-show-icon'),
         },
         'ribbon.review.protect': {
           order: 1,
@@ -263,7 +275,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           order: 60,
           title: 'Workbook Views',
           ...button('workbook.custom-views', 0),
-          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Light, dark, or as the system', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark']),
+          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper) and Customise…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.customise'], true),
         },
       },
       'ribbon.help': {
@@ -296,7 +308,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   }
   window.addEventListener('keydown', onKeyDown, true)
   disposables.push({ dispose: () => window.removeEventListener('keydown', onKeyDown, true) })
-  disposables.push(installColorScheme(univerAPI))
+  disposables.push(installColorScheme(univerAPI, injector.get(ThemeService)))
+  disposables.push(installUiPrefs(injector))
 
   const appItems = (): PaletteItem[] => {
     const app = appActions()
@@ -321,6 +334,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['Appearance: Dark', 'View', scheme('dark')],
       ['Appearance: Light', 'View', scheme('light')],
       ['Appearance: Match System', 'View', scheme('system')],
+      ['Appearance: Blackout', 'View', scheme('blackout')],
+      ['Appearance: Paper', 'View', scheme('paper')],
     ]
     if (installAvailable()) list.push(['Install app', 'App', () => void promptInstall()])
     return list.map(([title, detail, run, shortcut]) => ({ id: `app:${title}`, kind: 'App', title, detail, shortcut: shortcut ?? null, run }))

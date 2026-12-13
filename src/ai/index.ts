@@ -3,6 +3,7 @@ import type { FUniver, IDisposable, Injector, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IConfigService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { Observable } from 'rxjs'
+import { getUiSettings, onUiSettings } from '../app/ui-settings'
 import { circularCells } from '../audit/model-check'
 import { OPEN_FORMULA_BOX_EVENT } from './current'
 import { attachAiFormulaWorker, setLocalAiHost } from './formula'
@@ -93,6 +94,11 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
   const toggle = () => void load().then((c) => c?.toggle())
 
   // ---- ribbon: Start tab, and Cmd/Ctrl+K
+  // Customise → "AI assistant buttons" hides the Start tab's two buttons (Cmd/Ctrl+K and the palette still work).
+  const ribbonHidden$ = () => new Observable<boolean>((subscriber) => {
+    subscriber.next(!getUiSettings().aiButton)
+    return onUiSettings((next) => subscriber.next(!next.aiButton))
+  })
   disposables.push(injector.get(IconManager).register(ICON_KEY, AssistantIcon))
   disposables.push(injector.get(ICommandService).registerCommand({
     id: TOGGLE_COMMAND,
@@ -110,7 +116,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
         order: -1,
         [TOGGLE_COMMAND]: {
           order: 0,
-          menuItemFactory: () => ({ id: TOGGLE_COMMAND, type: MenuItemType.BUTTON, icon: ICON_KEY, title: 'Assistant', tooltip: 'Ask Claude about this workbook (Cmd/Ctrl+K)' }),
+          menuItemFactory: () => ({ id: TOGGLE_COMMAND, type: MenuItemType.BUTTON, icon: ICON_KEY, title: 'Assistant', tooltip: 'Ask Claude about this workbook (Cmd/Ctrl+K)', hidden$: ribbonHidden$() }),
         },
       },
     },
@@ -183,7 +189,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
       'ribbon.start.assistant': {
         'ai-assistant.actions': {
           order: 1,
-          menuItemFactory: () => ({ id: 'ai-assistant.actions', type: MenuItemType.SUBITEMS, icon: ICON_KEY, title: 'AI actions', tooltip: 'Build a model, run a task, explain, fix an error, write a formula' }),
+          menuItemFactory: () => ({ id: 'ai-assistant.actions', type: MenuItemType.SUBITEMS, icon: ICON_KEY, title: 'AI actions', tooltip: 'Build a model, run a task, explain, fix an error, write a formula', hidden$: ribbonHidden$() }),
           ...entries(0),
         },
       },

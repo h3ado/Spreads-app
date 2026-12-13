@@ -56,7 +56,7 @@ export function installCollab(engine: { univer: Univer; univerAPI: FUniver }): (
           },
           [OPEN_SHARED_COMMAND]: {
             order: 1,
-            menuItemFactory: () => ({ id: OPEN_SHARED_COMMAND, type: MenuItemType.BUTTON, icon: ICON, title: 'Open Shared…', tooltip: 'Open a workbook shared on the collaboration server' }),
+            menuItemFactory: () => ({ id: OPEN_SHARED_COMMAND, type: MenuItemType.BUTTON, icon: 'collab-open-shared-icon', title: 'Open Shared…', tooltip: 'Open a workbook shared on the collaboration server' }),
           },
         },
       },
