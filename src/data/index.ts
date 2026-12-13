@@ -59,6 +59,12 @@ export function loadDataController(): Promise<Controller> {
   return dataControllerLoader()
 }
 
+/** The running data store (null before `installData` or after it shut down), for features built on data tables (src/bigsheet). */
+let currentStore: DataStore | null = null
+export function dataStore(): DataStore | null {
+  return currentStore
+}
+
 /**
  * Big data and pivot tables: DuckDB-backed data tables, the pivot builder, slicers and =SQL().
  * Called once on the UI thread after the grid starts. Workbooks are replaced when the
@@ -82,6 +88,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   let controller: Controller | null = null
   let loading: Promise<Runtime> | null = null
   const store = new DataStore()
+  currentStore = store
 
   const load = (): Promise<Runtime> => {
     loading ??= import('./runtime').then((runtime) => {
@@ -177,6 +184,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   return () => {
     disposed = true
     if (dataControllerLoader === withController) dataControllerLoader = null
+    if (currentStore === store) currentStore = null
     setSqlHost(null)
     controller?.dispose()
     controller = null

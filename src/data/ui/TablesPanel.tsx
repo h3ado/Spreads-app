@@ -85,6 +85,7 @@ function TableCard({ controller, info }: { controller: DataController; info: Tab
               <button type="button" className="sd-button" disabled={!ready} onClick={() => void controller.openTableViewer(table.id)}>Open viewer</button>
               <button type="button" className="sd-button" disabled={!ready} onClick={() => void controller.pivots.create({ kind: 'table', tableId: table.id })}>Create pivot</button>
               <button type="button" className="sd-button" disabled={!ready || busy} onClick={() => void act(() => controller.copyTableToSheet(table.id))}>Copy to sheet</button>
+              <button type="button" className="sd-button" disabled={!ready} title="Show the table as a sheet tab backed by the database: any number of rows, sort, filter, formulas over its columns" onClick={() => void controller.commands.executeCommand('bigsheet.convert-table', { tableId: table.id })}>Data sheet</button>
               <button type="button" className="sd-button" disabled={!ready || busy} onClick={() => void act(() => controller.refreshTable(table.id))}>{table.source.range ? 'Refresh from cells' : 'Refresh from file'}</button>
             </>
           )}

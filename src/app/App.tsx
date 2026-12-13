@@ -2,6 +2,7 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
+import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
@@ -104,7 +105,8 @@ export function App() {
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
     await (workbook as { endEditingAsync?: (save?: boolean) => Promise<boolean> }).endEditingAsync?.(true)
-    return encodeFile(format, workbook.save(), {
+    // Data sheets keep their rows in the database; formats that hold cells get them as values (src/bigsheet).
+    return encodeFile(format, await fillDataSheets(format, workbook.save(), report, workbook.getActiveSheet()?.getSheetId()), {
       // Markdown and HTML are written from the cells as the grid shows them.
       tables: format === 'md' || format === 'html' ? await liveTables(engineRef.current!.univerAPI, scope) : undefined,
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
@@ -136,6 +138,21 @@ export function App() {
   /** Decodes an opened file (with a password for encrypted workbooks) and shows it. */
   const openDecoded = useCallback(async (file: OpenedFile, password?: string) => {
     const fileReport = new FileReport()
+    // Data files with more rows than a sheet should hold open as a data sheet (src/bigsheet): rows stay in the database.
+    if (/\.(csv|tsv|tab|txt|parquet|pq)$/i.test(file.name)) {
+      try {
+        const bigsheet = await import('../bigsheet/open')
+        const candidate = await bigsheet.dataSheetCandidate(file.name, file.bytes)
+        if (candidate.open) {
+          loadWorkbook(blankWorkbook(), { name: baseName(file.name), ref: null })
+          const sheetId = await bigsheet.openBytesAsDataSheet(file.name, file.bytes)
+          if (sheetId) report('info', `Opened ${file.name} as a data sheet (${candidate.rows.toLocaleString()} rows, kept in the database)`)
+          return
+        }
+      } catch (error) {
+        console.warn('Data sheet check failed; opening as cells', error)
+      }
+    }
     if (/\.parquet$/i.test(file.name)) {
       // Parquet goes through the data engine: the first rows as a sheet, a bigger file also as a data table.
       try {
