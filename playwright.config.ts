@@ -17,7 +17,7 @@ const collabDir = process.env.E2E_COLLAB_DIR ?? (process.env.E2E_COLLAB_DIR = mk
 export default defineConfig<AppOptions>({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
-  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}{ext}',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}-{platform}{ext}',
   timeout: 90_000,
   expect: {
     timeout: 15_000,

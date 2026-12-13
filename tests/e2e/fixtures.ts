@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Locator, type Page, test as base } from '@playwright/test'
+import { type Browser, type BrowserContext, expect, type Locator, type Page, test as base } from '@playwright/test'
 
 /** Options set per Playwright project (playwright.config.ts). */
 export interface AppOptions {
@@ -333,6 +333,27 @@ declare global {
     __sheet?: { getActiveWorkbook(): FWorkbookLike | null }
   }
 }
+/**
+ * A second browser user: a new context (own cookies and storage) on another origin, with the same
+ * network guard and error recording as the main page. Call `problems.assertClean()` at the end.
+ */
+export async function openUser(browser: Browser, origin: string, path = '/'): Promise<{ context: BrowserContext; page: Page; problems: Problems }> {
+  const context = await browser.newContext({ baseURL: origin, viewport: { width: 1600, height: 900 }, locale: 'en-US', timezoneId: 'UTC' })
+  const problems = new Problems()
+  await problems.guard(context)
+  const page = await context.newPage()
+  problems.watch(page)
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>
+    delete w.showOpenFilePicker
+    delete w.showSaveFilePicker
+  })
+  await page.goto(path)
+  await waitForApp(page)
+  await page.addStyleTag({ content: '[data-sonner-toaster], [data-sonner-toast] { pointer-events: none !important; }' })
+  return { context, page, problems }
+}
+
 // ---------------------------------------------------------------------------------------------
 
 interface Fixtures {

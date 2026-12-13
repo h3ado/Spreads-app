@@ -14,5 +14,5 @@
     "types": ["vite/client"],
     "allowJs": true
   },
-  "include": ["src", "tests", "server", "vite.config.ts"]
+  "include": ["src", "tests", "server", "vite.config.ts", "playwright.config.ts"]
 }
