@@ -293,7 +293,7 @@ export function installSuggestions(engine: Engine): () => void {
         order: 61,
         [TOGGLE_COMMAND]: {
           order: 0,
-          menuItemFactory: () => ({ id: TOGGLE_COMMAND, type: MenuItemType.BUTTON, title: 'Suggestions', tooltip: 'Show a suggestions button beside a selected block of data, and preview Flash Fill while typing examples', activated$: active$ }),
+          menuItemFactory: () => ({ id: TOGGLE_COMMAND, type: MenuItemType.BUTTON, title: 'Suggestions', icon: 'suggest-icon', tooltip: 'Show a suggestions button beside a selected block of data, and preview Flash Fill while typing examples', activated$: active$ }),
         },
       },
     },

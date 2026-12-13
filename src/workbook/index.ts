@@ -168,7 +168,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.protect-sheet': { title: 'Protect Sheet', icon: 'wb-lock-icon', tooltip: 'Protect (or unprotect) the active sheet', run: toggleSheetProtection },
     'workbook.protect-workbook': { title: 'Protect Workbook', icon: 'wb-book-lock-icon', tooltip: 'Protect (or unprotect) the workbook structure', run: toggleWorkbookProtection },
     'workbook.allow-edit-ranges': { title: 'Allow Edit Ranges', icon: 'wb-ranges-icon', tooltip: 'Ranges that can be edited on a protected sheet', run: () => controller.open({ kind: 'allowEditRanges' }) },
-    'workbook.lock-cell': { title: 'Lock Cell', icon: 'wb-lock-icon', tooltip: 'Lock or unlock the selected cells (takes effect when the sheet is protected)', run: toggleLock },
+    'workbook.lock-cell': { title: 'Lock Cell', icon: 'wb-cell-lock-icon', tooltip: 'Lock or unlock the selected cells (takes effect when the sheet is protected)', run: toggleLock },
     'workbook.custom-views': { title: 'Custom Views', icon: 'wb-views-icon', tooltip: 'Save and show named views of the workbook', run: () => controller.open({ kind: 'customViews' }) },
     'workbook.palette': { title: 'Command Palette', icon: 'wb-palette-icon', tooltip: 'Search every command (Ctrl+Shift+P or F1)', run: () => controller.open({ kind: 'palette' }) },
     'workbook.shortcuts': { title: 'Keyboard Shortcuts', icon: 'wb-keyboard-icon', tooltip: 'Excel shortcuts and which ones work here', run: () => controller.open({ kind: 'shortcuts' }) },
@@ -220,8 +220,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     })
     return { [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.SUBITEMS, icon: iconKey, title, tooltip }), ...children } }
   }
-  const commentButton = (id: string, title: string, order: number) => ({
-    [`workbook.review.${id}`]: { order, menuItemFactory: () => ({ id: `workbook.review.${id}`, commandId: id, type: MenuItemType.BUTTON, title, tooltip: title, icon: 'wb-comment-icon' }) },
+  const commentButton = (id: string, title: string, order: number, icon: string) => ({
+    [`workbook.review.${id}`]: { order, menuItemFactory: () => ({ id: `workbook.review.${id}`, commandId: id, type: MenuItemType.BUTTON, title, tooltip: title, icon }) },
   })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
@@ -246,8 +246,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
         'ribbon.review.comments': {
           order: 0,
           title: 'Comments',
-          ...commentButton('sheet.operation.show-comment-modal', 'New Comment', 0),
-          ...commentButton('sheet.operation.toggle-comment-panel', 'Show Comments', 1),
+          ...commentButton('sheet.operation.show-comment-modal', 'New Comment', 0, 'wb-comment-add-icon'),
+          ...commentButton('sheet.operation.toggle-comment-panel', 'Show Comments', 1, 'wb-comment-show-icon'),
         },
         'ribbon.review.protect': {
           order: 1,

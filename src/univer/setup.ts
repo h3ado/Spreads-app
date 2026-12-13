@@ -49,6 +49,7 @@ import { installWhatIf } from '../whatif'
 import { skipUniverMountDelay } from './fast-mount'
 import { takeFormulaWorker } from './formula-worker'
 import { installWorkbook } from '../workbook'
+import { installExtraIcons } from './extra-icons'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -113,7 +114,7 @@ export function createSpreadsheet(container: HTMLElement) {
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installFileFormats, installSuggestions].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installFileFormats, installSuggestions].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

@@ -137,7 +137,7 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
         ...button(fromConnection, 11, 'From Connection', 'Make a query from a data connection\'s result', 'query-icon-connection'),
         ...button(panel, 12, 'Queries & Connections', 'List, edit and refresh the queries of this workbook', 'query-icon-panel'),
         ...button(edit, 13, 'Edit Query', 'Open the query that loaded the selected cells in the Query Editor', 'query-icon-edit'),
-        ...button(refreshAll, 14, 'Refresh All Queries', 'Run every query again (after refreshing their data connections)', 'connections-icon-refresh'),
+        ...button(refreshAll, 14, 'Refresh All Queries', 'Run every query again (after refreshing their data connections)', 'query-icon-refresh'),
       },
     },
   })

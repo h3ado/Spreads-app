@@ -16,6 +16,7 @@ import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall, registerServiceWorkerWhenIdle } from './pwa'
+import { AppLogo, BarIcon } from './bar-icons'
 
 interface DocumentState {
   name: string
@@ -432,23 +433,24 @@ export function App() {
   return (
     <div className="app">
       <header className="app-bar">
+        <AppLogo />
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
           <span className="app-bar__name">{doc.name}</span>
           {doc.dirty && <span className="app-bar__dirty" aria-label="Unsaved changes" />}
         </div>
         <nav className="app-bar__actions">
-          <button type="button" onClick={handleNew}>New</button>
-          <button type="button" onClick={() => getWorkbookActions()?.openTemplates()}>New from Template…</button>
-          <button type="button" onClick={() => void handleOpen()}>Open</button>
-          <button type="button" onClick={() => void handleSave()}>Save</button>
-          <button type="button" onClick={() => void handleSaveAs()}>Save As</button>
-          <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}>Share…</button>
-          <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}>Open Shared…</button>
-          <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}>Version History</button>
-          <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}>Print</button>
+          <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>
+          <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>
+          <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>
+          <button type="button" title="Save" onClick={() => void handleSave()}><BarIcon.Save /><span className="app-bar__label">Save</span></button>
+          <button type="button" title="Save As" onClick={() => void handleSaveAs()}><BarIcon.SaveAs /><span className="app-bar__label">Save As</span></button>
+          <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}><BarIcon.Share /><span className="app-bar__label">Share…</span></button>
+          <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>
+          <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>
+          <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>
           <div className="app-bar__menu">
-            <button type="button" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
-              Export ▾
+            <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
+              <BarIcon.Export /><span className="app-bar__label">Export</span> ▾
             </button>
             {exportOpen && (
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
@@ -464,7 +466,7 @@ export function App() {
               </div>
             )}
           </div>
-          {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}>Install app</button>}
+          {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}><BarIcon.Install /><span className="app-bar__label">Install app</span></button>}
         </nav>
         <CollabBar sheetNameOf={(sheetId) => engineRef.current?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheetName() ?? null} />
         <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">

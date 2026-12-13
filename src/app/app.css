@@ -70,6 +70,29 @@ body {
   user-select: none;
 }
 
+.app-bar__logo {
+  flex: none;
+  margin-right: -6px;
+}
+
+.app-bar__icon {
+  flex: none;
+  color: var(--sa-muted, currentColor);
+}
+
+/* Narrow windows: the file bar keeps its icons and drops the words (the
+   button keeps its name for screen readers and its tooltip). */
+@media (max-width: 1180px) {
+  .app-bar__actions .app-bar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
 .app-bar__doc {
   display: flex;
   align-items: center;
@@ -100,9 +123,12 @@ body {
 }
 
 .app-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font: inherit;
   color: inherit;
-  padding: 5px 10px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;

@@ -155,9 +155,9 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   const report = (error: unknown) => console.error('Data feature', error)
   const actions: Array<{ id: string; title: string; tooltip: string; icon: string; run(controller: Controller): unknown }> = [
     { id: 'sheet-data.open-panel', title: 'Data tables', tooltip: 'Import big CSV, Parquet or JSON files and work with them beside the sheet', icon: ICON_KEY, run: (c) => c.openPanel({ kind: 'tables' }) },
-    { id: 'sheet-data.import', title: 'Import data file', tooltip: 'Import a CSV, TSV, Parquet or JSON file as a data table', icon: ICON_KEY, run: (c) => (c.openPanel({ kind: 'tables' }), c.pickAndImport()) },
+    { id: 'sheet-data.import', title: 'Import data file', tooltip: 'Import a CSV, TSV, Parquet or JSON file as a data table', icon: 'sheet-data-import-icon', run: (c) => (c.openPanel({ kind: 'tables' }), c.pickAndImport()) },
     { id: 'sheet-data.pivot', title: 'Pivot table', tooltip: 'Summarise the selected cells or a data table', icon: PIVOT_ICON_KEY, run: (c) => c.createPivotFromContext() },
-    { id: 'sheet-data.refresh-all', title: 'Refresh all pivots', tooltip: 'Recalculate every pivot table from its source', icon: PIVOT_ICON_KEY, run: (c) => c.pivots.refreshAll() },
+    { id: 'sheet-data.refresh-all', title: 'Refresh all pivots', tooltip: 'Recalculate every pivot table from its source', icon: 'sheet-data-pivot-refresh-icon', run: (c) => c.pivots.refreshAll() },
     { id: 'sheet-data.relationships', title: 'Relationships', tooltip: 'Relate data tables, and define measures and calculated columns (the data model)', icon: MODEL_ICON_KEY, run: (c) => c.model.openDialog() },
   ]
   for (const action of actions) {
