@@ -219,9 +219,13 @@ export function installShortcuts(controller: WorkbookController): ShortcutsInsta
   /** Something already does Excel's action for the key (a Univer zoom binding does not count). */
   const registered = (binding: number) => holders(binding).some((item) => !OTHER_ACTIONS.has(item.id))
 
-  // Univer registers some of its keys while the grid renders: wait until it has settled.
+  // Register once the grid has rendered (the user can type from then on), then look again when
+  // Univer has settled: a key Univer bound in the meantime goes back to Univer. Waiting for
+  // Steady alone left every added shortcut dead for ~3 s after load.
   let disposed = false
-  void controller.injector.get(LifecycleService).onStage(LifecycleStages.Steady).then(() => {
+  const shortcutHandles = new Map<string, { dispose(): void }>()
+  const lifecycle = controller.injector.get(LifecycleService)
+  void lifecycle.onStage(LifecycleStages.Rendered).then(() => {
     if (disposed) return
     for (const entry of SHORTCUTS) {
       const binding = bindingFor(entry, mac)
@@ -231,7 +235,21 @@ export function installShortcuts(controller: WorkbookController): ShortcutsInsta
       if (!commands.hasCommand(id)) disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => { run(); return true } }))
       mine.add(id)
       // Above Univer's cell-editor bindings of the same keys and its Ctrl+- zoom (Excel deletes cells).
-      disposables.push(shortcuts.registerShortcut({ id, binding, priority: 10, preconditions: entry.add === 'palette' ? () => true : whenSheetEditorFocused }))
+      const handle = shortcuts.registerShortcut({ id, binding, priority: 10, preconditions: entry.add === 'palette' ? () => true : whenSheetEditorFocused })
+      shortcutHandles.set(id, handle)
+      disposables.push(handle)
+    }
+  })
+  void lifecycle.onStage(LifecycleStages.Steady).then(() => {
+    if (disposed) return
+    for (const entry of SHORTCUTS) {
+      const id = `workbook.shortcut.${entry.add}`
+      const binding = bindingFor(entry, mac)
+      const handle = shortcutHandles.get(id)
+      if (!handle || binding === null || entry.add === 'palette' || !registered(binding)) continue
+      handle.dispose()
+      shortcutHandles.delete(id)
+      mine.delete(id)
     }
   })
 

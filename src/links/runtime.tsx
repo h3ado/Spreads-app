@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { decodeFile } from '../io'
 import { readRemembered, rememberHandle } from './handles'
 import { fileKey } from './refs'
+import { useEscapeToClose } from '../app/use-escape'
 import { cachedExtent, type LinkSummary, type LinksService, type SourceBook, type UpdateResult } from './service'
 import type { LinksStore } from './store'
 import './ui/links.css'
@@ -156,6 +157,7 @@ function Dialog({ controller }: { controller: LinksController }) {
   const [selected, setSelected] = useState<string | null>(null)
   const current = links.find((link) => link.file === selected) ?? links[0] ?? null
   const [confirming, setConfirming] = useState(false)
+  useEscapeToClose(() => (confirming ? setConfirming(false) : controller.close()))
   return (
     <div className="lk-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && controller.close()}>
       <div className="lk-dialog" role="dialog" aria-label="Edit Links">

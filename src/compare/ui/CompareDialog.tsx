@@ -4,6 +4,7 @@
  * that scroll together (rows inserted on one side leave a gap on the other).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEscapeToClose } from '../../app/use-escape'
 import { columnName } from '../../io/a1'
 import { cellContent, displayContent, type Snapshot } from '../../workbook/diff'
 import { type CompareResult, DIFFERENCE_KINDS, type Difference, type DifferenceKind, KIND_LABEL } from '../compare'
@@ -240,6 +241,7 @@ export function CompareDialog({ controller }: { controller: CompareController })
     else next.add(kind)
     return next
   })
+  useEscapeToClose(() => controller.close())
   const choose = (d: Difference) => {
     setSelected(d)
     if (d.sheet) setSheetName(d.sheet)

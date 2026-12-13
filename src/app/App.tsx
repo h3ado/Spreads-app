@@ -1,4 +1,5 @@
 import type { IWorkbookData } from '@univerjs/presets'
+import { appLocale } from './locale'
 import { CommandType } from '@univerjs/presets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSpills } from '../functions/spills'
@@ -65,7 +66,7 @@ export function App() {
     const current = api.getActiveWorkbook()
     if (current) api.disposeUnit(current.getId())
 
-    const workbook = api.createWorkbook({ ...data, id: unitId ?? `workbook-${Date.now()}`, name: next.name })
+    const workbook = api.createWorkbook({ ...data, locale: appLocale(data), id: unitId ?? `workbook-${Date.now()}`, name: next.name })
     const workbookId = workbook.getId()
     dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
       // Mutations are the actual data changes; local-only ones are formula results, not user edits.

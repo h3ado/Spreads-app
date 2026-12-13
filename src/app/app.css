@@ -160,3 +160,13 @@ body {
   min-height: 0;
   position: relative;
 }
+
+/*
+ * Univer's toasts (Sonner, top centre) used to land on the ribbon tabs and swallow clicks
+ * for a few seconds. Start them below the ribbon and formula bar, over the grid. The offset
+ * is set inline by Sonner; a stylesheet !important wins over an inline value without one.
+ */
+[data-sonner-toaster][data-y-position='top'] {
+  --offset-top: 156px !important;
+  --mobile-offset-top: 156px !important;
+}

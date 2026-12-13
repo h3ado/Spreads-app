@@ -3,6 +3,7 @@
  * data, opening templates, finance number formats and colour by type.
  */
 import type { FUniver, IDisposable, Injector, Univer } from '@univerjs/presets'
+import { appLocale } from '../app/locale'
 import { ICommandService } from '@univerjs/presets'
 import { documentOpener } from '../app/documents'
 import { circularCells, MODEL_RULES, type ModelCheckResult, type ModelFinding, type ModelRule } from '../audit/model-check'
@@ -282,7 +283,7 @@ export class FinanceController {
     const api = this.engine.univerAPI
     const current = api.getActiveWorkbook()
     if (current) api.disposeUnit(current.getId())
-    api.createWorkbook({ ...data, id: `workbook-${Date.now()}` })
+    api.createWorkbook({ ...data, locale: appLocale(data), id: `workbook-${Date.now()}` })
     return true
   }
 

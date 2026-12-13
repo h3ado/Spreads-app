@@ -10,6 +10,7 @@ import { describeStep } from '../describe'
 import type { QueryEditor } from '../editor'
 import { type QueryDestination, type Step, type StepBody, stepName, type StepType, type TargetType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS } from '../model'
 import { StepForm } from './StepForm'
+import { useEscapeToClose } from '../../app/use-escape'
 
 function typeIcon(column: Column): { label: string; title: string } {
   switch (column.kind) {
@@ -88,6 +89,8 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
     if (editor.canUndo() && !window.confirm('Discard the changes to this query?')) return
     editor.close()
   }
+  // Esc from anywhere (focus may still be on the grid): first closes an open column menu, then the editor.
+  useEscapeToClose(() => (menu ? setMenu(null) : close()), !state.form && !state.loadDialog)
 
   const toolbar: Array<{ label: string; title: string; run(): void; disabled?: boolean } | 'sep'> = [
     { label: 'Choose Columns', title: 'Keep only some columns', run: () => form('keepColumns') },

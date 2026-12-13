@@ -11,6 +11,7 @@
  */
 import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FUNCTION_NAMES } from '../../query/expr'
+import { useEscapeToClose } from '../../app/use-escape'
 import type { DataController } from '../controller'
 import type { ModelResult } from '../model/manager'
 import { MEASURE_FUNCTIONS } from '../model/measures'
@@ -46,6 +47,7 @@ function Messages({ result }: { result: ModelResult | null }) {
 export function RelationshipsHost({ controller }: { controller: DataController }) {
   useVersion(controller)
   const { model } = controller
+  useEscapeToClose(() => model.closeDialog(), model.isDialogOpen())
   if (!model.isDialogOpen()) return null
   const view = model.dialogView()
   const tabs: Array<[View, string]> = [['diagram', 'Diagram'], ['list', 'Relationships'], ['measures', 'Measures & columns']]

@@ -302,7 +302,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       || ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p')
     if (!palette) return
     event.preventDefault()
-    // Univer's shortcut service may have opened it already for the same key press (grid focused).
+    // Keep the key from Univer: its own Ctrl/Cmd+Shift+P opens "Search features" as well.
+    event.stopImmediatePropagation()
     if (controller.dialog?.kind !== 'palette') controller.open({ kind: 'palette' })
   }
   window.addEventListener('keydown', onKeyDown, true)
