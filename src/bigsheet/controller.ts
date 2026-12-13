@@ -8,20 +8,20 @@
  * table (src/data), and its definition and view live in SHEET_DATA_PLUGIN. While it
  * is the active sheet, `ui/DataSheetGrid.tsx` covers the canvas.
  */
-import type { FUniver, ICellData, IDisposable, IMutationInfo, IWorkbookData, IWorksheetData } from '@univerjs/presets'
+import type { FUniver, IDisposable, IMutationInfo, IWorkbookData, IWorksheetData } from '@univerjs/presets'
 import { mergeWorksheetSnapshotWithDefault } from '@univerjs/presets'
 import { InsertSheetMutation, InsertSheetUndoMutationFactory, SetWorksheetActiveOperation } from '@univerjs/sheets'
 import type { DataController } from '../data/controller'
 import { cleanDbMessage } from '../data/controller'
-import { ident, int, join, type Sql, sql } from '../data/db/sql'
+import { ident, int, type Sql, sql } from '../data/db/sql'
 import { type CellScalar, type Column, type DataTable, formatCount, kindOfType, newId, uniqueName } from '../data/model'
 import type { FileReport } from '../io/xlsx/report'
 import { SET_DATA_SHEET_MUTATION, type SetModelParams, type StoreEvent } from '../data/store'
 import { type BigsheetRequest, type BigsheetResponse, FormulaAnswerer } from './answer'
-import { cellValue } from './criteria'
 import { setSnapshotFiller } from './export-hook'
-import { type DataSheetDef, type DataSheetView, EMPTY_VIEW, EXCEL_MAX_ROWS, EXTRACT_MAX_ROWS, COPY_MAX_CELLS, columnLetters } from './model'
-import { allColumns, AGGREGATE_LABELS, RID, rowsRelation, type SheetSource, summarySql, type SummarySpec } from './queries'
+import { dataSheetCells, EXPORT_STYLES } from './export'
+import { type DataSheetDef, type DataSheetView, EMPTY_VIEW, EXTRACT_MAX_ROWS, COPY_MAX_CELLS, columnLetters } from './model'
+import { AGGREGATE_LABELS, type SheetSource, summarySql, type SummarySpec } from './queries'
 import { entryFor } from './registry'
 import { SheetSession } from './session'
 
@@ -42,7 +42,6 @@ export class BigSheetController {
   private readonly answerers = new Map<string, FormulaAnswerer>()
   private readonly errors = new Map<string, string>()
   private version = 0
-  private disposed = false
 
   constructor(readonly api: FUniver, readonly data: DataController) {
     this.disposables.push({ dispose: data.store.subscribe((event) => this.onStore(event)) })
@@ -55,7 +54,6 @@ export class BigSheetController {
   }
 
   dispose(): void {
-    this.disposed = true
     setSnapshotFiller(null)
     this.disposables.forEach((d) => d.dispose())
     for (const session of this.sessions.values()) void session.then((s) => s.dispose(), () => {})
@@ -384,7 +382,7 @@ export class BigSheetController {
     const defs = this.data.store.dataSheets(unitId).filter((def) => snapshot.sheets[def.id] && (format !== 'csv' || def.id === (activeSheetId ?? snapshot.sheetOrder[0])))
     if (!defs.length) return snapshot
     const sheets = { ...snapshot.sheets }
-    const styles = { ...(snapshot.styles ?? {}), 'bigsheet-date': { n: { pattern: 'yyyy-mm-dd' } }, 'bigsheet-datetime': { n: { pattern: 'yyyy-mm-dd hh:mm:ss' } }, 'bigsheet-header': { bl: 1 } }
+    const styles = { ...(snapshot.styles ?? {}), ...EXPORT_STYLES }
     const engine = await this.data.db()
     for (const def of defs) {
       const found = await this.sourceOf(unitId, def.tableId)
@@ -394,31 +392,8 @@ export class BigSheetController {
         report?.dropped('Data sheets', `"${name}": the data is not loaded on this computer, so the sheet was written empty`)
         continue
       }
-      const columns = allColumns(found.source)
-      const limit = Math.min(found.table.rowCount, EXCEL_MAX_ROWS - 1)
-      const cellData: Record<number, Record<number, ICellData>> = { 0: Object.fromEntries(columns.map((column, c) => [c, { v: column.name, t: 1, s: 'bigsheet-header' }])) }
-      let r = 1
-      const picks = join(columns.map((column) => cellValue(column)))
-      await engine.stream(sql`SELECT ${picks} FROM ${rowsRelation(found.source)} AS s ORDER BY ${ident(RID)} LIMIT ${int(limit)}`, (batch) => {
-        for (const row of batch) {
-          const line: Record<number, ICellData> = {}
-          row.forEach((value, c) => {
-            if (value === null) return
-            const kind = columns[c].kind
-            if (typeof value === 'number') line[c] = { v: value, t: 2, ...(kind === 'date' ? { s: 'bigsheet-date' } : kind === 'datetime' ? { s: 'bigsheet-datetime' } : {}) }
-            else if (typeof value === 'boolean') line[c] = { v: value ? 1 : 0, t: 3 }
-            else line[c] = { v: value, t: 1 }
-          })
-          cellData[r++] = line
-        }
-      }, found.unit.connection)
-      sheets[def.id] = { ...sheet, cellData, rowCount: Math.max(r, sheet.rowCount ?? 0), columnCount: Math.max(columns.length, sheet.columnCount ?? 0) }
-      const total = found.table.rowCount
-      if (total > limit) {
-        report?.approximated('Data sheets', `"${name}": the first ${formatCount(limit)} of ${formatCount(total)} rows were written as values (the format's limit is ${formatCount(EXCEL_MAX_ROWS)} rows including the field names). Export as Parquet keeps every row`)
-      } else {
-        report?.info('Data sheets', `"${name}": ${formatCount(total)} rows written as values, field names in row 1 (sort and filters are not exported)`)
-      }
+      const unit = found.unit
+      sheets[def.id] = await dataSheetCells(sheet, found.source, found.table.rowCount, (statement, onBatch) => engine.stream(statement, (rows) => onBatch(rows), unit.connection), report) as IWorksheetData
     }
     return { ...snapshot, sheets, styles }
   }

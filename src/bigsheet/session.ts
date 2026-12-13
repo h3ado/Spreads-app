@@ -49,6 +49,7 @@ export class SheetSession {
   private readonly options: Required<SessionOptions>
   /** The background copy in progress, for tests. */
   copying: Promise<void> | null = null
+  private copyStarter: (() => void) | null = null
   private readonly pages = new Map<number, PageRow[]>()
   private readonly loading = new Map<number, Promise<PageRow[] | null>>()
   private generation = 0
@@ -88,6 +89,7 @@ export class SheetSession {
   }
 
   private clearPages(): void {
+    this.copyStarter = null
     this.generation++
     this.pages.clear()
     this.loading.clear()
@@ -99,10 +101,10 @@ export class SheetSession {
     this.view = view
     if (same) return this.rowCount
     this.clearPages()
-    const generation = this.generation
+    let generation = this.generation
     if (isPlainView(view)) {
       await this.dropTables()
-      if (generation === this.generation) this.rowCount = this.totalRows
+      if (generation === this.generation) this.settle(this.totalRows)
       return this.totalRows
     }
     const width = allColumns(this.source).length + 1
@@ -111,15 +113,38 @@ export class SheetSession {
       await this.db.query(sql`DROP TABLE IF EXISTS ${ident(this.indexName)}`).catch(() => undefined)
       this.mode = 'copy'
       const count = Number((await this.db.query(countSql(ident(this.copyName)))).rows[0]?.[0] ?? 0)
-      if (generation === this.generation) this.rowCount = count
+      if (generation === this.generation) this.settle(count)
       return count
     }
     await this.db.query(indexSql(ident(this.indexName), this.source, view))
     this.mode = 'index'
     const count = Number((await this.db.query(countSql(ident(this.indexName)))).rows[0]?.[0] ?? 0)
-    if (generation === this.generation) this.rowCount = count
-    if (count * width <= this.options.maxCopyCells) this.copying = this.copyInBackground(generation)
+    if (generation !== this.generation) return count
+    this.settle(count)
+    generation = this.generation
+    if (count * width <= this.options.maxCopyCells) {
+      // The copy waits until the first page was read (or a moment passed): the database works one
+      // statement at a time, and the rows on screen come first.
+      let start!: () => void
+      const started = new Promise<void>((resolve) => {
+        start = resolve
+      })
+      this.copyStarter = () => {
+        this.copyStarter = null
+        start()
+      }
+      this.copying = started.then(() => this.copyInBackground(generation))
+      setTimeout(() => this.copyStarter?.(), 400)
+    }
     return count
+  }
+
+  /** The view's tables are in place: pages asked for while they were being built (from the old tables) are dropped. */
+  private settle(count: number): void {
+    this.rowCount = count
+    this.pages.clear()
+    this.loading.clear()
+    this.generation++
   }
 
   /** Makes the sorted copy from the index; pages switch to it when it is ready (same order, so cached pages stay valid). */
@@ -157,6 +182,7 @@ export class SheetSession {
       this.loading.delete(page)
       this.pages.set(page, rows)
       while (this.pages.size > MAX_PAGES) this.pages.delete(this.pages.keys().next().value as number)
+      this.copyStarter?.()
       return rows
     }, (error: unknown) => {
       this.loading.delete(page)
