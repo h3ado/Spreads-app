@@ -3,7 +3,7 @@ import { quoteSheetName } from './context'
 import type { ExportContext, ExportSheet } from './context'
 import { drawingColor } from './charts-import'
 import {
-  type AnchorOut, DRAWING_TYPE_DOM, drawingPosition, EMU_PER_PX, type Marker, type Placement, placementForExport, placementOf, type SheetGeometry,
+  altTextIn, type AnchorOut, cNvPrXml, DRAWING_TYPE_DOM, drawingPosition, EMU_PER_PX, type Marker, type Placement, placementForExport, placementOf, type SheetGeometry,
   type ShapeImport, type UniverDrawing,
 } from './drawings'
 import { REL } from './package'
@@ -264,7 +264,7 @@ export async function importShape(input: ShapeImport): Promise<UniverDrawing[]> 
       if (descendants(el, 'compatExt').length) return
       const { spec, approximate } = readShape(el, ctx.theme, name)
       if (approximate) approximations++
-      out.push(objectDrawing(sheet.id, `shape-x${++counter}`, spec, placementForBox(box, geometry, outer.anchorType, angle)))
+      out.push({ ...objectDrawing(sheet.id, `shape-x${++counter}`, spec, placementForBox(box, geometry, outer.anchorType, angle)), ...altTextIn(el) })
     } else if (el.localName === 'pic') {
       const camera = descendants(el, 'cameraTool')[0]
       const range = attr(camera, 'cellRange')
@@ -275,7 +275,7 @@ export async function importShape(input: ShapeImport): Promise<UniverDrawing[]> 
       const spec: PictureSpec = { type: 'picture', name, formula: `=${range}`, gridlines: false, border: null }
       const lnFill = colorOf(child(child(child(el, 'spPr'), 'ln'), 'solidFill'), ctx.theme)
       if (lnFill) spec.border = lnFill.color
-      out.push(objectDrawing(sheet.id, `picture-x${++counter}`, spec, placementForBox(box, geometry, outer.anchorType, angle)))
+      out.push({ ...objectDrawing(sheet.id, `picture-x${++counter}`, spec, placementForBox(box, geometry, outer.anchorType, angle)), ...altTextIn(el) })
     } else if (el.localName === 'grpSp') {
       // Children are placed in the group's child coordinate space (chOff/chExt), mapped onto the group's box.
       const xfrm = path(el, 'grpSpPr', 'xfrm')
@@ -330,7 +330,7 @@ function paragraphs(t: ShapeText): string {
 }
 
 /** The xdr:sp / xdr:cxnSp element for a shape in a w x h px box. */
-export function shapeXml(spec: ShapeSpec, shapeId: number, box: { width: number; height: number; off: { x: number; y: number } }, angle: number): string {
+export function shapeXml(spec: ShapeSpec, shapeId: number, box: { width: number; height: number; off: { x: number; y: number } }, angle: number, drawing?: UniverDrawing): string {
   const lineKind = LINE_KINDS.has(spec.kind)
   const prst = spec.preset ?? TO_PRESET[spec.kind]
   const xfrm = xml('a:xfrm', { rot: angle ? Math.round(angle * 60000) : undefined, flipH: spec.flipH ? 1 : undefined, flipV: spec.flipV ? 1 : undefined },
@@ -348,7 +348,7 @@ export function shapeXml(spec: ShapeSpec, shapeId: number, box: { width: number;
     ? xml('a:effectLst', {}, xml('a:outerShdw', { blurRad: 50800, dist: 38100, dir: 2700000, algn: 'tl', rotWithShape: 0 }, xml('a:prstClr', { val: 'black' }, xml('a:alpha', { val: 40000 }))))
     : ''
   const spPr = xml('xdr:spPr', {}, xfrm, geom, fill, ln, effects)
-  const cNvPr = xml('xdr:cNvPr', { id: shapeId, name: spec.name })
+  const cNvPr = cNvPrXml(shapeId, spec.name, drawing)
   if (lineKind) {
     return xml('xdr:cxnSp', { macro: spec.macro ?? '' }, xml('xdr:nvCxnSpPr', {}, cNvPr, xml('xdr:cNvCxnSpPr')), spPr)
   }
@@ -401,7 +401,7 @@ export function objectAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Un
   if (spec.type === 'shape') {
     return {
       placement,
-      build: async (_drawingPath, shapeId) => shapeXml(spec, shapeId, { width: base.width, height: base.height, off: { x: offX, y: offY } }, angle),
+      build: async (_drawingPath, shapeId) => shapeXml(spec, shapeId, { width: base.width, height: base.height, off: { x: offX, y: offY } }, angle, drawing),
     }
   }
   // Linked picture: a picture with the camera extension; the stored image is a placeholder.
@@ -416,7 +416,7 @@ export function objectAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Un
       const rid = await ctx.pkg.addRel(drawingPath, REL.image, mediaPath)
       const camera = xml('a:extLst', {}, xml('a:ext', { uri: CAMERA_URI }, xml('a14:cameraTool', { 'xmlns:a14': NS_A14, cellRange: cameraRange(spec.formula, sheet.name), spid: `_x0000_s${shapeId}` })))
       return xml('xdr:pic', {},
-        xml('xdr:nvPicPr', {}, xml('xdr:cNvPr', { id: shapeId, name: spec.name }), xml('xdr:cNvPicPr', {}, xml('a:picLocks', { noChangeAspect: 1, noChangeArrowheads: 1 }), camera)),
+        xml('xdr:nvPicPr', {}, cNvPrXml(shapeId, spec.name, drawing), xml('xdr:cNvPicPr', {}, xml('a:picLocks', { noChangeAspect: 1, noChangeArrowheads: 1 }), camera)),
         xml('xdr:blipFill', {}, xml('a:blip', { 'r:embed': rid }), xml('a:srcRect'), xml('a:stretch', {}, xml('a:fillRect'))),
         xml('xdr:spPr', { bwMode: 'auto' },
           xml('a:xfrm', {}, xml('a:off', { x: Math.round(offX), y: Math.round(offY) }), xml('a:ext', { cx: Math.round(base.width * EMU_PER_PX), cy: Math.round(base.height * EMU_PER_PX) })),

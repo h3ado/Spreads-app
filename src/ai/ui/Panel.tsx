@@ -147,7 +147,7 @@ function ProposalCard({ controller, proposal }: { controller: AssistantControlle
       </ul>
       {pending && (
         <div className="ai-proposal__actions">
-          <input className="ai-proposal__note" placeholder="Note for Claude if you reject (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input className="ai-proposal__note" aria-label="Note for Claude if you reject" placeholder="Note for Claude if you reject (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="ai-proposal__buttons">
             <button type="button" onClick={() => controller.decide(proposal.id, { approved: [], note: note.trim() || undefined })}>Reject</button>
             {checked.size !== proposal.changes.length && checked.size > 0 && (
@@ -222,6 +222,7 @@ function BuildForm({ controller, busy }: { controller: AssistantController; busy
       <div className="ai-hint">Describe the model: what it calculates, its inputs and the outputs you want. Claude shows a short plan, then proposes the whole build (inputs in blue, formulas, names, a summary and a chart) for your approval. It is added as new sheets; nothing existing is changed.</div>
       <textarea
         ref={ref}
+        aria-label="Describe the model"
         rows={4}
         value={text}
         placeholder={BUILD_EXAMPLES[0]}
@@ -349,6 +350,7 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         <div className="ai-input">
           <textarea
             ref={inputRef}
+            aria-label="Message to Claude"
             value={input}
             placeholder="Ask Claude about this workbook…"
             rows={3}

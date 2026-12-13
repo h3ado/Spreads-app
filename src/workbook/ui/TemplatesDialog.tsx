@@ -148,7 +148,7 @@ export function CustomViewsDialog({ services }: DialogProps) {
         ))}
       </div>
       <div className="wb-row">
-        <input placeholder="Name of a new view" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} className="wb-list__grow" />
+        <input aria-label="Name of a new view" placeholder="Name of a new view" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} className="wb-list__grow" />
         <button type="button" onClick={add} disabled={!name.trim()}>Add</button>
       </div>
       <div className="wb-muted" style={{ marginTop: 8 }}>A view keeps each sheet’s selection, scroll position, zoom, hidden rows and columns, filter and frozen panes.</div>

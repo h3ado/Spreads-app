@@ -123,7 +123,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
 
   return (
     <div className="qe-overlay" onMouseDown={() => setMenu(null)}>
-      <div className="qe-dialog" role="dialog" aria-label="Query Editor" tabIndex={-1} ref={dialog} onKeyDown={onKeyDown} onMouseDown={(e) => e.stopPropagation()} onClick={() => setMenu(null)}>
+      <div className="qe-dialog" role="dialog" aria-modal="true" aria-label="Query Editor" tabIndex={-1} ref={dialog} onKeyDown={onKeyDown} onMouseDown={(e) => e.stopPropagation()} onClick={() => setMenu(null)}>
         <div className="qe-head">
           <strong>Query Editor</strong>
           <input className="qe-name" value={draft.name} onChange={(e) => editor.setName(e.target.value)} aria-label="Query name" />
@@ -405,7 +405,7 @@ function LoadDialog({ editor }: { editor: QueryEditor }) {
   }
 
   return (
-    <div className="qe-modal" role="dialog" aria-label="Load To" onKeyDown={(e) => e.key === 'Escape' && editor.openLoadDialog(false)}>
+    <div className="qe-modal" role="dialog" aria-modal="true" aria-label="Load To" onKeyDown={(e) => e.key === 'Escape' && editor.openLoadDialog(false)}>
       <form className="qe-form" onSubmit={(e) => { e.preventDefault(); void load() }}>
         <h3>Load "{state.draft.name}" to</h3>
         <div className="qe-form__body">

@@ -16,6 +16,8 @@
   --sa-shadow: rgb(0 0 0 / 12%);
   --sa-overlay: rgb(0 0 0 / 18%);
   --sa-dot: #8a8f99;
+  /* Keyboard focus ring (src/a11y). */
+  --sa-focus: #1a5fd6;
 }
 
 :root[data-theme='dark'] {
@@ -35,6 +37,7 @@
   --sa-shadow: rgb(0 0 0 / 45%);
   --sa-overlay: rgb(0 0 0 / 45%);
   --sa-dot: #a0a5ae;
+  --sa-focus: #8ab4ff;
 }
 
 /* Blackout: true black for OLED screens. A dark scheme (data-theme='dark' as well), so everything dark mode does applies. */
@@ -317,4 +320,43 @@ body {
 [data-sonner-toaster][data-y-position='top'] {
   --offset-top: 156px !important;
   --mobile-offset-top: 156px !important;
+}
+
+/*
+ * Accessibility (src/a11y). A visible ring on whatever has keyboard focus in the app's own
+ * panels and dialogs (Univer's controls draw their own ring; its hidden grid editor never shows one).
+ */
+:where(button, [role='button'], [role='tab'], [role='option'], a[href], input, select, textarea, summary, [tabindex]):focus-visible:not([class*='univer-']):not([data-u-comp='editor']) {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+/* Text only screen readers read (the grid's live region and its key hints). */
+.sa-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* Windows High Contrast and other forced colours: keep focus and selection visible with system colours. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+
+  .app-bar__dirty,
+  .a11y-swatch {
+    forced-color-adjust: none;
+  }
+
+  .a11y-issue--open .a11y-issue__main,
+  .wb-palette [aria-selected='true'] {
+    outline: 1px solid Highlight;
+  }
 }

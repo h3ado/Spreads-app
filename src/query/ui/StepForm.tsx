@@ -203,7 +203,7 @@ export function StepForm(props: StepFormProps) {
   const others = queries
 
   return (
-    <div className="qe-modal" role="dialog" aria-label={STEP_LABELS[type]} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
+    <div className="qe-modal" role="dialog" aria-modal="true" aria-label={STEP_LABELS[type]} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
       <form className="qe-form" onSubmit={submit}>
         <h3>{props.editing ? 'Edit step: ' : ''}{STEP_LABELS[type]}</h3>
         <div className="qe-form__body">

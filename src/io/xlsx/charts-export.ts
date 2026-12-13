@@ -9,7 +9,7 @@ import { waterfall } from '../../charts/stats'
 import { totalIndexes } from '../../charts/options/waterfall'
 import { type ExportContext, type ExportSheet, quoteSheetName } from './context'
 import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
-import { placementForExport } from './drawings'
+import { altTextAttrs, decorativeXml, placementForExport } from './drawings'
 import { chartColorsXml, chartStyleXml } from './chart-style'
 import { CONTENT_TYPE, REL } from './package'
 import { colorOut } from './styles'
@@ -552,8 +552,16 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
 
 // ------------------------------------------------------------------ anchor
 
-function frameXml(shapeId: number, name: string, relId: string): string {
-  return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.c}"><c:chart xmlns:c="${NS.c}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame>`
+/** ` descr="…"` for a chart frame's xdr:cNvPr, when the chart has alternative text. */
+function descrAttr(drawing?: UniverDrawing): string {
+  const { descr } = altTextAttrs(drawing)
+  return descr ? ` descr="${escapeXml(descr)}"` : ''
+}
+
+function frameXml(shapeId: number, name: string, relId: string, drawing?: UniverDrawing): string {
+  const decorative = decorativeXml(drawing)
+  const cNvPr = `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"${descrAttr(drawing)}${decorative ? `>${decorative}</xdr:cNvPr>` : '/>'}`
+  return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${cNvPr}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.c}"><c:chart xmlns:c="${NS.c}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame>`
 }
 
 function creationId(shapeId: number): string {
@@ -565,7 +573,7 @@ function creationId(shapeId: number): string {
  * with a text-box fallback for older versions. The fallback shape has its own id
  * (`shapeId + 1`, reserved by the drawing) and no name.
  */
-function chartExFrameXml(shapeId: number, name: string, relId: string, size: { width: number; height: number }, minimal: boolean): string {
+function chartExFrameXml(shapeId: number, name: string, relId: string, size: { width: number; height: number }, minimal: boolean, drawing?: UniverDrawing): string {
   // Every chartEx type, funnel included, requires cx1 (2015/9/8): Excel 16 shows the fallback
   // text for a funnel marked cx2 or cx4, and draws it under cx1.
   const requires = 'cx1'
@@ -573,7 +581,7 @@ function chartExFrameXml(shapeId: number, name: string, relId: string, size: { w
   const cx = Math.round(size.width * 9525)
   const cy = Math.round(size.height * 9525)
   const fallback = minimal ? `id="${shapeId}" name="${escapeXml(name)}"` : `id="${shapeId + 1}" name=""`
-  return `<mc:AlternateContent xmlns:mc="${NS.mc}"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${minimal ? `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"/>` : `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}">${creationId(shapeId)}</xdr:cNvPr>`}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.cx}"><cx:chart xmlns:cx="${NS.cx}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>`
+  return `<mc:AlternateContent xmlns:mc="${NS.mc}"><mc:Choice xmlns:${requires}="${ns}" Requires="${requires}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${minimal ? `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"${descrAttr(drawing)}/>` : `<xdr:cNvPr id="${shapeId}" name="${escapeXml(name)}"${descrAttr(drawing)}>${creationId(shapeId)}</xdr:cNvPr>`}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS.cx}"><cx:chart xmlns:cx="${NS.cx}" r:id="${relId}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>`
     + `<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${fallback}/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:prstClr val="white"/></a:solidFill><a:ln w="1"><a:solidFill><a:prstClr val="green"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>This chart isn't available in your version of Excel.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>`
 }
 
@@ -613,7 +621,7 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
       ctx.pkg.setText(path, markup)
       await ctx.pkg.addOverride(path, chartEx ? CONTENT_TYPE.chartEx : CONTENT_TYPE.chart)
       const relId = await ctx.pkg.addRel(drawingPath, chartEx ? REL.chartEx : REL.chart, path)
-      if (!chartEx) return frameXml(shapeId, frameName, relId)
+      if (!chartEx) return frameXml(shapeId, frameName, relId, drawing)
       const minimal = ctx.chartEx === 'minimal'
       if (!minimal) {
         // Excel opened chartEx charts only once these style and colour parts were present.
@@ -626,7 +634,7 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
         await ctx.pkg.addOverride(colorsPath, CONTENT_TYPE.chartColors)
         await ctx.pkg.addRel(path, REL.chartColors, colorsPath)
       }
-      return chartExFrameXml(shapeId, frameName, relId, placement, minimal)
+      return chartExFrameXml(shapeId, frameName, relId, placement, minimal, drawing)
     },
   }
 }

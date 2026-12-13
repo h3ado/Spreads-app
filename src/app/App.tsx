@@ -444,10 +444,16 @@ export function App() {
   // The Customise panel opens from the file bar's gear, View → Appearance and the command palette.
   useEffect(() => onOpenCustomise(() => setCustomiseOpen(true)), [])
 
-  // Animations off (Customise → Features): one attribute on <html> that app.css keys on.
+  // Animations off (Customise → Features, or the system's "reduce motion"): one attribute on <html> that app.css keys on.
   useEffect(() => {
-    if (settings.reduceMotion) document.documentElement.dataset.reduceMotion = ''
-    else delete document.documentElement.dataset.reduceMotion
+    const query = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+    const apply = () => {
+      if (settings.reduceMotion || query?.matches) document.documentElement.dataset.reduceMotion = ''
+      else delete document.documentElement.dataset.reduceMotion
+    }
+    apply()
+    query?.addEventListener('change', apply)
+    return () => query?.removeEventListener('change', apply)
   }, [settings.reduceMotion])
 
   // Auto-hide file bar: pointer, keyboard focus and open menus decide when it shows (src/app/auto-hide.ts).

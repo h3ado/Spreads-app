@@ -94,7 +94,7 @@ export function ShortcutsDialog({ services }: DialogProps) {
   return (
     <Dialog title="Keyboard Shortcuts" onClose={() => controller.close()}>
       <div className="wb-row" style={{ marginBottom: 8 }}>
-        <input data-autofocus placeholder="Filter" value={filter} onChange={(event) => setFilter(event.target.value)} className="wb-list__grow" />
+        <input data-autofocus aria-label="Filter shortcuts" placeholder="Filter" value={filter} onChange={(event) => setFilter(event.target.value)} className="wb-list__grow" />
         <span className="wb-muted">{working} of {rows.length} Excel shortcuts work here</span>
       </div>
       <div style={{ minWidth: 'min(700px, 82vw)' }}>

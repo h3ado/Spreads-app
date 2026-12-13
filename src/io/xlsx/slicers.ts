@@ -4,7 +4,7 @@ import { cellKey, type ColumnCell, keyId } from '../../dashboard/keys'
 import { migrateSlicer, SLICER_COMPONENT_KEY, type SlicerSpec, type SlicerStyle } from '../../data/pivot/slicers'
 import { rangeName } from '../a1'
 import type { ExportContext, ExportSheet, ImportContext } from './context'
-import { type AnchorOut, DRAWING_TYPE_DOM, drawingPosition, EMU_PER_PX, type FrameImport, placementForExport, type SheetGeometry, type UniverDrawing } from './drawings'
+import { type AnchorOut, cNvPrXml, DRAWING_TYPE_DOM, drawingPosition, EMU_PER_PX, type FrameImport, placementForExport, type SheetGeometry, type UniverDrawing } from './drawings'
 import { addExportName } from './names'
 import { REL } from './package'
 import { TABLE_RESOURCE, type UniverTable } from './tables'
@@ -151,7 +151,7 @@ export function slicerAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Un
     build: async (_drawingPath, shapeId) => xml('mc:AlternateContent', { 'xmlns:mc': NS.mc },
       xml('mc:Choice', { 'xmlns:sle15': NS_SLE15, Requires: 'sle15' },
         xml('xdr:graphicFrame', { macro: '' },
-          xml('xdr:nvGraphicFramePr', {}, xml('xdr:cNvPr', { id: shapeId, name: entry.name }), xml('xdr:cNvGraphicFramePr')),
+          xml('xdr:nvGraphicFramePr', {}, cNvPrXml(shapeId, entry.name, drawing), xml('xdr:cNvGraphicFramePr')),
           xml('xdr:xfrm', {}, xml('a:off', { x: 0, y: 0 }), xml('a:ext', { cx: 0, cy: 0 })),
           xml('a:graphic', {}, xml('a:graphicData', { uri: NS_SLE }, xml('sle:slicer', { 'xmlns:sle': NS_SLE, name: entry.name }))))),
       xml('mc:Fallback', {},

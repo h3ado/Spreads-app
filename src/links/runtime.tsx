@@ -160,7 +160,7 @@ function Dialog({ controller }: { controller: LinksController }) {
   useEscapeToClose(() => (confirming ? setConfirming(false) : controller.close()))
   return (
     <div className="lk-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && controller.close()}>
-      <div className="lk-dialog" role="dialog" aria-label="Edit Links">
+      <div className="lk-dialog" role="dialog" aria-modal="true" aria-label="Edit Links">
         <div className="lk-head">
           <span>Edit Links</span>
           <button type="button" onClick={() => controller.close()} aria-label="Close">×</button>

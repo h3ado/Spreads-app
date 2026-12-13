@@ -76,7 +76,7 @@ export function ProtectWorkbookDialog({ services }: DialogProps) {
   })
   return (
     <Dialog title="Protect Structure and Windows" onClose={() => controller.close()} footer={<><button type="button" onClick={() => controller.close()}>Cancel</button><button type="button" className="wb-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'Protecting…' : 'OK'}</button></>}>
-      <div className="wb-row" style={{ marginBottom: 10 }}><input type="checkbox" checked readOnly /> Structure</div>
+      <div className="wb-row" style={{ marginBottom: 10 }}><label><input type="checkbox" checked readOnly /> Structure</label></div>
       <label className="wb-field">
         Password (optional)
         <input type="password" data-autofocus autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
