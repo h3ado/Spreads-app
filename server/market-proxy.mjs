@@ -1,6 +1,6 @@
 // @ts-check
 import { ERROR_STATUS, MarketError, NOT_CONFIGURED_MESSAGE } from './market/provider.mjs'
-import { isProviderName, MAX_MARKET_BODY_BYTES, validateFxRequest, validateHistoryRequest, validateQuoteRequest } from './market/validate.mjs'
+import { isProviderName, MAX_MARKET_BODY_BYTES, validateFxRequest, validateHistoryRequest, validateProfileQuery, validateQuoteRequest, validateSearchQuery } from './market/validate.mjs'
 import { isLoopbackRequest, LOCAL_ONLY_MESSAGE } from './local-only.mjs'
 import { checkOrigin } from './validate.mjs'
 
@@ -14,6 +14,12 @@ import { checkOrigin } from './validate.mjs'
  *   POST /api/market/history  { symbol, start, end, interval } -> { ok: true, data: History }
  *   POST /api/market/quote    { symbol }                       -> { ok: true, data: Quote }
  *   POST /api/market/fx       { from, to, date? }              -> { ok: true, data: FxRate }
+ *   GET  /api/market/profile?symbols=MSFT,AAPL -> { ok: true, data: [{ symbol, ok: true, profile } | { symbol, ok: false, error }] }
+ *   GET  /api/market/search?q=Microsoft        -> { ok: true, data: SearchHit[] }
+ *
+ * Profiles and search serve the Stocks linked data type (src/linked); each symbol of a
+ * profile request is answered (and cached, like a quote) on its own, so one unknown
+ * symbol does not fail the others.
  *
  * Failures are `{ ok: false, error: { code, message } }` with a matching status.
  * Same Host/Origin rules as the AI proxy. Identical requests in flight are shared,
@@ -84,6 +90,26 @@ function sendError(res, code, message) {
   sendJson(res, code === 'forbidden' ? 403 : ERROR_STATUS[code], { ok: false, error: { code, message } })
 }
 
+/**
+ * What a failed provider call tells the browser: a provider's deliberate MarketError as it is,
+ * anything else as a generic `upstream` error.
+ * @param {unknown} error @returns {{ code: keyof typeof ERROR_STATUS, message: string }}
+ */
+function describeFailure(error) {
+  // By shape, not instanceof: the dev server's config bundle has its own copy of provider.mjs.
+  const code = /** @type {{ code?: unknown }} */ (error)?.code
+  if (typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code) && error instanceof Error) return { code: /** @type {keyof typeof ERROR_STATUS} */ (code), message: error.message }
+  // Raw provider errors can carry URLs with keys in them: log the class of problem, show a generic message.
+  console.warn('[market] provider error:', error instanceof Error ? error.name : typeof error)
+  return { code: 'upstream', message: 'The market-data provider could not answer.' }
+}
+
+/** @param {Response} res @param {unknown} error */
+function sendFailure(res, error) {
+  const { code, message } = describeFailure(error)
+  sendError(res, code, message)
+}
+
 /** @param {Request} req @returns {Promise<string>} */
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -121,12 +147,12 @@ export function createMarketProxy(options) {
   /**
    * One answer per distinct request: from the cache, from a call already on its way, or
    * from a new provider call if the rate limit allows one.
-   * @param {'quote' | 'history' | 'fx'} kind @param {string} key the request as `[kind, ...provider arguments]` JSON
+   * @param {'quote' | 'history' | 'fx' | 'profile' | 'search'} kind @param {string} key the request as `[kind, ...provider arguments]` JSON
    */
   const answer = (kind, key) => {
     const cached = cache.get(key)
     // A latest exchange rate goes stale like a quote; a rate for a given day like history.
-    const life = kind === 'fx' ? (JSON.parse(key)[3] ? ttl.history : ttl.quote) : ttl[kind]
+    const life = kind === 'fx' ? (JSON.parse(key)[3] ? ttl.history : ttl.quote) : kind === 'profile' ? ttl.quote : kind === 'search' ? ttl.history : ttl[kind]
     if (cached && now() - cached.at < life) return Promise.resolve(cached.data)
     const pending = inFlight.get(key)
     if (pending) return pending
@@ -143,6 +169,10 @@ export function createMarketProxy(options) {
           if (kind === 'fx') {
             if (typeof provider.fx !== 'function') throw new MarketError('not-configured', `The market-data provider "${provider.name}" has no exchange rates — see docs/market-data.md`)
             return provider.fx(args[0], args[1], args[2])
+          }
+          if (kind === 'profile' || kind === 'search') {
+            if (typeof provider[kind] !== 'function') throw new MarketError('not-configured', `The market-data provider "${provider.name}" has no ${kind === 'profile' ? 'stock profiles' : 'symbol search'} — see docs/market-data.md`)
+            return kind === 'profile' ? provider.profile?.(args[0]) : provider.search?.(args[0])
           }
           return kind === 'quote' ? provider.quote(args[0]) : provider.history(args[0], args[1], args[2], args[3])
         })()
@@ -185,6 +215,10 @@ export function createMarketProxy(options) {
     if (url.pathname === '/api/market/status' && req.method === 'GET') {
       const provider = await options.provider
       sendJson(res, 200, { provider: provider.name, configured: provider.name !== 'none', ...(provider.name === 'none' ? { message: NOT_CONFIGURED_MESSAGE } : {}) })
+      return true
+    }
+    if ((url.pathname === '/api/market/profile' || url.pathname === '/api/market/search') && req.method === 'GET') {
+      await linkedData(url, res)
       return true
     }
     const kind = url.pathname === '/api/market/history' ? 'history' : url.pathname === '/api/market/quote' ? 'quote' : url.pathname === '/api/market/fx' ? 'fx' : null
@@ -234,16 +268,42 @@ export function createMarketProxy(options) {
     try {
       sendJson(res, 200, { ok: true, data: await answer(kind, key) })
     } catch (error) {
-      // By shape, not instanceof: the dev server's config bundle has its own copy of provider.mjs.
-      const code = /** @type {{ code?: unknown }} */ (error)?.code
-      if (typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code) && error instanceof Error) sendError(res, /** @type {keyof typeof ERROR_STATUS} */ (code), error.message)
-      else {
-        // Raw provider errors can carry URLs with keys in them: log the class of problem, show a generic message.
-        console.warn('[market] provider error:', error instanceof Error ? error.name : typeof error)
-        sendError(res, 'upstream', 'The market-data provider could not answer.')
-      }
+      sendFailure(res, error)
     }
     return true
+  }
+
+  /**
+   * The Stocks data type's two GET endpoints (profile, search).
+   * @param {URL} url @param {Response} res
+   */
+  async function linkedData(url, res) {
+    if (url.pathname === '/api/market/search') {
+      const checked = validateSearchQuery(url.searchParams)
+      if (!checked.ok) return sendError(res, 'invalid-request', checked.message)
+      try {
+        sendJson(res, 200, { ok: true, data: await answer('search', JSON.stringify(['search', checked.params.q])) })
+      } catch (error) {
+        sendFailure(res, error)
+      }
+      return
+    }
+    const checked = validateProfileQuery(url.searchParams)
+    if (!checked.ok) return sendError(res, 'invalid-request', checked.message)
+    const results = await Promise.all(checked.params.symbols.map(async (symbol) => {
+      try {
+        return { symbol, ok: true, profile: await answer('profile', JSON.stringify(['profile', symbol])) }
+      } catch (error) {
+        const code = /** @type {{ code?: unknown }} */ (error)?.code
+        // Not configured, rate limit: the whole request fails the same way for every symbol.
+        if (code === 'not-configured' || code === 'rate-limited') throw error
+        return { symbol, ok: false, error: describeFailure(error) }
+      }
+    })).catch((error) => {
+      sendFailure(res, error)
+      return null
+    })
+    if (results) sendJson(res, 200, { ok: true, data: results })
   }
 
   return {

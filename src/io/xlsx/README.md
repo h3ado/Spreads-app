@@ -30,6 +30,7 @@ the app.
 | `whatif.ts` | data tables, scenarios, watch window, things only one side has |
 | `solver.ts` | Solver models <-> Excel's hidden `solver_*` names |
 | `risk.ts` | Monte Carlo set-up and RISK.* formulas <-> custom XML part `urn:spreadsheet-app:risk` (Excel sees the mean values) |
+| `linked.ts` | linked data types (Stocks, Geography): cells exported as text, dot syntax `A2.Price` <-> Excel's `_FV(A2,"Price")` |
 | `extras.ts` | the resources that keep Excel settings Univer has no model for |
 
 `../legacy.ts` reads .xls/.ods/.xlsb with SheetJS and hands an in-memory .xlsx to this

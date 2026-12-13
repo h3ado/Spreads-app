@@ -6,6 +6,7 @@ import { FxConvert, fxDescriptions, FxRateFunction } from '../finance/market/fx'
 import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
 import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/function'
 import { Bigsheet, bigsheetDescription, installBigsheetWorker } from '../bigsheet/function'
+import { FieldValue, fieldValueDescription, installLinkedWorkerBridge } from '../linked/function'
 import { riskDescriptions, riskFunctions } from '../risk/functions'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
@@ -81,6 +82,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [XLink, '__XLINK' as IFunctionNames],
   // Formulas over data sheets (=SUM(BigData!C:C)) run in the database through this (src/bigsheet; rewrite.ts).
   [Bigsheet, '__BIGSHEET' as IFunctionNames],
+  // Linked data types (src/linked): FIELDVALUE, and what =A2.Price is rewritten to (rewrite.ts).
+  [FieldValue, 'FIELDVALUE' as IFunctionNames],
   // Distributions for Monte Carlo (src/risk): their mean in a normal recalculation, a draw in each trial.
   ...riskFunctions.map(([ctor, name]) => [ctor, name as IFunctionNames] as [Ctor<BaseFunction>, IFunctionNames]),
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
@@ -134,6 +137,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   usDollarDescription,
   xlinkDescription,
   bigsheetDescription,
+  fieldValueDescription,
   ...riskDescriptions,
 ]
 
@@ -166,4 +170,6 @@ export function installFormulaExtensions({ univerAPI, thread, perf = true }: For
   if (thread === 'worker') installLinksWorkerBridge()
   // Data sheets: the UI thread posts which sheets are data sheets and hands over a port to the database.
   if (thread === 'worker') installBigsheetWorker(univerAPI)
+  // Linked data types: the UI thread posts the Stocks/Geography entities FIELDVALUE reads.
+  if (thread === 'worker') installLinkedWorkerBridge()
 }

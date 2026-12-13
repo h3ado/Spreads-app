@@ -1,0 +1,300 @@
+/* Linked data types: the card, the Insert Data button and menu, the Data Selector. Surfaces use the app's --sa-* variables. */
+
+.ld-card {
+  width: 320px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  margin-left: 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 8px 28px var(--sa-shadow);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.ld-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 8px 12px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.ld-card__glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--sa-surface);
+  color: var(--sa-accent);
+}
+
+.ld-card__title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ld-card__title strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-card__title span,
+.ld-muted {
+  color: var(--sa-muted);
+  font-size: 11px;
+}
+
+.ld-icon-button {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ld-icon-button:hover {
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}
+
+.ld-card__fields {
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+}
+
+.ld-card__row {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 12px;
+}
+
+.ld-card__row:hover {
+  background: var(--sa-surface);
+}
+
+.ld-card__row dt {
+  color: var(--sa-muted);
+}
+
+.ld-card__row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ld-insert {
+  padding: 1px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-bg);
+  color: var(--sa-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.ld-card__row:hover .ld-insert,
+.ld-insert:focus-visible {
+  opacity: 1;
+}
+
+.ld-insert:hover {
+  border-color: var(--sa-accent);
+}
+
+.ld-card__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--sa-border);
+  color: var(--sa-muted);
+  font-size: 11px;
+}
+
+.ld-card__done {
+  color: var(--sa-good);
+}
+
+.ld-link-button {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sa-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ld-insert-wrap {
+  position: relative;
+  margin-left: 4px;
+}
+
+.ld-insert-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--sa-border);
+  border-radius: 5px;
+  background: var(--sa-bg);
+  box-shadow: 0 1px 4px var(--sa-shadow);
+  color: var(--sa-accent);
+  cursor: pointer;
+}
+
+.ld-insert-button:hover,
+.ld-insert-button[aria-expanded='true'] {
+  border-color: var(--sa-accent);
+}
+
+.ld-menu {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+  box-shadow: 0 4px 16px var(--sa-shadow);
+  color: var(--sa-text);
+  font-size: 13px;
+}
+
+.ld-menu__title {
+  padding: 4px 8px 6px;
+  overflow: hidden;
+  color: var(--sa-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-menu__item {
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ld-menu__item:hover {
+  background: var(--sa-hover);
+}
+
+.ld-menu__sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--sa-border);
+}
+
+.ld-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+  color: var(--sa-text);
+  font-size: 13px;
+}
+
+.ld-selector__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ld-selector__search {
+  display: flex;
+  gap: 6px;
+}
+
+.ld-selector__search input {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  font: inherit;
+}
+
+.ld-selector button {
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ld-selector button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.ld-selector button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ld-selector__message {
+  margin: 0;
+  color: var(--sa-warn);
+}
+
+.ld-selector__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ld-selector__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.ld-selector__list li > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ld-selector__actions {
+  display: flex;
+  justify-content: flex-end;
+}

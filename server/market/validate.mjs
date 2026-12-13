@@ -6,6 +6,8 @@
  *   history: { symbol, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', interval: 0 | 1 | 2 }
  *   quote:   { symbol }
  *   fx:      { from, to, date? }   three-letter currency codes (different), date YYYY-MM-DD
+ *   profile: ?symbols=MSFT,XNAS:AAPL   1-20 symbols, comma-separated (GET)
+ *   search:  ?q=Microsoft               1-60 characters of letters, digits, spaces and . , & ' - (GET)
  *
  * A symbol is a ticker of letters, digits and . - = ^ (at most 20), optionally behind a
  * four-letter ISO market identifier and a colon (`XNAS:MSFT`), as STOCKHISTORY takes it.
@@ -98,4 +100,34 @@ export function validateFxRequest(body) {
   const date = checkDate(body.date)
   if (!date.ok) return date
   return { ok: true, params: { from: from.value, to: to.value, date: date.value } }
+}
+
+/** Most symbols one profile request may ask for. */
+export const MAX_PROFILE_SYMBOLS = 20
+
+/** @param {URLSearchParams} query @returns {{ ok: true, params: { symbols: string[] } } | { ok: false, message: string }} */
+export function validateProfileQuery(query) {
+  for (const key of query.keys()) if (key !== 'symbols') return { ok: false, message: `Parameter "${key}" is not accepted.` }
+  const raw = query.get('symbols') ?? ''
+  const parts = raw.split(',').map((part) => part.trim()).filter(Boolean)
+  if (!parts.length) return { ok: false, message: 'symbols is required.' }
+  if (parts.length > MAX_PROFILE_SYMBOLS) return { ok: false, message: `At most ${MAX_PROFILE_SYMBOLS} symbols per request.` }
+  /** @type {string[]} */
+  const symbols = []
+  for (const part of parts) {
+    const symbol = checkSymbol(part)
+    if (!symbol.ok) return symbol
+    if (!symbols.includes(symbol.value)) symbols.push(symbol.value)
+  }
+  return { ok: true, params: { symbols } }
+}
+
+const SEARCH_TEXT = /^[\p{L}\p{N} .,&'\-]{1,60}$/u
+
+/** @param {URLSearchParams} query @returns {{ ok: true, params: { q: string } } | { ok: false, message: string }} */
+export function validateSearchQuery(query) {
+  for (const key of query.keys()) if (key !== 'q') return { ok: false, message: `Parameter "${key}" is not accepted.` }
+  const q = (query.get('q') ?? '').trim().replace(/\s+/g, ' ')
+  if (!SEARCH_TEXT.test(q)) return { ok: false, message: 'Search text must be 1-60 letters, digits, spaces or . , & \' -' }
+  return { ok: true, params: { q } }
 }
