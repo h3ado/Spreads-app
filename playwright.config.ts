@@ -1,0 +1,62 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { defineConfig, devices } from '@playwright/test'
+import type { AppOptions } from './tests/e2e/fixtures'
+
+/**
+ * End-to-end UI tests (tests/e2e/, docs/testing.md). Playwright starts its own dev server on a
+ * fixed port with the fake AI and market-data providers and a throwaway collaboration store, so
+ * nothing leaves the machine. The browser is the Chromium build Playwright 1.59.1 pins (revision
+ * 1217); it is never downloaded by this project (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1).
+ */
+const PORT = Number(process.env.E2E_PORT) || 5310
+// Shared workbooks, accounts and cell history go here, never into the repo's .collab-data/.
+const collabDir = process.env.E2E_COLLAB_DIR ?? (process.env.E2E_COLLAB_DIR = mkdtempSync(join(tmpdir(), 'sheet-e2e-collab-')))
+
+export default defineConfig<AppOptions>({
+  testDir: 'tests/e2e',
+  testMatch: '**/*.spec.ts',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}{ext}',
+  timeout: 90_000,
+  expect: {
+    timeout: 15_000,
+    toHaveScreenshot: { maxDiffPixelRatio: 0.02, threshold: 0.25, animations: 'disabled', caret: 'hide' },
+  },
+  fullyParallel: true,
+  workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : 4,
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  outputDir: 'test-results',
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    viewport: { width: 2200, height: 1000 },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    acceptDownloads: true,
+    locale: 'en-US',
+    timezoneId: 'UTC',
+    colorScheme: 'light',
+  },
+  projects: [
+    { name: 'smoke-light', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+    { name: 'smoke-dark', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'dark' } },
+    { name: 'flows', testIgnore: ['smoke.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+  ],
+  webServer: {
+    command: `npx vite --port ${PORT} --strictPort --bypass-lock`,
+    url: `http://127.0.0.1:${PORT}/`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    stdout: 'pipe',
+    stderr: 'ignore',
+    env: {
+      AI_FAKE: '1',
+      MARKET_FAKE: '1',
+      MARKET_PROVIDER: 'fake',
+      COLLAB_DATA_DIR: collabDir,
+      BROWSER: 'none',
+    },
+  },
+})
