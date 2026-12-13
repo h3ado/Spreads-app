@@ -23,6 +23,8 @@ Playwright starts its own dev server (`vite --port 5310 --bypass-lock`; change w
 - `MARKET_FAKE=1` + `MARKET_PROVIDER=fake`: generated market data;
 - `COLLAB_DATA_DIR` set to a new temporary folder, so shared workbooks and guest accounts never touch `.collab-data/`.
 
+If the Mac goes to sleep during a run (idle or maintenance sleep) every browser and the dev server freeze, and the tests that were running time out after several minutes. For unattended runs keep it awake: `caffeinate -i npm run test:e2e`.
+
 Every test fails if the page logs a console error, throws an uncaught exception, or makes a request to any host other than localhost/127.0.0.1 (the request is blocked and reported). `E2E_WORKERS` sets the number of parallel workers (default 4).
 
 ### Browser
