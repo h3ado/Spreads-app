@@ -145,7 +145,9 @@ export function installLandmarks(): () => void {
       const lost = !document.activeElement || document.activeElement === document.body
       stopWatching()
       if (!lost) return
-      if (before?.isConnected && visible(before) && before.id !== GRID_EDITOR_ID) before.focus()
+      // An auto-hiding file bar would stay out on focus; the grid is where Excel puts you after a pane closes.
+      const inHidingBar = !!before?.closest('.app--autohide .app-bar')
+      if (before?.isConnected && visible(before) && before.id !== GRID_EDITOR_ID && !inHidingBar) before.focus()
       else focusGrid()
     }
   }

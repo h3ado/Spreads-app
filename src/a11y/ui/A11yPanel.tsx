@@ -129,6 +129,15 @@ export function A11yPanel({ runtime }: { runtime: AccessibilityRuntime }) {
     }, 30)
     return () => clearTimeout(timer)
   }, [runtime.open])
+  // Univer's own side panel opens in the same place: give way to it rather than cover it.
+  useEffect(() => {
+    if (!runtime.open) return
+    const timer = setInterval(() => {
+      const sidebar = document.querySelector<HTMLElement>('section[data-u-comp=sidebar][aria-expanded=true]')
+      if (sidebar && sidebar.getBoundingClientRect().width > 0) runtime.close(false)
+    }, 300)
+    return () => clearInterval(timer)
+  }, [runtime, runtime.open])
   // A fix removes the row that had focus: keep focus in the panel, on the next issue (or the close button).
   useEffect(() => {
     if (!runtime.open || (document.activeElement && document.activeElement !== document.body)) return
