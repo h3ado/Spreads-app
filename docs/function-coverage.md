@@ -13,15 +13,15 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 |---|---:|
 | Excel functions on Microsoft's alphabetical list | 533 |
 | ... implemented by stock Univer | 497 (93.2%) |
-| ... implemented in this app (Univer + `src/functions`) | 509 (95.5%) |
-| ... not supported, on purpose | 24 |
+| ... implemented in this app (Univer + `src/functions`) | 510 (95.7%) |
+| ... not supported, on purpose | 23 |
 | ... not supported, no reason recorded (must be 0) | 0 |
 | Function names Univer declares (excluding 7 internal operator names) | 533 |
 | ... of which are Excel functions | 516 |
 | ... of which are not in Excel (Google Sheets style and Univer's own) | 17 |
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
-| Excel functions added by this repo | 13 |
+| Excel functions added by this repo | 14 |
 | Univer functions replaced by this repo (corrected behaviour) | 31 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
@@ -41,7 +41,7 @@ Of those, 1 are implemented here.
 | Financial | 56 | 55 | 56 |
 | Information | 21 | 19 | 21 |
 | Logical | 19 | 19 | 19 |
-| Lookup and reference | 42 | 37 | 39 |
+| Lookup and reference | 42 | 37 | 40 |
 | Math and trigonometry | 80 | 80 | 80 |
 | Statistical | 111 | 107 | 111 |
 | Text | 51 | 46 | 48 |
@@ -55,7 +55,7 @@ Not declared by Univer and unknown to its engine.
 |---|---|---|---|
 | `DETECTLANGUAGE` | Text | 365 | not supported |
 | `ENTITY` | Lookup and reference | 365 | not supported |
-| `FIELDVALUE` | Lookup and reference | 365 | not supported |
+| `FIELDVALUE` | Lookup and reference | 365 | implemented in `src/functions` |
 | `FORMATNUMBER` | Text | 365 | not supported |
 | `.GetFieldNames` | Dot function | 365 | not supported |
 | `.GetFields` | Dot function | 365 | not supported |
@@ -103,11 +103,11 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 ## What this repo adds
 
-Implemented here because Univer lacks them (13): `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
+Implemented here because Univer lacks them (14): `FIELDVALUE`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
 Registered over Univer's own implementation to correct its results (31): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MINIFS`, `POWER`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`.
 
-Not Excel functions, added for this app (12): `__XLINK`, `AI`, `FXCONVERT`, `FXRATE`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
+Not Excel functions, added for this app (13): `__BIGSHEET`, `__XLINK`, `AI`, `FXCONVERT`, `FXRATE`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -126,7 +126,6 @@ stopping recalculation for the whole workbook (see the comment at the top of tha
 | `CUBEVALUE` | Cube | Needs a connection to an OLAP cube. |
 | `DETECTLANGUAGE` | Text | Calls the Microsoft Translator service; there is no language service behind this app yet (candidate for the AI phase). |
 | `ENTITY` | Lookup and reference | Creates a linked data type (entity) value; this app has no entity cell values. |
-| `FIELDVALUE` | Lookup and reference | Reads a field of a linked data type (entity) value; this app has no entity cell values. |
 | `FORMATNUMBER` | Text | Returns a value carrying its own number format; cell values here cannot carry a format. |
 | `.GetFieldNames` | Dot function | Method of an entity value; this app has no entity cell values. |
 | `.GetFields` | Dot function | Method of an entity value; this app has no entity cell values. |
@@ -171,6 +170,7 @@ These work, but could not be compared with Excel itself, or deliberately behave 
 | `GROUPBY` | Layout for the common cases follows Excel. Not checked against Excel: the text of generated headers ("Row Field 1", "Value 1"), subtotal row labels, and field_relationship (accepted, ignored). |
 | `PIVOTBY` | As GROUPBY, plus: subtotals (total depth 2) give grand totals only, and the position of shown field headers is this app's choice. |
 | `WEBSERVICE` | Returns #VALUE! until the app calls configureWebService({ enabled: true }): a formula that fetches a URL built from cell contents would leak data from any workbook as soon as it is opened. When enabled, browsers still block most cross-origin addresses (CORS). |
+| `FIELDVALUE` | Reads Stocks and Geography cells converted with Data > Stocks / Geography (src/linked), as does the dot syntax =A2.Price. An unknown field gives #VALUE! (Excel: #FIELD!, an error value Univer lacks); a known field without data gives #N/A. Other entity values (ENTITY, rich values from Excel files) are not supported. |
 | `ISOMITTED` | TRUE for an argument passed empty, f(1,), and for one left off entirely, f(1), when the LAMBDA is written in the formula or named by LET (the call is rewritten for the engine, see src/functions/rewrite.ts). A LAMBDA stored as a defined name still needs the empty argument written out. |
 | `INFO` | "directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel's. |
 | `PHONETIC` | Returns the text unchanged; cells here store no furigana. |

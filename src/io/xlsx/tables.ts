@@ -5,6 +5,8 @@ import { addFormulaPrefixes, stripFormulaPrefixes } from './formulas'
 import { CONTENT_TYPE, REL } from './package'
 import { parseArea } from './ranges'
 import type { FileReport } from './report'
+import { layoutFromStored, type StoredTables } from '../../tables/layout'
+import { type StructuredRefContext, toDisplayForm, toFileForm } from '../../tables/structured-refs'
 import { attr, boolAttr, child, children, fragment, insertOrdered, NS, numAttr, serializeXml, text, WORKSHEET_ORDER, xml, xmlText } from './xml'
 
 /**
@@ -19,6 +21,12 @@ import { attr, boolAttr, child, children, fragment, insertOrdered, NS, numAttr, 
  * keep working) and `meta.totalsRowCount` remembers it for export. The Excel style
  * name, stripe flags, calculated-column formulas (structured references as text)
  * and in-table filter criteria are kept in `meta` too.
+ *
+ * Structured references: files hold them as `Table1[[#This Row],[Qty]]` with the
+ * table always named; cells show them as Excel does (`[@Qty]` inside the table,
+ * `Table1[@Qty]` elsewhere). Import converts to the shown form, export back
+ * (src/tables/structured-refs.ts). A calculated column's formula is kept in the
+ * column's `meta.calculatedColumnFormula`, in the shown form.
  */
 
 export const TABLE_RESOURCE = 'SHEET_TABLE_PLUGIN'
@@ -129,7 +137,44 @@ export async function importTables(ctx: ImportContext): Promise<void> {
       entry.tables.push(table)
     }
   }
-  if (Object.keys(out).length) ctx.resources[TABLE_RESOURCE] = out
+  if (Object.keys(out).length) {
+    ctx.resources[TABLE_RESOURCE] = out
+    showStructuredReferences(ctx, out)
+  }
+}
+
+/** Cells inside a table drop their own table's name from `[@Col]` references, as Excel shows them. */
+function showStructuredReferences(ctx: ImportContext, stored: TableResource): void {
+  const names = Object.fromEntries(ctx.sheets.map((sheet) => [sheet.id, sheet.name]))
+  const tables = layoutFromStored('import', stored as StoredTables, names)
+  for (const sheet of ctx.sheets) {
+    const cells = sheet.data.cellData as Record<number, Record<number, ICellData>> | undefined
+    for (const table of tables.filter((item) => item.sheetId === sheet.id)) {
+      for (let r = table.range.startRow; r <= table.range.endRow + table.totalsRowCount; r++) {
+        for (let c = table.range.startColumn; c <= table.range.endColumn; c++) {
+          const cell = cells?.[r]?.[c]
+          if (typeof cell?.f === 'string' && cell.f.includes('[')) cell.f = toDisplayForm(cell.f, { tables, current: { sheetName: sheet.name, row: r, column: c } })
+        }
+      }
+    }
+  }
+  for (const [sheetId, entry] of Object.entries(stored)) {
+    for (const table of entry.tables) {
+      table.columns.forEach((column, i) => {
+        const formula = column.meta?.calculatedColumnFormula
+        if (typeof formula !== 'string') return
+        const current = { sheetName: names[sheetId] ?? '', row: table.range.startRow + 1, column: table.range.startColumn + i }
+        column.meta.calculatedColumnFormula = toDisplayForm(formula, { tables, current })
+      })
+    }
+  }
+}
+
+/** The rewrite's table list for a workbook about to be written, with the cell a formula is in. */
+function referenceContext(data: IWorkbookData, stored: TableResource): (sheetId: string, row: number, column: number) => StructuredRefContext {
+  const names = Object.fromEntries(Object.entries(data.sheets ?? {}).map(([id, sheet]) => [id, sheet?.name ?? id]))
+  const tables = layoutFromStored(data.id ?? 'export', stored as StoredTables, names)
+  return (sheetId, row, column) => ({ tables, current: { sheetName: names[sheetId] ?? sheetId, row, column } })
 }
 
 /** Header cell text: what Excel requires each table column's name to equal. */
@@ -154,6 +199,22 @@ export function prepareTables(data: IWorkbookData, report: FileReport): IWorkboo
     return data
   }
   const sheets = { ...data.sheets }
+  // Structured references in every cell, as files hold them.
+  const context = referenceContext(data, stored)
+  for (const [sheetId, sheet] of Object.entries(sheets)) {
+    if (!sheet?.cellData) continue
+    let cellData: Record<number, Record<number, ICellData>> | null = null
+    for (const [r, row] of Object.entries(sheet.cellData as Record<number, Record<number, ICellData>>)) {
+      for (const [c, cell] of Object.entries(row ?? {})) {
+        if (typeof cell?.f !== 'string' || !cell.f.includes('[')) continue
+        const f = toFileForm(cell.f, context(sheetId, Number(r), Number(c)))
+        if (f === cell.f) continue
+        cellData ??= { ...(sheet.cellData as Record<number, Record<number, ICellData>>) }
+        cellData[Number(r)] = { ...cellData[Number(r)], [c]: { ...cell, f } }
+      }
+    }
+    if (cellData) sheets[sheetId] = { ...sheet, cellData }
+  }
   for (const [sheetId, entry] of Object.entries(stored)) {
     const sheet = sheets[sheetId]
     if (!sheet) continue
@@ -174,6 +235,11 @@ export function prepareTables(data: IWorkbookData, report: FileReport): IWorkboo
   return { ...data, sheets }
 }
 
+/** A calculated column's formula as the file stores it (its first data row is where it is placed). */
+function calculatedForFile(formula: string, context: (sheetId: string, row: number, column: number) => StructuredRefContext, sheetId: string, table: UniverTable, i: number): string {
+  return toFileForm(formula, context(sheetId, table.range.startRow + 1, table.range.startColumn + i))
+}
+
 function tableName(name: string, taken: Set<string>): string {
   let base = name.replace(/[^A-Za-z0-9_.\\À-￿]/g, '_')
   if (!/^[A-Za-z_\\À-￿]/.test(base)) base = `_${base}`
@@ -188,6 +254,9 @@ export async function exportTables(ctx: ExportContext): Promise<void> {
   if (!stored) return
   const taken = new Set<string>()
   let tableId = 0
+  const names = Object.fromEntries(ctx.sheets.map((sheet) => [sheet.id, sheet.name]))
+  const tables = layoutFromStored('export', stored as StoredTables, names)
+  const context = (sheetId: string, row: number, column: number): StructuredRefContext => ({ tables, current: { sheetName: names[sheetId] ?? sheetId, row, column } })
   for (const sheet of ctx.sheets) {
     const tables = stored[sheet.id]?.tables ?? []
     const parts: string[] = []
@@ -205,7 +274,8 @@ export async function exportTables(ctx: ExportContext): Promise<void> {
         for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name}${n}`
         names.add(unique.toLowerCase())
         columnNames.push(unique)
-        const calculated = column.meta?.calculatedColumnFormula as string | undefined
+        const stated = column.meta?.calculatedColumnFormula as string | undefined
+        const calculated = stated ? calculatedForFile(stated, context, sheet.id, table, i) : undefined
         return xml('tableColumn', {
           id: i + 1,
           name: unique,

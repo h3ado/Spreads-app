@@ -105,3 +105,19 @@ Weekly rows are dated by their first trading day and monthly rows by the first d
 ## Trying it without a provider
 
 `MARKET_FAKE=1 npm run dev` uses `server/market/providers/fake.mjs`: generated, deterministic prices (seeded per symbol, weekdays from 2000-01-03, nothing after today). Symbols containing `INVALID` are reported as unknown. Exchange rates exist for 20 major currencies (`FX_BASE`: USD, EUR, GBP, JPY, CHF, CAD, AUD, …), drift smoothly by date around 2025 levels, use Friday's rate at weekends, and are consistent across pairs (EUR→GBP = USD→GBP ÷ USD→EUR); other codes are unknown. The production server refuses the fake provider. Tests use it too (`tests/finance/`).
+
+## The Stocks data type (Data > Stocks)
+
+Data > Stocks (src/linked) turns company names or tickers in the selected cells into linked Stocks cells; `=A2.Price`, `=A2.[52 week high]` and `=FIELDVALUE(A2,"Price")` read their fields. It uses two more routes of the same loopback-only proxy (same Host/Origin checks, rate limit and caches):
+
+- `GET /api/market/search?q=Microsoft` → `{ ok: true, data: [{ symbol, name, exchange }] }`, best first, at most 10. `q` is 1–60 letters, digits, spaces and `. , & ' -`. Cached 10 minutes.
+- `GET /api/market/profile?symbols=MSFT,XNAS:AAPL` (1–20 symbols) → `{ ok: true, data: [{ symbol, ok: true, profile } | { symbol, ok: false, error }] }`. A profile is `{ symbol, name, exchange, currency, price, change, changePercent, marketCap, volume, high52, low52, pe, open, high, low, previousClose, lastTradeTime }` (numbers a service lacks are null; `lastTradeTime` ISO 8601). Each symbol is cached like a quote (60 s); "not configured" and rate limits fail the whole request.
+
+A provider adds them as two optional methods:
+
+```js
+    async search(query) { return [{ symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'XNAS' }] },
+    async profile(symbol) { return { symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'XNAS', currency: 'USD', price: 0, change: null, /* … */ lastTradeTime: null } },
+```
+
+Without them (and with the `none` provider) Data > Stocks shows the provider's message and changes nothing. The fake provider answers both: profiles from its generated price paths (52-week range from the last 252 bars, a fixed P/E per symbol), a small directory of real company names (MSFT, AAPL, GOOGL/GOOG, AMZN, NVDA, META, TSLA, IBM, KO, JPM, MU) with made-up numbers, and any 1–5 capital letters as a ticker. Entities are kept in the workbook (`SHEET_LINKED_DATA_PLUGIN`) and refreshed by Data > Refresh Linked Data or Refresh All Connections.

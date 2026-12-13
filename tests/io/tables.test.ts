@@ -18,9 +18,9 @@ describe('tables', () => {
     expect(table.columns.map((c) => c.displayName)).toEqual(['Region', 'Units', 'Price', 'Total'])
     expect(table.columns[0].totalsRowLabel).toBe('Total')
     expect(table.columns[1].totalsRowFunction).toBe('sum')
-    expect(table.columns[3].meta.calculatedColumnFormula).toBe('=Sales[[#This Row],[Units]]*Sales[[#This Row],[Price]]')
-    // Structured references in cells stay as typed.
-    expect(book.sheet('Sales').cellData![1][3].f).toBe('=Sales[[#This Row],[Units]]*Sales[[#This Row],[Price]]')
+    // Structured references are shown as Excel shows them: this row as @, without the table's own name inside it.
+    expect(table.columns[3].meta.calculatedColumnFormula).toBe('=[@Units]*[@Price]')
+    expect(book.sheet('Sales').cellData![1][3].f).toBe('=[@Units]*[@Price]')
     expect(book.sheet('Sales').cellData![5][1].f).toBe('=SUBTOTAL(109,Sales[Units])')
   })
 

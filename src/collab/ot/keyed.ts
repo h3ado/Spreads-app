@@ -33,7 +33,7 @@ function drawingIds(p: Params): string[] {
 }
 
 /** App feature mutations (src/*\/store.ts): whole-value state, keyed by unit, sheet and item. */
-const APP_PREFIXES = ['checks.', 'links.', 'scripts.', 'print.', 'analysis.', 'connections.', 'query.', 'whatif.', 'sparkline.', 'sheet-tools.', 'workbook.', 'audit.', 'finance.', 'data.', 'dashboard.', 'risk.']
+const APP_PREFIXES = ['checks.', 'links.', 'scripts.', 'print.', 'analysis.', 'connections.', 'query.', 'whatif.', 'sparkline.', 'sheet-tools.', 'workbook.', 'audit.', 'finance.', 'data.', 'dashboard.', 'risk.', 'linked.']
 
 const RULES: Record<string, (p: Params) => KeyedInfo | null> = {
   'formula.mutation.set-defined-name': (p) => ({ key: `name:${p.id}` }),
@@ -72,6 +72,7 @@ const RULES: Record<string, (p: Params) => KeyedInfo | null> = {
   'sheet.mutation.set-table-filter': (p) => ({ key: `table-filter:${p.tableId}`, parents: [`table:${p.tableId}`] }),
   'sheet.mutation.move-table': (p) => ({ key: `table-move:${p.tableId}`, parents: [`table:${p.tableId}`] }),
   'sheet.mutation.delete-table': (p) => ({ key: `table:${p.tableId}`, remove: true }),
+  'tables.mutation.set-column': (p) => ({ key: `table-column:${p.tableId}:${p.columnIndex}:${p.displayName !== undefined ? 'name' : 'meta'}`, parents: [`table:${p.tableId}`] }),
 
   'sheet.mutation.set-frozen': (p) => ({ key: `frozen:${p.subUnitId}` }),
   'sheet.mutation.set-tab-color': (p) => ({ key: `tab-color:${p.subUnitId}` }),

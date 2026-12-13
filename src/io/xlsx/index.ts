@@ -37,6 +37,7 @@ import { exportQueries, importQueries } from './queries'
 import { exportRisk, importRisk, isRiskFormula } from './risk'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
+import { exportLinkedData, importLinkedData, linkedFormulaOut } from './linked'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
 /**
@@ -118,6 +119,8 @@ const importSteps: ImportStep[] = [
   // After cells: puts RISK.* formulas back into cells that still hold their exported values.
   importRisk,
   importChecks,
+  // After cells: Excel's _FV(A2,"Price") back to the dot syntax A2.Price.
+  importLinkedData,
 ]
 const exportSteps: ExportStep[] = [
   exportSheetFormat,
@@ -143,6 +146,7 @@ const exportSteps: ExportStep[] = [
   exportConnections,
   exportQueries,
   exportRisk,
+  exportLinkedData,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
@@ -251,7 +255,8 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
       resolveFormula: options.resolveFormula ? (row, column) => options.resolveFormula!(sheetId, row, column) : undefined,
       filterFormula: (formula, row, column) => {
         if (isRiskFormula(formula)) riskFormulas.push({ sheetId, row, column, formula, value: sheet.cellData?.[row]?.[column]?.v ?? null })
-        return filter(formula)
+        // Dot syntax (=A2.Price) is stored the way Excel stores it: _FV(A2,"Price").
+        return filter(linkedFormulaOut(formula))
       },
     }))
     const used: Array<[number, number]> = Object.entries(sheet.cellData ?? {}).flatMap(([r, row]) => Object.keys(row ?? {}).map((c) => [Number(r), Number(c)] as [number, number]))

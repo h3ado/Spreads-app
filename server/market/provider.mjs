@@ -10,6 +10,8 @@
  *   history(symbol, start, end, interval) -> Promise<History>
  *   quote(symbol)                         -> Promise<Quote>
  *   fx(from, to, date)                    -> Promise<FxRate>   (FXRATE, FXCONVERT)
+ *   profile(symbol)                       -> Promise<Profile>  (Stocks linked data type; optional)
+ *   search(query)                         -> Promise<SearchHit[]> (Data > Stocks: text to tickers; optional)
  *
  * Arguments arrive validated: `symbol` is upper case (`MSFT` or `XNAS:MSFT`),
  * `start`/`end` are `YYYY-MM-DD` with start <= end (for weekly and monthly data
@@ -23,6 +25,13 @@
  * the date the rate is for: on a day without a rate (a weekend, a holiday) the last
  * rate before it, with that day's date.
  *
+ * For `profile`, the answer describes one listed instrument as the Stocks data type shows
+ * it (src/linked): name, exchange (ISO market identifier such as XNAS), the last price and
+ * its change, currency, market cap, volume, 52-week range, P/E, the day's open, high and
+ * low, the previous close and the time of the last trade (ISO 8601). Numbers a service
+ * does not have are null. For `search`, `query` is what a user typed in a cell (a company
+ * name or a ticker, 1-60 characters); the answer lists up to 10 instruments, best first.
+ *
  * Failures are thrown as MarketError with one of the codes below; anything else
  * thrown is reported to the browser as `upstream` with a generic message, so a
  * provider never leaks its key or raw error text into a cell.
@@ -34,11 +43,18 @@
  * @typedef {{ symbol: string, name: string, currency: string, price: number, change: number,
  *   changePercent: number, volume: number, marketCap: number | null, asOf: string }} Quote
  * @typedef {{ from: string, to: string, rate: number, date: string }} FxRate
+ * @typedef {{ symbol: string, name: string, exchange: string, currency: string, price: number,
+ *   change: number | null, changePercent: number | null, marketCap: number | null, volume: number | null,
+ *   high52: number | null, low52: number | null, pe: number | null, open: number | null, high: number | null,
+ *   low: number | null, previousClose: number | null, lastTradeTime: string | null }} Profile
+ * @typedef {{ symbol: string, name: string, exchange: string }} SearchHit
  * @typedef {{
  *   name: string,
  *   history(symbol: string, start: string, end: string, interval: 0 | 1 | 2): Promise<History>,
  *   quote(symbol: string): Promise<Quote>,
  *   fx?(from: string, to: string, date: string | null): Promise<FxRate>,
+ *   profile?(symbol: string): Promise<Profile>,
+ *   search?(query: string): Promise<SearchHit[]>,
  * }} MarketProvider
  * @typedef {{ apiKey?: string, env: Record<string, string | undefined>, fetch?: typeof fetch }} ProviderOptions
  */
