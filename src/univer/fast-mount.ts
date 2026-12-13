@@ -13,6 +13,10 @@
  */
 export function skipUniverMountDelay(): () => void {
   if (import.meta.env.VITE_FAST_MOUNT === 'off' || typeof window === 'undefined') return () => {}
+  // Not in the desktop app: there the window is still hidden while it loads, and mounting early
+  // left the grid ignoring clicks and typing in `npm run desktop:smoke` (it passed every run with
+  // Univer's own delay). The preload script defines `window.desktop` before any page code runs.
+  if (typeof (window as { desktop?: unknown }).desktop === 'object') return () => {}
   const original = window.setTimeout
   type Timer = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => number
   const start = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => Reflect.apply(original as unknown as Timer, window, [handler, timeout, ...args]) as number
