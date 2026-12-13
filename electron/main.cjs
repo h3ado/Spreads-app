@@ -259,13 +259,15 @@ function runSmokeCheck(state) {
   })
   state.win.webContents.once('did-finish-load', () => {
     setTimeout(async () => {
-      const page = await state.win.webContents.executeJavaScript(`({
+      const page = await state.win.webContents.executeJavaScript(`(async () => ({
+        aiStatus: await fetch('/api/ai/status').then((r) => r.status, (e) => String(e)),
+        remoteFetch: await fetch('https://example.com/').then(() => 'allowed', () => 'blocked'),
         url: location.href,
         bridge: typeof window.desktop === 'object' ? Object.keys(window.desktop).sort() : null,
         node: typeof require !== 'undefined' || typeof process !== 'undefined',
         grid: !!document.querySelector('.app-grid canvas'),
         title: document.title,
-      })`).catch((error) => ({ error: String(error) }))
+      }))()`).catch((error) => ({ error: String(error) }))
       /** @param {Electron.MenuItem[]} items @returns {unknown[]} */
       const tree = (items) => items.filter((i) => i.type !== 'separator').map((i) => (i.submenu ? { [i.label]: tree(i.submenu.items) } : `${i.label}${i.accelerator ? ` [${i.accelerator}]` : ''}`))
       const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
@@ -755,6 +757,9 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('will-quit', () => localServer?.stop())
+
+  // A signal (Ctrl+C in the terminal, kill) quits like the Quit menu item: unsaved windows still ask.
+  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, () => app.quit())
 }
 
 /** Session-wide rules: a strict CSP, no permissions beyond the clipboard, no downloads of remote content. */

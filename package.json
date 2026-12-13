@@ -14,6 +14,7 @@
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
     "desktop:smoke": "vite build && node scripts/desktop-smoke.mjs",
+    "desktop:pack": "vite build && node scripts/desktop-icon.mjs && electron-builder --mac --dir --publish never",
     "serve": "node server/index.mjs"
   },
   "dependencies": {
@@ -57,10 +58,102 @@
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "local.spreadsheet.desktop",
+    "productName": "Spreadsheet",
+    "copyright": "Personal use",
+    "directories": {
+      "output": "release"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "electronVersion": "45.6.1",
+    "npmRebuild": false,
+    "asar": false,
+    "publish": null,
+    "files": [
+      "package.json",
+      "electron/**",
+      "server/**",
+      "dist/**",
+      "!server/vite-plugin.mjs",
+      "!**/*.map",
+      "!node_modules/@univerjs/**",
+      "!node_modules/@duckdb/**",
+      "!node_modules/monaco-editor/**",
+      "!node_modules/echarts/**",
+      "!node_modules/zrender/**",
+      "!node_modules/exceljs/**",
+      "!node_modules/xlsx/**",
+      "!node_modules/highs/**",
+      "!node_modules/pdf-lib/**",
+      "!node_modules/jszip/**",
+      "!node_modules/react/**",
+      "!node_modules/react-dom/**",
+      "!node_modules/@xmldom/**",
+      "!node_modules/rxjs/**"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "sheet",
+        "name": "Spreadsheet",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/json"
+      },
+      {
+        "ext": "xlsx",
+        "name": "Excel workbook",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "xlsm",
+        "name": "Excel macro-enabled workbook",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "csv",
+        "name": "CSV document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "tsv",
+        "name": "Tab-separated values",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "ods",
+        "name": "OpenDocument spreadsheet",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": "parquet",
+        "name": "Parquet file",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "release/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false
+    }
   }
 }

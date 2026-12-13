@@ -16,7 +16,9 @@ const out = join(dir, 'smoke-output.sheet')
 writeFileSync(csv, 'Name,Value\nA,1\nB,2\n')
 // A separate profile, so the run never touches the user's recent files or autosaves.
 const env = { ...process.env, SPREADSHEET_SMOKE: 'flow', SPREADSHEET_SMOKE_SAVE_PATH: out, SPREADSHEET_USER_DATA: join(dir, 'profile') }
-const child = spawn(electron, ['.', csv], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+// DESKTOP_SMOKE_APP=release/mac-arm64/Spreadsheet.app/Contents/MacOS/Spreadsheet checks the packaged app instead.
+const packaged = process.env.DESKTOP_SMOKE_APP
+const child = spawn(packaged || electron, packaged ? [csv] : ['.', csv], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 let output = ''
 child.stdout.on('data', (chunk) => { output += chunk })
 const timer = setTimeout(() => { child.kill(); fail('timed out') }, 60_000)
@@ -35,6 +37,8 @@ child.on('exit', () => {
   const need = ['openFile', 'saveFile', 'saveFileAs', 'setDocumentState', 'onMenu', 'onOpenFile', 'onSaveRequest']
   if (!report.page?.bridge || need.some((k) => !report.page.bridge.includes(k))) fail('preload bridge missing')
   if (report.page.node) fail('Node is reachable from the page')
+  if (report.page.aiStatus !== 200) fail('the local server API did not answer')
+  if (report.page.remoteFetch !== 'blocked') fail('the page could reach a remote site')
   if (!report.page.grid) fail('grid did not render')
   if (!report.page.url.startsWith('http://127.0.0.1:')) fail('window is not on the local server')
   if (report.prefs.contextIsolation !== true || report.prefs.nodeIntegration !== false || report.prefs.sandbox !== true) fail('unsafe web preferences')
