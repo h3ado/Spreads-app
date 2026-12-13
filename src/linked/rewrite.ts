@@ -202,3 +202,52 @@ export function fromExcelFieldValues(formula: string): string {
   for (const edit of edits) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
   return out
 }
+
+/** A sequence node of Univer's formula lexer (what its reference-updating code works on). */
+export type SequenceNode = string | { nodeType: number; token: string; startIndex: number; endIndex: number }
+
+/**
+ * Univer's sequence nodes for a formula with dot syntax. Univer's own lexer reads `A2.Price` as
+ * one name, so inserting rows, copying, filling and the editor's reference colours would miss the
+ * reference. This asks `build` (the lexer) for the formula without its fields, then puts each
+ * `.Field` back as plain text right after the reference it belongs to, so whatever Univer does
+ * to the reference (shift it, make it #REF!) the field stays attached. Null when the result
+ * cannot be lined up (the caller then uses the lexer's own answer).
+ */
+export function sequenceWithFields(formula: string, build: (text: string) => SequenceNode[] | undefined): SequenceNode[] | undefined | null {
+  const fields = findDottedFields(formula)
+  if (!fields.length) return null
+  const prefix = formula.startsWith('=') ? 1 : 0
+  let stripped = ''
+  let at = 0
+  let removed = 0
+  const cuts: Array<{ cut: number; text: string }> = []
+  for (const field of fields) {
+    const refEnd = field.start + field.ref.length
+    stripped += formula.slice(at, refEnd)
+    const text = formula.slice(refEnd, field.end)
+    // Index (in the lexer's coordinates, after the "=") just past the reference, in the stripped text.
+    cuts.push({ cut: refEnd - prefix - removed, text })
+    removed += text.length
+    at = field.end
+  }
+  stripped += formula.slice(at)
+  const nodes = build(stripped)
+  if (!nodes) return nodes
+  const out: SequenceNode[] = []
+  let shift = 0
+  let next = 0
+  for (const node of nodes) {
+    if (typeof node === 'string') {
+      out.push(node)
+      continue
+    }
+    out.push({ ...node, startIndex: node.startIndex + shift, endIndex: node.endIndex + shift })
+    if (next < cuts.length && node.endIndex + 1 === cuts[next].cut) {
+      out.push(cuts[next].text)
+      shift += cuts[next].text.length
+      next++
+    }
+  }
+  return next === cuts.length ? out : null
+}

@@ -708,7 +708,6 @@ export function DataSelectorPanel() {
     setQuery(item?.text ?? '')
     setResults(null)
     setMessage(item?.problem ?? null)
-    if (item && controller) controller.reveal(item)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemKey])
   if (!controller) return null
@@ -730,7 +729,8 @@ export function DataSelectorPanel() {
   return (
     <div className="ld-selector" data-linked-selector="">
       <div className="ld-selector__cell">
-        <span className="ld-muted">{columnName(item.column)}{item.row + 1} · {TYPE_LABELS[item.type]}</span>
+        {/* Selecting the cell is left to the person: moving the selection by itself would send their typing elsewhere. */}
+        <button type="button" className="ld-selector__goto" title="Select this cell" onClick={() => controller.reveal(item)}>{columnName(item.column)}{item.row + 1} · {TYPE_LABELS[item.type]}</button>
         <strong>“{item.text}”</strong>
         {controller.queue.length > 1 && <span className="ld-muted">{controller.queue.length - 1} more after this one</span>}
       </div>

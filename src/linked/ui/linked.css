@@ -298,3 +298,12 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.ld-selector .ld-selector__goto {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sa-accent);
+  font-size: 11px;
+}

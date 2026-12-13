@@ -5,6 +5,8 @@ import { setLinkedEntities } from '../../src/linked/function'
 import { countries, countryEntity, lookupCountry } from '../../src/linked/geo'
 import { cellKey, LINKED_RESOURCE, type LinkedEntity } from '../../src/linked/model'
 import { LinkedStore } from '../../src/linked/store'
+import { wrapSequenceNodes } from '../../src/linked/lexer'
+import { LexerTreeBuilder } from '@univerjs/engine-formula'
 import { stockEntity, clearHit } from '../../src/linked/stocks'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 
@@ -199,5 +201,19 @@ describe('FIELDVALUE and dot syntax in the real engine', () => {
     const store2 = new LinkedStore(injector2)
     engine.univerAPI.createWorkbook({ ...saved, id: 'book3' })
     expect(store2.entity('book3', 's1', '0_0')?.fields['Capital/Major City']).toBe('Paris')
+  })
+
+  it('moves the reference of dot syntax with copies and inserted rows', async () => {
+    const { injector } = open()
+    expect(wrapSequenceNodes(injector)).toBe(true)
+    const lexer = injector.get(LexerTreeBuilder)
+    expect(lexer.moveFormulaRefOffset('=A1.Capital', 0, 1)).toBe('=A2.Capital')
+    expect(lexer.moveFormulaRefOffset('=A1.[52 week high]*B1+1.5', 1, 2)).toBe('=B3.[52 week high]*C3+1.5')
+    expect(lexer.moveFormulaRefOffset("='My Sheet'!A1:A2.Price", 0, 3)).toBe("='My Sheet'!A4:A5.Price")
+    expect(lexer.moveFormulaRefOffset('=STDEV.S(A1:A3)', 0, 1)).toBe('=STDEV.S(A2:A4)')
+    await engine!.set({ C1: '=A1.Capital' })
+    engine!.univerAPI.getActiveWorkbook()!.getActiveSheet().insertRowBefore(0)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(engine!.univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('C2').getFormula()).toBe('=A2.Capital')
   })
 })

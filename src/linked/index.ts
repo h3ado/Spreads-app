@@ -29,6 +29,7 @@ import { connectionsController } from '../connections'
 import { followStructure } from '../util/follow-structure'
 import { shiftIndex } from '../util/ref-shift'
 import { LINKED_CACHE_MESSAGE, setLinkedEntities } from './function'
+import { wrapSequenceNodes } from './lexer'
 import { cellKey, isLinkedValue, type LinkedType, parseCellKey, type SheetEntities } from './model'
 import { type CellMark, ICON_ZONE, interceptLinkedPadding, registerLinkedExtension, setMarkSource } from './render'
 import { SET_LINKED_CELLS_MUTATION, LinkedStore } from './store'
@@ -108,7 +109,10 @@ export function installLinkedData(engine: { univer: Univer; univerAPI: FUniver }
   disposables.push(commands.registerCommand({ id: REFRESH_VIEW_OPERATION, type: CommandType.OPERATION, handler: () => true }))
   let rendering = false
   let padding = false
+  let lexer = false
   const whenReady = () => {
+    // Inserted rows, copy/paste and fill move the reference in =A2.Price (./lexer.ts).
+    if (!lexer) lexer = wrapSequenceNodes(injector)
     if (!rendering) {
       try {
         disposables.push(injector.get(SheetsRenderService).registerSkeletonChangingMutations(SET_LINKED_CELLS_MUTATION))
