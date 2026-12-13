@@ -122,7 +122,7 @@ export function installDashboard(engine: { univer: Univer; univerAPI: FUniver })
           ...button(mode, 'Dashboard Mode', 0, 'dashboard-mode-icon', 'Show the dashboard sheets without ribbon, grid lines or headers (Esc leaves)'),
           ...button(settings, 'Dashboard Settings', 1, 'dashboard-settings-icon', 'Which sheets form the dashboard, open in dashboard mode, snap grid'),
           ...button(markInput, 'Mark Input Cells', 2, 'dashboard-input-icon', 'The selected cells stay editable in dashboard mode'),
-          ...button(unmarkInput, 'Unmark Input Cells', 3, 'dashboard-input-icon', 'The selected cells become read-only in dashboard mode'),
+          ...button(unmarkInput, 'Unmark Input Cells', 3, 'dashboard-unmark-icon', 'The selected cells become read-only in dashboard mode'),
           ...button(share, 'Share Dashboard', 4, 'dashboard-share-icon', 'A view link that opens straight into dashboard mode on this sheet'),
           'dashboard.menu.arrange': {
             order: 5,

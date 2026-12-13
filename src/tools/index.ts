@@ -175,7 +175,7 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
         ...button(duplicates, 0),
         ...button(split, 1),
         ...button(flash, 2),
-        ...button({ ...flashPreview, icon: 'sheet-tools-icon-flash' }, 2.5),
+        ...button({ ...flashPreview, icon: 'sheet-tools-icon-flash-preview' }, 2.5),
         ...button(consolidate, 3),
       },
       'ribbon.data.outline': {

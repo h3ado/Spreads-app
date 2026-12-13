@@ -189,15 +189,15 @@ export function installBigsheet(engine: { univer: Univer; univerAPI: FUniver }):
       },
     }),
   )
-  const button = (id: string, order: number, title: string, tooltip: string) => ({
-    [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, icon: 'sheet-data-icon', title, tooltip }) },
+  const button = (id: string, order: number, title: string, tooltip: string, icon: string) => ({
+    [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, icon, title, tooltip }) },
   })
   injector.get(IMenuManagerService).mergeMenu({
     'ribbon.data': {
       'ribbon.data.analysis': {
-        ...button(OPEN_DATA_SHEET_COMMAND, 35, 'Open as data sheet', 'Open a CSV, Parquet or JSON file of any size as a sheet backed by the database (millions of rows)'),
-        ...button(CONVERT_TABLE_COMMAND, 36, 'Convert to data sheet', 'Show a data table as a sheet tab: scroll, sort, filter and use its columns in formulas'),
-        ...button(EXPORT_PARQUET_COMMAND, 37, 'Export data sheet as Parquet', 'Every row of the active data sheet as a Parquet file'),
+        ...button(OPEN_DATA_SHEET_COMMAND, 35, 'Open as data sheet', 'Open a CSV, Parquet or JSON file of any size as a sheet backed by the database (millions of rows)', 'bigsheet-open-icon'),
+        ...button(CONVERT_TABLE_COMMAND, 36, 'Convert to data sheet', 'Show a data table as a sheet tab: scroll, sort, filter and use its columns in formulas', 'bigsheet-convert-icon'),
+        ...button(EXPORT_PARQUET_COMMAND, 37, 'Export data sheet as Parquet', 'Every row of the active data sheet as a Parquet file', 'bigsheet-export-icon'),
       },
     },
   })

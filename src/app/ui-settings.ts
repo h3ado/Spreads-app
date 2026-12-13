@@ -1,0 +1,156 @@
+/**
+ * The app's own look-and-feel preferences (Customise panel): colour scheme, file bar
+ * behaviour, which parts of the grid's frame are shown, and a few feature switches.
+ *
+ * Kept per browser in localStorage under one key. These are personal preferences, not
+ * workbook state: nothing here is saved in a file or sent to collaborators.
+ *
+ * The colour scheme used to live on its own under `spreadsheet.colorScheme`; that value
+ * is still read when the new key holds no scheme, so existing users keep their choice.
+ * (The Suggestions switch keeps its own key, src/suggest/settings.ts.)
+ */
+export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper'
+/** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
+export type BarLabels = 'auto' | 'always' | 'never'
+
+export interface UiSettings {
+  theme: ColorSchemeSetting
+  /** Hide the file bar until the pointer reaches the top edge. */
+  autoHideBar: boolean
+  barLabels: BarLabels
+  formulaBar: boolean
+  sheetTabs: boolean
+  statusBar: boolean
+  /** Univer's one-row ("collapsed") ribbon instead of tabs above a toolbar. */
+  compactRibbon: boolean
+  /** The AI assistant buttons on the Start tab. */
+  aiButton: boolean
+  /** No slides or fades in the app, whatever the system setting. */
+  reduceMotion: boolean
+}
+
+export const UI_SETTINGS_KEY = 'spreadsheet.ui'
+export const LEGACY_SCHEME_KEY = 'spreadsheet.colorScheme'
+
+export const COLOR_SCHEMES: readonly ColorSchemeSetting[] = ['system', 'light', 'dark', 'blackout', 'paper']
+
+export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
+  theme: 'system',
+  autoHideBar: false,
+  barLabels: 'auto',
+  formulaBar: true,
+  sheetTabs: true,
+  statusBar: true,
+  compactRibbon: false,
+  aiButton: true,
+  reduceMotion: false,
+})
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+/** Stand-in where the browser's storage is unavailable (private modes, tests): kept for the session. */
+const memory = new Map<string, string>()
+const memoryStorage: Store = {
+  getItem: (key) => memory.get(key) ?? null,
+  setItem: (key, value) => void memory.set(key, value),
+  removeItem: (key) => void memory.delete(key),
+}
+
+function storage(): Store {
+  try {
+    return typeof localStorage === 'undefined' ? memoryStorage : localStorage
+  } catch {
+    return memoryStorage
+  }
+}
+
+const isScheme = (value: unknown): value is ColorSchemeSetting => typeof value === 'string' && (COLOR_SCHEMES as readonly string[]).includes(value)
+const isLabels = (value: unknown): value is BarLabels => value === 'auto' || value === 'always' || value === 'never'
+
+/** Reads stored JSON into a full settings object: unknown keys dropped, bad values replaced by defaults. */
+export function parseUiSettings(raw: string | null, legacyScheme: string | null = null): UiSettings {
+  let stored: Record<string, unknown> = {}
+  try {
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stored = parsed as Record<string, unknown>
+  } catch {
+    // Damaged value: defaults.
+  }
+  const bool = (key: keyof UiSettings) => (typeof stored[key] === 'boolean' ? (stored[key] as boolean) : (DEFAULT_UI_SETTINGS[key] as boolean))
+  return {
+    theme: isScheme(stored.theme) ? stored.theme : isScheme(legacyScheme) ? legacyScheme : DEFAULT_UI_SETTINGS.theme,
+    autoHideBar: bool('autoHideBar'),
+    barLabels: isLabels(stored.barLabels) ? stored.barLabels : DEFAULT_UI_SETTINGS.barLabels,
+    formulaBar: bool('formulaBar'),
+    sheetTabs: bool('sheetTabs'),
+    statusBar: bool('statusBar'),
+    compactRibbon: bool('compactRibbon'),
+    aiButton: bool('aiButton'),
+    reduceMotion: bool('reduceMotion'),
+  }
+}
+
+type Listener = (next: UiSettings, previous: UiSettings) => void
+const listeners = new Set<Listener>()
+// The parsed settings for the raw strings last read, so unchanged settings keep one object (React's useSyncExternalStore).
+let cache: { raw: string | null; legacy: string | null; value: UiSettings } | null = null
+
+export function getUiSettings(): UiSettings {
+  const store = storage()
+  const raw = store.getItem(UI_SETTINGS_KEY)
+  const legacy = store.getItem(LEGACY_SCHEME_KEY)
+  if (cache && cache.raw === raw && cache.legacy === legacy) return cache.value
+  const value = Object.freeze(parseUiSettings(raw, legacy)) as UiSettings
+  cache = { raw, legacy, value }
+  return value
+}
+
+function write(next: UiSettings): void {
+  const previous = getUiSettings()
+  const store = storage()
+  store.setItem(UI_SETTINGS_KEY, JSON.stringify(next))
+  // Older builds of the app read the scheme from its own key; keep it in step where they understand the value.
+  if (next.theme === 'system' || next.theme === 'light' || next.theme === 'dark') store.setItem(LEGACY_SCHEME_KEY, next.theme)
+  const current = getUiSettings()
+  if (JSON.stringify(previous) === JSON.stringify(current)) return
+  for (const listener of [...listeners]) listener(current, previous)
+}
+
+/** Changes some settings; listeners hear about it only if something actually changed. */
+export function setUiSettings(patch: Partial<UiSettings>): UiSettings {
+  write(parseUiSettings(JSON.stringify({ ...getUiSettings(), ...patch })))
+  return getUiSettings()
+}
+
+/** Puts every setting back to its default (the colour scheme included). */
+export function resetUiSettings(): void {
+  write({ ...DEFAULT_UI_SETTINGS })
+}
+
+/** Called after any change, with the settings before it. Returns the unsubscribe function. */
+export function onUiSettings(listener: Listener): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** For useSyncExternalStore: subscribe without arguments to the listener. */
+export const subscribeUiSettings = (onChange: () => void): (() => void) => onUiSettings(() => onChange())
+
+// ------------------------------------------------------------- opening the Customise panel
+
+const openers = new Set<() => void>()
+
+/** Opens the Customise panel (from the ribbon, the command palette or the file bar). */
+export function openCustomise(): void {
+  for (const open of [...openers]) open()
+}
+
+/** The app shell registers how to open the panel. */
+export function onOpenCustomise(open: () => void): () => void {
+  openers.add(open)
+  return () => {
+    openers.delete(open)
+  }
+}
