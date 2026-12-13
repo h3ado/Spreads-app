@@ -105,6 +105,20 @@ export async function openApp(page: Page, path = '/'): Promise<void> {
   await page.addStyleTag({ content: '[data-sonner-toaster], [data-sonner-toast] { pointer-events: none !important; }' })
 }
 
+/**
+ * Waits until the app's extra Excel shortcuts are bound. They are registered with Univer once the
+ * grid is "steady" (about 3 s after it first renders); a key pressed earlier reaches only Univer's
+ * own bindings (e.g. Ctrl/Cmd+Shift+P then also opens Univer's "Search features").
+ */
+export async function waitForShortcuts(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => {
+      const wb = (window as unknown as { __workbook?: { shortcuts(): Array<{ status: string }> } }).__workbook
+      return wb?.shortcuts().some((r) => r.status === 'added') ?? false
+    }), { message: 'app shortcuts registered', timeout: 20_000 })
+    .toBe(true)
+}
+
 /** Sets the app's colour scheme the way a user does: View → Appearance → Light/Dark. */
 export async function chooseAppearance(page: Page, scheme: 'light' | 'dark' | 'system'): Promise<void> {
   await ribbonTab(page, 'View')
