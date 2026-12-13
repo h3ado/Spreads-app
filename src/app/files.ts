@@ -19,12 +19,38 @@ export interface SavedFile {
   ref: FileRef | null
 }
 
+/** A file the desktop shell read for the page. */
+export interface DesktopFile {
+  path: string
+  name: string
+  data: Uint8Array
+}
+
+/** A command for the desktop menu bar (the command palette's list). */
+export interface DesktopMenuCommand {
+  id: string
+  title: string
+  detail?: string
+  shortcut?: string | null
+}
+
+/** What electron/preload.cjs exposes. The shell checks every argument again. */
 interface DesktopBridge {
-  openFile(): Promise<{ path: string; name: string; data: Uint8Array } | null>
+  openFile(): Promise<DesktopFile | null>
   saveFileAs(request: { defaultName: string; data: Uint8Array }): Promise<{ path: string; name: string } | null>
   saveFile(request: { path: string; data: Uint8Array }): Promise<boolean>
+  /** Re-reads a file this window opened or saved (Revert to Saved). */
+  readFile?(request: { path: string }): Promise<DesktopFile | null>
+  appInfo?(): Promise<{ name: string; version: string; electron: string; chrome: string; platform: string } | null>
   onMenu(listener: (action: string) => void): () => void
-  setDocumentState(state: { title: string; dirty: boolean }): void
+  /** `path` is the document's file, when it has one, for the title bar and Revert to Saved. */
+  setDocumentState(state: { title: string; dirty: boolean; path?: string | null }): void
+  setMenuCommands?(commands: DesktopMenuCommand[]): void
+  onMenuCommand?(listener: (id: string) => void): () => void
+  /** Files the shell opens in this window (Finder, Open Recent, the command line). */
+  onOpenFile?(listener: (file: DesktopFile) => void): () => void
+  /** The shell asks for a save before the window closes; resolve true once saved. */
+  onSaveRequest?(listener: () => Promise<boolean>): () => void
 }
 
 declare global {

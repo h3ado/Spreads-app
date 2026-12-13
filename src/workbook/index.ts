@@ -40,6 +40,8 @@ export interface WorkbookActions {
   openTemplates(): void
   openVersions(): void
   openPalette(): void
+  /** The command palette's list (the desktop shell builds its menu bar from it). */
+  paletteItems(): PaletteItem[]
 }
 
 let current: WorkbookActions | null = null
@@ -369,6 +371,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     openTemplates: () => controller.open({ kind: 'templates' }),
     openVersions: () => controller.open({ kind: 'versions' }),
     openPalette: () => controller.open({ kind: 'palette' }),
+    paletteItems: () => services.paletteItems(),
   }
 
   // Unsaved work from a session that ended without saving.

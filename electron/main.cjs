@@ -1,72 +1,491 @@
-// Desktop shell: a native window, menu and file dialogs around the same web app.
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } = require('electron')
-const fs = require('node:fs/promises')
+// @ts-check
+// Desktop shell: native windows, menus, file dialogs and recent files around the same web app.
+// The page is served by the app's own Node server (server/index.mjs) on 127.0.0.1, started
+// here in a utility process, so the AI, market, connections and collaboration endpoints work
+// exactly as in `npm run serve`. Credentials stay in that server process.
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron')
+const fs = require('node:fs')
+const fsp = require('node:fs/promises')
 const path = require('node:path')
-const { pathToFileURL } = require('node:url')
+const core = require('./core.cjs')
+const { startLocalServer } = require('./server.cjs')
 
 const DEV = process.argv.includes('--dev')
+/** Test runs only (scripts/desktop-smoke.mjs): '1' checks startup, 'flow' also opens, edits, saves and reverts a file. */
+const SMOKE = process.env.SPREADSHEET_SMOKE ?? ''
+const SMOKE_SAVE_PATH = SMOKE === 'flow' ? process.env.SPREADSHEET_SMOKE_SAVE_PATH ?? '' : ''
 const DEV_ORIGIN = 'http://localhost:5173'
-const APP_SCHEME = 'app'
-const APP_ORIGIN = `${APP_SCHEME}://spreadsheet`
-const DIST = path.join(__dirname, '..', 'dist')
 const APP_NAME = 'Spreadsheet'
-const OPEN_EXTENSIONS = ['sheet', 'xlsx', 'xlsm', 'csv', 'tsv', 'ods', 'parquet']
-const FILTER_NAMES = { sheet: 'Spreadsheet', xlsx: 'Excel workbook', csv: 'CSV', ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file' }
+const APP_ROOT = path.join(__dirname, '..')
+const isMac = process.platform === 'darwin'
 
-/** @type {BrowserWindow | null} */
-let mainWindow = null
-let documentDirty = false
-let closeConfirmed = false
-/** Files the user picked in a dialog. The page may only write to these. */
-const writablePaths = new Set()
+/** Origin the windows load (the local server, or Vite in --dev). Set once the server is up. */
+let appOrigin = DEV ? DEV_ORIGIN : ''
+/** @type {{ stop(): void } | null} */
+let localServer = null
 
-// The built app is served from app://spreadsheet/ rather than file:// so that
-// module workers, fetch and a strict Content-Security-Policy all work.
-protocol.registerSchemesAsPrivileged([
-  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-])
+/**
+ * @typedef {{
+ *   win: BrowserWindow,
+ *   title: string,
+ *   dirty: boolean,
+ *   path: string | null,
+ *   known: Set<string>,
+ *   pending: string[],
+ *   ready: boolean,
+ *   closeConfirmed: boolean,
+ *   asking: boolean,
+ *   saveWaiters: Map<number, (ok: boolean) => void>,
+ * }} WindowState
+ */
+/** @type {Map<number, WindowState>} keyed by webContents id */
+const windows = new Map()
+/** Files asked for before the app was ready (macOS open-file, command line). */
+const launchFiles = core.filesFromArgv(process.argv, process.cwd())
+let quitConfirmed = false
+let quitting = false
+let nextSaveRequest = 1
 
-function serveBuiltApp() {
-  protocol.handle(APP_SCHEME, (request) => {
-    const { pathname } = new URL(request.url)
-    const relative = decodeURIComponent(pathname === '/' ? '/index.html' : pathname)
-    const file = path.normalize(path.join(DIST, relative))
-    if (!file.startsWith(DIST + path.sep)) return new Response('Forbidden', { status: 403 })
-    return net.fetch(pathToFileURL(file).toString())
+/** The palette's command list, sent by the page (same in every window). */
+/** @type {Array<{ id: string, title: string, detail: string, shortcut: string | null }>} */
+let menuCommands = []
+let menuCommandsKey = ''
+
+// ---------------------------------------------------------------------------
+// Recent files (userData/recent.json + the macOS recent documents list)
+// ---------------------------------------------------------------------------
+
+const recentFile = () => path.join(app.getPath('userData'), 'recent.json')
+/** @type {string[]} */
+let recent = []
+
+function loadRecent() {
+  try {
+    recent = core.parseRecent(JSON.parse(fs.readFileSync(recentFile(), 'utf8')))
+  } catch {
+    recent = []
+  }
+}
+
+function saveRecent() {
+  try {
+    fs.mkdirSync(path.dirname(recentFile()), { recursive: true })
+    fs.writeFileSync(recentFile(), JSON.stringify({ files: recent }))
+  } catch (error) {
+    console.error('[desktop] could not store recent files:', error instanceof Error ? error.message : error)
+  }
+}
+
+/** @param {string} file */
+function rememberRecent(file) {
+  if (!core.fileTypeOf(file)) return
+  recent = core.addRecent(recent, file)
+  app.addRecentDocument(file)
+  saveRecent()
+  scheduleMenu()
+}
+
+function clearRecent() {
+  recent = []
+  app.clearRecentDocuments()
+  saveRecent()
+  scheduleMenu()
+}
+
+// ---------------------------------------------------------------------------
+// Windows
+// ---------------------------------------------------------------------------
+
+/** @param {Electron.IpcMainEvent | Electron.IpcMainInvokeEvent} event */
+function stateOf(event) {
+  if (!core.isAppUrl(event.senderFrame?.url ?? '', appOrigin)) return null
+  // Only the top frame of a window gets the bridge's powers.
+  if (event.senderFrame !== event.sender.mainFrame) return null
+  return windows.get(event.sender.id) ?? null
+}
+
+function focusedState() {
+  const win = BrowserWindow.getFocusedWindow()
+  return win ? windows.get(win.webContents.id) ?? null : null
+}
+
+/** @param {WindowState} state @param {string} channel @param {unknown} [payload] */
+function send(state, channel, payload) {
+  if (!state.win.isDestroyed()) state.win.webContents.send(channel, payload)
+}
+
+/** @param {string} action */
+function sendMenu(action) {
+  const state = focusedState()
+  if (state) send(state, 'menu', action)
+}
+
+/** @param {{ files?: string[] }} [options] */
+function createWindow(options = {}) {
+  const parent = BrowserWindow.getFocusedWindow()
+  const [x, y] = parent ? parent.getPosition().map((n) => n + 24) : [undefined, undefined]
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    x,
+    y,
+    minWidth: 720,
+    minHeight: 480,
+    title: APP_NAME,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  })
+  /** @type {WindowState} */
+  const state = {
+    win,
+    title: 'Untitled',
+    dirty: false,
+    path: null,
+    known: new Set(),
+    pending: [...(options.files ?? [])],
+    ready: false,
+    closeConfirmed: false,
+    asking: false,
+    saveWaiters: new Map(),
+  }
+  for (const file of state.pending) state.known.add(file)
+  const id = win.webContents.id
+  windows.set(id, state)
+
+  win.once('ready-to-show', () => win.show())
+  // The shell owns the title (document name + edited marker), not the page.
+  win.on('page-title-updated', (event) => event.preventDefault())
+
+  // Links open in the system browser (http/https only); the window never leaves the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const external = core.safeExternalUrl(url)
+    if (external) void shell.openExternal(external)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    if (core.isAppUrl(url, appOrigin)) return
+    event.preventDefault()
+    const external = core.safeExternalUrl(url)
+    if (external) void shell.openExternal(external)
+  })
+  win.webContents.on('will-redirect', (event, url) => {
+    if (!core.isAppUrl(url, appOrigin)) event.preventDefault()
+  })
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  // The page warns on unload with unsaved changes; the shell has already asked natively.
+  win.webContents.on('will-prevent-unload', (event) => event.preventDefault())
+
+  win.on('close', (event) => {
+    if (state.closeConfirmed || !state.dirty) return
+    event.preventDefault()
+    void confirmClose(state).then((ok) => {
+      if (!ok) return
+      state.closeConfirmed = true
+      win.close()
+    })
+  })
+  win.on('closed', () => {
+    for (const resolve of state.saveWaiters.values()) resolve(false)
+    windows.delete(id)
+    scheduleMenu()
+  })
+  win.on('focus', () => scheduleMenu())
+
+  if (SMOKE && windows.size === 1) runSmokeCheck(state)
+  void win.loadURL(`${appOrigin}/`)
+  return state
+}
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * The file round trip of `desktop:smoke` with a file on the command line: it was opened and
+ * remembered, typing marks the window edited, Save (as the close sheet asks for it) writes a
+ * .sheet file, Revert to Saved reloads it.
+ * @param {WindowState} state
+ */
+async function runFileFlow(state) {
+  const wc = state.win.webContents
+  const steps = /** @type {Record<string, unknown>} */ ({ opened: state.title, recent: recent[0] ?? null })
+  /** @param {string} text */
+  const type = async (text) => {
+    wc.focus()
+    const bounds = state.win.getContentBounds()
+    for (const type of /** @type {const} */ (['mouseDown', 'mouseUp'])) wc.sendInputEvent({ type, x: Math.round(bounds.width * 0.4), y: Math.round(bounds.height * 0.55), button: 'left', clickCount: 1 })
+    await sleep(300)
+    for (const ch of text) {
+      wc.sendInputEvent({ type: 'keyDown', keyCode: ch })
+      wc.sendInputEvent({ type: 'char', keyCode: ch })
+      wc.sendInputEvent({ type: 'keyUp', keyCode: ch })
+      await sleep(30)
+    }
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' })
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
+    await sleep(1500)
+  }
+  await type('42')
+  steps.dirtyAfterEdit = state.dirty
+  steps.saved = await requestSave(state)
+  await sleep(800)
+  steps.afterSave = { dirty: state.dirty, path: state.path, title: state.title, recent: recent[0] ?? null, size: SMOKE_SAVE_PATH && fs.existsSync(SMOKE_SAVE_PATH) ? fs.statSync(SMOKE_SAVE_PATH).size : 0 }
+  await type('7')
+  steps.dirtyBeforeRevert = state.dirty
+  send(state, 'menu', 'revert')
+  await sleep(3000)
+  steps.afterRevert = { dirty: state.dirty, path: state.path }
+  return steps
+}
+
+/**
+ * `npm run desktop:smoke` (scripts/desktop-smoke.mjs): once the page is up, prints what it
+ * sees (bridge functions, grid, menu) as one JSON line and quits. Only with SPREADSHEET_SMOKE=1.
+ * @param {WindowState} state
+ */
+function runSmokeCheck(state) {
+  const errors = /** @type {string[]} */ ([])
+  state.win.webContents.on('console-message', (event) => {
+    if (event.level === 'error') errors.push(String(event.message).slice(0, 300))
+  })
+  state.win.webContents.once('did-finish-load', () => {
+    setTimeout(async () => {
+      const page = await state.win.webContents.executeJavaScript(`(async () => ({
+        aiStatus: await fetch('/api/ai/status').then((r) => r.status, (e) => String(e)),
+        remoteFetch: await fetch('https://example.com/').then(() => 'allowed', () => 'blocked'),
+        url: location.href,
+        bridge: typeof window.desktop === 'object' ? Object.keys(window.desktop).sort() : null,
+        node: typeof require !== 'undefined' || typeof process !== 'undefined',
+        grid: !!document.querySelector('.app-grid canvas'),
+        title: document.title,
+      }))()`).catch((error) => ({ error: String(error) }))
+      /** @param {Electron.MenuItem[]} items @returns {unknown[]} */
+      const tree = (items) => items.filter((i) => i.type !== 'separator').map((i) => (i.submenu ? { [i.label]: tree(i.submenu.items) } : `${i.label}${i.accelerator ? ` [${i.accelerator}]` : ''}`))
+      const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
+      const prefs = state.win.webContents.getLastWebPreferences()
+      const flow = SMOKE === 'flow' ? await runFileFlow(state).catch((error) => ({ error: String(error) })) : undefined
+      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, errors })}`)
+      state.closeConfirmed = true
+      quitConfirmed = true
+      app.quit()
+    }, 6000)
   })
 }
 
-function isTrustedSender(event) {
-  const url = event.senderFrame?.url ?? ''
-  return url.startsWith(DEV ? `${DEV_ORIGIN}/` : `${APP_ORIGIN}/`)
+/** Asks the page to save; resolves with whether it did (it may show a Save dialog). @param {WindowState} state */
+function requestSave(state) {
+  return new Promise((resolve) => {
+    const requestId = nextSaveRequest++
+    state.saveWaiters.set(requestId, resolve)
+    send(state, 'document:save-request', requestId)
+  })
 }
 
-function sendMenu(action) {
-  mainWindow?.webContents.send('menu', action)
+/**
+ * The native "Save changes?" sheet. True when the window may close.
+ * @param {WindowState} state
+ * @returns {Promise<boolean>}
+ */
+async function confirmClose(state) {
+  if (!state.dirty || state.closeConfirmed) return true
+  if (state.asking) return false
+  state.asking = true
+  try {
+    if (state.win.isMinimized()) state.win.restore()
+    state.win.focus()
+    const { response } = await dialog.showMessageBox(state.win, {
+      type: 'warning',
+      buttons: ['Save', "Don't Save", 'Cancel'],
+      defaultId: 0,
+      cancelId: 2,
+      message: `Do you want to save the changes you made to “${state.title}”?`,
+      detail: "Your changes will be lost if you don't save them.",
+    })
+    if (response === 2) return false
+    if (response === 1) return true
+    return await requestSave(state)
+  } finally {
+    state.asking = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Opening files (dialog, recent menu, Finder, command line, second instance)
+// ---------------------------------------------------------------------------
+
+/** @param {string} file */
+async function readForPage(file) {
+  const stat = await fsp.stat(file)
+  if (!stat.isFile()) throw new Error('Not a file.')
+  if (stat.size > core.MAX_FILE_BYTES) throw new Error('The file is too large.')
+  return { path: file, name: path.basename(file), data: await fsp.readFile(file) }
+}
+
+/** @param {WindowState} state */
+async function flushPending(state) {
+  if (!state.ready) return
+  const files = state.pending.splice(0)
+  for (const file of files) {
+    try {
+      send(state, 'file:opened', await readForPage(file))
+    } catch (error) {
+      void dialog.showMessageBox(state.win, { type: 'error', message: `“${path.basename(file)}” could not be opened.`, detail: error instanceof Error ? error.message : String(error) })
+    }
+  }
+}
+
+/** @param {string} file */
+function openPath(file) {
+  const resolved = path.resolve(file)
+  if (!core.fileTypeOf(resolved) || !fs.existsSync(resolved)) {
+    void dialog.showMessageBox({ type: 'error', message: `“${path.basename(resolved)}” could not be opened.`, detail: fs.existsSync(resolved) ? 'This app does not open files of this type.' : 'The file no longer exists.' })
+    if (recent.includes(resolved)) {
+      recent = recent.filter((f) => f !== resolved)
+      saveRecent()
+      scheduleMenu()
+    }
+    return
+  }
+  rememberRecent(resolved)
+  const focused = BrowserWindow.getFocusedWindow()
+  const route = core.routeOpen(resolved, [...windows.entries()].map(([id, s]) => ({
+    id,
+    path: s.path,
+    pristine: !s.path && !s.dirty && s.title === 'Untitled' && s.pending.length === 0,
+    focused: focused?.webContents.id === id,
+  })))
+  if (route.action === 'new-window') {
+    createWindow({ files: [resolved] })
+    return
+  }
+  const state = windows.get(route.id)
+  if (!state) return
+  if (state.win.isMinimized()) state.win.restore()
+  state.win.focus()
+  if (route.action === 'focus') return
+  state.known.add(resolved)
+  state.pending.push(resolved)
+  void flushPending(state)
+}
+
+async function showOpenDialog() {
+  const parent = BrowserWindow.getFocusedWindow()
+  const options = /** @type {Electron.OpenDialogOptions} */ ({
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Spreadsheets', extensions: core.OPEN_EXTENSIONS }],
+  })
+  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+  if (result.canceled) return
+  for (const file of result.filePaths) openPath(file)
+}
+
+async function revertToSaved() {
+  const state = focusedState()
+  if (!state?.path) return
+  const { response } = await dialog.showMessageBox(state.win, {
+    type: 'warning',
+    buttons: ['Revert', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    message: `Revert “${state.title}” to the last saved version?`,
+    detail: 'Your current changes will be lost. They stay in Version History until it is thinned.',
+  })
+  if (response === 0) send(state, 'menu', 'revert')
+}
+
+// ---------------------------------------------------------------------------
+// Menu bar
+// ---------------------------------------------------------------------------
+
+/** Items the shell places itself; the palette's copies are not repeated. */
+const SHELL_HANDLED = new Set(['app:New workbook', 'app:Open…', 'app:Save', 'app:Save As…', 'app:Print…', 'app:Install app'])
+
+/**
+ * @param {import('./core.cjs').MenuNode[]} nodes
+ * @returns {Electron.MenuItemConstructorOptions[]}
+ */
+function toTemplate(nodes) {
+  return nodes.map((node) => {
+    if (node.submenu) return { label: node.label, submenu: toTemplate(node.submenu) }
+    const id = node.id ?? ''
+    /** @type {Electron.MenuItemConstructorOptions} */
+    const item = { label: node.label, click: () => { const s = focusedState(); if (s) send(s, 'menu:command', id) } }
+    // Shown but not registered: the key still goes to the page, which handles it as on the web.
+    if (node.accelerator) Object.assign(item, { accelerator: node.accelerator, registerAccelerator: false })
+    return item
+  })
+}
+
+/** @param {Electron.MenuItemConstructorOptions[]} items */
+const withSeparator = (items) => (items.length ? [{ type: /** @type {const} */ ('separator') }, ...items] : [])
+
+let menuTimer = /** @type {NodeJS.Timeout | null} */ (null)
+function scheduleMenu() {
+  if (menuTimer) return
+  menuTimer = setTimeout(() => {
+    menuTimer = null
+    buildMenu()
+  }, 30)
 }
 
 function buildMenu() {
-  const isMac = process.platform === 'darwin'
+  const menus = core.buildCommandMenus(menuCommands.filter((c) => !SHELL_HANDLED.has(c.id)))
+  const focused = focusedState()
+  const fileExtras = menus.file.filter((n) => !n.label.startsWith('Export'))
+  const exports = menus.file.filter((n) => n.label.startsWith('Export'))
+  // The ribbon's View tab has its own Appearance menu; the palette's copies are left out.
+  const viewItems = menus.view.filter((n) => !n.label.startsWith('Appearance:'))
+
   /** @type {Electron.MenuItemConstructorOptions[]} */
   const template = [
-    ...(isMac ? [{ role: 'appMenu' }] : []),
+    ...(isMac
+      ? [{
+          label: APP_NAME,
+          submenu: /** @type {Electron.MenuItemConstructorOptions[]} */ ([
+            { role: 'about' },
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ]),
+        }]
+      : []),
     {
       label: 'File',
       submenu: [
-        { label: 'New', accelerator: 'CmdOrCtrl+N', click: () => sendMenu('new') },
-        { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => sendMenu('open') },
-        { type: 'separator' },
-        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendMenu('save') },
-        { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenu('save-as') },
+        { label: 'New', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+        { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => void showOpenDialog() },
         {
-          label: 'Export',
+          label: 'Open Recent',
           submenu: [
-            { label: 'Excel Workbook (.xlsx)…', click: () => sendMenu('export-xlsx') },
-            { label: 'Current Sheet as CSV…', click: () => sendMenu('export-csv') },
+            ...recent.map((file) => ({ label: path.basename(file), sublabel: path.dirname(file), click: () => openPath(file) })),
+            ...(recent.length ? [{ type: /** @type {const} */ ('separator') }] : []),
+            { label: 'Clear Menu', enabled: recent.length > 0, click: clearRecent },
           ],
         },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        { label: 'Close Window', accelerator: 'CmdOrCtrl+W', role: 'close' },
+        { label: 'Save', accelerator: 'CmdOrCtrl+S', enabled: !!focused, click: () => sendMenu('save') },
+        { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', enabled: !!focused, click: () => sendMenu('save-as') },
+        { label: 'Revert to Saved', enabled: !!focused?.path && focused.dirty, click: () => void revertToSaved() },
+        ...withSeparator(toTemplate(fileExtras)),
+        ...(exports.length ? [{ type: /** @type {const} */ ('separator') }, { label: 'Export', submenu: toTemplate(exports) }] : []),
+        { type: 'separator' },
+        { label: 'Print…', accelerator: 'CmdOrCtrl+P', enabled: !!focused, click: () => sendMenu('print') },
+        ...(isMac ? [] : [{ type: /** @type {const} */ ('separator') }, { role: /** @type {const} */ ('quit') }]),
       ],
     },
     {
@@ -80,129 +499,176 @@ function buildMenu() {
         { role: 'copy' },
         { role: 'paste' },
         { role: 'selectAll' },
+        ...withSeparator(toTemplate(menus.edit)),
       ],
     },
     {
       label: 'View',
       submenu: [
+        { label: 'Command Palette…', accelerator: 'CmdOrCtrl+Shift+P', registerAccelerator: false, click: () => sendMenu('palette') },
+        ...withSeparator(toTemplate(viewItems)),
+        { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        ...(DEV ? [{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] : []),
+        ...(DEV ? [{ type: /** @type {const} */ ('separator') }, { role: /** @type {const} */ ('reload') }, { role: /** @type {const} */ ('toggleDevTools') }] : []),
       ],
     },
-    { role: 'windowMenu' },
+    { label: 'Insert', submenu: menus.insert.length ? toTemplate(menus.insert) : [{ label: 'Loading…', enabled: false }] },
+    { label: 'Format', submenu: menus.format.length ? toTemplate(menus.format) : [{ label: 'Loading…', enabled: false }] },
+    { label: 'Data', submenu: menus.data.length ? toTemplate(menus.data) : [{ label: 'Loading…', enabled: false }] },
+    {
+      label: 'Window',
+      role: 'window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { label: 'New Window', click: () => createWindow() },
+        ...(isMac ? [{ type: /** @type {const} */ ('separator') }, { role: /** @type {const} */ ('front') }] : []),
+      ],
+    },
+    {
+      label: 'Help',
+      role: 'help',
+      submenu: [
+        ...toTemplate(menus.help),
+        { type: 'separator' },
+        { label: `About ${APP_NAME}`, click: showAbout },
+      ],
+    },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-function createWindow() {
-  documentDirty = false
-  closeConfirmed = false
-  mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 720,
-    minHeight: 480,
-    title: APP_NAME,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  })
+function aboutText() {
+  return [
+    `Version ${app.getVersion()}`,
+    `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+    'No automatic updates: this app never checks the network for new versions.',
+  ].join('\n')
+}
 
-  // Links open in the default browser; the app window never navigates away from the app.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(DEV ? `${DEV_ORIGIN}/` : `${APP_ORIGIN}/`)) event.preventDefault()
-  })
-
-  // Ask before closing a window with unsaved changes.
-  mainWindow.on('close', (event) => {
-    if (!documentDirty || closeConfirmed) return
-    event.preventDefault()
-    const window = mainWindow
-    void dialog
-      .showMessageBox(window, {
-        type: 'warning',
-        buttons: ['Discard Changes', 'Cancel'],
-        defaultId: 1,
-        cancelId: 1,
-        message: 'You have unsaved changes.',
-        detail: 'If you close now, your changes will be lost.',
-      })
-      .then(({ response }) => {
-        if (response !== 0) return
-        closeConfirmed = true
-        window.close()
-      })
-  })
-  // The page also guards against unloading with unsaved changes; by now the user has already answered.
-  mainWindow.webContents.on('will-prevent-unload', (event) => event.preventDefault())
-  mainWindow.on('closed', () => {
-    mainWindow = null
-  })
-
-  void mainWindow.loadURL(DEV ? `${DEV_ORIGIN}/` : `${APP_ORIGIN}/index.html`)
+function showAbout() {
+  const parent = BrowserWindow.getFocusedWindow()
+  const options = { type: /** @type {const} */ ('info'), message: APP_NAME, detail: aboutText(), buttons: ['OK'] }
+  void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
 }
 
 // ---------------------------------------------------------------------------
-// File access for the page
+// IPC from the page. Every argument is checked; unknown senders are ignored.
 // ---------------------------------------------------------------------------
 
+/** @param {string} file @param {Uint8Array} data */
 async function writeAtomically(file, data) {
   // Write to a sibling temp file, then rename, so a crash never leaves a half-written document.
-  const temp = `${file}.${process.pid}.tmp`
-  await fs.writeFile(temp, Buffer.from(data))
-  await fs.rename(temp, file)
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`
+  try {
+    await fsp.writeFile(temp, data)
+    await fsp.rename(temp, file)
+  } catch (error) {
+    await fsp.rm(temp, { force: true }).catch(() => undefined)
+    throw error
+  }
 }
 
 ipcMain.handle('file:open', async (event) => {
-  if (!isTrustedSender(event) || !mainWindow) return null
-  const result = await dialog.showOpenDialog(mainWindow, {
+  const state = stateOf(event)
+  if (!state) return null
+  const result = await dialog.showOpenDialog(state.win, {
     properties: ['openFile'],
-    filters: [{ name: 'Spreadsheets', extensions: OPEN_EXTENSIONS }],
+    filters: [{ name: 'Spreadsheets', extensions: core.OPEN_EXTENSIONS }],
   })
   const file = result.filePaths[0]
   if (result.canceled || !file) return null
-  writablePaths.add(file)
-  return { path: file, name: path.basename(file), data: await fs.readFile(file) }
+  state.known.add(file)
+  rememberRecent(file)
+  return readForPage(file)
 })
 
 ipcMain.handle('file:save-as', async (event, request) => {
-  if (!isTrustedSender(event) || !mainWindow) return null
-  const defaultName = path.basename(String(request?.defaultName ?? 'Untitled.sheet'))
-  const extension = path.extname(defaultName).slice(1).toLowerCase()
-  const result = await dialog.showSaveDialog(mainWindow, {
-    defaultPath: defaultName,
-    filters: FILTER_NAMES[extension] ? [{ name: FILTER_NAMES[extension], extensions: [extension] }] : [],
+  const state = stateOf(event)
+  const valid = core.validateSaveAsRequest(request)
+  if (!state || !valid) return null
+  const result = SMOKE_SAVE_PATH ? { canceled: false, filePath: SMOKE_SAVE_PATH } : await dialog.showSaveDialog(state.win, {
+    defaultPath: state.path ? path.join(path.dirname(state.path), valid.defaultName) : valid.defaultName,
+    filters: [{ name: core.SAVE_TYPES[/** @type {keyof typeof core.SAVE_TYPES} */ (valid.extension)], extensions: [valid.extension] }],
   })
   if (result.canceled || !result.filePath) return null
-  await writeAtomically(result.filePath, request.data)
-  writablePaths.add(result.filePath)
+  await writeAtomically(result.filePath, valid.data)
+  state.known.add(result.filePath)
+  if (valid.extension === 'sheet') rememberRecent(result.filePath)
   return { path: result.filePath, name: path.basename(result.filePath) }
 })
 
 ipcMain.handle('file:save', async (event, request) => {
-  if (!isTrustedSender(event)) return false
-  const file = String(request?.path ?? '')
-  if (!writablePaths.has(file)) return false
-  await writeAtomically(file, request.data)
+  const state = stateOf(event)
+  const valid = state && core.validateSaveRequest(request, state.known)
+  if (!state || !valid) return false
+  await writeAtomically(valid.path, valid.data)
   return true
 })
 
-ipcMain.on('document:state', (event, state) => {
-  if (!isTrustedSender(event) || !mainWindow) return
-  documentDirty = Boolean(state?.dirty)
-  mainWindow.setTitle(`${String(state?.title ?? 'Untitled')} – ${APP_NAME}`)
-  if (process.platform === 'darwin') mainWindow.setDocumentEdited(documentDirty)
+ipcMain.handle('file:read', async (event, request) => {
+  const state = stateOf(event)
+  const valid = state && core.validateReadRequest(request, state.known)
+  if (!valid) return null
+  return readForPage(valid.path)
+})
+
+ipcMain.handle('app:info', (event) => {
+  if (!stateOf(event)) return null
+  return { name: APP_NAME, version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform }
+})
+
+ipcMain.on('document:state', (event, raw) => {
+  const state = stateOf(event)
+  const valid = state && core.validateDocumentState(raw, state.known)
+  if (!state || !valid) return
+  const changed = valid.dirty !== state.dirty || valid.path !== state.path
+  state.title = valid.title
+  state.dirty = valid.dirty
+  state.path = valid.path
+  const win = state.win
+  if (isMac) {
+    win.setTitle(valid.title)
+    win.setRepresentedFilename(valid.path ?? '')
+    win.setDocumentEdited(valid.dirty)
+  } else {
+    win.setTitle(`${valid.dirty ? '• ' : ''}${valid.title} – ${APP_NAME}`)
+  }
+  if (changed) scheduleMenu()
+})
+
+ipcMain.on('document:save-result', (event, raw) => {
+  const state = stateOf(event)
+  if (!state || !raw || typeof raw !== 'object') return
+  const { requestId, ok } = /** @type {{ requestId?: unknown, ok?: unknown }} */ (raw)
+  if (typeof requestId !== 'number' || typeof ok !== 'boolean') return
+  const resolve = state.saveWaiters.get(requestId)
+  if (!resolve) return
+  state.saveWaiters.delete(requestId)
+  resolve(ok)
+})
+
+ipcMain.on('menu:commands', (event, raw) => {
+  if (!stateOf(event)) return
+  const valid = core.validateMenuCommands(raw)
+  if (!valid) return
+  const key = JSON.stringify(valid)
+  if (key === menuCommandsKey) return
+  menuCommandsKey = key
+  menuCommands = valid
+  scheduleMenu()
+})
+
+ipcMain.on('window:ready', (event) => {
+  const state = stateOf(event)
+  if (!state) return
+  state.ready = true
+  void flushPending(state)
 })
 
 // ---------------------------------------------------------------------------
@@ -210,16 +676,120 @@ ipcMain.on('document:state', (event, state) => {
 // ---------------------------------------------------------------------------
 
 app.setName(APP_NAME)
+// Smoke runs use a throwaway profile (recent files, autosaves, single-instance lock).
+if (SMOKE && process.env.SPREADSHEET_USER_DATA) app.setPath('userData', process.env.SPREADSHEET_USER_DATA)
+app.setAboutPanelOptions({
+  applicationName: APP_NAME,
+  applicationVersion: app.getVersion(),
+  version: `Electron ${process.versions.electron}`,
+  credits: 'No automatic updates: this app never checks the network for new versions.',
+})
 
-app.whenReady().then(() => {
-  if (!DEV) serveBuiltApp()
-  buildMenu()
-  createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+// One running copy: a second launch (e.g. opening a file from another app) hands its files to this one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv, cwd) => {
+    const files = core.filesFromArgv(argv, cwd)
+    if (!app.isReady()) {
+      launchFiles.push(...files)
+      return
+    }
+    if (files.length) files.forEach(openPath)
+    else {
+      const state = focusedState() ?? windows.values().next().value
+      if (state) state.win.focus()
+      else createWindow()
+    }
   })
-})
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+  // macOS: files dropped on the Dock icon or opened from Finder (may arrive before ready).
+  app.on('open-file', (event, file) => {
+    event.preventDefault()
+    if (app.isReady() && appOrigin) openPath(file)
+    else launchFiles.push(file)
+  })
+
+  app.whenReady().then(async () => {
+    loadRecent()
+    if (!DEV) {
+      try {
+        const server = await startLocalServer({ appRoot: APP_ROOT, userData: app.getPath('userData') })
+        localServer = server
+        appOrigin = server.origin
+      } catch (error) {
+        dialog.showErrorBox(APP_NAME, `The app could not start its local server.\n\n${error instanceof Error ? error.message : String(error)}`)
+        app.exit(1)
+        return
+      }
+    }
+    lockDownSession()
+    buildMenu()
+    const files = launchFiles.splice(0)
+    if (files.length) files.forEach(openPath)
+    if (windows.size === 0) createWindow()
+    app.on('activate', () => {
+      if (windows.size === 0) createWindow()
+    })
+  })
+
+  app.on('before-quit', (event) => {
+    if (quitConfirmed) return
+    event.preventDefault()
+    if (quitting) return
+    quitting = true
+    void (async () => {
+      try {
+        for (const state of [...windows.values()]) {
+          if (!(await confirmClose(state))) return
+          state.closeConfirmed = true
+        }
+        quitConfirmed = true
+        app.quit()
+      } finally {
+        quitting = false
+      }
+    })()
+  })
+
+  app.on('window-all-closed', () => {
+    if (!isMac) app.quit()
+  })
+
+  app.on('will-quit', () => localServer?.stop())
+
+  // A signal (Ctrl+C in the terminal, kill) quits like the Quit menu item: unsaved windows still ask.
+  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, () => app.quit())
+}
+
+/** Session-wide rules: a strict CSP, no permissions beyond the clipboard, no downloads of remote content. */
+function lockDownSession() {
+  const ses = session.defaultSession
+  // Packaged app: a strict policy on every response from the local server (the page and its workers).
+  // The dev server (--dev) needs Vite's inline scripts, so it keeps the build's own policy.
+  if (!DEV) {
+    const policy = core.contentSecurityPolicy(appOrigin)
+    ses.webRequest.onHeadersReceived({ urls: [`${appOrigin}/*`] }, (details, callback) => {
+      const headers = { ...(details.responseHeaders ?? {}) }
+      const has = Object.keys(headers).some((key) => key.toLowerCase() === 'content-security-policy')
+      // The script sandbox worker already gets its own, stricter policy from the server.
+      if (!has) headers['Content-Security-Policy'] = [policy]
+      callback({ responseHeaders: headers })
+    })
+  }
+  // Nothing outside the app and its local server is loaded by the window itself.
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const url = details.url
+    const allowed = core.isAppUrl(url, appOrigin) || url.startsWith(appOrigin.replace(/^http/, 'ws') + '/') || /^(data|blob|devtools|chrome-extension):/.test(url)
+    callback({ cancel: !allowed })
+  })
+  ses.setPermissionRequestHandler((webContents, permission, callback) => {
+    const ok = core.isAppUrl(webContents.getURL(), appOrigin) && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
+    callback(ok)
+  })
+  ses.on('will-download', (event, item) => {
+    // Downloads from the page (blob: links) are allowed only for its own content.
+    const url = item.getURL()
+    if (!url.startsWith('blob:') && !url.startsWith('data:') && !core.isAppUrl(url, appOrigin)) event.preventDefault()
+  })
+}

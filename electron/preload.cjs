@@ -1,14 +1,39 @@
-// Bridge between the page and the desktop shell. The page gets these functions and nothing else.
+// Bridge between the page and the desktop shell. The page gets these functions and nothing
+// else: no Node, no ipcRenderer, no file paths it did not get from a dialog or the OS.
 const { contextBridge, ipcRenderer } = require('electron')
+
+/** Subscribes to one channel; returns the unsubscribe function. */
+function listen(channel, listener) {
+  const handler = (_event, payload) => listener(payload)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
 
 contextBridge.exposeInMainWorld('desktop', {
   openFile: () => ipcRenderer.invoke('file:open'),
   saveFileAs: (request) => ipcRenderer.invoke('file:save-as', request),
   saveFile: (request) => ipcRenderer.invoke('file:save', request),
+  readFile: (request) => ipcRenderer.invoke('file:read', request),
+  appInfo: () => ipcRenderer.invoke('app:info'),
   setDocumentState: (state) => ipcRenderer.send('document:state', state),
-  onMenu: (listener) => {
-    const handler = (_event, action) => listener(action)
-    ipcRenderer.on('menu', handler)
-    return () => ipcRenderer.removeListener('menu', handler)
+  setMenuCommands: (commands) => ipcRenderer.send('menu:commands', commands),
+  onMenu: (listener) => listen('menu', listener),
+  onMenuCommand: (listener) => listen('menu:command', listener),
+  /** Files the shell opens in this window (Finder, Open Recent, the command line); signals the page is ready for them. */
+  onOpenFile: (listener) => {
+    const stop = listen('file:opened', listener)
+    ipcRenderer.send('window:ready')
+    return stop
   },
+  /** The shell asks the page to save before closing; reply with whether it saved. */
+  onSaveRequest: (listener) =>
+    listen('document:save-request', async (requestId) => {
+      let ok = false
+      try {
+        ok = Boolean(await listener())
+      } catch {
+        ok = false
+      }
+      ipcRenderer.send('document:save-result', { requestId, ok })
+    }),
 })

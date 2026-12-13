@@ -185,20 +185,23 @@ export function App() {
     }
   }, [confirmDiscard, openDecoded, report])
 
-  const handleSaveAs = useCallback(async () => {
+  /** Resolves true once the document is written (false if the user cancelled or it failed). */
+  const handleSaveAs = useCallback(async (): Promise<boolean> => {
     try {
       const bytes = await snapshot('sheet')
       const saved = await saveFileAs(docRef.current.name, bytes, 'sheet')
-      if (!saved) return
+      if (!saved) return false
       setDoc((d) => ({ ...d, name: d.shared ? d.name : baseName(saved.name), ref: d.shared ? null : saved.ref, dirty: false }))
       emitDocumentEvent({ type: 'saved', name: baseName(saved.name) })
       report('info', `Saved ${saved.name}`)
+      return true
     } catch (error) {
       report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
+      return false
     }
   }, [report, snapshot])
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (): Promise<boolean> => {
     const ref = docRef.current.ref
     if (!ref) return handleSaveAs()
     try {
@@ -206,8 +209,10 @@ export function App() {
       setDoc((d) => ({ ...d, dirty: false }))
       emitDocumentEvent({ type: 'saved', name: docRef.current.name })
       report('info', 'Saved')
+      return true
     } catch (error) {
       report('error', `Could not save: ${error instanceof Error ? error.message : String(error)}`)
+      return false
     }
   }, [handleSaveAs, report, snapshot])
 
@@ -309,18 +314,56 @@ export function App() {
       else if (action === 'export-pdf') getPrintActions()?.open('pdf')
       else if (action === 'undo') void engineRef.current?.univerAPI.undo()
       else if (action === 'redo') void engineRef.current?.univerAPI.redo()
+      else if (action === 'palette') getWorkbookActions()?.openPalette()
+      else if (action === 'revert') {
+        // The shell has already asked; re-read the file this window saved or opened.
+        const ref = docRef.current.ref
+        if (ref?.kind !== 'desktop' || !desktop?.readFile) return
+        void desktop.readFile({ path: ref.path }).then((file) => {
+          if (file) return openDecoded({ name: file.name, bytes: new Uint8Array(file.data), ref: { kind: 'desktop', path: file.path } })
+          report('error', 'The saved file could not be read.')
+        }, (error: unknown) => report('error', `Could not revert: ${error instanceof Error ? error.message : String(error)}`))
+      }
     })
-  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs])
+  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs, openDecoded, report])
+
+  // Desktop shell: files it opens in this window, saves it asks for before closing, and the menu bar's commands.
+  useEffect(() => {
+    if (!desktop) return
+    const stops: Array<(() => void) | undefined> = []
+    stops.push(desktop.onSaveRequest?.(() => handleSave()))
+    stops.push(desktop.onOpenFile?.((file) => {
+      setFileReport(null)
+      void openDecoded({ name: file.name, bytes: new Uint8Array(file.data), ref: { kind: 'desktop', path: file.path } })
+    }))
+    // The palette's commands, by id, as last sent to the shell.
+    let byId = new Map<string, () => void>()
+    const sendCommands = () => {
+      const items = getWorkbookActions()?.paletteItems().filter((item) => item.kind === 'Command' || item.kind === 'App')
+      if (!items?.length || !desktop?.setMenuCommands) return
+      byId = new Map(items.map((item) => [item.id, item.run]))
+      desktop.setMenuCommands(items.map(({ id, title, detail, shortcut }) => ({ id, title, detail, shortcut })))
+    }
+    stops.push(desktop.onMenuCommand?.((id) => byId.get(id)?.()))
+    // Features add ribbon commands as they load, so the list is sent again a little later and on focus.
+    const timers = [setTimeout(sendCommands, 500), setTimeout(sendCommands, 4000)]
+    window.addEventListener('focus', sendCommands)
+    return () => {
+      timers.forEach(clearTimeout)
+      window.removeEventListener('focus', sendCommands)
+      stops.forEach((stop) => stop?.())
+    }
+  }, [handleSave, openDecoded])
 
   // Window title and unsaved-changes warning.
   useEffect(() => {
     document.title = `${doc.dirty ? '• ' : ''}${doc.name} – Spreadsheet`
-    desktop?.setDocumentState({ title: doc.name, dirty: doc.dirty })
+    desktop?.setDocumentState({ title: doc.name, dirty: doc.dirty, path: doc.ref?.kind === 'desktop' ? doc.ref.path : null })
     if (!doc.dirty) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [doc.name, doc.dirty])
+  }, [doc.name, doc.dirty, doc.ref])
 
   // Status messages fade after a few seconds; errors stay until the next action.
   useEffect(() => {
