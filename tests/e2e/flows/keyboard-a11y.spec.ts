@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, focusGrid, test, undo, waitForShortcuts } from '../fixtures'
+import { expect, focusGrid, openApp, test, undo, waitForShortcuts } from '../fixtures'
 
 /** A short description of the focused element, for polling. */
 function focused(page: Page): Promise<string> {
@@ -149,4 +149,17 @@ test('the command palette works from the keyboard alone', async ({ app: page }) 
   await expect(page.getByRole('complementary', { name: 'Accessibility' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect.poll(() => focused(page)).toMatch(GRID)
+})
+
+test('F6 brings an auto-hidden file bar into view, and it hides again when focus leaves', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('spreadsheet.ui', JSON.stringify({ autoHideBar: true })))
+  await openApp(page)
+  const bar = page.locator('header.app-bar')
+  await expect(bar).toHaveAttribute('data-hidden', 'true')
+  await focusGrid(page)
+  await pressUntil(page, 'F6', /^button\|\|\|New$/, 6)
+  await expect(bar).not.toHaveAttribute('data-hidden', 'true')
+  await page.keyboard.press('F6')
+  expect(await focused(page)).toMatch(/^tab\|\|\|Start$/)
+  await expect(bar).toHaveAttribute('data-hidden', 'true')
 })

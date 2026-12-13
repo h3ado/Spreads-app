@@ -7,6 +7,9 @@
  * `cl.rgb` (default black) and fill `bg.rgb` (default white). Theme colours that
  * carry no RGB value and conditional-format fills are not looked at.
  * Cells with the same colours next to each other are reported as one range.
+ * The app's own look (dark, Blackout, Paper) only changes how the page is drawn,
+ * never the cells' stored colours, so it never adds or hides an issue here: the
+ * check is about the workbook as Excel and other readers will show it.
  */
 import { rangeName } from '../../io/a1'
 import { contrastRatio, formatRatio, parseColor, requiredRatio, type RGB, suggestColor, toHex } from '../colors'

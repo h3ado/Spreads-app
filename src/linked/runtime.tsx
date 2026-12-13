@@ -746,7 +746,7 @@ export function DataSelectorPanel() {
               <strong>{candidate.name}</strong>
               <span className="ld-muted">{candidate.detail}</span>
             </div>
-            <button type="button" disabled={working} onClick={() => { setWorking(true); void controller.choose(item, candidate).finally(() => setWorking(false)) }}>Select</button>
+            <button type="button" aria-label={`Select ${candidate.name}`} disabled={working} onClick={() => { setWorking(true); void controller.choose(item, candidate).finally(() => setWorking(false)) }}>Select</button>
           </li>
         ))}
         {!shown.length && !message && <li className="ld-muted">No candidates. Search with other words.</li>}
