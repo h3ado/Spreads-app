@@ -271,6 +271,12 @@ export function TaskView({ controller, renderItem }: { controller: AssistantCont
       {(state.phase === 'planning' || (!state.plan && planningItems.length > 0)) && (
         <div className="ai-task-planning">{planningItems.map((item) => <div key={item.id}>{renderItem(item)}</div>)}</div>
       )}
+      {state.phase !== 'planning' && state.plan && planningItems.length > 0 && (
+        <details className="ai-task-planning-log">
+          <summary>How Claude planned it</summary>
+          <div className="ai-task-planning">{planningItems.map((item) => <div key={item.id}>{renderItem(item)}</div>)}</div>
+        </details>
+      )}
       {state.phase === 'review' && <PlanReview controller={controller} state={state} />}
       {state.runs.length > 0 && (
         <ol className="ai-task-steps" aria-label="Task steps">

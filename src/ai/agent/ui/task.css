@@ -131,6 +131,20 @@
   gap: 6px;
 }
 
+.ai-task-planning-log {
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.ai-task-planning-log summary {
+  cursor: pointer;
+}
+
+.ai-task-planning-log .ai-task-planning {
+  padding-top: 6px;
+  color: var(--sa-text);
+}
+
 .ai-task-plan {
   border: 1px solid var(--sa-warn);
   border-radius: 8px;
