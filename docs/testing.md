@@ -2,6 +2,7 @@
 
 - `npm test`: Vitest unit tests (`tests/**/*.test.ts`), headless in Node.
 - `npm run test:e2e`: end-to-end UI tests with Playwright (`tests/e2e/**/*.spec.ts`) in a real browser against the dev server.
+- `npm run test:perf`: cold start-up timing of the production build (`tests/e2e/perf.spec.ts`, its own config `playwright.perf.config.ts`, serves `dist/` with `server/index.mjs`; run `npm run build` first). Not part of `test:e2e`. See [performance.md](performance.md).
 
 ## End-to-end tests
 
