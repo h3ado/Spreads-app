@@ -36,6 +36,13 @@ export function setMarkSource(next: MarkSource | null): void {
   source = next
 }
 
+/** Icon colours from the app theme's --sa-* variables (the grid follows the five themes), with light-theme fallbacks. */
+function themeColours(): { stock: string; pin: string; hole: string; unknown: string; unknownText: string } {
+  const style = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null
+  const read = (name: string, fallback: string) => style?.getPropertyValue(name).trim() || fallback
+  return { stock: read('--sa-muted', '#646a73'), pin: read('--sa-accent', '#3370ff'), hole: read('--sa-bg', '#ffffff'), unknown: read('--sa-warn', '#9a6700'), unknownText: read('--sa-bg', '#ffffff') }
+}
+
 /** Painting statistics for tests. */
 export const linkedPaintStats = { painted: 0 }
 
@@ -52,7 +59,7 @@ function drawBuilding(ctx: UniverRenderingContext, x: number, y: number, size: n
   }
 }
 
-function drawPin(ctx: UniverRenderingContext, x: number, y: number, size: number, color: string): void {
+function drawPin(ctx: UniverRenderingContext, x: number, y: number, size: number, color: string, hole: string): void {
   const cx = x + size / 2
   const r = size * 0.3
   const cy = y + size * 0.36
@@ -62,18 +69,18 @@ function drawPin(ctx: UniverRenderingContext, x: number, y: number, size: number
   ctx.lineTo(cx, y + size * 0.95)
   ctx.closePath()
   ctx.fill()
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = hole
   ctx.beginPath()
   ctx.arc(cx, cy, r * 0.4, 0, Math.PI * 2)
   ctx.fill()
 }
 
-function drawUnknown(ctx: UniverRenderingContext, x: number, y: number, size: number): void {
-  ctx.fillStyle = '#b45309'
+function drawUnknown(ctx: UniverRenderingContext, x: number, y: number, size: number, color: string, text: string): void {
+  ctx.fillStyle = color
   ctx.beginPath()
   ctx.arc(x + size / 2, y + size / 2, size * 0.45, 0, Math.PI * 2)
   ctx.fill()
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = text
   ctx.font = `bold ${Math.round(size * 0.7)}px sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -96,6 +103,7 @@ export class LinkedDataExtension extends SheetExtension {
     if (!marks.hasMarks(unitId, sheetId)) return
     const ranges = more?.viewRanges?.length ? more.viewRanges : diffRanges?.length ? diffRanges : [skeleton.rowColumnSegment]
     const candidates = marks.cellsOf(unitId, sheetId)
+    const colours = themeColours()
     ctx.save()
     for (const { row, column } of candidates) {
       if (!ranges.some((range) => row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn)) continue
@@ -115,9 +123,9 @@ export class LinkedDataExtension extends SheetExtension {
       ctx.beginPath()
       ctx.rect(box.startX, box.startY, width, height)
       ctx.clip()
-      if (mark === 'stock') drawBuilding(ctx, x, y, size, '#44546a')
-      else if (mark === 'geography') drawPin(ctx, x, y, size, '#2e75b6')
-      else drawUnknown(ctx, x, y, size)
+      if (mark === 'stock') drawBuilding(ctx, x, y, size, colours.stock)
+      else if (mark === 'geography') drawPin(ctx, x, y, size, colours.pin, colours.hole)
+      else drawUnknown(ctx, x, y, size, colours.unknown, colours.unknownText)
       ctx.restore()
       linkedPaintStats.painted++
     }
