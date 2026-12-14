@@ -48,7 +48,7 @@ export function ManageDialog({ controller }: { controller: BranchesController })
         {shared && <p className="br-note">{SHARED_MESSAGE}</p>}
         <p className="br-muted">
           You are on <strong>{lineName(state, state.current)}</strong>. Branches let you try changes on a copy of this workbook and merge them back.
-          {' '}Branch history is kept in Version History on this computer{controller.keptLocally() ? '; it was too large (over 20 MB) to save in the .sheet file, so it stays on this computer only' : ' and saved inside the .sheet file'}.
+          {' '}Branch history is kept in Version History on this computer{controller.keptLocally() ? '; it was too large (over 20 MB) to save in the .sheet file, so it stays on this computer only' : ', and goes inside the .sheet file when you save (up to 20 MB)'}.
         </p>
         <Message controller={controller} />
         <table className="br-table">
@@ -69,9 +69,9 @@ export function ManageDialog({ controller }: { controller: BranchesController })
                   <td className="br-actions">
                     {!current && <button type="button" disabled={busy || shared} aria-label={`Switch to ${name}`} onClick={() => void controller.switchTo(line)}>Switch</button>}
                     {!current && <button type="button" disabled={busy} aria-label={`Compare ${name} with ${lineName(state, state.current)}`} onClick={() => void controller.compareWith(line)}>Compare</button>}
-                    {!current && <button type="button" disabled={busy || shared} aria-label={`Merge ${name} into ${lineName(state, state.current)}`} onClick={() => void controller.startMerge(line)}>Merge into {lineName(state, state.current)}…</button>}
-                    {branch && <button type="button" disabled={busy} aria-label={`Rename ${name}`} onClick={() => controller.open({ kind: 'rename', id: line })}>Rename…</button>}
-                    {branch && !current && <button type="button" disabled={busy || shared} aria-label={`Delete ${name}`} onClick={() => controller.open({ kind: 'delete', id: line })}>Delete…</button>}
+                    {!current && <button type="button" disabled={busy || shared} aria-label={`Merge ${name} into ${lineName(state, state.current)}`} onClick={() => void controller.startMerge(line)}>Merge</button>}
+                    {branch && <button type="button" disabled={busy} aria-label={`Rename ${name}`} onClick={() => controller.open({ kind: 'rename', id: line })}>Rename</button>}
+                    {branch && !current && <button type="button" disabled={busy || shared} aria-label={`Delete ${name}`} onClick={() => controller.open({ kind: 'delete', id: line })}>Delete</button>}
                   </td>
                 </tr>
               )

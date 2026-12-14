@@ -101,10 +101,16 @@
   outline-offset: 1px;
 }
 
+/* The main action: an accent outline on the selected colour (text keeps full contrast in every theme). */
 .br-dialog button.br-primary {
   border-color: var(--sa-accent);
-  background: var(--sa-accent);
-  color: var(--sa-accent-text);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.br-dialog button.br-primary:hover:not(:disabled) {
+  background: var(--sa-hover);
 }
 
 .br-dialog button.br-danger {

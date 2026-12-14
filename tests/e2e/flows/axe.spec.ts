@@ -81,6 +81,29 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await scan(page)).toEqual([])
     })
 
+    test('axe: Branches dialogs (list, new branch, merge with a conflict)', async ({ app: page }) => {
+      type Branches = { create(name: string): Promise<unknown>; switchTo(line: string): Promise<unknown> }
+      await setValues(page, 'A1', [[1, 2, 3]])
+      await page.evaluate(() => (window as unknown as { __branches: Branches }).__branches.create('what-if'))
+      const list = page.getByRole('dialog', { name: 'Branches' })
+      await expect(list.getByRole('status')).toContainText('Created branch')
+      const found: Record<string, string[]> = { list: await scan(page) }
+      await list.getByRole('button', { name: 'New Branch…' }).click()
+      await expect(page.getByRole('dialog', { name: 'New Branch' })).toBeVisible()
+      found.new = await scan(page)
+      await page.getByRole('dialog', { name: 'New Branch' }).getByRole('button', { name: 'Cancel' }).click()
+      await list.getByRole('button', { name: 'Close', exact: true }).first().click()
+      await setValues(page, 'C1', [['branch']])
+      await page.evaluate(() => (window as unknown as { __branches: Branches }).__branches.switchTo('main'))
+      await page.getByRole('dialog', { name: 'Branches' }).getByRole('button', { name: 'Close', exact: true }).first().click()
+      await setValues(page, 'C1', [['main']])
+      await ribbon(page, 'Review', 'branches.merge')
+      const merge = page.getByRole('dialog', { name: 'Merge what-if into main' })
+      await expect(merge.getByRole('group', { name: /Cell C1/ })).toBeVisible()
+      found.merge = await scan(page)
+      expect(found).toEqual({ list: [], new: [], merge: [] })
+    })
+
     test('axe: Plugins manager (consent, installed list) and a plugin panel', async ({ app: page }) => {
       await setValues(page, 'A1', [['some words here'], ['more']])
       await ribbon(page, 'Developer', 'plugins.open-manager')
