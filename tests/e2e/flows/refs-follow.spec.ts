@@ -58,7 +58,7 @@ test('notebook references follow inserted rows and renamed sheets; undo restores
   await backToSheet(page)
 
   // Rename the sheet: the sheet part follows.
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().setName('Sales Data'))
+  await page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { setName(name: string): void }).setName('Sales Data'))
   await expect.poll(() => refs(page)).toEqual(["'Sales Data'!A2:B4", "East sold {{='Sales Data'!B3}}."])
   await openNotebook(page)
   await expect(text.locator('.nb-ref')).toHaveText('1200')
@@ -76,15 +76,16 @@ test('notebook references follow inserted rows and renamed sheets; undo restores
 })
 
 test('a notebook block on a deleted sheet shows #REF! with Pick range…', async ({ app: page }) => {
+  type Book = { insertSheet(name: string): { getRange(a1: string): { setValues(v: unknown[][]): void } }; deleteSheet(sheet: unknown): void; getSheetByName(name: string): unknown }
   await page.evaluate(() => {
-    const wb = window.__sheet!.getActiveWorkbook()!
+    const wb = window.__sheet!.getActiveWorkbook()! as unknown as Book
     const data = wb.insertSheet('Data')
     data.getRange('A1:B2').setValues([['k', 'v'], ['a', 1]])
     ;(window as unknown as { __notebook: NotebookApi }).__notebook.create('Report', [{ id: 'blk-range', type: 'range', ref: 'Data!A1:B2', title: '', maxRows: 25 }])
   })
   await page.evaluate(() => {
-    const wb = window.__sheet!.getActiveWorkbook()!
-    wb.deleteSheet(wb.getSheetByName('Data')!)
+    const wb = window.__sheet!.getActiveWorkbook()! as unknown as Book
+    wb.deleteSheet(wb.getSheetByName('Data'))
   })
   await expect.poll(() => refs(page)).toEqual(['#REF!'])
   await openNotebook(page)
@@ -92,7 +93,7 @@ test('a notebook block on a deleted sheet shows #REF! with Pick range…', async
   await expect(lost).toContainText('#REF!')
   await expect(lost.getByRole('button', { name: 'Pick range…' })).toBeVisible()
   // Pick range…: the page steps aside; select cells on the sheet and use them.
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('A1:A1').setValue('x'))
+  await setValues(page, 'A1', [['x']])
   await lost.getByRole('button', { name: 'Pick range…' }).click()
   await select(page, 'A1')
   await page.getByRole('button', { name: 'Use selection' }).click()
