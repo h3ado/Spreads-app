@@ -377,3 +377,20 @@
   outline: 2px solid var(--sa-focus);
   outline-offset: 2px;
 }
+
+/* Backup section: buttons that open the Backup dialog (src/backup). */
+.cz-button {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cz-button:hover {
+  background: var(--sa-hover);
+}

@@ -441,6 +441,119 @@ function mainErrorEntry(error, origin, home = '') {
   return entry
 }
 
+// ---------------------------------------------------------------------------
+// Backups to a chosen folder (src/backup). The page names files by `dir` + `file`, one
+// name each, inside `<chosen folder>/Spreadsheet Backups/`; it never sends a path. Every name
+// must be one the page's own layout could have produced (src/backup/layout.ts
+// `isSafeSegment`, kept in step by tests/backup/layout.test.ts), and electron/backup.cjs
+// resolves real paths so nothing is read or written outside the chosen folder.
+// ---------------------------------------------------------------------------
+
+const BACKUP_ROOT = 'Spreadsheet Backups'
+const BACKUP_MAX_SEGMENT = 160
+/** Largest backup file read for the page. */
+const MAX_BACKUP_READ = 512 * 1024 * 1024
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i
+// eslint-disable-next-line no-control-regex
+const BACKUP_UNSAFE = /[<>:"/\\|?*\u0000-\u001f\u007f\u0080-\u009f‎‏‪-‮⁦-⁩]/
+
+/**
+ * One name inside the backup folder: a workbook folder (`dir`) or a file with an extension the
+ * app writes (.sheet, .json, .txt). No separators, `..`, leading dots, trailing dots or spaces,
+ * reserved characters or Windows device names; NFC; short.
+ * @param {unknown} segment @param {'dir' | 'file'} kind
+ */
+function validBackupSegment(segment, kind) {
+  if (typeof segment !== 'string' || !segment || segment.length > BACKUP_MAX_SEGMENT) return false
+  if (segment === '.' || segment === '..' || segment.startsWith('.') || /[.\s]$/.test(segment)) return false
+  if (segment.normalize('NFC') !== segment) return false
+  if (BACKUP_UNSAFE.test(segment) || WINDOWS_RESERVED.test(segment)) return false
+  if (kind === 'file' && !/\.(sheet|json|txt)$/.test(segment)) return false
+  return true
+}
+
+/** `dir` is '' (the backup root) or a workbook folder name. @param {unknown} dir */
+const backupDir = (dir) => (dir === '' ? '' : validBackupSegment(dir, 'dir') ? /** @type {string} */ (dir) : null)
+/** @param {unknown} root @returns {'backup' | 'restore' | null} */
+const backupRootName = (root) => (root === 'backup' || root === 'restore' ? root : null)
+
+/**
+ * backup:write `{ dir, file, data }`.
+ * @param {unknown} request
+ * @returns {{ dir: string, file: string, data: Uint8Array } | null}
+ */
+function validateBackupWrite(request) {
+  if (!isObject(request)) return null
+  const dir = backupDir(request.dir)
+  const data = bytesOf(request.data)
+  if (dir === null || !validBackupSegment(request.file, 'file') || !data) return null
+  return { dir, file: /** @type {string} */ (request.file), data }
+}
+
+/**
+ * backup:read `{ root, dir, file, maxBytes }`.
+ * @param {unknown} request
+ * @returns {{ root: 'backup' | 'restore', dir: string, file: string, maxBytes: number } | null}
+ */
+function validateBackupRead(request) {
+  if (!isObject(request)) return null
+  const root = backupRootName(request.root)
+  const dir = backupDir(request.dir)
+  const maxBytes = request.maxBytes
+  if (!root || dir === null || !validBackupSegment(request.file, 'file')) return null
+  if (typeof maxBytes !== 'number' || !Number.isSafeInteger(maxBytes) || maxBytes < 1) return null
+  return { root, dir, file: /** @type {string} */ (request.file), maxBytes: Math.min(maxBytes, MAX_BACKUP_READ) }
+}
+
+/**
+ * backup:list `{ root, dir }`.
+ * @param {unknown} request
+ * @returns {{ root: 'backup' | 'restore', dir: string } | null}
+ */
+function validateBackupList(request) {
+  if (!isObject(request)) return null
+  const root = backupRootName(request.root)
+  const dir = backupDir(request.dir)
+  if (!root || dir === null) return null
+  return { root, dir }
+}
+
+/**
+ * backup:remove `{ dir, file }`: only version files (.sheet) in a workbook folder, never the
+ * index, manifest or README, never in the restore folder.
+ * @param {unknown} request
+ * @returns {{ dir: string, file: string } | null}
+ */
+function validateBackupRemove(request) {
+  if (!isObject(request)) return null
+  const dir = backupDir(request.dir)
+  if (!dir || !validBackupSegment(request.file, 'file') || !String(request.file).endsWith('.sheet')) return null
+  return { dir, file: /** @type {string} */ (request.file) }
+}
+
+/** backup:choose-folder `{ purpose }`. @param {unknown} request @returns {'backup' | 'restore' | null} */
+function validateChooseFolder(request) {
+  if (!isObject(request)) return null
+  return request.purpose === 'backup' || request.purpose === 'restore' ? request.purpose : null
+}
+
+/**
+ * Whether `candidate` is `folder` or inside it. Both must already be real paths (symlinks
+ * resolved); compared by path parts, so `/a/bc` is not inside `/a/b`.
+ * @param {string} folder @param {string} candidate
+ */
+function isInsideFolder(folder, candidate) {
+  if (typeof folder !== 'string' || typeof candidate !== 'string' || !path.isAbsolute(folder) || !path.isAbsolute(candidate)) return false
+  const relative = path.relative(folder, candidate)
+  return relative === '' || (!!relative && !relative.startsWith('..') && !path.isAbsolute(relative))
+}
+
+/** userData/backup.json read back: the chosen folder, if it is a valid absolute path. @param {unknown} stored */
+function parseBackupConfig(stored) {
+  const folder = isObject(stored) ? validPath(stored.folder) : null
+  return { folder }
+}
+
 module.exports = {
   MAX_MAIN_ERRORS,
   mainErrorEntry,
@@ -467,4 +580,14 @@ module.exports = {
   acceleratorFor,
   buildCommandMenus,
   contentSecurityPolicy,
+  BACKUP_ROOT,
+  MAX_BACKUP_READ,
+  validBackupSegment,
+  validateBackupWrite,
+  validateBackupRead,
+  validateBackupList,
+  validateBackupRemove,
+  validateChooseFolder,
+  isInsideFolder,
+  parseBackupConfig,
 }

@@ -127,6 +127,17 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
     const text = format === 'md' ? tables.sheetsToMarkdown(options.tables) : tables.sheetsToHtmlDocument(options.tables, workbook.name || 'Workbook')
     return new TextEncoder().encode(text)
   }
-  const file: NativeFile = { app: NATIVE_APP_ID, formatVersion: NATIVE_FORMAT_VERSION, workbook }
-  return new TextEncoder().encode(JSON.stringify(file))
+  return encodeNativeJson(JSON.stringify(workbook))
 }
+
+/**
+ * The native .sheet file for a workbook already serialised as JSON (a stored version's `data`):
+ * byte for byte what Save writes for the same workbook (`JSON.stringify` of
+ * `{ app, formatVersion, workbook }`), without parsing it again. Backups (src/backup) use it.
+ */
+export function encodeNativeJson(workbookJson: string): Uint8Array {
+  return new TextEncoder().encode(`{"app":${JSON.stringify(NATIVE_APP_ID)},"formatVersion":${NATIVE_FORMAT_VERSION},"workbook":${workbookJson}}`)
+}
+
+/** The app id and newest format version a native file carries (for checks that do not import the whole reader). */
+export const NATIVE_FILE = { app: NATIVE_APP_ID, formatVersion: NATIVE_FORMAT_VERSION } as const

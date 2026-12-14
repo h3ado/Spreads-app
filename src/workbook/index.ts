@@ -21,6 +21,7 @@ import { installAvailable, promptInstall } from '../app/pwa'
 import { colorSchemeSetting, type ColorSchemeSetting, setColorSchemeSetting } from '../app/theme'
 import { openCustomise } from '../app/ui-settings'
 import { openReportDialog } from '../diagnostics/open'
+import { installBackup, loadBackupService, openBackupDialog } from '../backup'
 import { activeCell, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import { WorkbookController } from './controller'
@@ -65,6 +66,8 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'wb-scheme-paper-icon': icon(path('M3.5 1.5h6l3 3v10h-9z'), path('M9.5 1.5v3h3'), path('M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3', { strokeWidth: 0.9 })),
   'wb-customise-icon': icon(path('M2 4h5M10 4h4M2 8h2M7 8h7M2 12h7M12 12h2'), createElement('circle', { cx: 8.5, cy: 4, r: 1.5 }), createElement('circle', { cx: 5.5, cy: 8, r: 1.5 }), createElement('circle', { cx: 10.5, cy: 12, r: 1.5 })),
   'wb-comment-icon': icon(path('M2.5 3h11v7.5H7L4 13v-2.5H2.5z')),
+  // A folder with an arrow into it: Help → Backup (src/backup).
+  'wb-backup-icon': icon(path('M1.5 4.5h4.5l1.5 1.5h7v7.5h-13z'), path('M8 7.5v4M6.3 9.8L8 11.5l1.7-1.7')),
   'wb-history-icon': icon(path('M2.5 8a5.5 5.5 0 1 0 1.6-3.9'), path('M2.5 2.5v2.5H5'), path('M8 5v3l2 1.5')),
 }
 
@@ -184,6 +187,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.palette': { title: 'Command Palette', icon: 'wb-palette-icon', tooltip: 'Search every command (Ctrl+Shift+P or F1)', run: () => controller.open({ kind: 'palette' }) },
     'workbook.shortcuts': { title: 'Keyboard Shortcuts', icon: 'wb-keyboard-icon', tooltip: 'Excel shortcuts and which ones work here', run: () => controller.open({ kind: 'shortcuts' }) },
     'workbook.versions': { title: 'Version History', icon: 'wb-history-icon', tooltip: 'Autosaved and saved versions of this document', run: () => controller.open({ kind: 'versions' }) },
+    'backup.open': { title: 'Backup', icon: 'wb-backup-icon', tooltip: 'Back up every version to a folder you choose (iCloud Drive, Dropbox…), or restore from one', run: () => openBackupDialog('backup') },
     'workbook.templates': { title: 'New from Template', run: () => controller.open({ kind: 'templates' }) },
     'workbook.save-template': { title: 'Save as Template…', run: () => controller.open({ kind: 'saveTemplate' }) },
     'workbook.scheme.system': { title: 'Match System', icon: 'wb-scheme-system-icon', run: scheme('system') },
@@ -292,6 +296,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           ...button('workbook.palette', 0),
           ...button('workbook.shortcuts', 1),
           ...button('workbook.versions', 2),
+          ...button('backup.open', 3),
         },
         'ribbon.help.support': {
           order: 1,
@@ -321,6 +326,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   disposables.push({ dispose: () => window.removeEventListener('keydown', onKeyDown, true) })
   disposables.push(installColorScheme(univerAPI, injector.get(ThemeService)))
   disposables.push(installUiPrefs(injector))
+  // Backups of Version History to a chosen folder: follows new versions, loads its code only when used.
+  disposables.push({ dispose: installBackup() })
 
   const appItems = (): PaletteItem[] => {
     const app = appActions()
@@ -339,6 +346,12 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['Print…', 'File', () => getPrintActions()?.open('print'), 'Ctrl+P'],
       ['Export PDF…', 'File', () => getPrintActions()?.open('pdf')],
       ['Version History', 'File', () => controller.open({ kind: 'versions' })],
+      ['Backup…', 'File', () => openBackupDialog('backup')],
+      ['Restore from backup folder…', 'File', () => openBackupDialog('restore')],
+      ['Back up now', 'File', () => void loadBackupService().then(async (service) => {
+        if (!(await service.backupNow())) openBackupDialog('backup')
+        else controller.notify('Backed up.', 'success')
+      })],
       ['New from Template…', 'File', () => controller.open({ kind: 'templates' })],
       ['Save as Template…', 'File', () => controller.open({ kind: 'saveTemplate' })],
       ['Keyboard Shortcuts', 'Help', () => controller.open({ kind: 'shortcuts' })],

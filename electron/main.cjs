@@ -8,6 +8,7 @@ const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const path = require('node:path')
 const core = require('./core.cjs')
+const backup = require('./backup.cjs')
 const { startLocalServer } = require('./server.cjs')
 
 const DEV = process.argv.includes('--dev')
@@ -36,6 +37,7 @@ let localServer = null
  *   closeConfirmed: boolean,
  *   asking: boolean,
  *   saveWaiters: Map<number, (ok: boolean) => void>,
+ *   backupRestore: { fence: string, base: string } | null,
  * }} WindowState
  */
 /** @type {Map<number, WindowState>} keyed by webContents id */
@@ -157,6 +159,7 @@ function createWindow(options = {}) {
     closeConfirmed: false,
     asking: false,
     saveWaiters: new Map(),
+    backupRestore: null,
   }
   for (const file of state.pending) state.known.add(file)
   const id = win.webContents.id
@@ -616,6 +619,144 @@ ipcMain.handle('file:read', async (event, request) => {
   const valid = state && core.validateReadRequest(request, state.known)
   if (!valid) return null
   return readForPage(valid.path)
+})
+
+// ---------------------------------------------------------------------------
+// Backups to a folder the user chose (src/backup). The page never sends a path: the folder
+// comes from the native dialog and is kept here (userData/backup.json); the page names one
+// workbook folder and one file inside `<folder>/Spreadsheet Backups/`, checked by core.cjs,
+// and electron/backup.cjs keeps every read and write inside the folder (real paths, no links).
+// ---------------------------------------------------------------------------
+
+const backupConfigFile = () => path.join(app.getPath('userData'), 'backup.json')
+/** @type {string | null} */
+let backupFolder = null
+let backupConfigLoaded = false
+
+function loadBackupConfig() {
+  if (backupConfigLoaded) return
+  backupConfigLoaded = true
+  try {
+    backupFolder = core.parseBackupConfig(JSON.parse(fs.readFileSync(backupConfigFile(), 'utf8'))).folder
+  } catch {
+    backupFolder = null
+  }
+}
+
+/** @param {string | null} folder */
+function saveBackupConfig(folder) {
+  backupFolder = folder
+  try {
+    fs.mkdirSync(path.dirname(backupConfigFile()), { recursive: true })
+    fs.writeFileSync(backupConfigFile(), JSON.stringify({ folder }))
+  } catch (error) {
+    recordMainError(error, 'backup settings')
+  }
+}
+
+/** @param {WindowState} state @param {'backup' | 'restore'} root */
+async function backupWhere(state, root) {
+  if (root === 'restore') return state.backupRestore
+  loadBackupConfig()
+  if (!backupFolder) return null
+  try {
+    return await backup.backupLocation(backupFolder)
+  } catch {
+    return null
+  }
+}
+
+ipcMain.handle('backup:choose-folder', async (event, request) => {
+  const state = stateOf(event)
+  const purpose = core.validateChooseFolder(request)
+  if (!state || !purpose) return null
+  const result = await dialog.showOpenDialog(state.win, {
+    title: purpose === 'backup' ? 'Choose a folder for backups' : 'Choose a backup folder to restore from',
+    buttonLabel: purpose === 'backup' ? 'Back Up Here' : 'Restore From Here',
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  const chosen = result.filePaths[0]
+  if (result.canceled || !chosen) return null
+  try {
+    if (purpose === 'backup') {
+      const where = await backup.backupLocation(chosen)
+      saveBackupConfig(where.fence)
+      return { name: path.basename(where.fence) || where.fence }
+    }
+    const where = await backup.restoreLocation(chosen)
+    if (!where) return null
+    state.backupRestore = where
+    return { name: path.basename(where.fence) || where.fence }
+  } catch (error) {
+    recordMainError(error, 'backup folder')
+    return null
+  }
+})
+
+ipcMain.handle('backup:folder', async (event) => {
+  const state = stateOf(event)
+  if (!state) return null
+  const where = await backupWhere(state, 'backup')
+  return where ? { name: path.basename(where.fence) || where.fence } : null
+})
+
+ipcMain.handle('backup:write', async (event, request) => {
+  const state = stateOf(event)
+  const valid = core.validateBackupWrite(request)
+  if (!state || !valid) return false
+  const where = await backupWhere(state, 'backup')
+  if (!where) return false
+  try {
+    await backup.writeBackupFile(where, valid.dir, valid.file, valid.data)
+    return true
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('backup:read', async (event, request) => {
+  const state = stateOf(event)
+  const valid = core.validateBackupRead(request)
+  if (!state || !valid) return { ok: false, error: 'refused' }
+  const where = await backupWhere(state, valid.root)
+  if (!where) return { ok: false, error: 'refused' }
+  try {
+    return await backup.readBackupFile(where, valid.dir, valid.file, valid.maxBytes)
+  } catch {
+    return { ok: false, error: 'refused' }
+  }
+})
+
+ipcMain.handle('backup:list', async (event, request) => {
+  const state = stateOf(event)
+  const valid = core.validateBackupList(request)
+  if (!state || !valid) return null
+  const where = await backupWhere(state, valid.root)
+  if (!where) return null
+  return backup.listBackupDir(where, valid.dir).catch(() => null)
+})
+
+ipcMain.handle('backup:remove', async (event, request) => {
+  const state = stateOf(event)
+  const valid = core.validateBackupRemove(request)
+  if (!state || !valid) return false
+  const where = await backupWhere(state, 'backup')
+  if (!where) return false
+  try {
+    await backup.removeBackupFile(where, valid.dir, valid.file)
+    return true
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('backup:open-folder', async (event) => {
+  const state = stateOf(event)
+  if (!state) return false
+  const where = await backupWhere(state, 'backup')
+  if (!where) return false
+  const target = (await backup.resolveDir(where, '', false).catch(() => null)) ?? where.fence
+  return (await shell.openPath(target)) === ''
 })
 
 ipcMain.handle('app:info', (event) => {

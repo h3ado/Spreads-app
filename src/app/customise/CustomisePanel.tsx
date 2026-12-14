@@ -7,6 +7,8 @@
  * A lazy chunk: App.tsx imports it the first time the panel opens.
  */
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { openBackupDialog } from '../../backup/open'
+import { getBackupSettings, getBackupStatus, subscribeBackupSettings, subscribeBackupStatus } from '../../backup/settings'
 import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
 import { ACCENT_PRESETS } from '../accent'
 import { PrefIcon } from '../bar-icons'
@@ -58,6 +60,8 @@ function Toggle({ icon, label, hint, checked, onChange }: { icon: ReactNode; lab
 export default function CustomisePanel({ onClose, gridlines }: CustomisePanelProps) {
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const suggestions = useSyncExternalStore(onSuggestionsSetting, suggestionsEnabled)
+  const backup = useSyncExternalStore(subscribeBackupSettings, getBackupSettings)
+  const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   const [showGridlines, setShowGridlines] = useState<boolean | null>(() => gridlines.get())
   const panelRef = useRef<HTMLDivElement>(null)
   useEscapeToClose(onClose)
@@ -187,6 +191,30 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <Toggle icon={<PrefIcon.Suggestions />} label="Suggestions" hint="Quick-analysis button and Flash Fill preview" checked={suggestions} onChange={setSuggestionsEnabled} />
         <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Start tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
         <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
+      </section>
+
+      <section className="cz-section" aria-labelledby="cz-backup">
+        <h3 id="cz-backup" className="cz-section__title"><PrefIcon.Backup /> Backup</h3>
+        <div className="cz-row">
+          <span className="cz-row__icon"><PrefIcon.Backup /></span>
+          <span className="cz-row__text">
+            <span className="cz-row__label">Back up versions to a folder</span>
+            <span className="cz-row__hint">
+              {backupStatus.state === 'unsupported' ? "Your browser can't write to folders; use the desktop app or Chrome/Edge"
+                : backupStatus.state === 'paused' ? 'Paused: the browser needs your permission again'
+                  : backup.target ? `To “${backup.folderName ?? 'folder'}”${backup.auto ? '' : ' (automatic backup off)'}` : 'iCloud Drive, Dropbox or any folder; restore on another computer'}
+            </span>
+          </span>
+          <button type="button" className="cz-button" onClick={() => { onClose(); openBackupDialog('backup') }}>{backup.target ? 'Settings…' : 'Choose folder…'}</button>
+        </div>
+        <div className="cz-row">
+          <span className="cz-row__icon"><PrefIcon.Restore /></span>
+          <span className="cz-row__text">
+            <span className="cz-row__label">Restore from a backup</span>
+            <span className="cz-row__hint">Open a backed-up version, or import them into Version History</span>
+          </span>
+          <button type="button" className="cz-button" onClick={() => { onClose(); openBackupDialog('restore') }}>Restore…</button>
+        </div>
       </section>
 
       <div className="cz-foot">

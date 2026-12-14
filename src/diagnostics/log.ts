@@ -30,6 +30,8 @@ export type LogKind =
   | 'render'
   /** The desktop app's main process (Electron). */
   | 'main'
+  /** Backing up versions to a folder, or restoring from one (src/backup). */
+  | 'backup'
   /** Logged on purpose (`window.__diagnostics.test()` in development builds). */
   | 'test'
 
