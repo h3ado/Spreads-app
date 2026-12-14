@@ -165,7 +165,9 @@ function createWindow(options = {}) {
   const id = win.webContents.id
   windows.set(id, state)
 
-  win.once('ready-to-show', () => win.show())
+  // Smoke runs never take the keyboard: shown in front, the window would get whatever the user
+  // types in another app meanwhile, mixed into the test's own typing (runFileFlow).
+  win.once('ready-to-show', () => (SMOKE ? win.showInactive() : win.show()))
   // The shell owns the title (document name + edited marker), not the page.
   win.on('page-title-updated', (event) => event.preventDefault())
 
@@ -212,21 +214,71 @@ function createWindow(options = {}) {
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Smoke runs only: called after each `document:state` message the page sends. */
+const smokeStateListeners = new Set()
+
+/**
+ * Smoke runs only: resolves true once `test(state)` holds after a `document:state` message from
+ * the page (or already holds), false after `ms`. The page reports its dirty flag and path
+ * from a React effect, so the shell learns about an edit, save or reload a little later.
+ * @param {WindowState} state @param {(state: WindowState) => boolean} test @param {number} ms
+ * @returns {Promise<boolean>}
+ */
+function waitForDocumentState(state, test, ms) {
+  if (test(state)) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const done = (/** @type {boolean} */ ok) => {
+      clearTimeout(timer)
+      smokeStateListeners.delete(check)
+      resolve(ok)
+    }
+    const check = () => { if (test(state)) done(true) }
+    const timer = setTimeout(() => done(false), ms)
+    smokeStateListeners.add(check)
+  })
+}
+
 /**
  * The file round trip of `desktop:smoke` with a file on the command line: it was opened and
  * remembered, typing marks the window edited, Save (as the close sheet asks for it) writes a
- * .sheet file, Revert to Saved reloads it.
+ * .sheet file, Revert to Saved reloads it. Each step waits for the shell to hear the page's
+ * new document state (edited, saved, reloaded) instead of a fixed delay.
  * @param {WindowState} state
  */
 async function runFileFlow(state) {
   const wc = state.win.webContents
   const steps = /** @type {Record<string, unknown>} */ ({ opened: state.title, recent: recent[0] ?? null })
-  /** @param {string} text */
+  // The keys below are sent straight to the page, so the window need not (and, shown inactive,
+  // does not) have the OS keyboard focus: real keystrokes from the user's other apps never reach
+  // it. Typing reaches Univer's cell editor only while the page has focus, though, so let the
+  // page behave as focused while its window is not, as Playwright does for its pages. Without
+  // it a click left focus on the grid canvas and every key was lost.
+  try {
+    wc.debugger.attach('1.3')
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+  } catch (error) {
+    steps.focusEmulation = String(error)
+  }
+  // The page has handled the click (a mouseup reached it, then a frame was drawn) and focus is
+  // back in Univer's cell editor: a mousedown on the grid canvas moves focus to the canvas and
+  // Univer hands it back to its editor afterwards, so keys sent in between would be lost.
+  const armClick = () => wc.executeJavaScript(`window.__smokeClicked = false; window.addEventListener('mouseup', () => requestAnimationFrame(() => requestAnimationFrame(() => { window.__smokeClicked = true })), { once: true, capture: true }); document.hasFocus()`).catch(() => false)
+  const readyToType = () => wc.executeJavaScript(`document.hasFocus() && window.__smokeClicked === true && !!document.activeElement?.closest('[data-u-comp="editor"]')`).catch(() => false)
+  /** Polls the page (every 50 ms, up to 10 s) until `check` resolves true. @param {() => Promise<boolean>} check */
+  const until = async (check) => {
+    const end = Date.now() + 10_000
+    while (!(await check()) && Date.now() < end) await sleep(50)
+  }
+  /**
+   * Clicks a cell once the page has focus (the emulation above applies asynchronously; keys sent
+   * to an unfocused page are dropped), waits until the page has handled the click and the cell
+   * editor holds the focus, then types. @param {string} text
+   */
   const type = async (text) => {
-    wc.focus()
+    await until(armClick)
     const bounds = state.win.getContentBounds()
     for (const type of /** @type {const} */ (['mouseDown', 'mouseUp'])) wc.sendInputEvent({ type, x: Math.round(bounds.width * 0.4), y: Math.round(bounds.height * 0.55), button: 'left', clickCount: 1 })
-    await sleep(300)
+    await until(readyToType)
     for (const ch of text) {
       wc.sendInputEvent({ type: 'keyDown', keyCode: ch })
       wc.sendInputEvent({ type: 'char', keyCode: ch })
@@ -235,17 +287,18 @@ async function runFileFlow(state) {
     }
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' })
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
-    await sleep(1500)
+    await waitForDocumentState(state, (s) => s.dirty, 15_000)
   }
   await type('42')
   steps.dirtyAfterEdit = state.dirty
   steps.saved = await requestSave(state)
-  await sleep(800)
+  await waitForDocumentState(state, (s) => !s.dirty && s.path === SMOKE_SAVE_PATH, 15_000)
   steps.afterSave = { dirty: state.dirty, path: state.path, title: state.title, recent: recent[0] ?? null, size: SMOKE_SAVE_PATH && fs.existsSync(SMOKE_SAVE_PATH) ? fs.statSync(SMOKE_SAVE_PATH).size : 0 }
   await type('7')
   steps.dirtyBeforeRevert = state.dirty
   send(state, 'menu', 'revert')
-  await sleep(3000)
+  // The page re-reads the saved file and loads it as a new workbook, which starts clean.
+  await waitForDocumentState(state, (s) => !s.dirty, 15_000)
   steps.afterRevert = { dirty: state.dirty, path: state.path }
   return steps
 }
@@ -781,6 +834,7 @@ ipcMain.on('document:state', (event, raw) => {
     win.setTitle(`${valid.dirty ? '• ' : ''}${valid.title} – ${APP_NAME}`)
   }
   if (changed) scheduleMenu()
+  if (SMOKE) for (const listener of smokeStateListeners) listener()
 })
 
 ipcMain.on('document:save-result', (event, raw) => {

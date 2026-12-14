@@ -10,11 +10,28 @@ import { expect, openPhoneApp, ribbon, ribbonTab, setValues, tapCell, test } fro
  * names. Univer's own markup that breaks a rule is repaired in src/a11y/labels.ts.
  */
 async function scan(page: Page): Promise<string[]> {
-  // Univer fades ribbon controls in when a tab opens; a half-faded label would be measured
-  // as low contrast. Wait for finite animations to end (spinners and carets loop forever).
-  await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
+  // Scan the settled UI, not a frame of a colour change:
+  // 1. Univer's Steady stage (a timer ~3 s after the grid renders) enables some ribbon buttons,
+  //    e.g. Find & Replace, whose provider registers only then. Until then the button is
+  //    `disabled` (axe skips it); when it is enabled its label runs a 150 ms colour transition
+  //    from the disabled grey, and axe measured it mid-way (2.1:1) when Steady landed during a
+  //    scan, which under load happened on the Data tab.
+  await page.waitForFunction(() => ((window as unknown as { __sheet?: { getCurrentLifecycleStage(): number } }).__sheet?.getCurrentLifecycleStage() ?? 0) >= 3, null, { timeout: 30_000 })
+  // 2. Univer fades ribbon controls in when a tab opens and colours change with CSS transitions;
+  //    a half-faded label would be measured as low contrast. Wait until no finite animation or
+  //    transition has run for several consecutive frames (one that starts a frame after a
+  //    re-render is caught too). Spinners and carets loop forever and are ignored.
+  await page.waitForFunction(
+    () => {
+      const w = window as unknown as { __axeQuietFrames?: number }
+      const busy = document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+      w.__axeQuietFrames = busy ? 0 : (w.__axeQuietFrames ?? 0) + 1
+      return w.__axeQuietFrames >= 5
+    },
+    null,
+    { polling: 'raf' },
   )
+  await page.evaluate(() => delete (window as unknown as { __axeQuietFrames?: number }).__axeQuietFrames)
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   // One known exception: Univer renders some Radix menu triggers (font, font size, number format,
   // borders, all sheets) as a plain div or link (usually wrapping a real button), with
