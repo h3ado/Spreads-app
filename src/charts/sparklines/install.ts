@@ -85,7 +85,7 @@ export function installSparklines(engine: { univer: Univer; univerAPI: FUniver }
     }
   }
   const menus = injector.get(IMenuManagerService)
-  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.media': dropdown('sheet-sparkline.ribbon', 'Sparklines', [...actions, ...editActions], 21) } })
+  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.charts': { order: 0.7, title: 'Charts', ...dropdown('sheet-sparkline.ribbon', 'Sparklines', [...actions, ...editActions], 21) } } })
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': dropdown('sheet-sparkline.context', 'Sparklines', [...actions, ...editActions], 21) } })
 
   // Handle for automated tests and console probes in development builds, next to `window.__charts`.

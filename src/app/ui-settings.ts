@@ -14,6 +14,13 @@ import { normaliseAccent } from './accent'
 export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper' | 'stealth'
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
 export type BarLabels = 'auto' | 'always' | 'never'
+/**
+ * The ribbon's look: Excel (large buttons with the name under the icon, small ones in rows,
+ * group captions; Univer's 'grid' ribbon), Classic (one row of icons under the tabs) or
+ * Compact (one row, the tabs in a menu beside the buttons; Univer's 'collapsed').
+ */
+export type RibbonStyle = 'excel' | 'classic' | 'compact'
+export const RIBBON_STYLES: readonly RibbonStyle[] = ['excel', 'classic', 'compact']
 
 export interface UiSettings {
   theme: ColorSchemeSetting
@@ -23,8 +30,8 @@ export interface UiSettings {
   formulaBar: boolean
   sheetTabs: boolean
   statusBar: boolean
-  /** Univer's one-row ("collapsed") ribbon instead of tabs above a toolbar. */
-  compactRibbon: boolean
+  /** Excel, Classic or Compact ribbon (replaces the old `compactRibbon` switch, still read). */
+  ribbonStyle: RibbonStyle
   /** The AI assistant buttons on the Start tab. */
   aiButton: boolean
   /** No slides or fades in the app, whatever the system setting. */
@@ -45,7 +52,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   formulaBar: true,
   sheetTabs: true,
   statusBar: true,
-  compactRibbon: false,
+  ribbonStyle: 'excel',
   aiButton: true,
   reduceMotion: false,
   accent: null,
@@ -71,6 +78,14 @@ function storage(): Store {
 
 const isScheme = (value: unknown): value is ColorSchemeSetting => typeof value === 'string' && (COLOR_SCHEMES as readonly string[]).includes(value)
 const isLabels = (value: unknown): value is BarLabels => value === 'auto' || value === 'always' || value === 'never'
+const isRibbonStyle = (value: unknown): value is RibbonStyle => typeof value === 'string' && (RIBBON_STYLES as readonly string[]).includes(value)
+
+/** The stored ribbon style; settings written before it existed kept only `compactRibbon: true|false`. */
+function ribbonStyleOf(stored: Record<string, unknown>): RibbonStyle {
+  if (isRibbonStyle(stored.ribbonStyle)) return stored.ribbonStyle
+  if (stored.compactRibbon === true) return 'compact'
+  return DEFAULT_UI_SETTINGS.ribbonStyle
+}
 
 /** Reads stored JSON into a full settings object: unknown keys dropped, bad values replaced by defaults. */
 export function parseUiSettings(raw: string | null, legacyScheme: string | null = null): UiSettings {
@@ -89,7 +104,7 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     formulaBar: bool('formulaBar'),
     sheetTabs: bool('sheetTabs'),
     statusBar: bool('statusBar'),
-    compactRibbon: bool('compactRibbon'),
+    ribbonStyle: ribbonStyleOf(stored),
     aiButton: bool('aiButton'),
     reduceMotion: bool('reduceMotion'),
     accent: normaliseAccent(stored.accent),

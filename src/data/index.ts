@@ -175,7 +175,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'ribbon.data': { 'ribbon.data.analysis': { ...button(actions[0], 30), ...button(actions[1], 31), ...button(actions[2], 32), ...button(actions[3], 33), ...button(actions[4], 34) } } })
-  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.media': button(actions[2], 21) } })
+  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.tables': { order: 0, title: 'Tables', ...button(actions[2], 21) } } })
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': button(actions[2], 21) } })
 
   // In development, a way for tests and the console to start the feature without clicking a menu.

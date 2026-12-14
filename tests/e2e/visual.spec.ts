@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { activeSheetName, chooseAppearance, expect, expectCell, ribbon, select, setValues, test } from './fixtures'
+import { activeSheetName, chooseAppearance, expect, expectCell, RIBBON_TOOLBAR, ribbon, select, setValues, test } from './fixtures'
 
 /**
  * Screenshot comparisons of a few stable views. Baselines live in tests/e2e/__screenshots__/ (one
@@ -60,7 +60,7 @@ test('sales dashboard in dashboard mode', async ({ app: page }) => {
   await expect.poll(() => activeSheetName(page)).toBe('Dashboard')
   await expectCell(page, 'A5', 99710)
   await ribbon(page, 'View', 'dashboard.toggle-mode')
-  await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeHidden()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
   await expect(page.locator('.sc-chart').first()).toBeVisible()
   await expect(page.locator('.dsl').first()).toBeVisible()
   await chartsAtRest(page)

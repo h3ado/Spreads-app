@@ -1,0 +1,164 @@
+/*
+ * The Excel ribbon style (Customise → Ribbon style → Excel): Univer's 'grid' ribbon, laid out by
+ * src/univer/ribbon-layout.ts, with Excel's proportions. Univer renders it, so this is CSS on its
+ * markup (data-u-comp / data-testid attributes, which Univer ships in its production build).
+ *
+ *   - tabs: the icon (ribbon-tab-icons.css) above the name;
+ *   - groups: three rows of 22 px (two taller ones in Font, Alignment and Number), a caption
+ *     underneath and a thin separator on the right; ribbon-style.ts adds the generated part
+ *     (captions and each button's cell, per group key);
+ *   - large buttons: icon on top, name under it on up to two lines, dropdown caret after it.
+ */
+
+/* ------------------------------------------------------------------ tabs */
+
+[data-u-comp='ribbon-header-menu'][data-u-comp]:has(> [data-u-comp='ribbon-grid-menu']) {
+  height: 42px;
+}
+
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title] {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 42px;
+  min-width: 52px;
+  padding: 3px 9px 0;
+  font-size: 11.5px;
+  line-height: 14px;
+  font-weight: 500;
+}
+
+/* The selected tab: bold, in Univer's primary text colour (which follows the accent), and
+   underlined in the accent colour like Excel's (Univer's own underline border does not show). */
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title][aria-selected='true'] {
+  font-weight: 650;
+  box-shadow: inset 0 -3px 0 -0.5px var(--sa-accent);
+}
+
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title]:hover {
+  background: var(--sa-hover);
+}
+
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title]:focus-visible {
+  outline: 2px solid var(--sa-focus, var(--sa-accent));
+  outline-offset: -2px;
+}
+
+/* ------------------------------------------------------------------ toolbar and groups */
+
+[data-u-comp='ribbon-grid-toolbar'][role='toolbar'] {
+  height: 94px;
+}
+
+[data-u-comp='ribbon-grid-group'][data-group-key] {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: 72px minmax(0, 1fr);
+}
+
+[data-u-comp='ribbon-grid-group'] > [data-testid='ribbon-grid-group-grid'][data-testid] {
+  grid-row: 1;
+  grid-column: 1;
+  height: 72px;
+  box-sizing: border-box;
+  grid-template-rows: repeat(var(--sa-group-rows, 3), 22px);
+  /* Font, Alignment and Number have two rows, spread over the height as in Excel. */
+  align-content: var(--sa-group-align, space-between);
+  column-gap: 0;
+  row-gap: 1px;
+  padding: 4px 3px 0;
+}
+
+
+/* Cells: a little space between buttons. A hidden button (the AI buttons when switched off, the
+   document editor's own buttons) leaves an empty cell, which takes no room at all. */
+[data-testid='ribbon-grid-group-grid'] > div {
+  padding-inline: 1px;
+}
+
+[data-testid='ribbon-grid-group-grid'] > div:empty {
+  display: none;
+}
+
+[data-u-comp='ribbon-grid-group'] > [data-testid='ribbon-grid-group-divider'][aria-hidden] {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  margin: 6px 0;
+  opacity: 1;
+  border-color: var(--sa-border) !important;
+}
+
+/* A group whose buttons are all hidden (the Assistant group with the AI buttons switched off)
+   leaves no caption or separator behind. */
+[data-u-comp='ribbon-grid-group'][data-group-key]:not(:has([data-u-command])) {
+  display: none;
+}
+
+/* The caption under the group ("Clipboard", "Font", …). */
+[data-u-comp='ribbon-grid-group']::after {
+  content: var(--sa-group-caption, '');
+  grid-row: 2;
+  grid-column: 1;
+  align-self: end;
+  padding: 0 6px 3px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--sa-muted);
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------------------ large buttons */
+
+/* Plain buttons: Univer already stacks icon and name; keep the name to two centred lines. */
+[data-testid='ribbon-grid-group-grid'] button.univer-flex-col[data-u-command],
+[data-testid='ribbon-grid-group-grid'] [data-u-command] > button.univer-flex-col {
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 3px 3px 0;
+  line-height: 13px;
+}
+
+/* Dropdowns: the name row Univer draws one line high wraps instead, with the caret after the name. */
+[data-testid='ribbon-grid-group-grid'] [role='button'].univer-flex-col[data-u-command] {
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 3px 3px 0;
+}
+
+[data-testid='ribbon-grid-group-grid'] [role='button'].univer-flex-col[data-u-command] > div {
+  display: block;
+  height: auto;
+  line-height: 13px;
+  white-space: normal;
+  text-align: center;
+}
+
+[data-testid='ribbon-grid-group-grid'] [role='button'].univer-flex-col[data-u-command] > div > span {
+  display: inline;
+}
+
+[data-testid='ribbon-grid-group-grid'] [role='button'].univer-flex-col[data-u-command] > div > svg {
+  display: inline-block;
+  margin-inline-start: 1px;
+  vertical-align: -2px;
+}
+
+/* Split buttons (Filter, Merge, colours): the caret strip under the name. */
+[data-testid='ribbon-grid-group-grid'] [data-u-command].univer-flex-col > button:first-child {
+  justify-content: flex-start;
+  padding-top: 3px;
+}
+
+/* Small buttons: icon and name from the left, as in Excel (Univer centres them). */
+[data-testid='ribbon-grid-group-grid'] button[data-u-command]:not(.univer-flex-col),
+[data-testid='ribbon-grid-group-grid'] [data-u-command]:not(.univer-flex-col) > button:first-child {
+  justify-content: flex-start;
+}
+
+[data-testid='ribbon-grid-group-grid'] [data-u-command]:not(.univer-flex-col) > button:first-child {
+  flex: 0 1 auto;
+  padding-inline: 4px 2px;
+}

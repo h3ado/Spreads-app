@@ -1,15 +1,40 @@
 /**
  * Applies the Customise panel's layout switches (src/app/ui-settings.ts) to Univer, live:
  * the formula bar and the footer's sheet tabs and status bar through the sheets UI config
- * (Univer's footer and formula bar components read it on every render), and the compact
- * ribbon through the UI config's ribbon type ('collapsed' instead of 'classic').
+ * (Univer's footer and formula bar components read it on every render), and the ribbon style
+ * through the UI config's ribbon type plus, for the Excel style, the menu overrides that lay
+ * out its large and small buttons (src/univer/ribbon-layout.ts).
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { IConfigService } from '@univerjs/presets'
-import { getUiSettings, onUiSettings, type UiSettings } from '../app/ui-settings'
+import { IMenuManagerService } from '@univerjs/preset-sheets-core'
+import { getUiSettings, onUiSettings, type RibbonStyle, type UiSettings } from '../app/ui-settings'
+import { excelMenuConfig, type MenuItemOverride } from '../univer/ribbon-layout'
+import { installRibbonLayoutCss } from '../univer/ribbon-style'
 
 const SHEETS_UI_CONFIG = 'sheets-ui.config'
 const UI_CONFIG = 'ui.config'
+const MENU_CONFIG = 'menu'
+
+/** Univer's ribbon type for each style. */
+export function ribbonTypeFor(style: RibbonStyle): 'grid' | 'classic' | 'collapsed' {
+  return style === 'excel' ? 'grid' : style === 'compact' ? 'collapsed' : 'classic'
+}
+
+let excelConfig: Record<string, MenuItemOverride> | null = null
+/** The menu overrides a style needs (only the Excel style has any). */
+export function menuConfigFor(style: RibbonStyle): Record<string, MenuItemOverride> {
+  if (style !== 'excel') return {}
+  excelConfig ??= excelMenuConfig()
+  return excelConfig
+}
+
+/** The menu config with the Excel overrides swapped in or out; anything else in it is kept. */
+export function menuConfigWith(current: Record<string, unknown> | undefined, style: RibbonStyle): Record<string, unknown> {
+  const excelKeys = new Set(Object.keys(menuConfigFor('excel')))
+  const base = Object.fromEntries(Object.entries(current ?? {}).filter(([key]) => !excelKeys.has(key)))
+  return { ...base, ...menuConfigFor(style) }
+}
 
 /** The sheets UI config for these settings (new objects, merged over the current config). */
 export function sheetsUiConfig(current: Record<string, unknown> | undefined, settings: Pick<UiSettings, 'formulaBar' | 'sheetTabs' | 'statusBar'>): Record<string, unknown> {
@@ -21,20 +46,46 @@ export function sheetsUiConfig(current: Record<string, unknown> | undefined, set
   }
 }
 
+/** Marks the page with the ribbon style, for CSS that differs between them (ribbon-excel.css). */
+function markStyle(style: RibbonStyle): void {
+  if (typeof document !== 'undefined') document.documentElement.dataset.ribbon = style
+}
+
 export function installUiPrefs(injector: Injector): IDisposable {
   const config = injector.get(IConfigService)
-  let last: string | null = null
+  const menus = injector.get(IMenuManagerService)
+  const removeLayoutCss = installRibbonLayoutCss()
+  let lastFrame: string | null = null
   const apply = (settings: UiSettings) => {
-    const key = JSON.stringify([settings.formulaBar, settings.sheetTabs, settings.statusBar, settings.compactRibbon])
-    if (key === last) return
-    // At start-up with the defaults there is nothing to change: leave Univer's config as it set it.
-    const isDefault = last === null && settings.formulaBar && settings.sheetTabs && settings.statusBar && !settings.compactRibbon
-    last = key
-    if (isDefault) return
-    config.setConfig(SHEETS_UI_CONFIG, sheetsUiConfig(config.getConfig(SHEETS_UI_CONFIG), settings))
+    const frame = JSON.stringify([settings.formulaBar, settings.sheetTabs, settings.statusBar])
+    if (frame !== lastFrame) {
+      // At start-up with the defaults there is nothing to change: leave Univer's config as it set it.
+      const isDefault = lastFrame === null && settings.formulaBar && settings.sheetTabs && settings.statusBar
+      lastFrame = frame
+      if (!isDefault) config.setConfig(SHEETS_UI_CONFIG, sheetsUiConfig(config.getConfig(SHEETS_UI_CONFIG), settings))
+    }
+
+    // The ribbon style: src/univer/setup.ts already creates Univer with the stored style, so at
+    // start-up this changes nothing; afterwards it swaps the menu overrides and the ribbon type.
+    const style = settings.ribbonStyle
+    markStyle(style)
+    const currentMenu = config.getConfig<Record<string, unknown>>(MENU_CONFIG)
+    const nextMenu = menuConfigWith(currentMenu, style)
+    if (JSON.stringify(nextMenu) !== JSON.stringify(currentMenu ?? {})) {
+      config.setConfig(MENU_CONFIG, nextMenu)
+      // An empty merge: Univer rebuilds the ribbon from the new overrides.
+      menus.updateMenuConfig({})
+    }
     const ui = config.getConfig<Record<string, unknown>>(UI_CONFIG) ?? {}
-    config.setConfig(UI_CONFIG, { ...ui, ribbonType: settings.compactRibbon ? 'collapsed' : 'classic' })
+    const type = ribbonTypeFor(style)
+    if ((ui.ribbonType ?? 'classic') !== type) config.setConfig(UI_CONFIG, { ...ui, ribbonType: type })
   }
   apply(getUiSettings())
-  return { dispose: onUiSettings((next) => apply(next)) }
+  const off = onUiSettings((next) => apply(next))
+  return {
+    dispose: () => {
+      off()
+      removeLayoutCss()
+    },
+  }
 }

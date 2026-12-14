@@ -105,7 +105,9 @@ export function installDashboard(engine: { univer: Univer; univerAPI: FUniver })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
     'ribbon.insert': {
-      'ribbon.insert.media': {
+      'ribbon.insert.filters': {
+        order: 0.8,
+        title: 'Filters',
         ...button(slicer, 'Slicer', 22, 'dashboard-slicer-icon', 'Filter the selected table or range (and charts, pivots, data tables) with buttons'),
         ...button(timeline, 'Timeline', 23, 'dashboard-timeline-icon', 'Filter the selected table or range by a span of dates'),
       },

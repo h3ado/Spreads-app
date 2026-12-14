@@ -24,6 +24,8 @@ import { CommandType, createUniver, LocaleType, mergeLocales } from '@univerjs/p
 import { installAccessibility } from '../a11y'
 import { installAi } from '../ai'
 import { installAnalysis } from '../analysis'
+import { getUiSettings } from '../app/ui-settings'
+import { menuConfigFor, ribbonTypeFor } from '../workbook/ui-prefs'
 import { installAudit } from '../audit'
 import { installModelMap } from '../audit/map'
 import { installCharts } from '../charts'
@@ -79,6 +81,7 @@ export function createSpreadsheet(container: HTMLElement) {
   // Formulas calculate off the main thread so large recalculations never freeze the grid.
   const formulaWorker = takeFormulaWorker()
 
+  const ribbonStyle = getUiSettings().ribbonStyle
   const { univer, univerAPI } = createUniver({
     locale: LocaleType.EN_US,
     locales: {
@@ -99,6 +102,9 @@ export function createSpreadsheet(container: HTMLElement) {
     presets: [
       UniverSheetsCorePreset({
         container,
+        // The ribbon style from Customise (src/workbook/ui-prefs.ts switches it live afterwards).
+        ribbonType: ribbonTypeFor(ribbonStyle),
+        menu: menuConfigFor(ribbonStyle),
         workerURL: formulaWorker,
         formula: { function: formulaFunctions({ fast: import.meta.env.VITE_FAST_LOOKUPS !== 'off' }), description: customFunctionDescriptions },
       }),

@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import './app/app.css'
 import './app/ribbon-tab-icons.css'
+import './univer/ribbon-excel.css'
 import './app/dark-palette.css'
 import { applyDocumentScheme } from './app/theme'
 

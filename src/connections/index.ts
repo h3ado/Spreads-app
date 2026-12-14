@@ -118,8 +118,13 @@ export function installConnections(engine: { univer: Univer; univerAPI: FUniver 
           ...button(getSheets, 2, 'From Google Sheets', 'Load a shared or published Google Sheet'),
           ...button(getDb, 3, 'From Database (Postgres)', 'Run a read-only query on a database configured on the server'),
         },
-        ...button(panel, 1, 'Connections', 'List, edit and refresh the data connections of this workbook', 'connections-icon-panel'),
-        ...button(refreshAll, 2, 'Refresh All Connections', 'Fetch the data of every connection again', 'connections-icon-refresh'),
+      },
+      // Excel's "Queries & Connections" group (queries and Edit Links join it from their own modules).
+      'ribbon.data.queries': {
+        order: -0.5,
+        title: 'Queries & Connections',
+        ...button(refreshAll, 0, 'Refresh All Connections', 'Fetch the data of every connection again', 'connections-icon-refresh'),
+        ...button(panel, 2, 'Connections', 'List, edit and refresh the data connections of this workbook', 'connections-icon-panel'),
       },
     },
   })
