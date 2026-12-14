@@ -106,7 +106,8 @@ export function refChangesOf(command: ICommandInfo, instances: IUniverInstanceSe
   if (MOVE_LINES[id]) {
     if (!sheetId || !isArea(params.fromRange) || !params.toRange) return null
     const axis = MOVE_LINES[id]
-    const from = params.fromRange
+    // Univer moves the selected rows (`range`, when given) starting at `fromRange`.
+    const from = isArea(params.range) ? params.range : params.fromRange
     const [at, last, to] = axis === 'row' ? [from.startRow, from.endRow, params.toRange.startRow] : [from.startColumn, from.endColumn, params.toRange.startColumn]
     if (!Number.isInteger(to) || to < 0 || (to >= at && to <= last + 1)) return null
     return out([{ kind: 'move', axis, sheetId, at, count: last - at + 1, to }])

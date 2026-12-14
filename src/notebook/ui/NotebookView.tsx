@@ -15,6 +15,7 @@ import type { BlockResult } from '../live'
 import { type Block, BLOCK_LABELS, BLOCK_TYPES, type BlockType, NOTEBOOK_CHART_TYPES, type Notebook } from '../model'
 import type { CellView, TableView } from '../resolve'
 import { FORMAT_PRESETS } from '../values'
+import { hasRefError } from '../../refs/mover'
 import { ChartView } from './ChartView'
 import { NotebookMarkdown } from './Markdown'
 
@@ -318,11 +319,13 @@ function BlockContent({ controller, block, editMode }: { controller: NotebookCon
     case 'query': {
       const empty = block.type === 'range' ? !block.ref.trim() : block.type === 'pivot' ? !block.pivotId : !block.queryId
       if (empty) return placeholder(block.type === 'range' ? 'No range yet. Press Enter to choose one.' : `No ${block.type === 'pivot' ? 'pivot table' : 'query'} chosen yet.`)
+      if (block.type === 'range' && hasRefError(block.ref)) return <LostReference controller={controller} block={block} />
       if (error) return error
       return result?.kind === 'table' ? <TableBlock controller={controller} blockId={block.id} table={result.table} title={block.title} /> : <p className="nb-hint">Reading…</p>
     }
     case 'chart': {
       if (!block.chartId && !block.ref.trim()) return placeholder('No chart yet. Press Enter to choose a chart or a range.')
+      if (!block.chartId && hasRefError(block.ref)) return <LostReference controller={controller} block={block} />
       if (error) return error
       if (result?.kind !== 'chart') return <p className="nb-hint">Drawing…</p>
       const title = block.title || result.spec.title || `${CHART_LABELS[result.spec.type]} chart`
@@ -334,6 +337,17 @@ function BlockContent({ controller, block, editMode }: { controller: NotebookCon
       )
     }
   }
+}
+
+/** A range or chart block whose cells (or sheet) were deleted: Excel's #REF!, with a way to choose new cells. */
+function LostReference({ controller, block }: { controller: NotebookController; block: Extract<Block, { type: 'range' | 'chart' }> }) {
+  return (
+    <div className="nb-ref-lost" role="note" data-ref-lost>
+      <span className="nb-ref-lost__code">#REF!</span>
+      <span className="nb-ref-lost__text">The cells this block showed were deleted ({block.ref}).</span>
+      <button type="button" className="nb-button" onClick={() => controller.startPick(block.id, (ref) => controller.update(block.id, block.type === 'chart' ? { chartId: '', ref } : { ref }))}>Pick range…</button>
+    </div>
+  )
 }
 
 function cellStyle(cell: CellView): React.CSSProperties | undefined {

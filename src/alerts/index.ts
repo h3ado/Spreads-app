@@ -17,6 +17,7 @@ import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { checksApi } from '../checks/current'
 import { KeyedResourceStore } from '../util/keyed-resource'
+import { followAlertTargets } from './follow'
 import { ALERTS_RESOURCE, type AlertRule, readRule, ruleDefinition, SET_ALERT_MUTATION } from './model'
 import { AlertsService } from './service'
 import { type AlertsTab, onOpenAlertsDialog } from './status'
@@ -46,6 +47,8 @@ export function installAlerts(engine: { univer: Univer; univerAPI: FUniver }): (
     max: 500,
   })
   const service = new AlertsService(univerAPI, store, { checks: () => checksApi() })
+  // Cell targets follow inserted/deleted/moved rows, columns and cells, in the same undo step.
+  disposables.push(followAlertTargets(injector, store))
 
   let dialog: Dialog | null = null
   let loading: Promise<Dialog | null> | null = null

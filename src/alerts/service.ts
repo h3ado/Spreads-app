@@ -355,6 +355,7 @@ export class AlertsService {
   resolveCell(rule: AlertRule, workbook = this.workbook(this.activeUnitId() ?? '')): { sheetId: string; sheetName: string; row: number; column: number } | null {
     if (!workbook) return null
     if (rule.target.kind === 'cell') {
+      if (rule.target.lost) return null
       const sheet = workbook.getSheetBySheetId(rule.target.sheetId)
       return sheet ? { sheetId: rule.target.sheetId, sheetName: sheet.getName(), row: rule.target.row, column: rule.target.column } : null
     }
@@ -384,7 +385,7 @@ export class AlertsService {
     const cell = this.resolveCell(rule, workbook)
     const label = rule.target.kind === 'name' ? rule.target.name : ''
     if (!cell) {
-      const address = rule.target.kind === 'name' ? `${label} (missing)` : '(deleted sheet)'
+      const address = rule.target.kind === 'name' ? `${label} (missing)` : rule.target.kind === 'cell' && rule.target.lost ? '#REF! (deleted cell)' : '(deleted sheet)'
       return { value: { error: '#REF!' }, display: '#REF!', address }
     }
     const where = cellAddress(cell.sheetName, cell.row, cell.column)

@@ -224,6 +224,7 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <Toggle icon={<PrefIcon.Suggestions />} label="Suggestions" hint="Quick-analysis button and Flash Fill preview" checked={suggestions} onChange={setSuggestionsEnabled} />
         <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Start tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
         <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
+        <Toggle icon={<PrefIcon.Suggestions />} label="Expand tables automatically" hint="Typing right below or beside a table adds the row or column to it" checked={settings.tableAutoExpand} onChange={(on) => set({ tableAutoExpand: on })} />
       </section>
 
       <section className="cz-section" aria-labelledby="cz-formulas">

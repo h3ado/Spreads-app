@@ -134,7 +134,7 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
 
   const sheetName = (sheetId: string) => api.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheetName() ?? null
   const targetText = (target: AlertTarget): string => {
-    if (target.kind === 'cell') return cellAddress(sheetName(target.sheetId), target.row, target.column)
+    if (target.kind === 'cell') return target.lost ? '#REF!' : cellAddress(sheetName(target.sheetId), target.row, target.column)
     if (target.kind === 'name') return target.name
     return `Test: ${checks.find((c) => c.id === target.checkId)?.name ?? '(deleted test)'}`
   }
