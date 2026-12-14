@@ -55,6 +55,15 @@ describe('branch snapshots in Version History', () => {
     expect(storage.records.get(b.record.id)?.pinned).toBeUndefined()
   })
 
+  it('moves snapshots to the new name when the document is saved under one', async () => {
+    const storage = memory()
+    const versions = new BranchVersions(storage, () => {})
+    const a = await versions.save({ docKey: 'doc:Untitled', name: 'Untitled', line: 'main', lineName: 'main', data: '{}' })
+    expect(await versions.adopt([a.record.id, 'missing'], 'doc:Untitled', 'doc:Budget')).toBe(1)
+    expect(await versions.load(a.record.id, 'doc:Budget', 'main')).toBe('{}')
+    expect(await versions.load(a.record.id, 'doc:Untitled', 'main')).toBeNull()
+  })
+
   it('thins each line on its own and never drops pinned versions', () => {
     const hour = 3_600_000
     const now = 100 * 24 * hour

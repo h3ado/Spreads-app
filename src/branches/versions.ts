@@ -98,6 +98,22 @@ export class BranchVersions {
   }
 
   /**
+   * Moves the named snapshots to `docKey` (the document was saved under a new name: Version
+   * History keys versions by name). `fromDocKey` is the name they were stored under.
+   */
+  async adopt(ids: Iterable<string>, fromDocKey: string, docKey: string): Promise<number> {
+    if (fromDocKey === docKey) return 0
+    let moved = 0
+    for (const id of ids) {
+      const record = await this.storage.get(id).catch(() => undefined)
+      if (!record || record.docKey !== fromDocKey) continue
+      await this.storage.put({ ...record, docKey, name: docKey.replace(/^doc:/, '') })
+      moved++
+    }
+    return moved
+  }
+
+  /**
    * Keeps exactly the snapshots the metadata still needs pinned: pinned records of this
    * document not in `needed` are unpinned (thinning may then drop them like any version).
    */

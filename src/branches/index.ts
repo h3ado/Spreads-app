@@ -98,9 +98,19 @@ export function installBranches(engine: { univer: Univer; univerAPI: FUniver }):
   setBranchChipAction(() => void commands.executeCommand(BRANCH_COMMANDS.manage))
 
   // A .sheet that carried branch snapshots: store the ones its metadata names in Version History.
+  let lastDocKey = ''
   disposables.push({
     dispose: onDocumentEvent((event) => {
+      if (event.type === 'saved') {
+        // Saved under a new name: Version History keys versions by name, so the branch snapshots move along.
+        const next = docKeyOf(event.name)
+        const state = store.get(unitId())
+        if (lastDocKey && lastDocKey !== next && state.branches.length) void versions.adopt(referencedVersions(state), lastDocKey, next).catch(() => 0)
+        lastDocKey = next
+        return
+      }
       if (event.type !== 'loaded') return
+      lastDocKey = docKeyOf(event.name)
       syncChip()
       const state = store.get(unitId())
       if (!state.branches.length) return
