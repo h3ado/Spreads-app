@@ -143,6 +143,10 @@ describe('sheets, names and keyed state', () => {
     const notebook = (key: string, title: string): Mut => ({ id: 'notebook.mutation.set-notebook', params: { unitId, key, notebook: { id: key, title, blocks: [] } } })
     expect(transform([notebook('nb-1', 'Mine')], [notebook('nb-1', 'Theirs')])).toEqual([[notebook('nb-1', 'Mine')], []])
     expect(transform([notebook('nb-1', 'Mine')], [notebook('nb-2', 'Theirs')])).toEqual([[notebook('nb-1', 'Mine')], [notebook('nb-2', 'Theirs')]])
+    // Branch metadata (src/branches) is keyed per branch the same way.
+    const branch = (key: string, name: string): Mut => ({ id: 'branches.mutation.set-branch', params: { unitId, key, branch: { id: key, name, baseVersionId: 'v', baseSha256: '', createdAt: 1 } } })
+    expect(transform([branch('b-1', 'Mine')], [branch('b-1', 'Theirs')])).toEqual([[branch('b-1', 'Mine')], []])
+    expect(transform([branch('b-1', 'Mine')], [branch('b-2', 'Theirs')])).toEqual([[branch('b-1', 'Mine')], [branch('b-2', 'Theirs')]])
   })
 })
 
