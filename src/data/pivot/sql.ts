@@ -15,7 +15,11 @@ import { keyExpression, type KeyKind, whereSql } from '../db/filters'
 import { ident, int, join, type Sql, sql } from '../db/sql'
 import type { Column, Filter } from '../model'
 import type { CompiledMeasure } from '../model/measures'
-import { type Aggregate, type AxisField, MAX_PIVOT_GROUPS, type PivotDef, type ValueField } from './model'
+import { CalcError, calcSql, compileCalculatedField, parseCalculatedItem } from './calc'
+import {
+  type Aggregate, type AxisField, CALCULATED_ITEM_AGGREGATE_MESSAGE, CALCULATED_ITEM_AGGREGATES, type CalculatedItem, MAX_PIVOT_GROUPS, type PivotDef,
+  type ValueField,
+} from './model'
 
 export interface PivotShape {
   rowKinds: KeyKind[]
@@ -84,16 +88,40 @@ export type MeasureCompiler = (value: ValueField) => CompiledMeasure
  * combines them into `a{i}`. Without measures the statement is exactly the
  * single-level one it always was.
  */
-export function pivotSql(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'filters'>, columns: readonly Column[], relation: Sql, extraFilters: readonly Filter[] = [], measures?: MeasureCompiler): PivotQuery {
+export function pivotSql(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'filters' | 'calculatedFields' | 'calculatedItems'>, columns: readonly Column[], relation: Sql, extraFilters: readonly Filter[] = [], measures?: MeasureCompiler): PivotQuery {
   const source = sql`s`
-  const rowKeys = def.rows.map((field) => keyExpression(find(columns, field.column, 'row'), field.group, source))
-  const columnKeys = def.columns.map((field) => keyExpression(find(columns, field.column, 'column'), field.group, source))
+  // Calculated items apply to the fields on Rows or Columns; their keys become text so an item name fits.
+  const itemsOf = (field: AxisField) => (def.calculatedItems ?? []).filter((item) => item.field === field.column)
+  const axisKey = (field: AxisField, role: string) => {
+    const key = keyExpression(find(columns, field.column, role), field.group, source)
+    if (!itemsOf(field).length) return key
+    if (field.group) throw new Error(`You can't add a calculated item to a grouped field ("${field.column}"). Ungroup it first.`)
+    return { expr: key.kind === 'number' ? sql`CASE WHEN ${key.expr} = trunc(${key.expr}) THEN CAST(CAST(${key.expr} AS BIGINT) AS VARCHAR) ELSE CAST(${key.expr} AS VARCHAR) END` : sql`CAST(${key.expr} AS VARCHAR)`, kind: 'text' as const }
+  }
+  const rowKeys = def.rows.map((field) => axisKey(field, 'row'))
+  const columnKeys = def.columns.map((field) => axisKey(field, 'column'))
+  const calcItems: Array<{ item: CalculatedItem; alias: Sql }> = [
+    ...def.rows.flatMap((field, i) => itemsOf(field).map((item) => ({ item, alias: rowAlias(i) }))),
+    ...def.columns.flatMap((field, i) => itemsOf(field).map((item) => ({ item, alias: columnAlias(i) }))),
+  ]
 
   const compiled: Array<CompiledMeasure | null> = def.values.map((value) => {
+    if (value.calculated) {
+      try {
+        return compileCalculatedField(value.column, def.calculatedFields ?? [], columns)
+      } catch (error) {
+        if (error instanceof CalcError) throw new Error(`Calculated field "${value.column}": ${error.message}`)
+        throw error
+      }
+    }
     if (!value.measure) return null
     if (!measures) throw new Error(`"${value.column}" is a measure, and this pivot's source has no data model.`)
     return measures(value)
   })
+  if (calcItems.length) {
+    if (def.values.some((value) => value.measure)) throw new Error('Calculated items cannot be used with data-model measures.')
+    if (def.values.some((value) => !value.calculated && !CALCULATED_ITEM_AGGREGATES.has(value.aggregate))) throw new Error(CALCULATED_ITEM_AGGREGATE_MESSAGE)
+  }
   const termAlias = (i: number, k: number) => ident(`v${i}_${k}`)
   const aggregatedAlias = (i: number, k: number) => `m${i}_${k}`
 
@@ -160,7 +188,9 @@ export function pivotSql(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'fi
   }
   const filter = keep.length ? sql` WHERE ${join(keep, sql` AND `)}` : sql``
   let query: Sql
-  if (compiled.some((measure) => measure)) {
+  if (calcItems.length) {
+    query = calculatedItemsQuery({ ctes, keys, rowAliases, columnAliases, filter, compiled, values: def.values, calcItems, termAlias, aggregatedAlias, measureValue })
+  } else if (compiled.some((measure) => measure)) {
     // Measures are combined from their aggregated terms one level up; the columns keep the usual order.
     const outer: Sql[] = [
       ...keys,
@@ -176,6 +206,73 @@ export function pivotSql(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'fi
     query,
     shape: { rowKinds: rowKeys.map((key) => key.kind), columnKinds: columnKeys.map((key) => key.kind), values: def.values.length },
   }
+}
+
+interface CalcItemsParts {
+  ctes: Sql[]
+  keys: Sql[]
+  rowAliases: Sql[]
+  columnAliases: Sql[]
+  /** The Top N filter over `base`, or empty. */
+  filter: Sql
+  compiled: Array<CompiledMeasure | null>
+  values: readonly ValueField[]
+  calcItems: Array<{ item: CalculatedItem; alias: Sql }>
+  termAlias(i: number, k: number): Sql
+  aggregatedAlias(i: number, k: number): string
+  measureValue(i: number): Sql
+}
+
+/** How a detail-level aggregate is rolled up into subtotals: counts add up, the others repeat themselves. */
+const ROLL_UP: Partial<Record<Aggregate, Aggregate>> = { sum: 'sum', count: 'sum', min: 'min', max: 'max', product: 'product' }
+
+/**
+ * The pivot query when calculated items are shown. Excel computes a calculated item for
+ * every combination of the other fields from the values of the items it names, and
+ * includes it in subtotals and grand totals. So: aggregate every term at the finest
+ * grain (`detail`), add one row per combination for each calculated item (computed from
+ * the item rows of that combination; later items may use earlier ones), then roll the
+ * whole lot up through the usual grouping sets. Calculated fields are evaluated last,
+ * on the rolled-up sums.
+ */
+function calculatedItemsQuery(parts: CalcItemsParts): Sql {
+  const { ctes, keys, rowAliases, columnAliases, filter, compiled, values, calcItems, termAlias, aggregatedAlias, measureValue } = parts
+  const terms: Array<{ input: Sql; detail: string; rolled: string; aggregate: Aggregate }> = []
+  values.forEach((value, i) => {
+    const measure = compiled[i]
+    if (measure) measure.terms.forEach((term, k) => terms.push({ input: termAlias(i, k), detail: `d${i}_${k}`, rolled: aggregatedAlias(i, k), aggregate: term.aggregate }))
+    else terms.push({ input: valueAlias(i), detail: `d${i}`, rolled: `a${i}`, aggregate: value.aggregate })
+  })
+  const termColumns = terms.map((term) => ident(term.detail))
+  const all = [...keys, ...termColumns]
+  const grouped = keys.length ? sql` GROUP BY ${join(keys)}` : sql``
+  ctes.push(sql`detail0 AS (SELECT ${join([...keys, ...terms.map((term) => sql`${aggregateSql(term.aggregate, term.input)} AS ${ident(term.detail)}`)])} FROM base${filter}${grouped})`)
+  calcItems.forEach(({ item, alias }, n) => {
+    let tree
+    try {
+      tree = parseCalculatedItem(item)
+    } catch (error) {
+      throw new Error(`Calculated item "${item.name}": ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const others = keys.filter((key) => key.text !== alias.text)
+    const previous = ident(`detail${n}`)
+    const select = keys.map((key) => (key.text === alias.text ? sql`CAST(${item.name} AS VARCHAR) AS ${alias}` : key))
+    const formulas = terms.map((term) => sql`${calcSql(tree, (name) => sql`COALESCE(sum(CASE WHEN lower(${alias}) = lower(${name}) THEN ${ident(term.detail)} END), 0)`)} AS ${ident(term.detail)}`)
+    const by = others.length ? sql` GROUP BY ${join(others)}` : sql``
+    ctes.push(sql`${ident(`detail${n + 1}`)} AS (SELECT ${join(all)} FROM ${previous} UNION ALL SELECT ${join([...select, ...formulas])} FROM ${previous}${by})`)
+  })
+  const last = ident(`detail${calcItems.length}`)
+  const sets: Sql[] = []
+  for (let r = rowAliases.length; r >= 0; r--) {
+    for (let c = columnAliases.length; c >= 0; c--) sets.push(sql`(${join([...rowAliases.slice(0, r), ...columnAliases.slice(0, c)])})`)
+  }
+  const select: Sql[] = [
+    ...keys,
+    sql`CAST(GROUPING(${join(keys)}) AS INTEGER) AS g`,
+    ...terms.map((term) => sql`${aggregateSql(ROLL_UP[term.aggregate]!, ident(term.detail))} AS ${ident(term.rolled)}`),
+  ]
+  const outer: Sql[] = [...keys, sql`g`, ...values.map((_, i) => (compiled[i] ? sql`${measureValue(i)} AS ${ident(`a${i}`)}` : ident(`a${i}`)))]
+  return sql`WITH ${join(ctes)} SELECT ${join(outer)} FROM (SELECT ${join(select)} FROM ${last} GROUP BY GROUPING SETS (${join(sets)})) AS q LIMIT ${int(MAX_PIVOT_GROUPS + 1)}`
 }
 
 /**

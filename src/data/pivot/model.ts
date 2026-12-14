@@ -61,6 +61,32 @@ export interface ValueField {
    * measure's name (kept in step when it is renamed) and `aggregate` is ignored.
    */
   measure?: string
+  /**
+   * Set when `column` names one of the pivot's calculated fields (`PivotDef.calculatedFields`).
+   * The formula is computed on the sums of the fields it names, so `aggregate` is ignored.
+   */
+  calculated?: boolean
+}
+
+/**
+ * A calculated field (Excel's PivotTable Analyze › Fields, Items & Sets › Calculated Field):
+ * a formula over other fields, computed on the SUM of each named field for every cell of
+ * the pivot (not row by row). `formula` is stored without the leading `=`. See calc.ts.
+ */
+export interface CalculatedField {
+  name: string
+  formula: string
+}
+
+/**
+ * A calculated item: a new item of a row or column field, computed from the values of
+ * that field's other items (`North + South`). See calc.ts and sql.ts.
+ */
+export interface CalculatedItem {
+  /** The field it belongs to (a source column). */
+  field: string
+  name: string
+  formula: string
 }
 
 export interface CellRange {
@@ -73,7 +99,17 @@ export interface CellRange {
 export type PivotSource =
   | { kind: 'table'; tableId: string }
   /** Cells on a sheet; the first row holds the column names. */
-  | { kind: 'range'; sheetId: string; range: CellRange }
+  | {
+    kind: 'range'
+    sheetId: string
+    range: CellRange
+    /**
+     * Id of the sheet table (Insert › Table) the range is, when the pivot was made from
+     * one: the range then follows the table as it grows or shrinks, like Excel's
+     * table-sourced pivots. A plain range only follows inserted and deleted rows.
+     */
+    table?: string
+  }
 
 export interface PivotOptions {
   layout: 'compact' | 'tabular'
@@ -109,6 +145,8 @@ export interface PivotDef {
    * refresh, a re-import). Undefined means on.
    */
   refreshOnChange?: boolean
+  calculatedFields?: CalculatedField[]
+  calculatedItems?: CalculatedItem[]
 }
 
 export const DEFAULT_OPTIONS: PivotOptions = { layout: 'compact', repeatLabels: false, totalRow: true, totalColumn: true, emptyText: '' }
@@ -117,6 +155,20 @@ export const DEFAULT_OPTIONS: PivotOptions = { layout: 'compact', repeatLabels: 
 export const MAX_PIVOT_COLUMNS = 500
 /** Grouped result rows a pivot will read before giving up. */
 export const MAX_PIVOT_GROUPS = 200_000
+
+/** Excel's "Refresh when data changes": on unless turned off, for every kind of source. */
+export function refreshesOnChange(def: Pick<PivotDef, 'refreshOnChange'>): boolean {
+  return def.refreshOnChange !== false
+}
+
+/** Aggregates a pivot with calculated items can use (Excel refuses averages, deviations and variances). */
+export const CALCULATED_ITEM_AGGREGATES: ReadonlySet<Aggregate> = new Set<Aggregate>(['sum', 'count', 'min', 'max', 'product'])
+
+/** Excel's message when calculated items meet a summary function they cannot work with. */
+export const CALCULATED_ITEM_AGGREGATE_MESSAGE = 'Calculated Items do not work with custom subtotals for data fields that use the following functions: Average, StdDev, StdDevp, Var, or Varp. (Count distinct and Median are refused too.)'
+
+/** Shown with calculated items: like Excel, totals include them, so data can be counted twice. */
+export const CALCULATED_ITEM_TOTALS_WARNING = 'Subtotals and grand totals include calculated items, so the same data may be counted more than once (for example North + South next to North and South). Excel totals them the same way.'
 
 export function valueLabel(value: ValueField): string {
   if (value.measure) return value.label?.trim() || value.column
@@ -156,6 +208,7 @@ export function migratePivot(raw: unknown): PivotDef | null {
   } else if (source.kind === 'range') {
     if (typeof source.sheetId !== 'string' || !isRange(source.range)) return null
   } else return null
+  if (source.kind === 'range' && source.table !== undefined && typeof source.table !== 'string') return null
   const { anchor } = def
   if (typeof anchor.sheetId !== 'string' || !Number.isInteger(anchor.row) || !Number.isInteger(anchor.column)) return null
 
@@ -167,8 +220,16 @@ export function migratePivot(raw: unknown): PivotDef | null {
     .map((value) => {
       const out: ValueField = { ...value, showAs: value.showAs && SHOW_AS.includes(value.showAs) ? value.showAs : 'none' }
       if (typeof out.measure !== 'string' || !out.measure) delete out.measure
+      if (out.calculated !== true) delete out.calculated
       return out
     })
+  const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 4096
+  const calculatedFields = (Array.isArray(def.calculatedFields) ? def.calculatedFields : [])
+    .filter((field): field is CalculatedField => !!field && text(field.name) && text(field.formula))
+    .map((field) => ({ name: field.name, formula: field.formula }))
+  const calculatedItems = (Array.isArray(def.calculatedItems) ? def.calculatedItems : [])
+    .filter((item): item is CalculatedItem => !!item && text(item.field) && text(item.name) && text(item.formula))
+    .map((item) => ({ field: item.field, name: item.name, formula: item.formula }))
   const footprint = def.footprint && Number.isInteger(def.footprint.rows) && Number.isInteger(def.footprint.columns) ? def.footprint : null
 
   return {
@@ -185,5 +246,7 @@ export function migratePivot(raw: unknown): PivotDef | null {
     chartArea: isRange(def.chartArea) ? def.chartArea : null,
     chartIds: Array.isArray(def.chartIds) ? def.chartIds.filter((id) => typeof id === 'string') : [],
     ...(def.refreshOnChange === false ? { refreshOnChange: false } : {}),
+    ...(calculatedFields.length ? { calculatedFields } : {}),
+    ...(calculatedItems.length ? { calculatedItems } : {}),
   }
 }

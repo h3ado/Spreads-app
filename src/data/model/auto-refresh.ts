@@ -4,16 +4,15 @@
  * pivots that read it are redrawn once, after a short pause. Pure apart from timers.
  */
 import type { PivotDef } from '../pivot/model'
+export { refreshesOnChange } from '../pivot/model'
 import { reachable } from './relationships'
 import type { ModelTable, Relationship } from './types'
 
-/** Pause after a change before pivots redraw, so a burst of changes costs one redraw. */
-export const AUTO_REFRESH_DELAY_MS = 300
-
-/** Whether a pivot redraws by itself (the per-pivot "Refresh on change" switch, on unless turned off). */
-export function refreshesOnChange(def: Pick<PivotDef, 'refreshOnChange'>): boolean {
-  return def.refreshOnChange !== false
-}
+/**
+ * Pause after a change before pivots redraw, so a burst of changes (typing down a column,
+ * a paste, a query refresh) costs one redraw. Used for data-table and sheet-range sources.
+ */
+export const AUTO_REFRESH_DELAY_MS = 500
 
 /**
  * Pivots that read a table: those over it, and those over a table that reaches it
