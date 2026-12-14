@@ -4,8 +4,9 @@
  * opened, so none of it is in the initial bundle.
  */
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
-import { ICommandService } from '@univerjs/presets'
+import { ICommandService, IUndoRedoService } from '@univerjs/presets'
 import { formatRange } from './a1'
+import { AuditRunner, auditNotebook } from './agent/audit'
 import type { Limits } from './agent/budget'
 import { type ApprovalMode, TaskRunner } from './agent/runner'
 import { setAssistant } from './current'
@@ -20,6 +21,13 @@ import type { ToolContext } from './tools/read'
 import { usedRange } from './tools/workbook'
 import { type AiStatus, type AiTransport, httpTransport } from './transport'
 import { AssistantPanel } from './ui/Panel'
+import { ReviewConsent } from './consent'
+import { conversationRefs, type LinkTarget, rememberRefs } from './review/links'
+import { buildExplainPayload, framePayload } from './review/payload'
+import { describeProvenance, provenanceOf } from '../security/provenance'
+import { hideNotice, showNotice } from '../security/notice'
+import { SET_NOTEBOOK_MUTATION, type SetNotebookParams } from '../notebook/store'
+import { nameUndoEntry } from '../history/undo/recorder'
 
 export const PANEL_COMPONENT_KEY = 'ai-assistant-panel'
 const SIDEBAR_ID = 'ai-assistant-sidebar'
@@ -28,6 +36,10 @@ export class AssistantController {
   readonly session: AssistantSession
   /** Task mode ("Run a task…", src/ai/agent): a plan, then steps with self-checks. */
   readonly task: TaskRunner
+  /** "Audit this model" (src/ai/agent/audit.ts). */
+  readonly audit: AuditRunner
+  /** Model review sends workbook content to Claude: asked once per session for workbooks not started here. */
+  readonly reviewConsent: ReviewConsent
   readonly transport: AiTransport
   private readonly tools: () => ToolContext
   private sidebar: IDisposable | null = null
@@ -57,6 +69,24 @@ export class AssistantController {
       context: () => this.context(),
       decide: (proposal) => this.awaitDecision(proposal),
       effort: () => this.session.getState().effort,
+    })
+    this.audit = new AuditRunner({
+      transport: this.transport,
+      tools: this.tools,
+      context: () => this.context(),
+      decide: (proposal) => this.awaitDecision(proposal),
+      effort: () => this.session.getState().effort,
+    })
+    this.reviewConsent = new ReviewConsent((unitId, yes, no) => {
+      showNotice({
+        key: 'ai-review',
+        message: `This workbook (${describeProvenance(provenanceOf(unitId))}) was not started here. Explaining or auditing it sends its formulas, values and labels to Claude and uses your API credits. Allow it for this session?`,
+        enableLabel: 'Send to Claude',
+        onEnable: () => {
+          if (this.engine.univerAPI.getActiveWorkbook()?.getId() === unitId) yes()
+        },
+        onLater: no,
+      })
     })
     void this.refreshStatus()
   }
@@ -143,7 +173,7 @@ export class AssistantController {
 
   /** Whether a guided action can start now (not while Claude is answering or a task runs). */
   canStart(): boolean {
-    return !this.session.busy && !this.task.busy
+    return !this.session.busy && !this.task.busy && !this.audit.busy
   }
 
   private notify(text: string): void {
@@ -152,11 +182,12 @@ export class AssistantController {
 
   private start(action: ActionId, text: string, options: SendOptions = {}): void {
     this.open()
-    if (this.task.busy) {
-      this.notify('A task is running; stop it first.')
+    if (this.task.busy || this.audit.busy) {
+      this.notify(this.audit.busy ? 'An audit is running; stop it first.' : 'A task is running; stop it first.')
       return
     }
     if (this.task.active) this.task.reset()
+    if (this.audit.active) this.audit.reset()
     if (this.session.busy) {
       this.notify('Claude is still answering; press Stop or wait, then try again.')
       return
@@ -200,10 +231,11 @@ export class AssistantController {
   startTask(description: string, options: { limits?: Partial<Limits>; mode?: ApprovalMode } = {}): void {
     const text = description.trim()
     if (!text) return
-    if (this.session.busy || this.task.busy) {
+    if (this.session.busy || this.task.busy || this.audit.busy) {
       this.notify('Claude is still answering; press Stop or wait, then try again.')
       return
     }
+    if (this.audit.active) this.audit.reset()
     this.setTaskForm(false)
     this.open()
     void this.task.plan(text, options)
@@ -271,6 +303,135 @@ export class AssistantController {
     this.start('fix-error', `Fix the ${what} in ${context.cell}.`, { attachments: [context.block], display: `Fix the ${what} in ${context.cell}` })
   }
 
+  // ---------------------------------------------------------------- model review
+
+  /** The active cell as a graph cell, or null. */
+  private activeGraphCell(): { sheetId: string; row: number; column: number } | null {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    const sheet = workbook?.getActiveSheet()
+    const range = workbook?.getActiveRange()
+    if (!sheet || !range) return null
+    const current = sheet.getSelection()?.getCurrentCell()
+    return { sheetId: sheet.getSheetId(), row: current?.actualRow ?? range.getRange().startRow, column: current?.actualColumn ?? range.getRange().startColumn }
+  }
+
+  /**
+   * "Explain this number": the active cell's precedent chain (src/ai/review/payload.ts) goes to
+   * Claude as untrusted data; the reply walks through it with each cell a link. Asks first for a
+   * workbook not started here.
+   */
+  explainNumber(cell = this.activeGraphCell()): void {
+    const unitId = this.engine.univerAPI.getActiveWorkbook()?.getId()
+    if (!cell || !unitId) return
+    if (!this.canStart()) {
+      this.open()
+      this.notify('Claude is still answering; press Stop or wait, then try again.')
+      return
+    }
+    if (!this.reviewConsent.run(unitId, () => void this.runExplain(cell))) {
+      this.notify('Explaining sends this workbook\'s content to Claude: choose "Send to Claude" in the bar above to go on.')
+    }
+  }
+
+  private async runExplain(cell: { sheetId: string; row: number; column: number }): Promise<void> {
+    hideNotice('ai-review')
+    let built: Awaited<ReturnType<typeof buildExplainPayload>>
+    try {
+      built = await buildExplainPayload(this.tools(), cell)
+    } catch (error) {
+      this.notify(error instanceof Error ? error.message : String(error))
+      return
+    }
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    const sheetName = workbook?.getSheetBySheetId(cell.sheetId)?.getSheetName() ?? null
+    conversationRefs.clear()
+    rememberRefs(workbook?.getId() ?? '', sheetName, built.refs)
+    const target = built.payload.target
+    this.start('explain-number', `Explain how the number in ${target} is worked out, in plain English.`, { attachments: [framePayload(built.json)], display: `Explain this number: ${target}` })
+  }
+
+  /** "Audit this model": an AI task with read-only checks and fixes as proposals. Asks first for a workbook not started here. */
+  startAudit(options: { limits?: Partial<Limits> } = {}): void {
+    const unitId = this.engine.univerAPI.getActiveWorkbook()?.getId()
+    if (!unitId) return
+    this.open()
+    if (!this.canStart()) {
+      this.notify('Claude is still answering; press Stop or wait, then try again.')
+      return
+    }
+    if (!this.reviewConsent.run(unitId, () => {
+      hideNotice('ai-review')
+      this.setTaskForm(false)
+      this.setBuildForm(false)
+      if (this.task.active) this.task.reset()
+      this.session.reset()
+      this.open()
+      void this.audit.start(options)
+    })) {
+      this.notify('Auditing sends this workbook\'s content to Claude: choose "Send to Claude" in the bar above to go on.')
+    }
+  }
+
+  /** Stops the audit; a waiting fix is not applied. */
+  stopAudit(): void {
+    this.audit.stop()
+    for (const [id, resolve] of this.waiting) {
+      resolve({ approved: [] })
+      this.clearPreview(id)
+    }
+    this.waiting.clear()
+  }
+
+  endAudit(): void {
+    if (this.audit.busy) return
+    this.audit.reset()
+    conversationRefs.clear()
+  }
+
+  /** The audit report as a notebook page (one undo step). Returns the notebook's title, or null. */
+  exportAuditToNotebook(): string | null {
+    const report = this.audit.getState().report
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    if (!report || !workbook) return null
+    const notebook = auditNotebook(report)
+    const unitId = workbook.getId()
+    const injector = this.engine.univer.__getInjector()
+    const params: SetNotebookParams = { unitId, key: notebook.id, notebook }
+    const commands = injector.get(ICommandService)
+    let ok = false
+    try {
+      ok = commands.syncExecuteCommand(SET_NOTEBOOK_MUTATION, params)
+    } catch {
+      ok = false
+    }
+    if (!ok) {
+      this.notify('Notebooks are not available here.')
+      return null
+    }
+    const undo = injector.get(IUndoRedoService)
+    undo.pushUndoRedo({ unitID: unitId, undoMutations: [{ id: SET_NOTEBOOK_MUTATION, params: { unitId, key: notebook.id, notebook: null } satisfies SetNotebookParams }], redoMutations: [{ id: SET_NOTEBOOK_MUTATION, params }] })
+    nameUndoEntry(undo.pitchTopUndoElement() as object | null, 'Audit report to notebook')
+    this.engine.univerAPI.showMessage({ content: `Added the notebook "${notebook.title}" (View › Notebook).`, type: 'success' as never, duration: 4000 })
+    return notebook.title
+  }
+
+  /** A cell link in a reply: shows the cell (or range) and flashes it. */
+  revealRef(target: LinkTarget): void {
+    this.reveal(target)
+    const sheet = this.engine.univerAPI.getActiveWorkbook()?.getSheetBySheetId(target.sheetId)
+    if (!sheet) return
+    try {
+      const model = sheet.getSheet()
+      const rows = Math.min(target.endRow, model.getRowCount() - 1) - target.startRow + 1
+      const columns = Math.min(target.endColumn, model.getColumnCount() - 1) - target.startColumn + 1
+      if (rows < 1 || columns < 1) return
+      const flash = sheet.getRange(target.startRow, target.startColumn, rows, columns).highlight({ stroke: '#2563eb', fill: 'rgba(37, 99, 235, 0.15)', strokeWidth: 2, widgets: {} })
+      setTimeout(() => flash.dispose(), 1200)
+    } catch {
+      // A sheet that is not drawn yet goes without the flash.
+    }
+  }
+
   /** "Insert as a note sheet" for an explanation; returns the new sheet's name. */
   async insertNotes(markdown: string): Promise<string | null> {
     try {
@@ -295,6 +456,9 @@ export class AssistantController {
     this.waiting.clear()
     this.session.reset()
     this.task.reset()
+    this.audit.reset()
+    conversationRefs.clear()
+    hideNotice('ai-review')
   }
 
   // ---------------------------------------------------------------- context

@@ -24,6 +24,8 @@ export interface Schema {
 export const READ_TOOLS = [
   'describe_selection', 'evaluate_formula', 'find', 'list_names', 'list_sheets', 'list_test_results', 'query_data_table', 'read_range',
   'summarize_model', 'trace_dependents', 'trace_precedents',
+  // Model review (src/ai/review), added with "Explain this number".
+  'explain_cell',
 ] as const
 export const WRITE_TOOLS = [
   'add_conditional_format', 'add_sheet', 'apply_cell_style', 'build_sheet', 'create_chart', 'create_pivot', 'define_name', 'delete_columns',
@@ -36,7 +38,11 @@ export const WRITE_TOOLS = [
  * Tools answered by the caller rather than the workbook: task mode's plan and fix-step
  * proposals (src/ai/agent). Only sent in task mode, never in a free conversation.
  */
-export const CONTROL_TOOLS = ['propose_fix_step', 'propose_plan'] as const
+export const CONTROL_TOOLS = [
+  'propose_fix_step', 'propose_plan',
+  // "Audit this model" (src/ai/agent/audit.ts): read-only checks answered by the app, and the final report.
+  'audit_error_checks', 'audit_inputs', 'audit_lint', 'audit_model_check', 'audit_tests', 'report_audit',
+] as const
 
 export type ReadToolName = typeof READ_TOOLS[number]
 export type WriteToolName = typeof WRITE_TOOLS[number]
@@ -151,6 +157,12 @@ const DEFINITIONS: Definition[] = [
     name: 'summarize_model',
     description: 'Summarises how the workbook calculates, from the formula reference graph, so you need not read every cell: per sheet the formula/input/output counts; input cells (constants that formulas read, grouped into blocks with their row labels); output cells (formulas nothing else reads); references flowing between sheets; defined names; spreadsheet test results; cells showing errors; circular references. Lists are capped; counts are complete. Start here to explain or review a model, then read_range only what you need.',
     schema: obj({ sheet: str('Limit inputs, outputs and errors to this sheet. Omit for the whole workbook.') }),
+    strict: false,
+  },
+  {
+    name: 'explain_cell',
+    description: 'Returns how one cell\'s value is worked out: its precedent chain from the formula graph, level by level across sheets (up to 4 levels and 60 cells), with each cell\'s formula, value, displayed text, row label, column heading, defined names and table column. Big ranges are summarised. Use it to explain a number; cite cells as it writes them.',
+    schema: obj({ cell: str(`One cell. ${RANGE}`) }, ['cell']),
     strict: false,
   },
   // ------------------------------------------------------------------ write (proposals)
@@ -414,6 +426,56 @@ const DEFINITIONS: Definition[] = [
       expected_result: str('What the self-check should show afterwards.'),
       details: str('Optional specifics: cells and the corrected formulas.'),
     }, ['explanation', 'title', 'tools', 'expected_result']),
+    strict: false,
+  },
+  // ------------------------------------------------------------------ model audit (answered by the app)
+  {
+    name: 'audit_model_check',
+    description: 'Model audit only. Runs the finance model check over every sheet: circular references, formulas inconsistent with their row or column, totals that omit adjacent cells, hard-coded numbers inside formulas, numbers stored as text, references to empty cells. Returns counts by rule and severity and a capped list of cells.',
+    schema: obj({}),
+    strict: false,
+  },
+  {
+    name: 'audit_error_checks',
+    description: 'Model audit only. Runs Excel\'s error-checking rules that the model check does not cover: formulas showing an error value, two-digit years in text, inconsistent calculated columns in tables. Returns counts and a capped list of cells.',
+    schema: obj({}),
+    strict: false,
+  },
+  {
+    name: 'audit_lint',
+    description: 'Model audit only. Runs the formula linter over every formula cell (batched and capped), comparing each with its neighbours: ranges shorter than the pattern, mixed anchoring, hard-coded numbers, totals that include themselves, approximate lookups, unknown functions, #REF! references. Returns counts by rule and a capped list.',
+    schema: obj({}),
+    strict: false,
+  },
+  {
+    name: 'audit_tests',
+    description: 'Model audit only. Runs the workbook\'s spreadsheet tests (Review > Spreadsheet Tests) and returns the failing ones with their cells.',
+    schema: obj({}),
+    strict: false,
+  },
+  {
+    name: 'audit_inputs',
+    description: 'Model audit only. Looks at the model\'s inputs: typed numbers in the middle of a row or column of formulas (hard-coded inputs that break a pattern), and labelled input numbers that no formula reads (unused inputs).',
+    schema: obj({}),
+    strict: false,
+  },
+  {
+    name: 'report_audit',
+    description: 'Model audit only. Ends the audit with the final report shown to the user: every grouped finding with its severity. Call it once, last.',
+    schema: obj({
+      summary: str('Two or three sentences: the overall state of the model and the top issues.'),
+      findings: {
+        type: 'array',
+        description: 'Grouped findings, most important first.',
+        items: obj({
+          severity: { type: 'string', enum: ['high', 'medium', 'low'], description: 'high: wrong numbers now; medium: fragile; low: tidiness.' },
+          title: str('Short title, e.g. "Q3 revenue formula breaks the row pattern".'),
+          cells: { type: 'array', items: { type: 'string' }, description: 'Cells or ranges as the audit tools wrote them, e.g. "Model!C7".' },
+          explanation: str('One or two sentences in plain English.'),
+          fix: str('Optional: the fix applied or proposed.'),
+        }, ['severity', 'title', 'cells', 'explanation']),
+      },
+    }, ['summary', 'findings']),
     strict: false,
   },
 ]

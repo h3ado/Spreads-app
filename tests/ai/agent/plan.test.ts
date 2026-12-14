@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LIMITS, exceeded, normalizeLimits, raise } from '../../../src/ai/agent/budget'
 import { stepTools, validateFixStep, validatePlan } from '../../../src/ai/agent/plan'
-import { CONTROL_TOOLS, READ_TOOLS, schemaOf, TOOLS, toolsFor } from '../../../src/ai/tools/schemas'
+import { AUDIT_TOOLS_ALLOWED } from '../../../src/ai/agent/audit'
+import { CONTROL_TOOLS, READ_TOOLS, schemaOf, TOOLS, toolsFor, WRITE_TOOLS } from '../../../src/ai/tools/schemas'
 
 const step = (title: string, tools: string[] = ['write_range'], expected = 'Something exists.') => ({ title, tools, expected_result: expected })
 
@@ -67,8 +68,10 @@ describe('tool registry', () => {
       expect(schemaOf(name)).toBeTruthy()
     }
     expect(names).toEqual(expect.arrayContaining(['create_query', 'add_query_steps', 'load_query']))
-    // server/validate.mjs refuses more than 40 tools per request.
-    expect(TOOLS.length + CONTROL_TOOLS.length).toBeLessThanOrEqual(40)
+    // server/validate.mjs refuses more than 40 tools per request: the free conversation and every mode's set stay within it.
+    expect(TOOLS.length).toBeLessThanOrEqual(40)
+    expect(toolsFor(AUDIT_TOOLS_ALLOWED).length).toBeLessThanOrEqual(40)
+    expect(toolsFor([...READ_TOOLS, ...WRITE_TOOLS, 'propose_fix_step']).length).toBeLessThanOrEqual(40)
     expect(toolsFor([...READ_TOOLS, 'propose_plan']).map((t) => t.name)).toContain('propose_plan')
   })
 })

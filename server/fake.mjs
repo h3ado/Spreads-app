@@ -18,6 +18,7 @@
 
 import { actionReply, systemText } from './fake-actions.mjs'
 import { taskReply } from './fake-tasks.mjs'
+import { reviewReply } from './fake-review.mjs'
 
 let counter = 0
 
@@ -106,6 +107,10 @@ export function fakeReply(params) {
     // =AI() requests: a short single answer, numeric when the prompt asks for a number.
     return { content: [{ type: 'text', text: /number|count|score/.test(prompt) ? '42' : 'positive' }], stop_reason: 'end_turn', usage, delayMs: 5 }
   }
+
+  // Model review ("Explain this number", "Audit this model") has its own scripts.
+  const review = reviewReply(/** @type {any} */ (params))
+  if (review) return { .../** @type {Script} */ (review), usage, delayMs }
 
   // Task mode (plan, steps, fixes) has its own scripted tasks.
   const task = taskReply(/** @type {any} */ (params))
