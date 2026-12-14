@@ -8,9 +8,13 @@ import { circularCells } from '../audit/model-check'
 import { OPEN_FORMULA_BOX_EVENT } from './current'
 import { attachAiFormulaWorker, setLocalAiHost } from './formula'
 import { FormulaHost } from './formula-policy'
+
+export { aiAllowedWithoutAsking, containsAiFormula } from './consent'
 import { readCell, spillsOf } from './tools/workbook'
 import { createFormulaAux } from './ui/FormulaAux'
-import './consent.css'
+import { describeProvenance, provenanceOf } from '../security/provenance'
+import { aiAllowedWithoutAsking, containsAiFormula } from './consent'
+import { hideNotice, showNotice } from '../security/notice'
 
 const ERROR_VALUE = /^#(?:N\/A|NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|SPILL!|CALC!)$/i
 
@@ -40,8 +44,6 @@ const TOGGLE_COMMAND = 'ai-assistant.toggle'
 const OPEN_COMMAND = 'ai-assistant.open'
 /** How long a credentials check is trusted before =AI() asks the server again. */
 const STATUS_TTL_MS = 30_000
-/** A formula that calls AI(...), not a cell like AI1 or a name ending in AI. */
-const AI_CALL = /(^|[^A-Za-z0-9_.$])AI\s*\(/i
 
 function AssistantIcon() {
   return createElement(
@@ -52,15 +54,6 @@ function AssistantIcon() {
   )
 }
 
-/** Whether a workbook snapshot contains a formula that calls AI(). */
-export function containsAiFormula(snapshot: { sheets?: Record<string, { cellData?: Record<string, Record<string, { f?: string | null } | null | undefined>> }> }): boolean {
-  for (const sheet of Object.values(snapshot.sheets ?? {})) {
-    for (const row of Object.values(sheet.cellData ?? {})) {
-      for (const cell of Object.values(row ?? {})) if (cell?.f && AI_CALL.test(cell.f)) return true
-    }
-  }
-  return false
-}
 
 /**
  * AI assistant: a Claude side panel that reads and edits the workbook with the
@@ -234,7 +227,8 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
   }
   /** Per workbook: may its =AI() formulas call Claude? Unknown workbooks may not. */
   const allowed = new Map<string, boolean>()
-  let consent: HTMLElement | null = null
+  /** Workbooks whose "Not now" the user chose: asked again only after a restart. */
+  const declined = new Set<string>()
   let recalcTimer = 0
   const recalculate = () => {
     clearTimeout(recalcTimer)
@@ -243,10 +237,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
   }
   disposables.push({ dispose: () => clearTimeout(recalcTimer) })
 
-  const hideConsent = () => {
-    consent?.remove()
-    consent = null
-  }
+  const hideConsent = () => hideNotice('ai')
   let bridge: { clearBlocked(): void; dispose(): void } | null = null
   const enable = (unitId: string) => {
     allowed.set(unitId, true)
@@ -255,23 +246,14 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     recalculate()
   }
   const showConsent = (unitId: string) => {
-    if (consent || univerAPI.getActiveWorkbook()?.getId() !== unitId) return
-    consent = document.createElement('div')
-    consent.className = 'ai-consent'
-    consent.setAttribute('role', 'alert')
-    const message = document.createElement('span')
-    message.textContent = 'This workbook contains =AI() formulas. They send cell values to Claude and use your API credits, so they stay off (#N/A) until you enable them.'
-    const enableButton = document.createElement('button')
-    enableButton.type = 'button'
-    enableButton.className = 'ai-consent__enable'
-    enableButton.textContent = 'Enable AI formulas'
-    enableButton.onclick = () => enable(unitId)
-    const later = document.createElement('button')
-    later.type = 'button'
-    later.textContent = 'Not now'
-    later.onclick = hideConsent
-    consent.append(message, enableButton, later)
-    document.body.append(consent)
+    if (declined.has(unitId) || univerAPI.getActiveWorkbook()?.getId() !== unitId) return
+    showNotice({
+      key: 'ai',
+      message: `This workbook (${describeProvenance(provenanceOf(unitId))}) uses =AI(). It sends cell values to Claude and uses your API credits, so it stays off (#N/A) until you enable it.`,
+      enableLabel: 'Enable AI formulas',
+      onEnable: () => enable(unitId),
+      onLater: () => declined.add(unitId),
+    })
   }
   disposables.push({ dispose: hideConsent })
 
@@ -296,10 +278,11 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
   disposables.push(univerAPI.addEvent(univerAPI.Event.WorkbookCreated, ({ workbook }) => {
     const unitId = workbook.getId()
     hideConsent()
-    // A workbook that already holds =AI() formulas came from a file (a new one starts empty): ask first.
-    const needsConsent = containsAiFormula(workbook.getWorkbook().getSnapshot() as never)
-    allowed.set(unitId, !needsConsent)
-    if (needsConsent) showConsent(unitId)
+    // Only a workbook started here may call Claude without asking; any other asks at its first =AI() call
+    // (or now, when a cell already shows one), whatever its formulas look like.
+    const trusted = aiAllowedWithoutAsking(unitId)
+    allowed.set(unitId, trusted)
+    if (!trusted && containsAiFormula(workbook.getWorkbook().getSnapshot() as never)) showConsent(unitId)
     controller?.newConversation()
   }))
 
