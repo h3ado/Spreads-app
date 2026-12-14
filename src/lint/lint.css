@@ -1,0 +1,101 @@
+/* Formula check strip under the cell editor or formula bar (runtime.ts). */
+.sa-lint {
+  position: fixed;
+  z-index: 2001;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  border: 1px solid var(--sa-border);
+  border-left: 3px solid var(--sa-warn);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--sa-shadow);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sa-lint[data-severity='info'] {
+  border-left-color: var(--sa-accent);
+}
+
+.sa-lint__icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sa-warn);
+  position: relative;
+}
+
+.sa-lint__icon::after {
+  content: '!';
+  position: absolute;
+  inset: 0;
+  color: var(--sa-bg);
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.sa-lint[data-severity='info'] .sa-lint__icon {
+  background: var(--sa-accent);
+}
+
+.sa-lint[data-severity='info'] .sa-lint__icon::after {
+  content: 'i';
+}
+
+.sa-lint__message {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sa-lint__more {
+  flex: none;
+  color: var(--sa-muted);
+  white-space: nowrap;
+}
+
+.sa-lint__more:empty {
+  display: none;
+}
+
+.sa-lint__button {
+  flex: none;
+  border: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sa-lint__button:hover {
+  background: var(--sa-hover);
+}
+
+.sa-lint__button:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+/* The accent as an outline on its tint: white on the accent is under 4.5:1 at this size in some themes. */
+.sa-lint__button--primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.sa-lint__button--primary:hover {
+  background: var(--sa-hover);
+}
+
+.sa-lint__button[hidden] {
+  display: none;
+}

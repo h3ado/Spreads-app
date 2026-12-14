@@ -24,6 +24,7 @@ import { getUiSettings, subscribeUiSettings } from '../../app/ui-settings'
 import { useDashboard } from '../../dashboard/current'
 import { activateSheet, activeCell, FILLS, isFrozen, NUMBER_FORMATS, run, setFill, setNumberFormat, setZoom, sheetList, toggleFreeze, writeCell, zoomOf, type CommandName } from '../actions'
 import { installGestures } from '../gestures'
+import { ignoreProblem, lintCell } from '../../lint/context'
 import { BottomSheet, type SheetGroup } from './BottomSheet'
 import { EditorSheet } from './EditorSheet'
 import { PhIcon } from './icons'
@@ -123,6 +124,22 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
   const dashboard = useDashboard()
   const dashboardOn = !!dashboard?.mode.state.active
   const [overlay, setOverlay] = useState<Overlay>(null)
+  // Formula checks for the cell being edited (the same engine and Ignore list as the desktop editor).
+  const editorRef = overlay?.kind === 'editor' ? overlay.ref : null
+  const editorLint = useMemo(() => {
+    if (!editorRef || !engine || !api) return null
+    try {
+      const workbook = api.getActiveWorkbook()
+      const sheet = workbook?.getActiveSheet()
+      const range = sheet?.getRange(editorRef)
+      if (!workbook || !sheet || !range) return null
+      const at = { unitId: workbook.getId(), sheetId: sheet.getSheetId(), row: range.getRow(), column: range.getColumn() }
+      const injector = engine.univer.__getInjector()
+      return { check: (text: string, caret?: number) => lintCell(injector, at, text, caret), ignore: (problem: Parameters<typeof ignoreProblem>[1]) => ignoreProblem(at, problem) }
+    } catch {
+      return null
+    }
+  }, [editorRef, engine, api])
   const [menuOpen, setMenuOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [rangeMode, setRangeMode] = useState(false)
@@ -438,6 +455,7 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
 
   const editor = overlay?.kind === 'editor' && api && (
     <EditorSheet
+      lint={editorLint ?? undefined}
       cellRef={overlay.ref}
       sheetName={sheets.length > 1 ? overlay.sheetName : ''}
       cell={{ value: overlay.value, formula: overlay.formula }}
