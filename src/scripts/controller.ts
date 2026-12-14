@@ -80,7 +80,7 @@ export class ScriptsController {
     // Custom functions: the UI thread calls the sandbox directly; the formula worker through a port.
     setScriptFunctionCaller((name, args) => this.udfs.call(name, args))
     const worker = (injector.get(IConfigService).getConfig('rpc.main-thread.config') as { workerURL?: unknown } | undefined)?.workerURL
-    if (typeof Worker !== 'undefined' && worker instanceof Worker) this.bridge = attachScriptFunctionWorker(worker, (name, args) => this.udfs.call(name, args))
+    if (typeof Worker !== 'undefined' && worker instanceof Worker) this.bridge = attachScriptFunctionWorker(worker)
 
     this.disposables.push(
       { dispose: this.store.subscribe((event) => this.onStoreEvent(event.unitId, event.type, event.remote)) },

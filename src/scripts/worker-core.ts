@@ -4,10 +4,11 @@
  * `scope` is the worker's global (a `vm` context in tests), `post` sends to
  * the main thread. Lockdown happens before the first user code runs.
  */
+import { createPluginRuntime, type PluginRuntimeInWorker } from '../plugins/worker'
 import { Workbook, type Transport } from './client'
 import { formatValue, javascriptLanguage, type ScriptConsole, ScriptFailure, type LoadedFunctions, type ScriptLanguage } from './languages'
 import type { MainToWorker, WorkerToMain } from './protocol'
-import { lockdown } from './sandbox'
+import { type Compiler, lockdown } from './sandbox'
 
 /** Output lines one run may send; more are dropped with a note. */
 const MAX_CONSOLE_LINES = 5000
@@ -36,10 +37,14 @@ class TrackedPromise<T> extends Promise<T> {
 
 export function startSandbox(scope: typeof globalThis, post: (message: WorkerToMain) => void): { receive(message: MainToWorker): void } {
   let language: ScriptLanguage | null = null
+  let compiler: Compiler | null = null
   const ensureLanguage = (allowNetwork: boolean) => {
-    language ??= javascriptLanguage(lockdown(scope as never, { allowNetwork }))
+    // Lockdown happens once per worker, with the network choice of the first message.
+    compiler ??= lockdown(scope as never, { allowNetwork })
+    language ??= javascriptLanguage(compiler)
     return language
   }
+  let plugin: PluginRuntimeInWorker | null = null
   let nextId = 0
   const pending = new Map<number, Pending>()
   const calls: TrackedPromise<unknown>[] = []
@@ -101,6 +106,20 @@ export function startSandbox(scope: typeof globalThis, post: (message: WorkerToM
 
   const allSettled = () => (pending.size ? new Promise<void>((resolve) => { drained = resolve }) : Promise.resolve())
 
+  /** Plugins: waits for the calls made so far; the first failed one nobody looked at, or null. */
+  let checkedCalls = 0
+  const settleCalls = async (): Promise<unknown> => {
+    await allSettled()
+    const fresh = calls.slice(checkedCalls)
+    checkedCalls = calls.length
+    // Keep the list from growing for the life of a long-lived plugin worker.
+    if (calls.length > 10_000) {
+      calls.length = 0
+      checkedCalls = 0
+    }
+    return fresh.find((call) => call.failed && !call.observed)?.failed ?? null
+  }
+
   const run = async (message: Extract<MainToWorker, { type: 'run' }>) => {
     const lang = ensureLanguage(message.allowNetwork)
     const console = makeConsole()
@@ -134,6 +153,35 @@ export function startSandbox(scope: typeof globalThis, post: (message: WorkerToM
             functions = loaded
             post({ type: 'udf-defined', requestId: message.requestId, functions: loaded.infos, errors: loaded.errors })
           }, (error) => post({ type: 'udf-defined', requestId: message.requestId, functions: [], errors: [{ message: String(error) }] }))
+          break
+        }
+        case 'plugin-load': {
+          if (plugin) {
+            post({ type: 'plugin-loaded', requestId: message.requestId, functions: [], errors: [], failed: { message: 'This sandbox already holds a plugin.' } })
+            break
+          }
+          const lang = ensureLanguage(message.allowNetwork)
+          plugin = createPluginRuntime({
+            compiler: compiler!,
+            post,
+            makeConsole,
+            newWorkbook: () => new Workbook(transport),
+            settle: settleCalls,
+            describeError: (error, name) => lang.describeError(error, name),
+          })
+          void plugin.load(message.plugin).then((loaded) => {
+            functions = loaded.functions
+            post({ type: 'plugin-loaded', requestId: message.requestId, functions: loaded.functions.infos, errors: loaded.errors })
+          }, (error) => post({ type: 'plugin-loaded', requestId: message.requestId, functions: [], errors: [], failed: error instanceof ScriptFailure ? error.detail : { message: String(error) } }))
+          break
+        }
+        case 'plugin-invoke': {
+          const runtime = plugin
+          if (!runtime) {
+            post({ type: 'plugin-done', invokeId: message.invokeId, ok: false, error: { message: 'The plugin is not loaded.' } })
+            break
+          }
+          void runtime.invoke(message.kind, message.target, message.event).then((outcome) => post({ type: 'plugin-done', invokeId: message.invokeId, ...outcome }))
           break
         }
         case 'udf-call': {

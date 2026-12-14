@@ -44,7 +44,7 @@ export class ScriptFailure extends Error {
   }
 }
 
-const fileNameOf = (name: string) => `${name.replace(/[^\w.-]/g, '_') || 'script'}.js`
+export const fileNameOf = (name: string) => `${name.replace(/[^\w.-]/g, '_') || 'script'}.js`
 
 function isErrorLike(value: unknown): value is Error {
   return typeof value === 'object' && value !== null && typeof (value as Error).message === 'string' && typeof (value as Error).name === 'string'
@@ -82,7 +82,7 @@ function failure(error: unknown, fileName: string, compiler: Compiler, script: s
 }
 
 /** Values a script may return to a cell; anything else is an error. */
-function toUdfValue(value: unknown): UdfValue {
+export function toUdfValue(value: unknown): UdfValue {
   const scalar = (v: unknown): string | number | boolean | null => {
     if (v === null || v === undefined) return null
     if (typeof v === 'number') {

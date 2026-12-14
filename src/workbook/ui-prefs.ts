@@ -9,7 +9,7 @@ import type { IDisposable, Injector } from '@univerjs/presets'
 import { IConfigService } from '@univerjs/presets'
 import { IMenuManagerService } from '@univerjs/preset-sheets-core'
 import { getUiSettings, onUiSettings, type RibbonStyle, type UiSettings } from '../app/ui-settings'
-import { excelMenuConfig, type MenuItemOverride } from '../univer/ribbon-layout'
+import { dynamicRibbonVersion, excelMenuConfig, type MenuItemOverride, onDynamicRibbonChange, ribbonTabs } from '../univer/ribbon-layout'
 import { installRibbonLayoutCss } from '../univer/ribbon-style'
 
 const SHEETS_UI_CONFIG = 'sheets-ui.config'
@@ -21,17 +21,22 @@ export function ribbonTypeFor(style: RibbonStyle): 'grid' | 'classic' | 'collaps
   return style === 'excel' ? 'grid' : style === 'compact' ? 'collapsed' : 'classic'
 }
 
-let excelConfig: Record<string, MenuItemOverride> | null = null
-/** The menu overrides a style needs (only the Excel style has any). */
+let excelConfig: { version: number; config: Record<string, MenuItemOverride> } | null = null
+/** Every key the Excel overrides ever had (groups added at run time come and go). */
+const excelKeys = new Set<string>()
+/** The menu overrides a style needs (only the Excel style has any), including groups added at run time (plugins). */
 export function menuConfigFor(style: RibbonStyle): Record<string, MenuItemOverride> {
   if (style !== 'excel') return {}
-  excelConfig ??= excelMenuConfig()
-  return excelConfig
+  if (excelConfig?.version !== dynamicRibbonVersion()) {
+    excelConfig = { version: dynamicRibbonVersion(), config: excelMenuConfig(ribbonTabs()) }
+    for (const key of Object.keys(excelConfig.config)) excelKeys.add(key)
+  }
+  return excelConfig.config
 }
 
 /** The menu config with the Excel overrides swapped in or out; anything else in it is kept. */
 export function menuConfigWith(current: Record<string, unknown> | undefined, style: RibbonStyle): Record<string, unknown> {
-  const excelKeys = new Set(Object.keys(menuConfigFor('excel')))
+  menuConfigFor('excel')
   const base = Object.fromEntries(Object.entries(current ?? {}).filter(([key]) => !excelKeys.has(key)))
   return { ...base, ...menuConfigFor(style) }
 }
@@ -82,9 +87,12 @@ export function installUiPrefs(injector: Injector): IDisposable {
   }
   apply(getUiSettings())
   const off = onUiSettings((next) => apply(next))
+  // Plugins add and remove ribbon groups while the app runs: their buttons need overrides too.
+  const offDynamic = onDynamicRibbonChange(() => apply(getUiSettings()))
   return {
     dispose: () => {
       off()
+      offDynamic()
       removeLayoutCss()
     },
   }

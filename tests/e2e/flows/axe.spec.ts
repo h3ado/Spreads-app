@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, ribbonTab, setValues, test } from '../fixtures'
+import { fileURLToPath } from 'node:url'
+import { expect, ribbon, ribbonTab, setValues, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -52,6 +53,25 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText(/Good to go|Investigate|issues?/).first()).toBeVisible()
       const checker = await scan(page)
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
+    })
+
+    test('axe: Plugins manager (consent, installed list) and a plugin panel', async ({ app: page }) => {
+      await setValues(page, 'A1', [['some words here'], ['more']])
+      await ribbon(page, 'Developer', 'plugins.open-manager')
+      const manager = page.getByRole('dialog', { name: 'Plugins' })
+      const empty = await scan(page)
+      const chooser = page.waitForEvent('filechooser')
+      await manager.getByRole('button', { name: 'Install from file…' }).click()
+      await (await chooser).setFiles(fileURLToPath(new URL('../../../examples/plugins/text-tools.saplugin.json', import.meta.url)))
+      await expect(manager.getByRole('heading', { name: /Install “Text tools”/ })).toBeVisible()
+      const consent = await scan(page)
+      await manager.getByRole('button', { name: 'Install', exact: true }).click()
+      await expect(manager.locator('[data-plugin="com.example.texttools"]')).toContainText('Running')
+      const list = await scan(page)
+      await manager.getByRole('button', { name: 'Open Word Count' }).click()
+      await expect(page.getByRole('complementary', { name: 'Word Count' }).getByRole('table')).toBeVisible()
+      const panel = await scan(page)
+      expect({ empty, consent, list, panel }).toEqual({ empty: [], consent: [], list: [], panel: [] })
     })
 
     test('axe: notebook page (read and edit, with a block being edited)', async ({ app: page }) => {

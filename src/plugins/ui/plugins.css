@@ -1,0 +1,377 @@
+/* Plugins: the manager dialog and plugin panels (src/plugins/ui). Only --sa-* colours, so every theme works. */
+
+.pl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.pl-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 660px);
+  max-height: 86vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.pl-head,
+.pl-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.pl-head h2,
+.pl-panel__head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pl-body,
+.pl-panel__body {
+  overflow: auto;
+  padding: 12px 16px 16px;
+}
+
+.pl-dialog button,
+.pl-panel button,
+.pl-panel input,
+.pl-panel select,
+.pl-panel textarea {
+  font: inherit;
+  color: var(--sa-text);
+}
+
+.pl-dialog button,
+.pl-panel button {
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.pl-dialog button:hover:not(:disabled),
+.pl-panel button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.pl-dialog button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pl-dialog button:focus-visible,
+.pl-panel button:focus-visible,
+.pl-dialog input:focus-visible,
+.pl-panel input:focus-visible,
+.pl-panel select:focus-visible,
+.pl-panel textarea:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+/* The main action: an accent outline on the selected colour (text keeps full contrast in every theme). */
+.pl-dialog .pl-primary,
+.pl-panel .pl-primary {
+  border: 1px solid var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.pl-dialog .pl-primary:hover:not(:disabled),
+.pl-panel .pl-primary:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.pl-dialog .pl-close,
+.pl-panel .pl-close {
+  border: none;
+  background: none;
+  color: var(--sa-muted);
+  padding: 2px 6px;
+}
+
+.pl-dialog .pl-danger {
+  border-color: var(--sa-danger);
+}
+
+.pl-note,
+.pl-meta,
+.pl-empty {
+  color: var(--sa-muted);
+  margin: 4px 0;
+}
+
+.pl-meta {
+  font-size: 12px;
+}
+
+.pl-error {
+  color: var(--sa-danger);
+  margin: 6px 0;
+}
+
+.pl-error ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.pl-success {
+  color: var(--sa-good);
+  margin: 6px 0;
+}
+
+.pl-warning {
+  border-left: 3px solid var(--sa-warn);
+  padding: 4px 8px;
+  margin: 8px 0;
+}
+
+.pl-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pl-actions--start {
+  justify-content: flex-start;
+  margin: 8px 0 12px;
+}
+
+.pl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pl-item {
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.pl-item p {
+  margin: 4px 0;
+}
+
+.pl-item__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pl-item__head h3,
+.pl-consent h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pl-consent h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+
+.pl-version {
+  color: var(--sa-muted);
+  font-weight: 400;
+}
+
+.pl-badge,
+.pl-status {
+  font-size: 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  padding: 0 8px;
+}
+
+.pl-status--stopped,
+.pl-status--waiting {
+  border-color: var(--sa-danger);
+}
+
+.pl-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.pl-chip {
+  border: 1px solid var(--sa-border);
+  border-radius: 12px;
+  padding: 1px 10px;
+  background: var(--sa-surface);
+  font-size: 12px;
+}
+
+.pl-chip--sensitive {
+  border: 2px solid var(--sa-danger);
+  font-weight: 600;
+}
+
+.pl-chip__mark {
+  display: inline-block;
+  margin-right: 4px;
+  color: var(--sa-danger);
+}
+
+.pl-perm-details {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.pl-perm--sensitive {
+  font-weight: 600;
+}
+
+.pl-scope {
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  margin: 10px 0 0;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pl-scope legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.pl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pl-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A plugin panel: on the right, over the grid, like the script editor. */
+.pl-panel {
+  position: fixed;
+  top: 120px;
+  right: 0;
+  bottom: 28px;
+  z-index: 1090;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  border-left: 1px solid var(--sa-border);
+  box-shadow: -4px 0 16px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.pl-panel__head .pl-meta {
+  margin: 2px 0 0;
+}
+
+.pl-panel__body > * + * {
+  margin-top: 8px;
+}
+
+.pl-ui-heading {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pl-ui-text {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pl-ui-text--muted {
+  color: var(--sa-muted);
+}
+
+.pl-ui-text--error {
+  color: var(--sa-danger);
+}
+
+.pl-ui-text--success {
+  color: var(--sa-good);
+}
+
+.pl-ui-divider {
+  border: none;
+  border-top: 1px solid var(--sa-border);
+}
+
+.pl-ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-ui-field input,
+.pl-ui-field select,
+.pl-ui-field textarea {
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-input-bg);
+  padding: 4px 6px;
+}
+
+.pl-ui-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.pl-ui-table {
+  overflow: auto;
+  max-height: 320px;
+}
+
+.pl-ui-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.pl-ui-table th,
+.pl-ui-table td {
+  border: 1px solid var(--sa-border);
+  padding: 2px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pl-ui-chart {
+  width: 100%;
+  height: 200px;
+}

@@ -26,23 +26,39 @@ import type { UdfInfo, UdfValue } from './protocol'
 const PORT_MESSAGE = 'spreadsheet-app.udf.port'
 
 type PortMessage =
-  | { type: 'define'; functions: UdfInfo[] }
-  | { type: 'defined'; names: string[]; clashes: string[] }
-  | { type: 'call'; callId: number; name: string; args: UdfValue[] }
+  | { type: 'define'; requestId: number; owner: string; functions: UdfInfo[] }
+  | { type: 'defined'; requestId: number; names: string[]; clashes: string[] }
+  | { type: 'call'; callId: number; owner: string; name: string; args: UdfValue[] }
   | { type: 'result'; callId: number; ok: true; value: UdfValue }
   | { type: 'result'; callId: number; ok: false; error: string }
 
 export type UdfCaller = (name: string, args: UdfValue[]) => Promise<UdfValue>
 
-/** How this thread reaches the sandbox: directly on the UI thread, over the port in the formula worker. */
-let caller: UdfCaller | null = null
+/**
+ * Who defined a set of functions: the workbook's scripts (`scripts`) or one plugin
+ * (`plugin:<id>`, src/plugins). Each owner has its own sandbox and its own names; a name
+ * another owner (or a built-in) already uses is refused as a clash.
+ */
+export const SCRIPTS_OWNER = 'scripts'
+
+/** How this thread reaches each owner's sandbox on the UI thread. */
+const callers = new Map<string, UdfCaller>()
+/** In the formula worker: the port to the UI thread, for every owner. */
+let portCall: ((owner: string, name: string, args: UdfValue[]) => Promise<UdfValue>) | null = null
+
+function callerFor(owner: string): UdfCaller | null {
+  const direct = callers.get(owner)
+  if (direct) return direct
+  const viaPort = portCall
+  return viaPort ? (name, args) => viaPort(owner, name, args) : null
+}
 
 /** The class every script function is registered as; one instance per name. */
 export class ScriptFunction extends BaseFunction {
   override minParams = 0
   override maxParams = 255
 
-  constructor(name: string, info?: UdfInfo) {
+  constructor(name: string, info?: UdfInfo, private readonly owner: string = SCRIPTS_OWNER) {
     super(name as never)
     if (info) {
       const variadic = info.params.some((p) => p.type === 'any[]' && p.optional)
@@ -68,7 +84,7 @@ export class ScriptFunction extends BaseFunction {
       }))
       args.push(plain.length === 1 && plain[0].length === 1 ? plain[0][0] : plain)
     }
-    const call = caller
+    const call = callerFor(this.owner)
     if (!call) return error(ErrorType.VALUE)
     const promise = call(String(this.name), args).then(toValueObject, () => error(ErrorType.VALUE))
     return new AsyncObject(promise) as unknown as BaseValueObject
@@ -83,18 +99,21 @@ function toValueObject(value: UdfValue): BaseValueObject {
   return fromPrimitive(value)
 }
 
-/** The script functions registered on this thread, by spreadsheet name. */
-const registered = new Map<string, IDisposable>()
+/** The script functions registered on this thread, by owner, then by spreadsheet name. */
+const registeredByOwner = new Map<string, Map<string, IDisposable>>()
 
 /**
- * Makes exactly these functions known to this thread's engine (adds, replaces,
- * removes). A name a built-in or another custom function already uses is left
- * alone and reported as a clash. Clears cached parse trees so formulas typed
- * before the function existed stop showing #NAME?.
+ * Makes exactly these functions known to this thread's engine for one owner (adds,
+ * replaces, removes that owner's). A name a built-in, another owner or another custom
+ * function already uses is left alone and reported as a clash. Clears cached parse trees
+ * so formulas typed before the function existed stop showing #NAME? (and formulas using a
+ * removed one show it).
  */
-export function defineScriptFunctions(univerAPI: FUniver, functions: UdfInfo[], describe?: (info: UdfInfo) => IDisposable): { names: string[]; clashes: string[] } {
+export function defineScriptFunctions(univerAPI: FUniver, functions: UdfInfo[], describe?: (info: UdfInfo) => IDisposable, owner: string = SCRIPTS_OWNER): { names: string[]; clashes: string[] } {
   const injector = (univerAPI as unknown as { _injector: Injector })._injector
   const service = injector.get(IFunctionService)
+  let registered = registeredByOwner.get(owner)
+  if (!registered) registeredByOwner.set(owner, (registered = new Map()))
   const wanted = new Map(functions.map((f) => [f.name, f]))
   for (const [name, disposable] of [...registered]) {
     if (wanted.has(name)) continue
@@ -109,7 +128,7 @@ export function defineScriptFunctions(univerAPI: FUniver, functions: UdfInfo[], 
       continue
     }
     registered.get(info.name)?.dispose()
-    service.registerExecutors(new ScriptFunction(info.name, info) as never)
+    service.registerExecutors(new ScriptFunction(info.name, info, owner) as never)
     const description = describe?.(info)
     registered.set(info.name, {
       dispose: () => {
@@ -130,9 +149,10 @@ export function defineScriptFunctions(univerAPI: FUniver, functions: UdfInfo[], 
   return { names, clashes }
 }
 
-/** For tests and the UI thread: answers calls on this thread. */
-export function setScriptFunctionCaller(next: UdfCaller | null): void {
-  caller = next
+/** For tests and the UI thread: answers one owner's calls on this thread. */
+export function setScriptFunctionCaller(next: UdfCaller | null, owner: string = SCRIPTS_OWNER): void {
+  if (next) callers.set(owner, next)
+  else callers.delete(owner)
 }
 
 // ------------------------------------------------------------------ formula worker side
@@ -152,16 +172,16 @@ export function installScriptFunctionWorkerBridge(univerAPI: FUniver): void {
     waiting.clear()
     const next = event.ports[0]
     port = next
-    caller = (name, args) => new Promise<UdfValue>((resolve, reject) => {
+    portCall = (owner, name, args) => new Promise<UdfValue>((resolve, reject) => {
       const callId = ++nextCallId
       waiting.set(callId, { resolve, reject })
-      next.postMessage({ type: 'call', callId, name, args } satisfies PortMessage)
+      next.postMessage({ type: 'call', callId, owner, name, args } satisfies PortMessage)
     })
     next.onmessage = (message: MessageEvent<PortMessage>) => {
       const m = message.data
       if (m.type === 'define') {
-        const result = defineScriptFunctions(univerAPI, m.functions)
-        next.postMessage({ type: 'defined', ...result } satisfies PortMessage)
+        const result = defineScriptFunctions(univerAPI, m.functions, undefined, m.owner)
+        next.postMessage({ type: 'defined', requestId: m.requestId, ...result } satisfies PortMessage)
       } else if (m.type === 'result') {
         const entry = waiting.get(m.callId)
         if (!entry) return
@@ -173,38 +193,63 @@ export function installScriptFunctionWorkerBridge(univerAPI: FUniver): void {
   })
 }
 
+export interface UdfWorkerBridge {
+  /** Registers one owner's functions in the formula worker; resolves once they are in place. */
+  define(functions: UdfInfo[], owner?: string): Promise<{ names: string[]; clashes: string[] }>
+  dispose(): void
+}
+
+let bridge: { worker: Worker; port: MessagePort; users: number; pending: Map<number, (result: { names: string[]; clashes: string[] }) => void> } | null = null
+let nextRequestId = 0
+
 /**
- * UI thread: opens the channel to the formula worker. `call` runs a function
- * in the sandbox. Returns `define`, which registers functions in the worker
- * and resolves once they are in place.
+ * UI thread: opens (once, shared by the scripts and every plugin) the channel to the formula
+ * worker. A call from the worker goes to the caller its owner set with
+ * `setScriptFunctionCaller`. Each user disposes its handle; the channel closes with the last.
  */
-export function attachScriptFunctionWorker(worker: Worker, call: UdfCaller): { define(functions: UdfInfo[]): Promise<{ names: string[]; clashes: string[] }>; dispose(): void } {
-  const channel = new MessageChannel()
-  const mine = channel.port1
-  let defined: Array<(result: { names: string[]; clashes: string[] }) => void> = []
-  mine.onmessage = (event: MessageEvent<PortMessage>) => {
-    const m = event.data
-    if (m.type === 'call') {
-      call(m.name, m.args).then(
-        (value) => mine.postMessage({ type: 'result', callId: m.callId, ok: true, value } satisfies PortMessage),
-        (err: unknown) => mine.postMessage({ type: 'result', callId: m.callId, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies PortMessage),
-      )
-    } else if (m.type === 'defined') {
-      const waiters = defined
-      defined = []
-      for (const resolve of waiters) resolve({ names: m.names, clashes: m.clashes })
+export function attachScriptFunctionWorker(worker: Worker): UdfWorkerBridge {
+  if (!bridge || bridge.worker !== worker) {
+    bridge?.port.close()
+    const channel = new MessageChannel()
+    const mine = channel.port1
+    const pending = new Map<number, (result: { names: string[]; clashes: string[] }) => void>()
+    mine.onmessage = (event: MessageEvent<PortMessage>) => {
+      const m = event.data
+      if (m.type === 'call') {
+        const call = callers.get(m.owner)
+        const answer = call ? call(m.name, m.args) : Promise.reject(new Error(`${m.name} is not available.`))
+        answer.then(
+          (value) => mine.postMessage({ type: 'result', callId: m.callId, ok: true, value } satisfies PortMessage),
+          (err: unknown) => mine.postMessage({ type: 'result', callId: m.callId, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies PortMessage),
+        )
+      } else if (m.type === 'defined') {
+        pending.get(m.requestId)?.({ names: m.names, clashes: m.clashes })
+        pending.delete(m.requestId)
+      }
     }
+    worker.postMessage({ type: PORT_MESSAGE }, [channel.port2])
+    bridge = { worker, port: mine, users: 0, pending }
   }
-  worker.postMessage({ type: PORT_MESSAGE }, [channel.port2])
+  const shared = bridge
+  shared.users++
+  let disposed = false
   return {
-    define(functions) {
+    define(functions, owner = SCRIPTS_OWNER) {
       return new Promise((resolve) => {
-        defined.push(resolve)
-        mine.postMessage({ type: 'define', functions } satisfies PortMessage)
+        const requestId = ++nextRequestId
+        shared.pending.set(requestId, resolve)
+        shared.port.postMessage({ type: 'define', requestId, owner, functions } satisfies PortMessage)
       })
     },
     dispose() {
-      mine.close()
+      if (disposed) return
+      disposed = true
+      shared.users--
+      if (shared.users <= 0 && bridge === shared) {
+        shared.port.close()
+        for (const resolve of shared.pending.values()) resolve({ names: [], clashes: [] })
+        bridge = null
+      }
     },
   }
 }
