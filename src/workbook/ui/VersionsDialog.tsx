@@ -84,7 +84,7 @@ export function VersionsDialog({ services }: DialogProps) {
         {entries?.map((entry) => (
           <div key={entry.id} className="wb-list__item">
             <span className="wb-list__grow">
-              <strong>{formatTime(entry.savedAt)}</strong> <span className="wb-muted">· {KIND_LABEL[entry.kind]} · {formatSize(entry.size)}</span>
+              <strong>{formatTime(entry.savedAt)}</strong> <span className="wb-muted">· {KIND_LABEL[entry.kind]}{entry.branch ? ` · branch ${entry.branchName ?? entry.branch}` : ''}{entry.label ? ` · ${entry.label}` : ''} · {formatSize(entry.size)}</span>
             </span>
             <button type="button" className="wb-link" onClick={() => void preview(entry)}>Preview</button>
             <button type="button" className="wb-link" onClick={() => void compare(entry)}>Compare</button>

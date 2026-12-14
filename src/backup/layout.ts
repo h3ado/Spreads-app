@@ -89,23 +89,27 @@ export function parseFileTimestamp(text: string): number | null {
   return Number.isFinite(time) ? time : null
 }
 
+/** Longest branch name kept in a file name (code points). */
+export const MAX_BRANCH_CHARS = 32
+
 /**
  * The version's file name, unique among `taken` (two versions in the same millisecond get
- * `-2`, `-3`…).
+ * `-2`, `-3`…). A version on a workbook branch (src/branches) ends with `--<branch name>`.
  */
-export function versionFileName(savedAt: number, kind: BackupKind, taken: ReadonlySet<string> = new Set()): string {
-  const base = `${fileTimestamp(savedAt)}--${kind}`
+export function versionFileName(savedAt: number, kind: BackupKind, taken: ReadonlySet<string> = new Set(), branch?: string): string {
+  const base = `${fileTimestamp(savedAt)}--${kind}${branch ? `--${sanitiseName(branch, MAX_BRANCH_CHARS)}` : ''}`
   let name = `${base}${SHEET_EXTENSION}`
   for (let n = 2; taken.has(name); n++) name = `${base}-${n}${SHEET_EXTENSION}`
   return name
 }
 
-/** What a version file's name says about it, or null for any other file. */
-export function parseVersionFileName(file: string): { savedAt: number; kind: BackupKind } | null {
-  const match = /^(.+)--(autosave|save|recovery)(?:-\d{1,4})?\.sheet$/.exec(file)
+/** What a version file's name says about it (with the branch name, cleaned, for branch versions), or null for any other file. */
+export function parseVersionFileName(file: string): { savedAt: number; kind: BackupKind; branch?: string } | null {
+  const match = /^(.+?)--(autosave|save|recovery)(?:--(.+?))?(?:-\d{1,4})?\.sheet$/.exec(file)
   if (!match) return null
   const savedAt = parseFileTimestamp(match[1])
-  return savedAt === null ? null : { savedAt, kind: match[2] as BackupKind }
+  if (savedAt === null) return null
+  return match[3] ? { savedAt, kind: match[2] as BackupKind, branch: match[3] } : { savedAt, kind: match[2] as BackupKind }
 }
 
 /**
@@ -162,6 +166,7 @@ export function readmeText(appVersion: string): string {
     '  <workbook name>--<id>/',
     `    ${INDEX_FILE}        the workbook's versions: time, kind, size and SHA-256 of each file`,
     '    <time>--<kind>.sheet   one version, in the app\'s own .sheet format (the same as Save)',
+    '    <time>--<kind>--<branch>.sheet   a version of a workbook branch (Review > Branches)',
     '',
     'Times are UTC, written like 2026-12-13T10-15-30.123Z (colons are not allowed in file names).',
     'Kinds: "save" (you saved), "autosave" (saved automatically while you worked),',

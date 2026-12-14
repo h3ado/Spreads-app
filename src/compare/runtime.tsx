@@ -62,6 +62,13 @@ export class CompareController {
     this.set({ open: false })
   }
 
+  /** Opens the dialog on two given sides and runs the compare (branches: Compare with main, merge preview). */
+  async showWith(before: CompareSource, after: CompareSource): Promise<CompareResult | null> {
+    this.show()
+    this.set({ before, after, result: null, error: null })
+    return this.run()
+  }
+
   async versions(): Promise<VersionInfo[]> {
     return listVersions(this.api)
   }

@@ -458,6 +458,27 @@ body {
   color: var(--sa-text);
 }
 
+/* The branch the workbook is on, beside its name, when it is not main (src/branches). */
+.app-bar__branch {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 8px;
+  border: 1px solid var(--sa-accent);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-bar__branch:hover {
+  background: var(--sa-hover);
+}
+
 /* "Backup paused — click to reconnect" / "Backup failed" (src/backup). */
 .app-bar__backup {
   flex: none;

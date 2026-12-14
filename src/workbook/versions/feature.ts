@@ -11,8 +11,8 @@ import type { FUniver, IDisposable, IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { appActions, documentOpener, onDocumentEvent } from '../../app/documents'
 import { idbAll, idbAvailable, idbDelete, idbGet, idbPut, STORES } from '../idb'
-import { emitVersionAdded, setVersionImporter } from './events'
-import { versionsToDrop } from './thinning'
+import { currentVersionBranch, emitVersionAdded, setVersionImporter } from './events'
+import { versionsToDropTagged } from './thinning'
 
 export type VersionKind = 'auto' | 'save' | 'before-restore'
 
@@ -24,6 +24,17 @@ export interface VersionRecord {
   size: number
   kind: VersionKind
   keep?: boolean
+  /**
+   * The workbook branch this version belongs to (src/branches); absent for the main line,
+   * so records written before branches existed stay valid. Thinned per branch.
+   */
+  branch?: string
+  /** The branch's name when the version was written (backups name files with it). */
+  branchName?: string
+  /** Never thinned: a branch's base or head, needed for merging while the branch exists. */
+  pinned?: boolean
+  /** What the version marks ("Merged what-if", "Before switching to main"), shown in Version History. */
+  label?: string
   data: string
 }
 
@@ -85,7 +96,7 @@ export class VersionsFeature {
     this.setInterval(this.interval())
     // Restoring from a backup folder (src/backup) adds versions through the same path; they are
     // kept through the hourly/daily thinning (still within the overall limit).
-    setVersionImporter((version) => this.addVersion(version, true).then(() => undefined))
+    setVersionImporter((version) => this.addVersion({ ...version, branch: version.branch?.id, branchName: version.branch?.name }, true).then(() => undefined))
   }
 
   interval(): number {
@@ -136,13 +147,18 @@ export class VersionsFeature {
     return !this.lastError
   }
 
-  private async addVersion(entry: { docKey: string; name: string; kind: VersionKind; data: string; savedAt: number }, keep = entry.kind !== 'auto'): Promise<VersionRecord> {
-    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(keep ? { keep: true } : {}), ...entry }
+  private async addVersion(entry: { docKey: string; name: string; kind: VersionKind; data: string; savedAt: number; branch?: string; branchName?: string }, keep = entry.kind !== 'auto'): Promise<VersionRecord> {
+    // Versions written while a branch is current belong to that branch (imports say so themselves).
+    const tag = 'branch' in entry ? (entry.branch ? { branch: entry.branch, branchName: entry.branchName ?? entry.branch } : {}) : currentVersionBranch()
+    const { branch: _branch, branchName: _branchName, ...rest } = entry
+    void _branch
+    void _branchName
+    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(keep ? { keep: true } : {}), ...rest, ...tag }
     await idbPut(STORES.versions, record)
     // Backups to a folder follow new versions through this event (they run later, off this path).
     emitVersionAdded(record)
     const all = await idbAll<VersionRecord>(STORES.versions, { name: 'docKey', value: entry.docKey })
-    for (const id of versionsToDrop(all, Date.now())) await idbDelete(STORES.versions, id)
+    for (const id of versionsToDropTagged(all, Date.now())) await idbDelete(STORES.versions, id)
     return record
   }
 

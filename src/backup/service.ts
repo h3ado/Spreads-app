@@ -103,7 +103,7 @@ export function statusLine(now = Date.now()): StatusLine {
 async function allVersions(): Promise<VersionInput[]> {
   if (!idbAvailable()) return []
   const records = await idbAll<VersionRecord>(STORES.versions)
-  return records.map(({ docKey, name, savedAt, kind, data }) => ({ docKey, name, savedAt, kind, data }))
+  return records.map(({ docKey, name, savedAt, kind, data, branch, branchName }) => ({ docKey, name, savedAt, kind, data, ...(branch ? { branch, branchName } : {}) }))
 }
 
 export class BackupService {
@@ -382,7 +382,7 @@ export class BackupService {
         for (const record of records) shas.add(await sha256Hex(versionBytes(record.data)))
         return shas
       },
-      add: (version) => importer(version),
+      add: ({ branch, branchName, ...version }) => importer({ ...version, ...(branch ? { branch: { id: branch, name: branchName ?? branch } } : {}) }),
     })
   }
 

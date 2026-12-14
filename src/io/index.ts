@@ -1,6 +1,8 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
+import { branchesOfSnapshot, lineName } from '../branches/model'
+import { branchSnapshotsJson, branchSnapshotsToEmbed, clearEmbeddedSnapshots, stashEmbeddedSnapshots } from './branch-embed'
 import { csvToWorkbook, sheetToCsv } from './csv'
 import { FileReport } from './xlsx/report'
 import type { XlsxExportOptions } from './xlsx'
@@ -28,6 +30,8 @@ interface NativeFile {
   app: typeof NATIVE_APP_ID
   formatVersion: number
   workbook: IWorkbookData
+  /** Workbook branch snapshots (src/io/branch-embed.ts); optional, ignored by older readers. */
+  branchSnapshots?: unknown
 }
 
 export function formatOf(fileName: string): FileFormat | null {
@@ -102,6 +106,13 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
     // Colours in a file are untrusted text that later reaches HTML and CSS: plain colours only (src/security/css-color.ts).
     // So are picture addresses: only embedded pictures and the app's own files load (src/security/urls.ts).
     sanitizeDrawingSources(parsed.workbook)
+    // Branch snapshots embedded next to the workbook are cleaned the same way and kept for the branches feature.
+    if (parsed.branchSnapshots) {
+      stashEmbeddedSnapshots(parsed.branchSnapshots, (workbook) => {
+        sanitizeDrawingSources(workbook as Partial<IWorkbookData>)
+        sanitizeWorkbookStyles(workbook as Partial<IWorkbookData>)
+      })
+    } else clearEmbeddedSnapshots()
     return sanitizeWorkbookStyles(parsed.workbook)
   }
   throw new Error(`Unsupported file type: ${fileName}`)
@@ -119,6 +130,11 @@ export type ExportFormat = FileFormat | 'xlsm' | 'md' | 'html'
 
 /** Writes workbook data in the requested format. */
 export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, options: EncodeOptions = {}): Promise<Uint8Array> {
+  if (format !== 'sheet' && options.report) {
+    // Branches (src/branches) live only in the native format.
+    const branches = branchesOfSnapshot(workbook)
+    if (branches.branches.length) options.report.info('Branches', `Branches are not saved in .${format === 'md' ? 'md' : format}: only the current branch ("${lineName(branches, branches.current)}") was exported`)
+  }
   if (format === 'xlsx') return (await loadXlsx()).workbookToXlsx(workbook, options)
   if (format === 'xlsm') return (await loadXlsx()).workbookToXlsx(workbook, { ...options, macroEnabled: true })
   if (format === 'csv') {
@@ -132,7 +148,9 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
     const text = format === 'md' ? tables.sheetsToMarkdown(options.tables) : tables.sheetsToHtmlDocument(options.tables, workbook.name || 'Workbook')
     return new TextEncoder().encode(text)
   }
-  return encodeNativeJson(JSON.stringify(workbook))
+  const json = JSON.stringify(workbook)
+  const snapshots = await branchSnapshotsToEmbed(workbook)
+  return snapshots ? new TextEncoder().encode(`{"app":${JSON.stringify(NATIVE_APP_ID)},"formatVersion":${NATIVE_FORMAT_VERSION},"workbook":${json}${branchSnapshotsJson(snapshots)}}`) : encodeNativeJson(json)
 }
 
 /**

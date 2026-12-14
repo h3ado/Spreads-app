@@ -25,6 +25,8 @@ export interface RestoreVersion {
   sha256: string | null
   /** False for a .sheet file in the folder that the index doesn't list. */
   indexed: boolean
+  /** A workbook branch's version (from the index; files it doesn't list are imported as main). */
+  branch?: { id: string; name: string }
 }
 
 export interface RestoreWorkbook {
@@ -114,7 +116,7 @@ async function scanWorkbook(folder: BackupFolder, dir: string, manifest: Manifes
       continue
     }
     listed.add(version.file)
-    versions.push({ file: version.file, savedAt: Date.parse(version.savedAt), kind: version.kind, size: version.size, sha256: version.sha256, indexed: true })
+    versions.push({ file: version.file, savedAt: Date.parse(version.savedAt), kind: version.kind, size: version.size, sha256: version.sha256, indexed: true, ...(version.branch ? { branch: version.branch } : {}) })
   }
   for (const file of sheetFiles) {
     if (listed.has(file)) continue
@@ -205,7 +207,7 @@ export async function importWorkbook(folder: BackupFolder, workbook: RestoreWork
         result.duplicates++
         continue
       }
-      await target.add({ docKey: workbook.docKey, name: workbook.name, savedAt: version.savedAt, kind: historyKindOf(version.kind), data: opened.json })
+      await target.add({ docKey: workbook.docKey, name: workbook.name, savedAt: version.savedAt, kind: historyKindOf(version.kind), data: opened.json, ...(version.branch ? { branch: version.branch.id, branchName: version.branch.name } : {}) })
       known.add(sha)
       result.imported++
       if (opened.changed) result.problems.push({ file: `${workbook.folder}/${version.file}`, message: 'changed since it was backed up (imported anyway)' })

@@ -32,6 +32,11 @@ export interface IndexVersion {
   size: number
   /** SHA-256 of the file, lower-case hex. */
   sha256: string
+  /**
+   * The workbook branch (src/branches) for versions not on the main line. Optional and additive:
+   * readers that don't know it (format version 1) ignore it and see an ordinary version.
+   */
+  branch?: { id: string; name: string }
 }
 
 export interface WorkbookIndex {
@@ -188,7 +193,13 @@ function parseIndexVersion(raw: unknown): IndexVersion | null {
   const size = count(raw.size, MAX_VERSION_BYTES * 4)
   const sha256 = typeof raw.sha256 === 'string' && /^[0-9a-f]{64}$/.test(raw.sha256) ? raw.sha256 : null
   if (!savedAt || !kind || size === null || !sha256) return null
-  return { file, savedAt, kind, size, sha256 }
+  const version: IndexVersion = { file, savedAt, kind, size, sha256 }
+  if (isRecord(raw.branch)) {
+    const id = typeof raw.branch.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.branch.id) ? raw.branch.id : null
+    const name = text(raw.branch.name, 60)
+    if (id && id !== 'main' && name) version.branch = { id, name }
+  }
+  return version
 }
 
 /** manifest.json. Workbook entries that don't fit are dropped and reported. */

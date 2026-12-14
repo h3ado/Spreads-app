@@ -45,8 +45,9 @@ export class BackupQueue {
 
   push(version: VersionInput): void {
     if (this.disposed) return
-    const key = `${version.docKey}\n${version.savedAt}\n${version.kind}`
-    if (!this.pending.some((v) => `${v.docKey}\n${v.savedAt}\n${v.kind}` === key)) this.pending.push(version)
+    const keyOf = (v: VersionInput) => `${v.docKey}\n${v.savedAt}\n${v.kind}\n${v.branch ?? ''}`
+    const key = keyOf(version)
+    if (!this.pending.some((v) => keyOf(v) === key)) this.pending.push(version)
     if (this.pending.length > MAX_PENDING) this.pending.splice(0, this.pending.length - MAX_PENDING)
     const now = Date.now()
     if (!this.timer) this.firstAt = now

@@ -23,6 +23,9 @@ export interface VersionInput {
   kind: HistoryKind
   /** The workbook as JSON (`JSON.stringify(workbook.save())`). */
   data: string
+  /** A workbook branch's id and name (src/branches); absent on the main line. */
+  branch?: string
+  branchName?: string
 }
 
 export interface WriteResult {
@@ -122,10 +125,11 @@ export class BackupWriter {
         continue
       }
       const kind = backupKindOf(version.kind)
-      const file = versionFileName(version.savedAt, kind, taken)
+      const branchName = version.branch ? version.branchName || version.branch : undefined
+      const file = versionFileName(version.savedAt, kind, taken, branchName)
       taken.add(file)
       shas.add(sha256)
-      fresh.push({ file, savedAt: new Date(version.savedAt).toISOString(), kind, size: bytes.byteLength, sha256, bytes })
+      fresh.push({ file, savedAt: new Date(version.savedAt).toISOString(), kind, size: bytes.byteLength, sha256, ...(version.branch && branchName ? { branch: { id: version.branch, name: branchName } } : {}), bytes })
     }
     // …then pruning over old and new together, so a version that would be deleted at once is never written.
     const all = [...index.versions, ...fresh]

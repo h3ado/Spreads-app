@@ -14,7 +14,8 @@ import { docKeyOf, type VersionRecord } from '../workbook/versions/feature'
 export interface CompareSource {
   /** Shown in the dialog and the report: "Open workbook", a file name, or a version's time. */
   label: string
-  kind: 'open' | 'file' | 'version'
+  /** `snapshot`: given by another feature (a workbook branch, a merge preview). */
+  kind: 'open' | 'file' | 'version' | 'snapshot'
   snapshot: Snapshot
 }
 

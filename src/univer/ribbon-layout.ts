@@ -307,6 +307,10 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.review.tests', caption: 'Tests', order: 4, columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
       { key: 'ribbon.review.collab', caption: 'Share', order: 5, columns: [L('collab.open-share', 'Share…'), L('collab.open-shared', 'Open Shared…')] },
       { key: 'ribbon.review.history', caption: 'History', order: 6, columns: [L('history.open-cell', 'Cell History'), L('history.show-changes', 'Show Changes'), L('undo-history.open', 'Undo History')] },
+      { key: 'ribbon.review.branches', caption: 'Branches', order: 7, columns: [
+        L('branches.new', 'New Branch'), L('branches.switch', 'Switch Branch'),
+        [S('branches.compare', 'Compare with Main'), S('branches.merge', 'Merge into Main'), S('branches.manage', 'Manage Branches')],
+      ] },
     ],
   },
   {
