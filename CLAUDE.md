@@ -58,6 +58,8 @@ Full plan: ~/.claude/plans/how-can-we-recreate-jiggly-possum-of-6aa7bdd7-4753-44
 - Wave C: pivots follow structure + calculated fields/items + auto refresh; references (notebook, tables) follow edits + table AutoExpand; DAX-like data-model measures; xlsx fidelity (password-protected export, outline, what-if, sparkline extras).
 - Wave D: Excel-style collapsing ribbon groups at narrow widths.
 
+- Phase 5 A1 (2026-12-14): Univer's Steady stage (~3 s after render) enables some ribbon buttons (Find & Replace) with a 150 ms colour transition, so e2e colour/contrast checks wait for `__sheet.getCurrentLifecycleStage() >= 3` and quiet frames (`scan()` in axe.spec.ts). `desktop:smoke` windows open inactive with CDP focus emulation and the flow waits on `document:state` messages, not sleeps (typing in other apps no longer leaks in).
+
 ### Phase 4 roadmap (approved 2026-12-12)
 Full plan: ~/.claude/plans/how-can-we-recreate-jiggly-possum-of-6aa7bdd7-4753-44ff-9eca-d95e8abb305c.md
 - Wave 0 real-world checks (need the user): Excel files 30–35 (the .xlsm left Excel stuck at "Opening…"), live Claude after `ant auth login`, a market data provider, desktop dialogs by hand.
