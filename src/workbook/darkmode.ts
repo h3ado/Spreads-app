@@ -55,6 +55,19 @@ const PAPER_PRIMARY = {
   900: '#1B1B1B',
 }
 
+const STEALTH_PRIMARY = {
+  50: '#1a1a1a',
+  100: '#222222',
+  200: '#2e2e2e',
+  300: '#3d3d3d',
+  400: '#5a5a5a',
+  500: '#707070',
+  600: '#808080',
+  700: '#8f8f8f',
+  800: '#9e9e9e',
+  900: '#adadad',
+}
+
 /**
  * Univer's palette for a variant and accent colour, built on the palette Univer started with.
  * A chosen accent replaces Univer's `primary` scale (selection, active tab, buttons), also on Paper.
@@ -62,6 +75,8 @@ const PAPER_PRIMARY = {
 export function variantPalette(base: Palette, variant: ThemeVariant | null, accent: string | null = null): Palette {
   let palette = base
   if (variant === 'blackout') palette = { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS } }
+  // Stealth: Blackout's black, with greyscale accents (the page is also drawn in greyscale, app.css).
+  if (variant === 'stealth') palette = { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS }, primary: { ...(base.primary as object), ...STEALTH_PRIMARY }, indigo: { ...(base.indigo as object), ...STEALTH_PRIMARY } }
   if (variant === 'paper') {
     // Greyscale accents: the selection, buttons and links turn ink-grey.
     palette = { ...base, gray: { ...(base.gray as object), ...PAPER_GRAYS }, primary: { ...(base.primary as object), ...PAPER_PRIMARY }, indigo: { ...(base.indigo as object), ...PAPER_PRIMARY } }

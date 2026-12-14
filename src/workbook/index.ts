@@ -60,6 +60,7 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'wb-scheme-light-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 2.8 }), path('M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1')),
   'wb-scheme-dark-icon': icon(path('M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z')),
   'wb-scheme-blackout-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 6, fill: 'currentColor' })),
+  'wb-scheme-stealth-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 6, fill: 'currentColor', opacity: 0.45 }), path('M2.5 8h11', { strokeWidth: 0.9 })),
   'wb-scheme-paper-icon': icon(path('M3.5 1.5h6l3 3v10h-9z'), path('M9.5 1.5v3h3'), path('M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3', { strokeWidth: 0.9 })),
   'wb-customise-icon': icon(path('M2 4h5M10 4h4M2 8h2M7 8h7M2 12h7M12 12h2'), createElement('circle', { cx: 8.5, cy: 4, r: 1.5 }), createElement('circle', { cx: 5.5, cy: 8, r: 1.5 }), createElement('circle', { cx: 10.5, cy: 12, r: 1.5 })),
   'wb-comment-icon': icon(path('M2.5 3h11v7.5H7L4 13v-2.5H2.5z')),
@@ -189,6 +190,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.scheme.dark': { title: 'Dark', icon: 'wb-scheme-dark-icon', run: scheme('dark') },
     'workbook.scheme.blackout': { title: 'Blackout', icon: 'wb-scheme-blackout-icon', tooltip: 'True black, for OLED screens', run: scheme('blackout') },
     'workbook.scheme.paper': { title: 'Paper', icon: 'wb-scheme-paper-icon', tooltip: 'Warm paper and ink, like an e-reader', run: scheme('paper') },
+    'workbook.scheme.stealth': { title: 'Stealth', icon: 'wb-scheme-stealth-icon', tooltip: 'Black, with everything a dim grey', run: scheme('stealth') },
     'workbook.customise': { title: 'Customise…', icon: 'wb-customise-icon', tooltip: 'Theme, layout and features', run: openCustomise },
   }
   for (const theme of THEMES) {
@@ -275,7 +277,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           order: 60,
           title: 'Workbook Views',
           ...button('workbook.custom-views', 0),
-          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper) and Customise…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.customise'], true),
+          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper, Stealth) and Customise…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.scheme.stealth', 'workbook.customise'], true),
         },
       },
       'ribbon.help': {
@@ -336,6 +338,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['Appearance: Match System', 'View', scheme('system')],
       ['Appearance: Blackout', 'View', scheme('blackout')],
       ['Appearance: Paper', 'View', scheme('paper')],
+      ['Appearance: Stealth', 'View', scheme('stealth')],
     ]
     if (installAvailable()) list.push(['Install app', 'App', () => void promptInstall()])
     return list.map(([title, detail, run, shortcut]) => ({ id: `app:${title}`, kind: 'App', title, detail, shortcut: shortcut ?? null, run }))

@@ -180,8 +180,8 @@
   --dk-text-ef6c00: #f3a768;
 }
 
-/* Blackout: darker surfaces on top of dark mode. */
-:root[data-theme='dark'][data-variant='blackout'] {
+/* Blackout and Stealth: darker surfaces on top of dark mode. */
+:root[data-theme='dark']:is([data-variant='blackout'], [data-variant='stealth']) {
   --dk-surface-5f6574: #4b4c50;
   --dk-surface-66bb6a: #324232;
   --dk-surface-777: #474747;

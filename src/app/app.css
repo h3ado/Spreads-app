@@ -56,6 +56,34 @@
   --sa-dot: #9a9a9a;
 }
 
+/* Stealth: black, with every text, line, icon and accent a dim grey. A dark scheme; the whole page
+   is also drawn in greyscale and dimmed, so charts, cell fills and a chosen accent turn grey too
+   (on screen only: the workbook keeps its colours). */
+:root[data-theme='dark'][data-variant='stealth'] {
+  --sa-bg: #000;
+  --sa-surface: #070707;
+  --sa-text: #a6a6a6;
+  --sa-muted: #707070;
+  --sa-border: #262626;
+  --sa-hover: #151515;
+  --sa-selected: #1f1f1f;
+  --sa-accent: #8c8c8c;
+  --sa-accent-text: #000;
+  --sa-danger: #a6a6a6;
+  --sa-good: #a6a6a6;
+  --sa-warn: #a6a6a6;
+  --sa-input-bg: #0a0a0a;
+  --sa-shadow: transparent;
+  --sa-overlay: rgb(0 0 0 / 60%);
+  --sa-dot: #707070;
+  --sa-focus: #9a9a9a;
+}
+
+:root[data-variant='stealth'] body {
+  background: #000;
+  filter: grayscale(1) brightness(0.75);
+}
+
 /* Paper: an e-ink screen. Warm paper, near-black ink, greyscale accents, no shadows. A light scheme. */
 :root[data-theme='light'][data-variant='paper'] {
   --sa-bg: #f4f1ea;

@@ -11,7 +11,7 @@
  */
 import { normaliseAccent } from './accent'
 
-export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper'
+export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper' | 'stealth'
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
 export type BarLabels = 'auto' | 'always' | 'never'
 
@@ -36,7 +36,7 @@ export interface UiSettings {
 export const UI_SETTINGS_KEY = 'spreadsheet.ui'
 export const LEGACY_SCHEME_KEY = 'spreadsheet.colorScheme'
 
-export const COLOR_SCHEMES: readonly ColorSchemeSetting[] = ['system', 'light', 'dark', 'blackout', 'paper']
+export const COLOR_SCHEMES: readonly ColorSchemeSetting[] = ['system', 'light', 'dark', 'blackout', 'paper', 'stealth']
 
 export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   theme: 'system',

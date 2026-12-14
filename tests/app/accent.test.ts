@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { accentCssVars, accentFor, accentScale, contrast, mix, normaliseAccent } from '../../src/app/accent'
+import { resolvedColorScheme, themeVariant } from '../../src/app/theme'
 import { parseUiSettings } from '../../src/app/ui-settings'
 import { variantPalette } from '../../src/workbook/darkmode'
 
@@ -38,5 +39,15 @@ describe('accent colour', () => {
     const paper = variantPalette(base, 'paper', '#db2777') as { primary: Record<number, string>; gray: Record<number, string> }
     expect(paper.primary[500]).toBe('#db2777')
     expect(paper.gray[0]).toBe('#F4F1EA')
+  })
+
+  it('Stealth is a dark scheme with greyscale accents, and a stored choice', () => {
+    expect(resolvedColorScheme('stealth')).toBe('dark')
+    expect(themeVariant('stealth')).toBe('stealth')
+    expect(parseUiSettings(JSON.stringify({ theme: 'stealth' })).theme).toBe('stealth')
+    const base = { primary: { 500: '#2c53f1' }, gray: { 900: '#111' }, indigo: {} }
+    const stealth = variantPalette(base, 'stealth') as { primary: Record<number, string>; gray: Record<number, string> }
+    expect(stealth.primary[500]).toBe('#707070')
+    expect(stealth.gray[900]).toBe('#000000')
   })
 })

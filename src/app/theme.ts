@@ -4,7 +4,7 @@
  * scheme). Stored with the other UI preferences (src/app/ui-settings.ts).
  *
  * Applied to the page as `data-theme` (always 'light' or 'dark', so everything keyed on
- * dark mode keeps working) plus `data-variant` ('blackout' | 'paper', absent otherwise) on
+ * dark mode keeps working) plus `data-variant` ('blackout' | 'paper' | 'stealth', absent otherwise) on
  * <html>; the app's CSS variables switch on them. Univer and the charts are switched by
  * the workbook feature (src/workbook/darkmode.ts), and the chart chunk reads the resolved
  * scheme when it loads.
@@ -13,7 +13,7 @@ import { ACCENT_VARS, accentCssVars } from './accent'
 import { type ColorSchemeSetting, getUiSettings, onUiSettings, setUiSettings } from './ui-settings'
 
 export type { ColorSchemeSetting } from './ui-settings'
-export type ThemeVariant = 'blackout' | 'paper'
+export type ThemeVariant = 'blackout' | 'paper' | 'stealth'
 
 export function colorSchemeSetting(): ColorSchemeSetting {
   return getUiSettings().theme
@@ -26,14 +26,14 @@ export function systemPrefersDark(): boolean {
 /** The scheme in effect now: always light or dark (Blackout is dark, Paper is light). */
 export function resolvedColorScheme(setting = colorSchemeSetting()): 'light' | 'dark' {
   if (setting === 'system') return systemPrefersDark() ? 'dark' : 'light'
-  if (setting === 'blackout') return 'dark'
+  if (setting === 'blackout' || setting === 'stealth') return 'dark'
   if (setting === 'paper') return 'light'
   return setting
 }
 
 /** The variant on top of the resolved scheme, or null for the standard light/dark look. */
 export function themeVariant(setting = colorSchemeSetting()): ThemeVariant | null {
-  return setting === 'blackout' || setting === 'paper' ? setting : null
+  return setting === 'blackout' || setting === 'paper' || setting === 'stealth' ? setting : null
 }
 
 export function setColorSchemeSetting(setting: ColorSchemeSetting): void {

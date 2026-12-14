@@ -27,6 +27,7 @@ const THEMES: Array<{ id: ColorSchemeSetting; name: string; hint: string }> = [
   { id: 'dark', name: 'Dark', hint: 'The standard dark look' },
   { id: 'blackout', name: 'Blackout', hint: 'True black, for OLED screens and dark rooms' },
   { id: 'paper', name: 'Paper', hint: 'Warm paper and ink, like an e-reader' },
+  { id: 'stealth', name: 'Stealth', hint: 'Black, with everything a dim grey' },
 ]
 
 const LABELS: Array<{ id: BarLabels; name: string }> = [

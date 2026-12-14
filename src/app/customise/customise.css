@@ -80,7 +80,7 @@
 
 .cz-swatches {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
 }
 
@@ -160,6 +160,13 @@
   --pv-bar: #0a0a0a;
   --pv-line: #222;
   --pv-accent: #5b8cff;
+}
+
+.cz-preview--stealth {
+  --pv-bg: #000;
+  --pv-bar: #070707;
+  --pv-line: #262626;
+  --pv-accent: #707070;
 }
 
 .cz-preview--paper {
