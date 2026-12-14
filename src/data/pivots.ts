@@ -121,6 +121,16 @@ function matrixBounds(matrix: Record<string, Record<string, unknown>> | undefine
   return Number.isFinite(startRow) && Number.isFinite(startColumn) ? { startRow, endRow, startColumn, endColumn } : null
 }
 
+/** Which calculated-field or calculated-item dialog is open, for which pivot, editing what. */
+export interface PivotDialog {
+  kind: 'field' | 'item'
+  pivotId: string
+  /** Name of the calculated field or item being changed; new when absent. */
+  edit?: string
+  /** For an item: the field it belongs to. */
+  field?: string
+}
+
 /** A pivot without value field `index`, with the sorts and Top N filters that pointed at it fixed. */
 export function withoutValueAt(def: PivotDef, index: number): PivotDef {
   const fix = <T extends { sortBy?: { value: number }; top?: { count: number; value: number; bottom?: boolean } }>(field: T): T => {
@@ -817,6 +827,36 @@ export class PivotManager {
       else next.refreshOnChange = false
       return next
     }, on ? 'Refresh pivot when data changes' : 'Stop refreshing pivot when data changes')
+  }
+
+  /** The Calculated Field / Calculated Item dialog, when open. */
+  private dialog: PivotDialog | null = null
+
+  dialogState(): PivotDialog | null {
+    return this.dialog
+  }
+
+  /**
+   * Opens a calculated field or item dialog for the pivot the user is on (PivotTable
+   * Analyze › Fields, Items & Sets), with its builder beside it.
+   */
+  openDialog(dialog: Omit<PivotDialog, 'pivotId'> & { pivotId?: string }): boolean {
+    const pivotId = dialog.pivotId ?? this.currentPivotId()
+    if (!pivotId) {
+      this.controller.notify('Select a cell in a PivotTable first.', 'info')
+      return false
+    }
+    this.dialog = { ...dialog, pivotId }
+    const panel = this.controller.getPanel()
+    if (!(panel?.kind === 'pivot' && panel.pivotId === pivotId)) this.controller.openPanel({ kind: 'pivot', pivotId })
+    this.controller.bump()
+    return true
+  }
+
+  closeDialog(): void {
+    if (!this.dialog) return
+    this.dialog = null
+    this.controller.bump()
   }
 
   /** The pivot the user is working on: the open builder's, else the one at the selected cell. */

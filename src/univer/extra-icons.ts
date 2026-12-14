@@ -27,6 +27,10 @@ export const EXTRA_ICONS: Record<string, () => El> = {
   'bigsheet-convert-icon': svg(...drum(), p('M10.5 9h4v5h-4zM10.5 11.5h4', { strokeWidth: 1 })),
   'bigsheet-export-icon': svg(p('M3 1.5h6l3 3v4'), p('M3 1.5v13h5'), p('M9 1.5v3h3'), p('M12 10v4.5M9.5 12l2.5-2.5 2.5 2.5')),
   'sheet-data-pivot-refresh-icon': svg(p('M2 2h8v8H2zM2 5h8M5 2v8', { strokeWidth: 1 }), p('M14.5 11.5a3 3 0 1 1-.9-2.1M14.5 8v1.6h-1.6')),
+  // PivotTable Analyze: calculated field (fx over a column), calculated item (fx over a row), refresh when data changes
+  'sheet-data-calc-field-icon': svg(p('M2 2h12v12H2z', { strokeWidth: 1 }), p('M9.5 2v12', { strokeWidth: 0.9 }), p('M4.5 11.5l1-6.5c.2-1 .9-1.3 1.8-1M3.8 7.5h3', { strokeWidth: 1.1 })),
+  'sheet-data-calc-item-icon': svg(p('M2 2h12v12H2z', { strokeWidth: 1 }), p('M2 9.5h12', { strokeWidth: 0.9 }), p('M5 8l.8-4.5c.2-.8.7-1 1.4-.8M4.5 5.5h2.4', { strokeWidth: 1.1 })),
+  'sheet-data-auto-refresh-icon': svg(p('M2 2h8v8H2zM2 5h8M5 2v8', { strokeWidth: 1 }), p('M13.6 9.4a3 3 0 1 0 .9 2.1'), p('M14.5 9.2l-.9 1.5-1.5-.8', { strokeWidth: 1 }), p('M10.8 11.4l.9.9 1.6-1.8', { strokeWidth: 1 })),
   'query-icon-refresh': svg(p('M2 3h7M2 6h5M2 9h3'), p('M14.5 11a3.5 3.5 0 1 1-1-2.5M14.5 7v1.8h-1.8')),
   'sheet-tools-icon-flash-preview': svg(p('M7 1.5L3 8h3l-1 5.5 4.5-7H7z'), p('M10 11.5s1.4-2.5 3-2.5 3 2.5 3 2.5-1.4 2.5-3 2.5-3-2.5-3-2.5z', { strokeWidth: 1 }), circle(13, 11.5, 0.6, { fill: 'currentColor' })),
   'suggest-icon': svg(p('M8 1.5a4.5 4.5 0 0 0-2.5 8.2V11.5h5V9.7A4.5 4.5 0 0 0 8 1.5z'), p('M6 13.5h4M7 15h2')),

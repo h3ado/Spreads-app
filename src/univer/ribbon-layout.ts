@@ -157,6 +157,10 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
     key: 'ribbon.insert',
     groups: [
       { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, columns: [L('sheet-data.pivot', 'PivotTable')] },
+      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, columns: [
+        [S('sheet-data.menu.pivot-calc', 'Fields, Items & Sets'), S('sheet-data.pivot-refresh', 'Refresh'), S('sheet-data.refresh-all', 'Refresh Pivots')],
+        [S('sheet-data.pivot-auto-refresh', 'Auto Refresh')],
+      ] },
       { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, columns: [
         L('objects.menu.shapes', 'Shapes'),
         [S('objects.insert-shape.textbox', 'Text Box'), S('objects.insert-linked-picture', 'Linked Picture')],
