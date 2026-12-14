@@ -24,8 +24,12 @@ import { CommandType, ICommandService, IConfigService, IUndoRedoService, IUniver
 import { LexerTreeBuilder } from '@univerjs/engine-formula'
 import { type ISetRangeValuesMutationParams, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory, SheetInterceptorService } from '@univerjs/sheets'
 import { TableManager } from '@univerjs/sheets-table'
+import { getUiSettings } from '../app/ui-settings'
+import { nameUndoEntry } from '../history/undo/recorder'
+import { editHasValue, type Expansion, newColumnName, planAutoExpand } from './auto-expand'
 import { type CellLike, planCalculatedColumn, planNewRows } from './calculated'
 import { postTableLayout } from './engine'
+import { editText, headerRenames } from './header-renames'
 import { layoutFromStored, setTableLayout, tableLayout, type TableLayout } from './layout'
 import {
   renameColumnInFormula,
@@ -37,6 +41,36 @@ import {
 
 export const SET_COLUMN_MUTATION = 'tables.mutation.set-column'
 export const FILL_CALCULATED_COLUMN_COMMAND = 'tables.command.fill-calculated-column'
+export const UNDO_EXPANSION_COMMAND = 'tables.command.undo-expansion'
+/** Resizes a table (AutoExpand and its undo). */
+export const RESIZE_TABLE_MUTATION = 'tables.mutation.resize'
+
+export interface ResizeTableParams {
+  unitId: string
+  subUnitId: string
+  tableId: string
+  range: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+  /** Name of the column added on the right. */
+  columnName?: string
+}
+
+/** The last automatic expansion (AutoExpand), for the AutoCorrect button. */
+export interface ExpansionInfo {
+  unitId: string
+  subUnitId: string
+  tableId: string
+  tableName: string
+  side: Expansion['side']
+  oldRange: Expansion['oldRange']
+  newRange: Expansion['newRange']
+  /** The typed cell. */
+  row: number
+  column: number
+  /** Cells the calculated columns filled into the new row afterwards. */
+  filled: Array<{ row: number; column: number; formula: string }>
+  /** The header cell written for a new column ("Column5"), if any. */
+  header: { row: number; column: number; text: string } | null
+}
 
 export interface SetColumnParams {
   unitId: string
@@ -82,6 +116,11 @@ export class TablesController {
   private pendingFill: FillParams | null = null
   /** Last known last row of every table, to notice rows added. */
   private readonly lastRows = new Map<string, number>()
+  /** Worked out by the set-range-values interceptor; announced once the command has run. */
+  private pendingExpansion: ExpansionInfo | null = null
+  /** The last expansion, while its AutoCorrect button may still act on it. */
+  expansion: ExpansionInfo | null = null
+  private readonly expansionListeners = new Set<() => void>()
 
   constructor(private readonly injector: Injector, private readonly univerAPI: FUniver) {
     this.commands = injector.get(ICommandService)
@@ -94,6 +133,8 @@ export class TablesController {
     this.disposables.push(
       this.commands.registerCommand({ id: SET_COLUMN_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params?: SetColumnParams) => this.applyColumn(params) }),
       this.commands.registerCommand({ id: FILL_CALCULATED_COLUMN_COMMAND, type: CommandType.COMMAND, handler: (_accessor, params?: FillParams) => this.fill(params) }),
+      this.commands.registerCommand({ id: RESIZE_TABLE_MUTATION, type: CommandType.MUTATION, handler: (_accessor, params?: ResizeTableParams) => this.resize(params) }),
+      this.commands.registerCommand({ id: UNDO_EXPANSION_COMMAND, type: CommandType.COMMAND, handler: () => this.undoExpansion() }),
     )
     const sub = (observable: { subscribe(fn: () => void): { unsubscribe(): void } }) => {
       const subscription = observable.subscribe(() => this.queueSync())
@@ -109,6 +150,11 @@ export class TablesController {
     this.disposables.push({ dispose: () => ranges.unsubscribe() })
     this.disposables.push(this.commands.onCommandExecuted((command) => {
       if (command.id === SET_COLUMN_MUTATION || SHEET_STRUCTURE.test(command.id)) this.queueSync()
+      if (command.id === SET_RANGE_VALUES) {
+        const expansion = this.pendingExpansion
+        this.pendingExpansion = null
+        if (expansion) this.setExpansion(expansion)
+      }
       if (command.id === SET_RANGE_VALUES && this.pendingFill) {
         const fill = this.pendingFill
         this.pendingFill = null
@@ -278,31 +324,32 @@ export class TablesController {
     for (const [r, row] of Object.entries(cellValue)) for (const [c, cell] of Object.entries(row ?? {})) entries.push([Number(r), Number(c), cell as ICellData | null])
 
     // Column renames.
-    for (const table of onSheet) {
-      if (!table.hasHeader) continue
-      const columns = [...table.columns]
-      for (const [row, column, cell] of entries) {
-        if (row !== table.range.startRow || column < table.range.startColumn || column > table.range.endColumn || !cell || cell.f) continue
-        const text = cell.p ? String((cell.p as { body?: { dataStream?: string } }).body?.dataStream ?? '').replace(/\r?\n$/, '') : cell.v === undefined || cell.v === null ? '' : String(cell.v)
-        const index = column - table.range.startColumn
-        const old = columns[index]
-        let name = text.trim()
-        if (!name || name === old) continue
-        // Names are unique in a table, as in Excel ("Sales2").
-        const taken = new Set(columns.filter((_, i) => i !== index).map((item) => item.toLowerCase()))
-        const base = name
-        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base}${n}`
-        columns[index] = name
-        const ids = { unitId, subUnitId, tableId: table.id, columnIndex: index }
-        redos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: name } })
-        undos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: old } })
-        if (name !== text) {
-          const fix: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: { [row]: { [column]: { v: name, p: null } } } }
-          redos.push({ id: SetRangeValuesMutation.id, params: fix })
-        }
-        const renames = this.rewriteFormulas(unitId, (formula, ctx) => renameColumnInFormula(formula, ctx, table.name, old, name))
-        redos.push(...renames.redos)
-        undos.push(...renames.undos)
+    for (const rename of headerRenames(onSheet, entries.map(([row, column, cell]) => ({ row, column, cell })))) {
+      const { table, index, row, column, old, name } = rename
+      const ids = { unitId, subUnitId, tableId: table.id, columnIndex: index }
+      redos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: name } })
+      undos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: old } })
+      if (name !== rename.typed) {
+        const fix: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: { [row]: { [column]: { v: name, p: null } } } }
+        redos.push({ id: SetRangeValuesMutation.id, params: fix })
+      }
+      const renames = this.rewriteFormulas(unitId, (formula, ctx) => renameColumnInFormula(formula, ctx, table.name, old, name))
+      redos.push(...renames.redos)
+      undos.push(...renames.undos)
+    }
+
+    // AutoExpand: one value typed right below or beside a table grows it, in this undo step.
+    this.pendingExpansion = null
+    if (entries.length === 1 && getUiSettings().tableAutoExpand) {
+      const [row, column, cell] = entries[0]
+      const plan = planAutoExpand(onSheet, subUnitId, row, column, editHasValue(cell))
+      if (plan) {
+        const expansion = this.expansionMutations(unitId, subUnitId, plan, row, column, cell)
+        redos.push(...expansion.redos)
+        undos.push(...expansion.undos)
+        this.pendingExpansion = expansion.info
+        this.pendingFill = null
+        return { redos, undos }
       }
     }
 
@@ -320,6 +367,128 @@ export class TablesController {
       }
     }
     return { redos, undos }
+  }
+
+  // ------------------------------------------------------------------ AutoExpand
+
+  /** The table resize (and a new column's name) for an expansion. */
+  private expansionMutations(unitId: string, subUnitId: string, plan: Expansion, row: number, column: number, cell: ICellData | null): { redos: Mutation[]; undos: Mutation[]; info: ExpansionInfo } {
+    const ids = { unitId, subUnitId, tableId: plan.table.id }
+    let header: ExpansionInfo['header'] = null
+    let columnName: string | undefined
+    const redos: Mutation[] = []
+    const undos: Mutation[] = []
+    if (plan.side === 'right') {
+      const headerRow = plan.table.range.startRow
+      columnName = newColumnName(plan.table.columns)
+      if (plan.table.hasHeader && row === headerRow) {
+        // The typed text is the new column's name, made unique as Excel does ("Sales2").
+        const typed = editText(cell).trim()
+        const taken = new Set(plan.table.columns.map((item) => item.toLowerCase()))
+        columnName = typed || columnName
+        for (let n = 2, base = columnName; taken.has(columnName.toLowerCase()); n++) columnName = `${base}${n}`
+      } else if (plan.table.hasHeader) {
+        // A value typed beside the data: Excel names the new column "Column5" in its header cell.
+        header = { row: headerRow, column, text: columnName }
+        const values: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: { [headerRow]: { [column]: { v: columnName, p: null, f: null, si: null } } } }
+        redos.push({ id: SetRangeValuesMutation.id, params: values })
+        undos.push({ id: SetRangeValuesMutation.id, params: this.injector.invoke((accessor) => SetRangeValuesUndoMutationFactory(accessor, values)) })
+      }
+    }
+    redos.push({ id: RESIZE_TABLE_MUTATION, params: { ...ids, range: plan.newRange, ...(columnName ? { columnName } : {}) } satisfies ResizeTableParams })
+    undos.unshift({ id: RESIZE_TABLE_MUTATION, params: { ...ids, range: plan.oldRange } satisfies ResizeTableParams })
+    return {
+      redos,
+      undos,
+      info: { ...ids, tableName: plan.table.name, side: plan.side, oldRange: plan.oldRange, newRange: plan.newRange, row, column, filled: [], header },
+    }
+  }
+
+  /**
+   * Applies a resize. Univer 1.6.3's `updateTableRange` puts a column added on the right
+   * before the last column (it splices at the sheet column, not the table's), and removes
+   * the column before the last when the table shrinks on the right; the column order is
+   * corrected around it so columns keep their names and calculated formulas.
+   */
+  private resize(params?: ResizeTableParams): boolean {
+    if (!params) return false
+    const table = this.tables.getTableById(params.unitId, params.tableId)
+    if (!table) return false
+    const old = table.getRange()
+    const order = (table as unknown as { _columnOrder?: string[] })._columnOrder
+    const grow = params.range.endColumn - old.endColumn
+    if (grow < 0 && Array.isArray(order) && order.length > -grow) {
+      const last = order.splice(order.length + grow, -grow)
+      order.splice(order.length - 1, 0, ...last)
+    }
+    const before = Array.isArray(order) ? [...order] : null
+    this.tables.updateTableRange(params.unitId, params.tableId, { newRange: { ...old, ...params.range } })
+    if (grow > 0 && Array.isArray(order) && before) {
+      const kept = order.filter((id) => before.includes(id))
+      const added = order.filter((id) => !before.includes(id))
+      order.splice(0, order.length, ...kept, ...added)
+      const column = params.columnName ? table.getTableColumnByIndex(order.length - 1) : null
+      if (column && params.columnName) column.displayName = params.columnName
+    }
+    this.queueSync()
+    return true
+  }
+
+  private setExpansion(info: ExpansionInfo | null): void {
+    this.expansion = info
+    for (const listener of [...this.expansionListeners]) listener()
+  }
+
+  /** Hides the AutoCorrect button (another edit, another sheet). */
+  forgetExpansion(): void {
+    if (this.expansion) this.setExpansion(null)
+  }
+
+  onExpansion(listener: () => void): () => void {
+    this.expansionListeners.add(listener)
+    return () => this.expansionListeners.delete(listener)
+  }
+
+  /**
+   * "Undo table expansion": the table goes back to its old size and the cells its calculated
+   * columns filled into the new row are cleared; the typed value stays. One undo step.
+   */
+  private undoExpansion(): boolean {
+    const info = this.expansion
+    if (!info) return false
+    const table = this.tables.getTableById(info.unitId, info.tableId)
+    const range = table?.getRange()
+    const sheet = this.workbook(info.unitId)?.getSheetBySheetId(info.subUnitId)
+    if (!table || !range || !sheet || range.endRow !== info.newRange.endRow || range.endColumn !== info.newRange.endColumn) {
+      this.setExpansion(null)
+      return false
+    }
+    const ids = { unitId: info.unitId, subUnitId: info.subUnitId, tableId: info.tableId }
+    const columnName = info.side === 'right' ? table.getTableColumnByIndex(table.getColumnsCount() - 1)?.getDisplayName() : undefined
+    const redos: Mutation[] = [{ id: RESIZE_TABLE_MUTATION, params: { ...ids, range: info.oldRange } satisfies ResizeTableParams }]
+    const undos: Mutation[] = [{ id: RESIZE_TABLE_MUTATION, params: { ...ids, range: info.newRange, ...(columnName ? { columnName } : {}) } satisfies ResizeTableParams }]
+    const cellValue: Matrix = {}
+    let clear = false
+    for (const cell of info.filled) {
+      if (sheet.getCellRaw(cell.row, cell.column)?.f !== cell.formula) continue
+      ;(cellValue[cell.row] ??= {})[cell.column] = { v: null, f: null, si: null, p: null }
+      clear = true
+    }
+    if (info.header && String(sheet.getCellRaw(info.header.row, info.header.column)?.v ?? '') === info.header.text) {
+      ;(cellValue[info.header.row] ??= {})[info.header.column] = { v: null, f: null, si: null, p: null }
+      clear = true
+    }
+    if (clear) {
+      const values: ISetRangeValuesMutationParams = { unitId: info.unitId, subUnitId: info.subUnitId, cellValue }
+      redos.push({ id: SetRangeValuesMutation.id, params: values })
+      undos.unshift({ id: SetRangeValuesMutation.id, params: this.injector.invoke((accessor) => SetRangeValuesUndoMutationFactory(accessor, values)) })
+    }
+    this.setExpansion(null)
+    if (!sequenceExecute(redos, this.commands).result) return false
+    const item = { unitID: info.unitId, undoMutations: undos, redoMutations: redos }
+    this.undo.pushUndoRedo(item)
+    nameUndoEntry(item, `Undo table expansion (${info.tableName})`)
+    return true
   }
 
   private mover(): (formula: string, rowOffset: number) => string {
@@ -374,6 +543,8 @@ export class TablesController {
       if (typeof formula !== 'string' || !formula.startsWith('=')) continue
       const column = layout.range.startColumn + index
       const cells = planNewRows(layout, column, formula, (r, c) => (sheet.getCellRaw(r, c) ?? null) as CellLike | null, this.mover())
+      const expansion = this.expansion
+      if (expansion && expansion.unitId === unitId && expansion.tableId === tableId) expansion.filled.push(...cells.map((cell) => ({ row: cell.row, column, formula: cell.formula })))
       if (cells.length) void this.commands.executeCommand(FILL_CALCULATED_COLUMN_COMMAND, { unitId, subUnitId: table.getSubunitId(), tableId, columnIndex: index, cells } satisfies FillParams)
     }
   }

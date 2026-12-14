@@ -6,6 +6,8 @@
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
+import { followReferences } from '../refs/follow'
+import { moveChecks } from './follow'
 import { emptyChecks, CHECKS_RESOURCE, type ChecksState, readChecks } from './model'
 
 export const SET_CHECKS_MUTATION = 'checks.mutation.set-state'
@@ -60,6 +62,17 @@ export class ChecksStore {
           this.states.delete(unitId)
           this.emit({ type: 'unloaded', unitId })
         },
+      }),
+      // Rule references follow structure changes in the same undo step (follow.ts).
+      followReferences(injector, (event) => {
+        const state = this.states.get(event.unitId)
+        if (!state?.rules.length) return null
+        const next = moveChecks(state, event.changes, (home) => event.context(home))
+        if (next === state) return null
+        return {
+          redos: [{ id: SET_CHECKS_MUTATION, params: { unitId: event.unitId, state: next } satisfies SetChecksParams }],
+          undos: [{ id: SET_CHECKS_MUTATION, params: { unitId: event.unitId, state } satisfies SetChecksParams }],
+        }
       }),
     )
   }

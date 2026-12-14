@@ -11,13 +11,17 @@
  *  - controller.ts: keeps the layout current and recalculates, rewrites formulas
  *    when a table or column is renamed, calculated columns (calculated.ts).
  *  - autocomplete.ts (lazy): column names and specials after `Table1[` in the editor.
+ *  - auto-expand.ts + auto-expand-ui.tsx: typing below or beside a table grows it (AutoExpand),
+ *    with an AutoCorrect button to undo that or turn it off.
  *
  * `window.__tables` (dev builds): `layout()`, `controller`, `autocomplete()`.
  *
  * @returns a function that removes everything this installed.
  */
 import type { FUniver, Univer } from '@univerjs/presets'
+import { ICommandService } from '@univerjs/presets'
 import { IEditorService } from '@univerjs/preset-sheets-core'
+import { installAutoExpandButton } from './auto-expand-ui'
 import { TablesController } from './controller'
 import { setTableLayout, tableLayout } from './layout'
 
@@ -37,6 +41,8 @@ export function installTables(engine: { univer: Univer; univerAPI: FUniver }): (
   }
   start()
   const lifecycle = engine.univerAPI.addEvent(engine.univerAPI.Event.LifeCycleChanged, start)
+  // AutoExpand's AutoCorrect button (auto-expand.ts, auto-expand-ui.tsx).
+  const autoExpand = installAutoExpandButton(engine.univerAPI, injector.get(ICommandService), () => controller)
 
   // Formula entry help: loaded the first time `[` is typed into a formula.
   let autocomplete: Autocomplete | null = null
@@ -76,6 +82,7 @@ export function installTables(engine: { univer: Univer; univerAPI: FUniver }): (
     document.removeEventListener('keyup', onKey, true)
     autocomplete?.dispose()
     lifecycle.dispose()
+    autoExpand.dispose()
     controller?.dispose()
     setTableLayout({ tables: [], sheets: {} })
   }

@@ -15,6 +15,8 @@
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
 import { PRINT_RESOURCE } from '../io/xlsx/extras'
+import { followReferences } from '../refs/follow'
+import { movePrintSettings } from './follow'
 import { emptyResource, normalizeSettings, type PrintResource, type PrintSettings, readResource } from './model'
 
 export { PRINT_RESOURCE }
@@ -79,6 +81,20 @@ export class PrintStore {
           this.states.delete(unitId)
           this.emit({ type: 'unloaded', unitId })
         },
+      }),
+      // Print areas, titles and manual breaks follow inserted/deleted/moved rows and columns (follow.ts).
+      followReferences(injector, (event) => {
+        const state = this.states.get(event.unitId)
+        if (!state) return null
+        const redos: Array<{ id: string; params: SetPrintSettingsParams }> = []
+        const undos: Array<{ id: string; params: SetPrintSettingsParams }> = []
+        for (const [sheetId, settings] of Object.entries(state.sheets)) {
+          const next = movePrintSettings(settings, sheetId, event.changes, event.context(sheetId))
+          if (next === settings) continue
+          redos.push({ id: SET_PRINT_SETTINGS_MUTATION, params: { unitId: event.unitId, subUnitId: sheetId, settings: next } })
+          undos.push({ id: SET_PRINT_SETTINGS_MUTATION, params: { unitId: event.unitId, subUnitId: sheetId, settings } })
+        }
+        return redos.length ? { redos, undos } : null
       }),
     )
   }

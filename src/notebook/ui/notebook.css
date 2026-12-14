@@ -294,6 +294,9 @@
 .nb-callout--warning { border-left-color: var(--sa-warn); background: var(--sa-surface); }
 .nb-divider { margin: 12px 0; border: 0; border-top: 1px solid var(--sa-border); }
 .nb-error { margin: 0; color: var(--sa-danger); font-size: 13px; }
+.nb-ref-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px dashed var(--sa-danger); border-radius: 6px; font-size: 13px; }
+.nb-ref-lost__code { color: var(--sa-danger); font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.nb-ref-lost__text { flex: 1 1 200px; }
 
 .nb-table-wrap { max-width: 100%; overflow: auto; }
 .nb-table-wrap:focus-visible { outline: 2px solid var(--sa-focus); }

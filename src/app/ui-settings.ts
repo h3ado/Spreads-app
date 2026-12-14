@@ -55,6 +55,8 @@ export interface UiSettings {
   formulaLint: boolean
   /** Lint rules switched off (a rule not listed is on). */
   lintRulesOff: readonly LintRuleId[]
+  /** Typing next to an Excel table grows the table (src/tables/auto-expand.ts). */
+  tableAutoExpand: boolean
 }
 
 export const UI_SETTINGS_KEY = 'spreadsheet.ui'
@@ -77,6 +79,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   phoneZoom: 115,
   formulaLint: true,
   lintRulesOff: [],
+  tableAutoExpand: true,
 })
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -136,6 +139,7 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     phoneZoom: isPhoneZoom(stored.phoneZoom) ? stored.phoneZoom : DEFAULT_UI_SETTINGS.phoneZoom,
     formulaLint: bool('formulaLint'),
     lintRulesOff: Array.isArray(stored.lintRulesOff) ? [...new Set(stored.lintRulesOff.filter(isLintRule))] : [],
+    tableAutoExpand: bool('tableAutoExpand'),
   }
 }
 

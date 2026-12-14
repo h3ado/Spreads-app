@@ -15,8 +15,8 @@ export const MAX_MESSAGE = 300
 export const MAX_COOLDOWN_MINUTES = 7 * 24 * 60
 
 export type AlertTarget =
-  /** One cell. */
-  | { kind: 'cell'; sheetId: string; row: number; column: number }
+  /** One cell. It follows inserted, deleted and moved rows, columns and cells; `lost` once the cell was deleted (#REF!). */
+  | { kind: 'cell'; sheetId: string; row: number; column: number; lost?: true }
   /** A defined name (its first cell). */
   | { kind: 'name'; name: string }
   /** A spreadsheet test (src/checks): TRUE while it passes. */
@@ -62,7 +62,7 @@ function readTarget(raw: unknown): AlertTarget | null {
     const column = raw.column
     if (typeof raw.sheetId !== 'string' || !raw.sheetId || raw.sheetId.length > 200) return null
     if (!Number.isInteger(row) || !Number.isInteger(column) || (row as number) < 0 || (column as number) < 0 || (row as number) > 10_000_000 || (column as number) > 100_000) return null
-    return { kind: 'cell', sheetId: raw.sheetId, row: row as number, column: column as number }
+    return { kind: 'cell', sheetId: raw.sheetId, row: row as number, column: column as number, ...(raw.lost === true ? { lost: true as const } : {}) }
   }
   if (raw.kind === 'name' && typeof raw.name === 'string' && NAME.test(raw.name)) return { kind: 'name', name: raw.name }
   if (raw.kind === 'check' && typeof raw.checkId === 'string' && raw.checkId && raw.checkId.length <= 200) return { kind: 'check', checkId: raw.checkId }
