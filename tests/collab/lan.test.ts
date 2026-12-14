@@ -450,7 +450,18 @@ describe('HTTP and WebSocket in LAN mode', () => {
     const connected = (await call(`/api/collab/docs/${docId}/connected`, { peer: null, cookie: owner })).body.connected
     expect(connected[0]).toMatchObject({ address: PEER, local: false })
 
-    // An account named in COLLAB_OWNERS is an owner from another device too.
+    // A name in COLLAB_OWNERS cannot be claimed from another device, by registering or renaming.
+    const claim = await call('/api/collab/auth/register', { method: 'POST', cookie: pat.pass, body: { name: ' boss ', password: 'password1' } })
+    expect(claim.status).toBe(403)
+    expect(claim.body.error).toMatch(/reserved/)
+    const other = await call('/api/collab/auth/register', { method: 'POST', cookie: pat.pass, body: { name: 'Mallory', password: 'password1' } })
+    expect(other.status).toBe(200)
+    const mallory = both(pat.pass, cookieOf(other, 'sa_collab'))
+    expect((await call('/api/collab/auth/me', { method: 'PATCH', cookie: mallory, body: { name: 'BOSS' } })).status).toBe(403)
+    expect((await call('/api/collab/network', { cookie: mallory })).body.you).toEqual({ local: false, admin: false })
+    expect((await call('/api/collab/auth/me', { method: 'PATCH', cookie: mallory, body: { name: 'Mallory B' } })).status).toBe(200)
+
+    // An account named in COLLAB_OWNERS, created on this Mac, is an owner from another device too.
     await call('/api/collab/auth/register', { method: 'POST', peer: null, body: { name: 'Boss', password: 'password1' } })
     const enterBoss = await call('/api/collab/lan/enter', { method: 'POST', peer: '192.168.1.80', body: { token } })
     const bossLogin = await call('/api/collab/auth/login', { method: 'POST', peer: '192.168.1.80', cookie: cookieOf(enterBoss, 'sa_lan'), body: { name: 'Boss', password: 'password1' } })

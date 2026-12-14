@@ -41,7 +41,7 @@ import { WebSocketServer } from 'ws'
 import { isLoopbackAddress } from '../local-only.mjs'
 import { hasPageToken } from '../page-token.mjs'
 import { checkOrigin } from '../validate.mjs'
-import { AuthError, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, sha256, UserStore } from './auth.mjs'
+import { AuthError, cleanName, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, sha256, UserStore } from './auth.mjs'
 import { lanPassCookie, LanPasses, lanUrls, RateLimiter, readLanPassCookie, GATE_PAGE } from './lan.mjs'
 import { CollabHub } from './hub.mjs'
 import { DocStore, isDocId, isLinkRole, roleFor } from './store.mjs'
@@ -154,6 +154,17 @@ export function createCollabServer(options = {}) {
    * @param {Request} req @param {import('./auth.mjs').StoredUser | null} user
    */
   const isAdmin = (req, user) => isLocal(req) || (!!user && !user.guest && owners.has(user.name.toLowerCase()))
+
+  /**
+   * Account names listed in COLLAB_OWNERS carry owner controls from any device, so such an
+   * account can be created (or an account renamed to one) only on this machine: otherwise
+   * whoever registers a listed name first from the network would become an owner.
+   * @param {Request} req @param {unknown} name
+   */
+  const reservedName = (req, name) => {
+    const clean = cleanName(name)
+    if (clean && owners.has(clean.toLowerCase()) && !isLocal(req)) throw new AuthError(403, 'That name is reserved for an owner of this computer. Create it on the computer running the app, or choose another name.')
+  }
 
   /** @param {RateLimiter} limiter @param {Request} req */
   const limit = (limiter, req) => {
@@ -298,6 +309,7 @@ export function createCollabServer(options = {}) {
           if (id !== 'login' && !passOf(req)?.guests) throw new AuthError(403, 'Joining from another device needs a share link that allows guests. Ask the owner for one.')
         }
         const body = /** @type {Record<string, unknown>} */ (await readJsonBody(req, 16 * 1024))
+        if (id === 'register') reservedName(req, body.name)
         const user = id === 'register' ? await users.register(body) : id === 'login' ? await users.login(body) : users.guest(body)
         users.endSession(readSessionCookie(req.headers.cookie))
         const token = users.createSession(user.id)
@@ -309,7 +321,9 @@ export function createCollabServer(options = {}) {
       }
       if (method === 'PATCH' && id === 'me') {
         const user = requireUser(req)
-        const updated = users.update(user.id, /** @type {Record<string, unknown>} */ (await readJsonBody(req, 16 * 1024)))
+        const change = /** @type {Record<string, unknown>} */ (await readJsonBody(req, 16 * 1024))
+        if (change.name !== undefined && !user.guest && cleanName(change.name)?.toLowerCase() !== user.name.toLowerCase()) reservedName(req, change.name)
+        const updated = users.update(user.id, change)
         return sendJson(res, 200, { user: publicUser(updated) })
       }
     }
