@@ -290,11 +290,14 @@ export class PluginManager {
     if (!entry || entry.enabled === enabled) return
     if (entry.scope === 'user') {
       const next: UserPlugin = { ...this.user.find((u) => u.manifest.id === entry.manifest.id)!, enabled }
-      await this.deps.userStore.put(next).catch(() => undefined)
+      // The switch follows at once; the sandbox starts or stops just after.
       this.user = this.user.map((u) => (u.manifest.id === entry.manifest.id ? next : u))
+      this.bump()
+      await this.deps.userStore.put(next).catch(() => undefined)
     } else {
       const unitId = this.unitId()
       if (unitId) this.deps.store.update(unitId, (state) => ({ ...state, plugins: state.plugins.map((p) => (p.manifest.id === entry.manifest.id ? { ...p, enabled } : p)) }))
+      this.bump()
     }
     this.reconcile()
     await this.ready()

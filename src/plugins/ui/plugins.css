@@ -85,17 +85,18 @@
   outline-offset: 1px;
 }
 
+/* The main action: an accent outline on the selected colour (text keeps full contrast in every theme). */
 .pl-dialog .pl-primary,
 .pl-panel .pl-primary {
-  border-color: var(--sa-accent);
-  background: var(--sa-accent);
-  color: var(--sa-accent-text);
+  border: 1px solid var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
 }
 
 .pl-dialog .pl-primary:hover:not(:disabled),
 .pl-panel .pl-primary:hover:not(:disabled) {
-  background: var(--sa-accent);
-  filter: brightness(1.08);
+  background: var(--sa-hover);
 }
 
 .pl-dialog .pl-close,

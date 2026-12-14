@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { FIELDS, ICON_ONLY_ALLOWED } from '../../../src/univer/ribbon-layout'
 import { expect, RIBBON_TOOLBAR, ribbonTab, test, waitForApp } from '../fixtures'
 
@@ -120,7 +122,12 @@ test('Customise: ribbon style Excel, Classic and Compact switch live and survive
 })
 
 test('Excel ribbon: every visible button shows its name, except standard formatting icons', async ({ app: page }) => {
+  // With a plugin installed, so its run-time group (src/univer/ribbon-layout.ts ribbonTabs) is checked too.
+  const example = readFileSync(fileURLToPath(new URL('../../../examples/plugins/text-tools.saplugin.json', import.meta.url)), 'utf8')
+  expect(await page.evaluate((text) => (window as unknown as { __plugins: { install(text: string): Promise<string | null> } }).__plugins.install(text), example)).toBeNull()
+  await expect(page.getByRole('tab', { name: 'Plugins', exact: true })).toBeVisible()
   const tabNames = await page.locator('[data-u-comp=ribbon-header-menu] [role=tab]').allTextContents()
+  expect(tabNames.map((t) => t.trim())).toContain('Plugins')
   expect(tabNames.length).toBeGreaterThan(5)
   const allowed = [...ICON_ONLY_ALLOWED, ...FIELDS]
   for (const name of tabNames) {
