@@ -1,6 +1,6 @@
 /* Schedules and Alerts dialogs (Data › Automate). Only --sa-* variables, so dark themes need no extra palette. */
 
-.au-overlay {
+.amt-overlay {
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -11,7 +11,7 @@
   background: var(--sa-overlay);
 }
 
-.au-dialog {
+.amt-dialog {
   display: flex;
   flex-direction: column;
   width: min(94vw, 900px);
@@ -24,9 +24,9 @@
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
-.au-dialog button,
-.au-dialog select,
-.au-dialog input {
+.amt-dialog button,
+.amt-dialog select,
+.amt-dialog input {
   font: inherit;
   color: inherit;
   padding: 4px 10px;
@@ -35,39 +35,40 @@
   background: var(--sa-input-bg, var(--sa-bg));
 }
 
-.au-dialog button {
+.amt-dialog button {
   background: var(--sa-bg);
   cursor: pointer;
 }
 
-.au-dialog button:hover:not(:disabled) {
+.amt-dialog button:hover:not(:disabled) {
   background: var(--sa-hover);
 }
 
-.au-dialog button:disabled {
+.amt-dialog button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-.au-dialog button:focus-visible,
-.au-dialog select:focus-visible,
-.au-dialog input:focus-visible {
+.amt-dialog button:focus-visible,
+.amt-dialog select:focus-visible,
+.amt-dialog input:focus-visible {
   outline: 2px solid var(--sa-focus);
   outline-offset: 1px;
 }
 
-.au-dialog button.au-primary {
+.amt-dialog button.amt-primary {
   border-color: var(--sa-accent);
-  background: var(--sa-accent);
-  color: var(--sa-accent-text);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
 }
 
-.au-dialog button.au-danger {
+.amt-dialog button.amt-danger {
   border-color: var(--sa-danger);
   color: var(--sa-danger);
 }
 
-.au-head {
+.amt-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -75,32 +76,32 @@
   border-bottom: 1px solid var(--sa-border);
 }
 
-.au-head h2 {
+.amt-head h2 {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
 
-.au-head .au-close {
+.amt-head .amt-close {
   margin-left: auto;
 }
 
-.au-tabs {
+.amt-tabs {
   display: flex;
   gap: 4px;
 }
 
-.au-tabs button[aria-selected='true'] {
+.amt-tabs button[aria-selected='true'] {
   background: var(--sa-selected);
   font-weight: 600;
 }
 
-.au-body {
+.amt-body {
   padding: 12px 16px;
   overflow: auto;
 }
 
-.au-foot {
+.amt-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -109,30 +110,30 @@
   border-top: 1px solid var(--sa-border);
 }
 
-.au-table {
+.amt-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.au-table th,
-.au-table td {
+.amt-table th,
+.amt-table td {
   padding: 5px 8px;
   border-bottom: 1px solid var(--sa-border);
   text-align: left;
   vertical-align: middle;
 }
 
-.au-table th {
+.amt-table th {
   font-weight: 600;
 }
 
-.au-actions {
+.amt-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.au-banner {
+.amt-banner {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -143,12 +144,12 @@
   background: var(--sa-surface);
 }
 
-.au-banner p {
+.amt-banner p {
   margin: 0;
   flex: 1;
 }
 
-.au-form {
+.amt-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -158,70 +159,70 @@
   border-top: 1px solid var(--sa-border);
 }
 
-.au-form fieldset {
+.amt-form fieldset {
   display: contents;
 }
 
-.au-form legend {
+.amt-form legend {
   flex-basis: 100%;
   font-weight: 600;
 }
 
-.au-field {
+.amt-field {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
-.au-field--wide {
+.amt-field--wide {
   flex: 1 1 220px;
 }
 
-.au-field--wide input {
+.amt-field--wide input {
   width: 100%;
   box-sizing: border-box;
 }
 
-.au-check {
+.amt-check {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.au-muted {
+.amt-muted {
   color: var(--sa-muted);
 }
 
-.au-error {
+.amt-error {
   color: var(--sa-danger);
 }
 
-.au-ok {
+.amt-ok {
   color: var(--sa-good);
 }
 
-.au-empty {
+.amt-empty {
   margin: 8px 0;
 }
 
-.au-message {
+.amt-message {
   margin-top: 10px;
 }
 
 /* Phone layout: app dialogs fill the screen. */
-:root[data-layout='phone'] .au-overlay {
+:root[data-layout='phone'] .amt-overlay {
   padding-top: 0;
 }
 
-:root[data-layout='phone'] .au-dialog {
+:root[data-layout='phone'] .amt-dialog {
   width: 100vw;
   height: 100dvh;
   max-height: none;
   border-radius: 0;
 }
 
-:root[data-layout='phone'] .au-dialog button,
-:root[data-layout='phone'] .au-dialog select,
-:root[data-layout='phone'] .au-dialog input {
+:root[data-layout='phone'] .amt-dialog button,
+:root[data-layout='phone'] .amt-dialog select,
+:root[data-layout='phone'] .amt-dialog input {
   min-height: 40px;
 }

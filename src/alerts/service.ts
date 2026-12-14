@@ -216,8 +216,10 @@ export class AlertsService {
       this.notifyAllowed.delete(event.unitId)
       hideNotice(`alerts:${event.unitId}`)
     } else if (event.type === 'changed' && event.definitionChanged) {
-      // A new or edited rule starts from the value it sees now (its baseline): no alert for the past.
+      // A new or edited rule starts from the value it sees now (its baseline): no alert for the
+      // past. Taken at once, not after the debounce, so an edit made right after saving counts.
       this.states.get(event.unitId)?.delete(event.id)
+      this.baseline(event.unitId, event.id)
     }
     setBackgroundNeed('alerts', this.hasRules())
     this.bump()
@@ -254,6 +256,20 @@ export class AlertsService {
   }
 
   // ------------------------------------------------------------ evaluation
+
+  /** Records a rule's current value as its starting point, without firing. */
+  private baseline(unitId: string, ruleId: string): void {
+    const rule = this.store.get(unitId, ruleId)
+    const workbook = this.workbook(unitId)
+    if (!rule || rule.enabled === false || !workbook) return
+    try {
+      const states = this.states.get(unitId) ?? new Map<string, RuleState>()
+      this.states.set(unitId, states)
+      states.set(ruleId, step(rule, undefined, this.read(workbook, rule).value, this.options.now?.() ?? Date.now()).state)
+    } catch {
+      // The next evaluation takes the baseline instead.
+    }
+  }
 
   /** Evaluates soon (debounced). */
   schedule(): void {

@@ -142,21 +142,21 @@ function SchedulesDialog({ host }: { host: SchedulesDialogHost }) {
   }
 
   return (
-    <div className="au-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && host.close()}>
-      <div className="au-dialog" role="dialog" aria-modal="true" aria-labelledby="au-schedules-title">
-        <div className="au-head">
-          <h2 id="au-schedules-title">Schedules</h2>
-          <button type="button" className="au-close" aria-label="Close" onClick={() => host.close()}>×</button>
+    <div className="amt-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && host.close()}>
+      <div className="amt-dialog" role="dialog" aria-modal="true" aria-labelledby="amt-schedules-title">
+        <div className="amt-head">
+          <h2 id="amt-schedules-title">Schedules</h2>
+          <button type="button" className="amt-close" aria-label="Close" onClick={() => host.close()}>×</button>
         </div>
-        <div className="au-body">
-          {blocked && (
-            <div className="au-banner" role="status">
+        <div className="amt-body">
+          {blocked && (awaiting || rows.length > 0) && (
+            <div className="amt-banner" role="status">
               <p>{awaiting ? 'Scheduled refresh paused until you allow it. This workbook was not started here, and refreshing runs on this computer with your data sources.' : 'Schedules start once you save one here.'}</p>
-              {awaiting && <button type="button" className="au-primary" onClick={() => service.allow()}>Allow refresh</button>}
+              {awaiting && <button type="button" className="amt-primary" onClick={() => service.allow()}>Allow refresh</button>}
             </div>
           )}
           {rows.length ? (
-            <table className="au-table" aria-label="Scheduled items">
+            <table className="amt-table" aria-label="Scheduled items">
               <thead>
                 <tr><th scope="col">Item</th><th scope="col">Type</th><th scope="col">Schedule</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Actions</th></tr>
               </thead>
@@ -165,15 +165,15 @@ function SchedulesDialog({ host }: { host: SchedulesDialogHost }) {
                   <tr key={row.key} data-schedule={row.key}>
                     <td>{row.name}</td>
                     <td>{KIND_LABEL[row.kind]}</td>
-                    <td>{describeSchedule(row.schedule)}{row.schedule.paused ? ' (paused)' : ''}{row.fromConnection ? <span className="au-muted"> · connection setting</span> : null}</td>
+                    <td>{describeSchedule(row.schedule)}{row.schedule.paused ? ' (paused)' : ''}{row.fromConnection ? <span className="amt-muted"> · connection setting</span> : null}</td>
                     <td>{row.running ? 'Running…' : row.schedule.paused ? 'Paused' : row.blocked ? 'Waiting for you' : row.schedule.mode === 'open' ? 'Next time it opens' : when(row.nextRun)}</td>
                     <td>
                       {when(row.lastRun)}
-                      {row.lastResult === 'ok' && <span className="au-ok"> · OK</span>}
-                      {row.lastResult === 'error' && <span className="au-error"> · Failed</span>}
+                      {row.lastResult === 'ok' && <span className="amt-ok"> · OK</span>}
+                      {row.lastResult === 'error' && <span className="amt-error"> · Failed</span>}
                     </td>
                     <td>
-                      <div className="au-actions">
+                      <div className="amt-actions">
                         <button type="button" onClick={() => service.setPaused(row.key, !row.schedule.paused)}>{row.schedule.paused ? 'Resume' : 'Pause'}</button>
                         <button type="button" disabled={row.running} onClick={() => runNow(row)}>Run now</button>
                         <button type="button" onClick={() => { setEditing(row.key); setDraft(draftOf(row)); setMessage(null) }}>Edit</button>
@@ -184,21 +184,21 @@ function SchedulesDialog({ host }: { host: SchedulesDialogHost }) {
                 ))}
               </tbody>
             </table>
-          ) : <p className="au-empty au-muted">Nothing is scheduled. Choose a connection, query or pivot table below.</p>}
+          ) : <p className="amt-empty amt-muted">Nothing is scheduled. Choose a connection, query or pivot table below.</p>}
           {row(rows, editing) && rows.find((r) => r.key === editing)?.fromConnection && (
-            <p className="au-muted">Saving here gives this connection its own schedule; its refresh setting in Data › Connections is then not used.</p>
+            <p className="amt-muted">Saving here gives this connection its own schedule; its refresh setting in Data › Connections is then not used.</p>
           )}
           {choices.length ? (
-            <form className="au-form" onSubmit={(event) => { event.preventDefault(); save() }}>
+            <form className="amt-form" onSubmit={(event) => { event.preventDefault(); save() }}>
               <fieldset>
                 <legend>{editing ? 'Change schedule' : 'Schedule an item'}</legend>
-                <label className="au-field au-field--wide">
+                <label className="amt-field amt-field--wide">
                   <span>Item</span>
                   <select value={selectedKey} disabled={!!editing} onChange={(event) => setDraft({ ...draft, key: event.target.value })}>
                     {choices.map((item) => <option key={item.key} value={item.key}>{KIND_LABEL[item.kind as ItemKind]}: {item.name}</option>)}
                   </select>
                 </label>
-                <label className="au-field">
+                <label className="amt-field">
                   <span>Refresh</span>
                   <select value={draft.mode} onChange={(event) => setDraft({ ...draft, mode: event.target.value as ScheduleMode })}>
                     <option value="interval">Every N minutes</option>
@@ -208,32 +208,32 @@ function SchedulesDialog({ host }: { host: SchedulesDialogHost }) {
                   </select>
                 </label>
                 {draft.mode === 'interval' && (
-                  <label className="au-field">
+                  <label className="amt-field">
                     <span>Minutes</span>
                     <input type="number" min={MIN_MINUTES} max={MAX_MINUTES} step={1} value={Number.isFinite(draft.minutes) ? draft.minutes : ''} onChange={(event) => setDraft({ ...draft, minutes: Number(event.target.value) })} />
                   </label>
                 )}
                 {(draft.mode === 'daily' || draft.mode === 'weekdays') && (
-                  <label className="au-field">
+                  <label className="amt-field">
                     <span>Time</span>
                     <input type="time" value={draft.time} onChange={(event) => setDraft({ ...draft, time: event.target.value })} />
                   </label>
                 )}
                 {draft.mode !== 'open' && (
-                  <label className="au-check">
+                  <label className="amt-check">
                     <input type="checkbox" checked={draft.catchUp} onChange={(event) => setDraft({ ...draft, catchUp: event.target.checked })} />
                     <span>If a run was missed while closed, run once on open</span>
                   </label>
                 )}
-                <button type="submit" className="au-primary">{editing ? 'Save' : 'Add schedule'}</button>
+                <button type="submit" className="amt-primary">{editing ? 'Save' : 'Add schedule'}</button>
                 {editing && <button type="button" onClick={() => { setEditing(null); setDraft(emptyDraft()) }}>Cancel edit</button>}
               </fieldset>
             </form>
-          ) : !items.length ? <p className="au-muted">This workbook has no data connections, queries or pivot tables to schedule.</p> : null}
-          {message && <p className={`au-message${message.tone === 'error' ? ' au-error' : ''}`} role="status">{message.text}</p>}
-          <p className="au-muted au-message">Schedules run while this workbook is open{typeof (window as { desktop?: unknown }).desktop === 'object' ? ', also when the window is in the background' : ' (a hidden browser tab runs what fell due when you return to it)'}. A run missed while the app was closed runs once when it opens again.</p>
+          ) : !items.length ? <p className="amt-muted">This workbook has no data connections, queries or pivot tables to schedule.</p> : null}
+          {message && <p className={`amt-message${message.tone === 'error' ? ' amt-error' : ''}`} role="status">{message.text}</p>}
+          <p className="amt-muted amt-message">Schedules run while this workbook is open{typeof (window as { desktop?: unknown }).desktop === 'object' ? ', also when the window is in the background' : ' (a hidden browser tab runs what fell due when you return to it)'}. A run missed while the app was closed runs once when it opens again.</p>
         </div>
-        <div className="au-foot">
+        <div className="amt-foot">
           <button type="button" onClick={() => host.close()}>Close</button>
         </div>
       </div>

@@ -210,44 +210,44 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
   const needsThreshold = draft.condition === 'above' || draft.condition === 'below'
 
   return (
-    <div className="au-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && host.close()}>
-      <div className="au-dialog" role="dialog" aria-modal="true" aria-labelledby="au-alerts-title">
-        <div className="au-head">
-          <h2 id="au-alerts-title">Alerts</h2>
-          <div className="au-tabs" role="tablist" aria-label="Alerts views">
-            <button type="button" role="tab" id="au-tab-rules" aria-controls="au-panel" aria-selected={tab === 'rules'} onClick={() => host.setTab('rules')}>Rules</button>
-            <button type="button" role="tab" id="au-tab-log" aria-controls="au-panel" aria-selected={tab === 'log'} onClick={() => host.setTab('log')}>Log{entries.length ? ` (${entries.length})` : ''}</button>
+    <div className="amt-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && host.close()}>
+      <div className="amt-dialog" role="dialog" aria-modal="true" aria-labelledby="amt-alerts-title">
+        <div className="amt-head">
+          <h2 id="amt-alerts-title">Alerts</h2>
+          <div className="amt-tabs" role="tablist" aria-label="Alerts views">
+            <button type="button" role="tab" id="amt-tab-rules" aria-controls="amt-panel" aria-selected={tab === 'rules'} onClick={() => host.setTab('rules')}>Rules</button>
+            <button type="button" role="tab" id="amt-tab-log" aria-controls="amt-panel" aria-selected={tab === 'log'} onClick={() => host.setTab('log')}>Log{entries.length ? ` (${entries.length})` : ''}</button>
           </div>
-          <button type="button" className="au-close" aria-label="Close" onClick={() => host.close()}>×</button>
+          <button type="button" className="amt-close" aria-label="Close" onClick={() => host.close()}>×</button>
         </div>
-        <div className="au-body" id="au-panel" role="tabpanel" aria-labelledby={tab === 'log' ? 'au-tab-log' : 'au-tab-rules'}>
+        <div className="amt-body" id="amt-panel" role="tabpanel" aria-labelledby={tab === 'log' ? 'amt-tab-log' : 'amt-tab-rules'}>
           {tab === 'rules' ? (
             <>
               {rules.length ? (
-                <table className="au-table" aria-label="Alert rules">
+                <table className="amt-table" aria-label="Alert rules">
                   <thead><tr><th scope="col">On</th><th scope="col">Alert</th><th scope="col">When</th><th scope="col">Cooldown</th><th scope="col">Actions</th></tr></thead>
                   <tbody>
                     {rules.map((rule) => (
                       <tr key={rule.id} data-alert={rule.id}>
                         <td><input type="checkbox" aria-label={`Alert ${rule.name} is on`} checked={rule.enabled !== false} onChange={(event) => service.setEnabled(rule.id, event.target.checked)} /></td>
-                        <td>{rule.name}{rule.message ? <div className="au-muted">{rule.message}</div> : null}</td>
+                        <td>{rule.name}{rule.message ? <div className="amt-muted">{rule.message}</div> : null}</td>
                         <td>{targetText(rule.target)} {describeCondition(rule.condition)}</td>
                         <td>{rule.cooldownMinutes ? `${rule.cooldownMinutes} min` : 'None'}</td>
                         <td>
-                          <div className="au-actions">
+                          <div className="amt-actions">
                             <button type="button" onClick={() => edit(rule)}>Edit</button>
-                            <button type="button" className="au-danger" aria-label={`Delete the alert ${rule.name}`} onClick={() => service.remove(rule.id)}>Delete</button>
+                            <button type="button" className="amt-danger" aria-label={`Delete the alert ${rule.name}`} onClick={() => service.remove(rule.id)}>Delete</button>
                           </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              ) : <p className="au-empty au-muted">No alerts yet. An alert fires once when its condition starts to hold, and again only after it stopped holding.</p>}
-              <form className="au-form" onSubmit={(event) => { event.preventDefault(); save() }}>
+              ) : <p className="amt-empty amt-muted">No alerts yet. An alert fires once when its condition starts to hold, and again only after it stopped holding.</p>}
+              <form className="amt-form" onSubmit={(event) => { event.preventDefault(); save() }}>
                 <fieldset>
                   <legend>{draft.id ? 'Edit alert' : 'New alert'}</legend>
-                  <label className="au-field">
+                  <label className="amt-field">
                     <span>Watch</span>
                     <select value={draft.targetKind} onChange={(event) => setDraft({ ...draft, targetKind: event.target.value as TargetKind, condition: event.target.value === 'check' ? 'becomes-false' : draft.condition })}>
                       <option value="cell">A cell or defined name</option>
@@ -256,14 +256,14 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
                   </label>
                   {draft.targetKind === 'cell' ? (
                     <>
-                      <label className="au-field">
+                      <label className="amt-field">
                         <span>Cell or name</span>
                         <input type="text" value={draft.targetText} placeholder="A1, Sheet1!B5 or a name" maxLength={300} onChange={(event) => setDraft({ ...draft, targetText: event.target.value })} />
                       </label>
                       <button type="button" title="Use the selected cell" onClick={useSelection}>Use selection</button>
                     </>
                   ) : (
-                    <label className="au-field">
+                    <label className="amt-field">
                       <span>Test</span>
                       <select value={draft.checkId} onChange={(event) => setDraft({ ...draft, checkId: event.target.value })}>
                         <option value="">Choose a test…</option>
@@ -271,7 +271,7 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
                       </select>
                     </label>
                   )}
-                  <label className="au-field">
+                  <label className="amt-field">
                     <span>Condition</span>
                     <select value={draft.condition} onChange={(event) => setDraft({ ...draft, condition: event.target.value as Draft['condition'] })}>
                       <option value="above">goes above</option>
@@ -283,31 +283,31 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
                     </select>
                   </label>
                   {needsThreshold && (
-                    <label className="au-field">
+                    <label className="amt-field">
                       <span>Number</span>
                       <input type="text" inputMode="decimal" value={draft.threshold} onChange={(event) => setDraft({ ...draft, threshold: event.target.value })} />
                     </label>
                   )}
-                  <label className="au-field au-field--wide">
+                  <label className="amt-field amt-field--wide">
                     <span>Name (optional)</span>
                     <input type="text" value={draft.name} maxLength={MAX_NAME} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
                   </label>
-                  <label className="au-field au-field--wide">
+                  <label className="amt-field amt-field--wide">
                     <span>Message (optional)</span>
                     <input type="text" value={draft.message} maxLength={MAX_MESSAGE} onChange={(event) => setDraft({ ...draft, message: event.target.value })} />
                   </label>
-                  <label className="au-field">
+                  <label className="amt-field">
                     <span>Cooldown (minutes)</span>
                     <input type="number" min={0} max={MAX_COOLDOWN_MINUTES} step={1} value={draft.cooldown} onChange={(event) => setDraft({ ...draft, cooldown: event.target.value })} />
                   </label>
-                  <button type="submit" className="au-primary">{draft.id ? 'Save alert' : 'Add alert'}</button>
+                  <button type="submit" className="amt-primary">{draft.id ? 'Save alert' : 'Add alert'}</button>
                   {draft.id && <button type="button" onClick={() => setDraft(emptyDraft())}>Cancel edit</button>}
                 </fieldset>
               </form>
-              <div className="au-form">
+              <div className="amt-form">
                 <fieldset>
                   <legend>Notifications</legend>
-                  <p className="au-field--wide">
+                  <p className="amt-field--wide">
                     {notifyOn && permission === 'granted'
                       ? 'Alerts also show as notifications on this computer (rule name, cell and value only).'
                       : permission === 'denied'
@@ -321,7 +321,7 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
                     : permission !== 'unsupported' && permission !== 'denied' && <button type="button" onClick={() => void turnOnNotifications()}>Notify me on this computer</button>}
                   {notifyOn && permission === 'granted' && !trusted && (
                     <>
-                      <p className="au-field--wide au-muted">This workbook was not started here, so its alerts do not show notifications until you allow it (for this session).</p>
+                      <p className="amt-field--wide amt-muted">This workbook was not started here, so its alerts do not show notifications until you allow it (for this session).</p>
                       <button type="button" onClick={() => service.allowNotifications()}>Allow for this workbook</button>
                     </>
                   )}
@@ -331,13 +331,13 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
           ) : (
             <>
               {entries.length ? (
-                <table className="au-table" aria-label="Alerts fired">
+                <table className="amt-table" aria-label="Alerts fired">
                   <thead><tr><th scope="col">Time</th><th scope="col">Alert</th><th scope="col">Target</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Notification</th></tr></thead>
                   <tbody>
                     {entries.map((entry) => (
                       <tr key={entry.id} data-alert-log={entry.ruleId}>
                         <td>{new Date(entry.at).toLocaleTimeString()}</td>
-                        <td>{entry.ruleName}{entry.message ? <div className="au-muted">{entry.message}</div> : null}</td>
+                        <td>{entry.ruleName}{entry.message ? <div className="amt-muted">{entry.message}</div> : null}</td>
                         <td>{entry.target}</td>
                         <td>{entry.before}</td>
                         <td>{entry.after}</td>
@@ -346,13 +346,13 @@ function AlertsDialog({ host }: { host: AlertsDialogHost }) {
                     ))}
                   </tbody>
                 </table>
-              ) : <p className="au-empty au-muted">No alerts have fired in this session.</p>}
-              <p className="au-muted au-message">The log keeps the last 200 alerts of this session, on this computer only.</p>
+              ) : <p className="amt-empty amt-muted">No alerts have fired in this session.</p>}
+              <p className="amt-muted amt-message">The log keeps the last 200 alerts of this session, on this computer only.</p>
             </>
           )}
-          {message && <p className={`au-message${message.tone === 'error' ? ' au-error' : ''}`} role="status">{message.text}</p>}
+          {message && <p className={`amt-message${message.tone === 'error' ? ' amt-error' : ''}`} role="status">{message.text}</p>}
         </div>
-        <div className="au-foot">
+        <div className="amt-foot">
           {tab === 'log' && entries.length > 0 && <button type="button" onClick={() => service.clearLog()}>Clear log</button>}
           <button type="button" onClick={() => host.close()}>Close</button>
         </div>
