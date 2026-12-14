@@ -36,6 +36,12 @@ export interface Measure {
   expression: string
   /** Number format pattern, e.g. `0.0%`. */
   format?: string
+  /**
+   * `dax`: the DAX-like language of `dax/` (filter context, CALCULATE, time intelligence).
+   * Absent: the older aggregate language of `measures.ts`, kept for workbooks saved before
+   * DAX measures existed (computed over the pivot's joined rows; editing one converts it).
+   */
+  language?: 'dax'
 }
 
 /** A row-level expression added to a table as a column (a DuckDB view over the table's rows). */
@@ -86,7 +92,7 @@ export function migrateRelationship(raw: unknown): Relationship | null {
 export function migrateMeasure(raw: unknown): Measure | null {
   const m = raw as Partial<Measure> | null
   if (!m || typeof m !== 'object' || !isText(m.id) || !isText(m.tableId) || !isText(m.name) || typeof m.expression !== 'string') return null
-  return { id: m.id, tableId: m.tableId, name: m.name, expression: m.expression, ...(isText(m.format) ? { format: m.format } : {}) }
+  return { id: m.id, tableId: m.tableId, name: m.name, expression: m.expression, ...(isText(m.format) ? { format: m.format } : {}), ...(m.language === 'dax' ? { language: 'dax' as const } : {}) }
 }
 
 export function migrateCalculatedColumn(raw: unknown): CalculatedColumn | null {
