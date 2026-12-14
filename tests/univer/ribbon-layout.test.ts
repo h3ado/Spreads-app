@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import {
+  EXCEL_RIBBON,
+  excelMenuConfig,
+  FIELDS,
+  groupCells,
+  groupRows,
+  ICON_ONLY_ALLOWED,
+  largeWidth,
+  PARKED_DOC_ITEMS,
+  placeGroup,
+  RIBBON_ROWS,
+  ribbonCss,
+  shortTitles,
+  splitTwoLines,
+} from '../../src/univer/ribbon-layout'
+
+const groups = EXCEL_RIBBON.flatMap((tab) => tab.groups.map((group) => ({ tab: tab.key, group })))
+const cells = groups.flatMap(({ group }) => groupCells(group).map((cell) => ({ group: group.key, cell })))
+
+describe('Excel ribbon layout table', () => {
+  it('gives every button a size, and a short name unless it is a standard formatting icon or a field', () => {
+    for (const { group, cell } of cells) {
+      expect(['L', 'S', 'I'], `${group} ${cell.id}`).toContain(cell.size)
+      if (cell.size === 'I') {
+        expect(ICON_ONLY_ALLOWED.has(cell.id) || FIELDS.has(cell.id), `${cell.id} is icon-only but not a formatting icon or field`).toBe(true)
+      } else {
+        expect(cell.title?.trim(), `${group} ${cell.id} has no short name`).toBeTruthy()
+        // Short: a large name wraps to two lines at most, a small one stays on one line.
+        expect(cell.title!.length, `${cell.id}: "${cell.title}" is long`).toBeLessThanOrEqual(cell.size === 'L' ? 22 : 21)
+      }
+    }
+  })
+
+  it('lists every icon-only button it allows', () => {
+    const iconOnly = new Set(cells.filter(({ cell }) => cell.size === 'I').map(({ cell }) => cell.id))
+    for (const id of ICON_ONLY_ALLOWED) expect(iconOnly.has(id), id).toBe(true)
+  })
+
+  it('names large buttons on at most two lines', () => {
+    for (const { cell } of cells.filter(({ cell }) => cell.size === 'L')) {
+      const lines = splitTwoLines(cell.title!)
+      expect(lines.length, cell.title).toBeLessThanOrEqual(2)
+      expect(largeWidth(cell.title!)).toBeGreaterThanOrEqual(46)
+    }
+    expect(splitTwoLines('Get Data')).toEqual(['Get Data'])
+    expect(splitTwoLines('Lookup & Reference')).toEqual(['Lookup &', 'Reference'])
+    expect(splitTwoLines('What-If Analysis')).toEqual(['What-If', 'Analysis'])
+  })
+
+  it('gives each group a caption and a distinct order within its tab', () => {
+    for (const tab of EXCEL_RIBBON) {
+      const orders = tab.groups.map((g) => g.order)
+      expect(new Set(orders).size, tab.key).toBe(orders.length)
+      for (const g of tab.groups) expect(g.caption.trim(), g.key).toBeTruthy()
+    }
+    const keys = groups.map(({ group }) => group.key)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('places every button in its group without overlaps, within the rows', () => {
+    for (const { group } of groups) {
+      const taken = new Set<string>()
+      const places = placeGroup(group)
+      const ids = new Set(groupCells(group).map((c) => c.id))
+      expect(places.size, group.key).toBe(ids.size)
+      for (const [id, p] of places) {
+        expect(p.row + p.rowSpan - 1, `${group.key} ${id}`).toBeLessThanOrEqual(groupRows(group))
+        for (let r = p.row; r < p.row + p.rowSpan; r++) {
+          for (let c = p.column; c < p.column + p.columnSpan; c++) {
+            const at = `${r}:${c}`
+            expect(taken.has(at), `${group.key}: ${id} overlaps at ${at}`).toBe(false)
+            taken.add(at)
+          }
+        }
+      }
+      for (const col of group.columns ?? []) if (Array.isArray(col)) expect(col.length, group.key).toBeLessThanOrEqual(RIBBON_ROWS)
+    }
+  })
+
+  it('a button listed in two groups (Univer keys overrides by id) has the same size and name in both', () => {
+    const seen = new Map<string, { size: string; title?: string }>()
+    for (const { cell } of cells) {
+      const before = seen.get(cell.id)
+      if (before) expect({ size: cell.size, title: cell.title }, cell.id).toEqual(before)
+      else seen.set(cell.id, { size: cell.size, title: cell.title })
+    }
+  })
+})
+
+describe('Excel ribbon menu config', () => {
+  const config = excelMenuConfig()
+
+  it('gives every listed button a valid Univer grid layout and its short name', () => {
+    const titles = shortTitles()
+    for (const { cell } of cells) {
+      const layout = config[cell.id]?.gridLayout
+      expect(layout, cell.id).toBeDefined()
+      // Univer's grid has two rows; a large button spans both.
+      expect(layout!.row + (layout!.rowSpan ?? 1) - 1).toBeLessThanOrEqual(2)
+      expect(layout!.rowSpan, cell.id).toBe(cell.size === 'L' ? 2 : 1)
+      expect(layout!.showLabel, cell.id).toBe(cell.size !== 'I')
+      if (layout!.width !== undefined) expect(layout!.minWidth!).toBeLessThanOrEqual(layout!.width)
+      if (titles.has(cell.id)) expect(config[cell.id].title).toBe(titles.get(cell.id))
+    }
+  })
+
+  it('keeps Univer from moving buttons: one column per button within a group', () => {
+    const firstGroup = new Map<string, string>()
+    for (const { group, cell } of cells) if (!firstGroup.has(cell.id)) firstGroup.set(cell.id, group)
+    for (const { group } of groups) {
+      // Buttons whose layout comes from this group (a button listed earlier elsewhere keeps that one).
+      const own = groupCells(group).filter((cell) => firstGroup.get(cell.id) === group.key)
+      const columns = own.map((cell) => config[cell.id].gridLayout!.column)
+      expect(new Set(columns).size, group.key).toBe(columns.length)
+    }
+  })
+
+  it('orders the groups and parks the document editor buttons out of the way', () => {
+    for (const { group } of groups) expect(config[group.key]).toEqual({ order: group.order })
+    const maxColumn = Math.max(...cells.map(({ cell }) => config[cell.id].gridLayout!.column))
+    for (const id of PARKED_DOC_ITEMS) {
+      expect(config[id].gridLayout!.column, id).toBeGreaterThan(maxColumn)
+      expect(config[id].gridLayout!.showLabel).toBe(false)
+    }
+  })
+})
+
+describe('Excel ribbon CSS', () => {
+  const css = ribbonCss()
+
+  it('captions every group and places every button', () => {
+    for (const { group } of groups) {
+      expect(css).toContain(`[data-group-key="${group.key}"]{--sa-group-caption:"${group.caption}"}`)
+      for (const [id, p] of placeGroup(group)) {
+        expect(css).toContain(`[data-group-key="${group.key}"]>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command="${id}"]){grid-area:${p.row}/${p.column}/span ${p.rowSpan}/span ${p.columnSpan}!important}`)
+      }
+    }
+  })
+
+  it('gives two-row groups (Font, Alignment, Number) their row count', () => {
+    expect(css).toContain(`[data-group-key="ribbon.start.format"]{--sa-group-rows:2;--sa-group-align:space-evenly}`)
+    expect(css).not.toContain(`[data-group-key="ribbon.data.tools"]{--sa-group-rows`)
+  })
+
+  it('escapes quotes in captions', () => {
+    const tabs = [{ key: 't', groups: [{ key: 'g"1', caption: 'A "quoted" \\ name', order: 0, columns: [] }] }]
+    expect(ribbonCss(tabs)).toBe(`[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]{--sa-group-caption:"A \\"quoted\\" \\\\ name"}`)
+  })
+})

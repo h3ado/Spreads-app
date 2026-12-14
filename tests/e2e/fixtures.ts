@@ -4,7 +4,18 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
 export interface AppOptions {
   /** The app's own colour scheme, chosen through View → Appearance before the test body runs. */
   appTheme: 'light' | 'dark'
+  /**
+   * The ribbon style (Customise → Ribbon style), stored before the app loads. Defaults to the
+   * app's default (Excel) unless E2E_RIBBON=excel|classic|compact is set for the run.
+   */
+  ribbonStyle: 'excel' | 'classic' | 'compact' | undefined
 }
+
+/**
+ * The ribbon's toolbar in any style: Univer's 'grid' ribbon (the Excel style) renders
+ * `ribbon-grid-toolbar`, the classic and compact ribbons `ribbon-toolbar`.
+ */
+export const RIBBON_TOOLBAR = '[data-u-comp=ribbon-toolbar], [data-u-comp=ribbon-grid-toolbar]'
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 
@@ -81,9 +92,11 @@ function isLocal(url: URL): boolean {
 export async function waitForApp(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const api = (window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet
-    return !!api?.getActiveWorkbook() && !!document.querySelector('[data-u-comp=ribbon-toolbar]')
+    return !!api?.getActiveWorkbook() && !!document.querySelector('[data-u-comp=ribbon-toolbar], [data-u-comp=ribbon-grid-toolbar]')
   }, null, { timeout: 60_000 })
-  await expect(page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible()
+  // The Start tab, or in the compact ribbon (no tabs, a menu instead) its toolbar.
+  const compact = await page.evaluate(() => document.documentElement.dataset.ribbon === 'compact')
+  await expect(compact ? page.locator('[data-u-comp=ribbon-toolbar]') : page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible()
 }
 
 /**
@@ -122,7 +135,7 @@ export async function waitForShortcuts(page: Page): Promise<void> {
 /** Sets the app's colour scheme the way a user does: View → Appearance → Light/Dark. */
 export async function chooseAppearance(page: Page, scheme: 'light' | 'dark' | 'system'): Promise<void> {
   await ribbonTab(page, 'View')
-  await page.locator('[data-u-comp=ribbon-toolbar] [data-u-command="workbook.menu.scheme"]').click()
+  await ribbonCommand(page, 'workbook.menu.scheme').click()
   const label = scheme === 'system' ? 'Match System' : scheme === 'light' ? 'Light' : 'Dark'
   await page.getByRole('menuitem', { name: label, exact: true }).click()
   if (scheme !== 'system') await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
@@ -130,6 +143,15 @@ export async function chooseAppearance(page: Page, scheme: 'light' | 'dark' | 's
 }
 
 export async function ribbonTab(page: Page, name: string): Promise<void> {
+  if (await page.evaluate(() => document.documentElement.dataset.ribbon === 'compact')) {
+    // The compact ribbon has no tabs: a menu button beside the toolbar lists them.
+    const toolbar = page.locator('[data-u-comp=ribbon-toolbar]')
+    if ((await toolbar.getAttribute('aria-label')) === name) return
+    await toolbar.locator('xpath=preceding-sibling::div[1]//button').first().click()
+    await page.locator('[data-u-comp=ribbon-group-btn]').filter({ has: page.getByText(name, { exact: true }) }).first().click()
+    await expect(toolbar).toHaveAttribute('aria-label', name)
+    return
+  }
   const tab = page.getByRole('tab', { name, exact: true })
   if ((await tab.getAttribute('aria-selected')) === 'true') return
   await tab.click()
@@ -138,7 +160,7 @@ export async function ribbonTab(page: Page, name: string): Promise<void> {
 
 /** A ribbon control by its Univer command id (`data-u-command`). */
 export function ribbonCommand(page: Page, id: string): Locator {
-  return page.locator(`[data-u-comp=ribbon-toolbar] [data-u-command="${id}"]`)
+  return page.locator(RIBBON_TOOLBAR).locator(`[data-u-command="${id}"]`)
 }
 
 /** Clicks a ribbon control on the given tab. */
@@ -364,6 +386,7 @@ interface Fixtures {
 
 export const test = base.extend<Fixtures & AppOptions>({
   appTheme: ['light', { option: true }],
+  ribbonStyle: [(process.env.E2E_RIBBON as AppOptions['ribbonStyle']) || undefined, { option: true }],
   problems: async ({ context, page }, use) => {
     const problems = new Problems()
     await problems.guard(context)
@@ -374,8 +397,14 @@ export const test = base.extend<Fixtures & AppOptions>({
     await use(problems)
     problems.assertClean('after test')
   },
-  app: async ({ page, problems, appTheme }, use) => {
+  app: async ({ page, problems, appTheme, ribbonStyle }, use) => {
     void problems
+    if (ribbonStyle) {
+      await page.addInitScript((style) => {
+        const stored = JSON.parse(localStorage.getItem('spreadsheet.ui') ?? '{}') as Record<string, unknown>
+        if (!stored.ribbonStyle) localStorage.setItem('spreadsheet.ui', JSON.stringify({ ...stored, ribbonStyle: style }))
+      }, ribbonStyle)
+    }
     await openApp(page)
     if (appTheme === 'dark') await chooseAppearance(page, 'dark')
     await use(page)

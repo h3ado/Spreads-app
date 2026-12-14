@@ -7,7 +7,7 @@
 import { IDescriptionService } from '@univerjs/engine-formula'
 import { IMenuManagerService, IShortcutService, MenuItemType } from '@univerjs/preset-sheets-core'
 import type { Injector } from '@univerjs/presets'
-import { ICommandService, LocaleService } from '@univerjs/presets'
+import { ICommandService, IConfigService, LocaleService } from '@univerjs/presets'
 import type { Engine } from './controller'
 
 export type PaletteKind = 'Command' | 'App' | 'Sheet' | 'Name' | 'Function' | 'Recent'
@@ -65,8 +65,27 @@ export function ribbonCommands(injector: Injector): Array<{ commandId: string; t
       if (node.children?.length) walk(node.children, item && item.type === MenuItemType.SUBITEMS ? [...path, label] : node.title ? [...path, t(node.title)] : path)
     }
   }
-  walk(menus.getMenuByPositionKey('ribbon') as unknown as MenuNode[], [])
+  // The Excel ribbon gives many buttons short names through Univer's menu config
+  // (src/univer/ribbon-layout.ts); the palette lists their full names, so it reads the menu with
+  // the names left out of that config. Nothing listens to the menu config itself; the ribbon
+  // redraws only on menu changes, so the swap is not seen.
+  const config = injector.get(IConfigService)
+  const menuConfig = config.getConfig<Record<string, Record<string, unknown>>>('menu')
+  if (menuConfig) config.setConfig('menu', withoutTitles(menuConfig))
+  try {
+    walk(menus.getMenuByPositionKey('ribbon') as unknown as MenuNode[], [])
+  } finally {
+    if (menuConfig) config.setConfig('menu', menuConfig)
+  }
   return out
+}
+
+function withoutTitles(config: Record<string, Record<string, unknown>>): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(config).map(([key, value]) => {
+    if (!value || typeof value !== 'object' || !('title' in value)) return [key, value]
+    const { title: _title, ...rest } = value
+    return [key, rest]
+  }))
 }
 
 export function functionNames(injector: Injector): Array<{ name: string; abstract: string }> {

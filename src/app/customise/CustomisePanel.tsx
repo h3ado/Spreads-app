@@ -11,7 +11,7 @@ import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from 
 import { ACCENT_PRESETS } from '../accent'
 import { PrefIcon } from '../bar-icons'
 import { setColorSchemeSetting } from '../theme'
-import { type BarLabels, type ColorSchemeSetting, getUiSettings, resetUiSettings, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
+import { type BarLabels, type ColorSchemeSetting, getUiSettings, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
 import './customise.css'
 
@@ -28,6 +28,12 @@ const THEMES: Array<{ id: ColorSchemeSetting; name: string; hint: string }> = [
   { id: 'blackout', name: 'Blackout', hint: 'True black, for OLED screens and dark rooms' },
   { id: 'paper', name: 'Paper', hint: 'Warm paper and ink, like an e-reader' },
   { id: 'stealth', name: 'Stealth', hint: 'Black, with everything a dim grey' },
+]
+
+const RIBBON_STYLES: Array<{ id: RibbonStyle; name: string; hint: string; icon: () => ReactNode }> = [
+  { id: 'excel', name: 'Excel', hint: 'Named buttons in groups, as in Excel', icon: PrefIcon.RibbonExcel },
+  { id: 'classic', name: 'Classic', hint: 'One row of icons under the tabs', icon: PrefIcon.RibbonClassic },
+  { id: 'compact', name: 'Compact', hint: 'One row, the tabs in a menu', icon: PrefIcon.RibbonCompact },
 ]
 
 const LABELS: Array<{ id: BarLabels; name: string }> = [
@@ -147,7 +153,21 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <Toggle icon={<PrefIcon.FormulaBar />} label="Formula bar" checked={settings.formulaBar} onChange={(on) => set({ formulaBar: on })} />
         <Toggle icon={<PrefIcon.SheetTabs />} label="Sheet tabs" checked={settings.sheetTabs} onChange={(on) => set({ sheetTabs: on })} />
         <Toggle icon={<PrefIcon.StatusBar />} label="Status bar" hint="Sum, count and zoom under the grid" checked={settings.statusBar} onChange={(on) => set({ statusBar: on })} />
-        <Toggle icon={<PrefIcon.Ribbon />} label="Compact ribbon" hint="One row: tabs in a menu beside the buttons" checked={settings.compactRibbon} onChange={(on) => set({ compactRibbon: on })} />
+        <div className="cz-row">
+          <span className="cz-row__icon"><PrefIcon.Ribbon /></span>
+          <span className="cz-row__text">
+            <span className="cz-row__label" id="cz-ribbon">Ribbon style</span>
+            <span className="cz-row__hint">{RIBBON_STYLES.find((option) => option.id === settings.ribbonStyle)?.hint}</span>
+          </span>
+          <span className="cz-segments" role="radiogroup" aria-labelledby="cz-ribbon">
+            {RIBBON_STYLES.map((option) => (
+              <button key={option.id} type="button" role="radio" aria-checked={settings.ribbonStyle === option.id} title={option.hint} className={`cz-segment cz-segment--icon${settings.ribbonStyle === option.id ? ' cz-segment--on' : ''}`} onClick={() => set({ ribbonStyle: option.id })}>
+                <option.icon />
+                {option.name}
+              </button>
+            ))}
+          </span>
+        </div>
         {showGridlines !== null && (
           <Toggle
             icon={<PrefIcon.Gridlines />}

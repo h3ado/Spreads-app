@@ -38,6 +38,10 @@ export const EXTRA_ICONS: Record<string, () => El> = {
   'wb-comment-add-icon': svg(p('M2.5 3h11v7.5H7L4 13v-2.5H2.5z'), p('M8 4.8v4M6 6.8h4')),
   'wb-comment-show-icon': svg(p('M1.5 2h9v6H6L3.5 10V8h-2z'), p('M12.5 5.5h2V12h-1.5v1.8L10.6 12H6.5v-2')),
   'wb-cell-lock-icon': svg(p('M1.5 1.5h7v7h-7z', { strokeDasharray: '1.5 1.2' }), p('M8.5 9.5h6v5h-6z'), p('M9.8 9.5V8.3a1.7 1.7 0 0 1 3.4 0v1.2')),
+  // The Excel ribbon names every button and shows an icon beside it; these three had none.
+  'file-formats-copy-as-icon': svg(p('M5.5 1.5h7v9h-7z'), p('M3.5 4.5h-1v10h7v-1'), p('M7.5 4.5h3M7.5 6.5h3M7.5 8.5h2', { strokeWidth: 0.9 })),
+  'linked-selector-icon': svg(p('M2 3.5h12v9H2z'), p('M4.5 6.5h3M4.5 9.5h5', { strokeWidth: 0.9 }), p('M11 6.5l1 1 1.5-2', { strokeWidth: 1 })),
+  'suggest-totals-icon': svg(p('M2 2h12v12H2z'), p('M2 10.5h12'), p('M5 12.3h1.5M9.5 12.3h2.5', { strokeWidth: 0.9 }), p('M4.5 4.5h2M9.5 4.5h2M4.5 7.2h2M9.5 7.2h2', { strokeWidth: 0.8 })),
   'collab-open-shared-icon': svg(p('M1.5 4h4l1.5 1.5h7.5v8h-13z'), circle(8, 8.6, 1.2), p('M5.6 12.4c.4-1.3 1.3-2 2.4-2s2 .7 2.4 2')),
 }
 

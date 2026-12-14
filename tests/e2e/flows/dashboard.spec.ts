@@ -1,4 +1,4 @@
-import { activeSheetName, cellValue, expect, expectCell, ribbon, test } from '../fixtures'
+import { activeSheetName, cellValue, expect, expectCell, RIBBON_TOOLBAR, ribbon, test } from '../fixtures'
 
 test('dashboard template: a slicer click filters the KPIs, dashboard mode shows only the dashboard', async ({ app: page }) => {
   await page.getByRole('button', { name: 'New from Template…' }).click()
@@ -24,8 +24,8 @@ test('dashboard template: a slicer click filters the KPIs, dashboard mode shows 
 
   // Dashboard mode: no ribbon or grid headers; Esc leaves it.
   await ribbon(page, 'View', 'dashboard.toggle-mode')
-  await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeHidden()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
   await expect(region).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeVisible()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeVisible()
 })

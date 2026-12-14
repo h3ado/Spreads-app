@@ -105,7 +105,8 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
     }
   }
   const menus = injector.get(IMenuManagerService)
-  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.media': dropdown('sheet-chart.ribbon', 'Chart') } })
+  // Insert › Charts (with Sparklines), as in Excel; the group is created by whichever of the two loads first.
+  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.charts': { order: 0.7, title: 'Charts', ...dropdown('sheet-chart.ribbon', 'Chart') } } })
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': dropdown('sheet-chart.context', 'Insert chart') } })
 
   // A workbook opened from a file may already contain charts: load the implementation for it straight away.

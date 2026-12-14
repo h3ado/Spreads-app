@@ -86,7 +86,7 @@ export function landmarkOf(el: Element | null): { landmark: Landmark; index: num
   if (panelIndex >= 0) return { landmark: 'panel', index: panelIndex }
   if (el.closest('footer')?.querySelector('[data-u-comp=slide-tab-bar]')) return { landmark: 'status', index: 0 }
   if (el.closest('.app-bar')) return { landmark: 'appbar', index: 0 }
-  if (el.closest('[data-u-comp=ribbon-header-menu], [data-u-comp=ribbon-toolbar]')) return { landmark: 'ribbon', index: 0 }
+  if (el.closest('[data-u-comp=ribbon-header-menu], [data-u-comp=ribbon-toolbar], [data-u-comp=ribbon-grid-toolbar]')) return { landmark: 'ribbon', index: 0 }
   if (el.closest('[data-u-comp=formula-bar]')) return { landmark: 'formula', index: 0 }
   return null
 }

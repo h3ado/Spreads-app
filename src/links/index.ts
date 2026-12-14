@@ -95,9 +95,10 @@ export function installLinks(engine: { univer: Univer; univerAPI: FUniver }): ()
   injector.get(IMenuManagerService).mergeMenu({
     ribbon: {
       'ribbon.data': {
-        'ribbon.data.links': {
-          order: 40,
-          title: 'Links',
+        // In Excel's "Queries & Connections" group, with the connections and queries.
+        'ribbon.data.queries': {
+          order: -0.5,
+          title: 'Queries & Connections',
           [EDIT_LINKS_COMMAND]: {
             order: 0,
             menuItemFactory: () => ({ id: EDIT_LINKS_COMMAND, type: MenuItemType.BUTTON, icon: ICON, title: 'Edit Links', tooltip: 'Workbooks this one refers to: update their values, change source, break links' }),

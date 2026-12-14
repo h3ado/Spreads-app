@@ -120,10 +120,17 @@ export function installObjects(engine: { univer: Univer; univerAPI: FUniver }): 
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
     'ribbon.insert': {
-      'ribbon.insert.media': {
+      // Insert › Illustrations and Controls, as in Excel (Univer's Image stays in its Media group).
+      'ribbon.insert.illustrations': {
+        order: 0.5,
+        title: 'Illustrations',
         ...dropdown('objects.menu.shapes', 'Shapes', 'objects-shapes-icon', 'Pick a shape, then drag on the sheet to draw it', 30, shapes),
         ...button(textbox, 'Text Box', 31, { icon: 'objects-textbox-icon', tooltip: 'Drag on the sheet to draw a text box' }),
         ...button(picture, 'Linked Picture', 32, { icon: 'objects-picture-icon', tooltip: 'A live picture of the selected cells (Excel\'s camera)' }),
+      },
+      'ribbon.insert.controls': {
+        order: 1.5,
+        title: 'Controls',
         ...dropdown('objects.menu.controls', 'Controls', 'objects-controls-icon', 'Form controls linked to cells', 33, controls),
       },
     },

@@ -1,12 +1,13 @@
 import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
-import { expect, ribbonTab, setValues, test } from './fixtures'
+import { expect, RIBBON_TOOLBAR, ribbonTab, setValues, test } from './fixtures'
 
 /**
  * Smoke test over every ribbon tab: every enabled control is clicked, every dropdown opened, and
  * every dropdown item that opens a dialog (its label ends in "…") is chosen; each dialog or side
  * panel must render a title and close again with Esc (or its Cancel/Close button). Any console
- * error or uncaught exception fails the tab. Runs in the light and the dark project.
+ * error or uncaught exception fails the tab. Runs in the light and the dark project, in the
+ * default (Excel) ribbon style; E2E_RIBBON=classic or compact runs it in another style.
  */
 
 const TABS = ['Start', 'Insert', 'Page Layout', 'Formulas', 'Data', 'View', 'Finance', 'Review', 'Developer', 'Help']
@@ -154,10 +155,12 @@ for (const tabName of TABS) {
     page.on('dialog', (d) => void d.dismiss()) // window.confirm/alert from a control
     await seed(page)
     await ribbonTab(page, tabName)
-    const toolbar = page.locator('[data-u-comp=ribbon-toolbar]')
+    const toolbar = page.locator(RIBBON_TOOLBAR)
     await expect(toolbar).toHaveAttribute('aria-label', tabName)
-    // The viewport is wide enough that nothing falls into the overflow menu.
+    // The viewport is wide enough that nothing falls into the overflow menu (in the Excel style,
+    // groups that do not fit are hidden and offered under More).
     await expect(page.locator('[data-u-comp=ribbon-overflow]').filter({ visible: true })).toHaveCount(0)
+    await expect(page.locator('[data-u-comp=ribbon-grid-group][aria-hidden=true]')).toHaveCount(0)
 
     const log: string[] = []
     const stubborn: string[] = []
@@ -213,9 +216,9 @@ for (const tabName of TABS) {
           await press(page, control)
           if (info.command === 'dashboard.toggle-mode') {
             // Dashboard mode hides the ribbon; Esc leaves it.
-            await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeHidden()
+            await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
             await page.keyboard.press('Escape')
-            await expect(page.locator('[data-u-comp=ribbon-toolbar]')).toBeVisible()
+            await expect(page.locator(RIBBON_TOOLBAR)).toBeVisible()
           }
           await check(what, SLOW.test(info.command) ? 6000 : 700)
           continue

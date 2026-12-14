@@ -3,7 +3,7 @@ import { AutoHideBar } from '../../src/app/auto-hide'
 import { colorSchemeSetting, resolvedColorScheme, setColorSchemeSetting, themeVariant } from '../../src/app/theme'
 import { DEFAULT_UI_SETTINGS, getUiSettings, LEGACY_SCHEME_KEY, onUiSettings, parseUiSettings, resetUiSettings, setUiSettings, UI_SETTINGS_KEY } from '../../src/app/ui-settings'
 import { variantPalette } from '../../src/workbook/darkmode'
-import { sheetsUiConfig } from '../../src/workbook/ui-prefs'
+import { menuConfigFor, menuConfigWith, ribbonTypeFor, sheetsUiConfig } from '../../src/workbook/ui-prefs'
 
 /** A fresh localStorage for each test. */
 function stubStorage(initial: Record<string, string> = {}) {
@@ -54,6 +54,29 @@ describe('UI settings store', () => {
     expect(parseUiSettings('[1,2]')).toEqual(DEFAULT_UI_SETTINGS)
   })
 
+  it('ribbon style: Excel by default; the old compactRibbon switch becomes Compact', () => {
+    expect(DEFAULT_UI_SETTINGS.ribbonStyle).toBe('excel')
+    expect(parseUiSettings('{}').ribbonStyle).toBe('excel')
+    // Settings saved before the ribbon style existed.
+    expect(parseUiSettings('{"compactRibbon":true}').ribbonStyle).toBe('compact')
+    expect(parseUiSettings('{"compactRibbon":false}').ribbonStyle).toBe('excel')
+    // The new key wins, bad values fall back (to the old switch, then the default).
+    expect(parseUiSettings('{"compactRibbon":true,"ribbonStyle":"classic"}').ribbonStyle).toBe('classic')
+    expect(parseUiSettings('{"compactRibbon":true,"ribbonStyle":"huge"}').ribbonStyle).toBe('compact')
+    expect(parseUiSettings('{"ribbonStyle":42}').ribbonStyle).toBe('excel')
+    // The old key is not kept once the settings are written again.
+    expect(parseUiSettings('{"compactRibbon":true}')).not.toHaveProperty('compactRibbon')
+  })
+
+  it('migrates a stored compact ribbon and writes only the new key back', () => {
+    const map = stubStorage({ [UI_SETTINGS_KEY]: JSON.stringify({ compactRibbon: true, statusBar: false }) })
+    expect(getUiSettings()).toMatchObject({ ribbonStyle: 'compact', statusBar: false })
+    setUiSettings({ formulaBar: false })
+    const stored = JSON.parse(map.get(UI_SETTINGS_KEY)!)
+    expect(stored).toMatchObject({ ribbonStyle: 'compact', statusBar: false, formulaBar: false })
+    expect(stored).not.toHaveProperty('compactRibbon')
+  })
+
   it('tells subscribers about real changes only, with the previous settings', () => {
     const heard: Array<[boolean, boolean]> = []
     const off = onUiSettings((next, previous) => heard.push([next.statusBar, previous.statusBar]))
@@ -67,7 +90,7 @@ describe('UI settings store', () => {
   it('returns one object while nothing changed (for useSyncExternalStore)', () => {
     const a = getUiSettings()
     expect(getUiSettings()).toBe(a)
-    setUiSettings({ compactRibbon: true })
+    setUiSettings({ ribbonStyle: 'compact' })
     expect(getUiSettings()).not.toBe(a)
   })
 
@@ -220,5 +243,25 @@ describe('auto-hide file bar', () => {
     expect(bar.visible).toBe(false)
     bar.setEnabled(false)
     expect(bar.visible).toBe(true)
+  })
+})
+
+describe('ribbon style in Univer', () => {
+  it('maps each style to a Univer ribbon type', () => {
+    expect(ribbonTypeFor('excel')).toBe('grid')
+    expect(ribbonTypeFor('classic')).toBe('classic')
+    expect(ribbonTypeFor('compact')).toBe('collapsed')
+  })
+
+  it('swaps the Excel menu overrides in and out, keeping anything else in the menu config', () => {
+    const excel = menuConfigFor('excel')
+    expect(Object.keys(excel).length).toBeGreaterThan(100)
+    expect(menuConfigFor('classic')).toEqual({})
+    const other = { 'some.item': { order: 3 } }
+    const withExcel = menuConfigWith(other, 'excel')
+    expect(withExcel).toMatchObject(other)
+    expect(withExcel['sheet.menu.paste']).toEqual(excel['sheet.menu.paste'])
+    expect(menuConfigWith(withExcel, 'classic')).toEqual(other)
+    expect(menuConfigWith(undefined, 'compact')).toEqual({})
   })
 })

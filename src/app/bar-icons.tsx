@@ -38,6 +38,10 @@ export const PrefIcon = {
   StatusBar: () => <Svg><path d="M1.5 2.5h13v11h-13z" /><path d="M1.5 10.5h13" /><path d="M3.5 12h3M10 12h2.5" strokeWidth={0.9} /></Svg>,
   Gridlines: () => <Svg><path d="M2 2h12v12H2z" /><path d="M6 2v12M10 2v12M2 6h12M2 10h12" strokeWidth={0.8} /></Svg>,
   Ribbon: () => <Svg><path d="M1.5 3.5h13v5h-13z" /><path d="M3.5 6h2M7 6h2M10.5 6h2" strokeWidth={1.4} /><path d="M8 13.5v-3M6.5 12 8 13.5 9.5 12" /></Svg>,
+  /** Ribbon styles: large buttons with names under them; one row of icons; one row with a tab menu. */
+  RibbonExcel: () => <Svg><path d="M1.5 2.5h13v11h-13z" /><path d="M3.5 5h3v3h-3z" /><path d="M3.5 10h3" strokeWidth={0.9} /><path d="M8.5 5h4M8.5 7.5h4M8.5 10h4" strokeWidth={0.9} /></Svg>,
+  RibbonClassic: () => <Svg><path d="M1.5 4.5h13v7h-13z" /><path d="M1.5 7h13" strokeWidth={0.9} /><path d="M3.5 9.3h1.5M6.5 9.3h1.5M9.5 9.3h1.5" strokeWidth={1.3} /></Svg>,
+  RibbonCompact: () => <Svg><path d="M1.5 6h13v4.5h-13z" /><path d="M3.3 8.3h2.4" /><path d="M8 8.3h1.2M10.5 8.3h1.2M13 8.3h0" strokeWidth={1.3} /></Svg>,
   Suggestions: () => <Svg><path d="M8 1.5a4.5 4.5 0 0 0-2.5 8.2V11.5h5V9.7A4.5 4.5 0 0 0 8 1.5z" /><path d="M6 13.5h4M7 15h2" /></Svg>,
   Assistant: () => <Svg><path d="M7 1.5l1.3 3.7L12 6.5 8.3 7.8 7 11.5 5.7 7.8 2 6.5l3.7-1.3z" /><path d="M12.5 10l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" strokeWidth={0.9} /></Svg>,
   Motion: () => <Svg><circle cx="10.5" cy="8" r="3" /><path d="M1.5 6h4M2.5 8h3M1.5 10h4" /></Svg>,

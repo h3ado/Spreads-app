@@ -41,6 +41,12 @@ function hasName(el: Element): boolean {
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
+/** Whether `label` contains `visible` as whole words (case ignored). */
+export function containsWords(label: string, visible: string): boolean {
+  const escaped = visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(label)
+}
+
 /** Enter or Space on a trigger made keyboard-reachable here opens it, as on a real button. */
 function activateOnKey(event: KeyboardEvent): void {
   if (event.key !== 'Enter' && event.key !== ' ') return
@@ -74,7 +80,8 @@ function repairUniver(doc: Document): void {
     const visible = squash(el.textContent ?? '')
     if (!visible) continue
     const label = el.getAttribute('aria-label') ?? ''
-    if (squash(label).toLowerCase().includes(visible.toLowerCase())) continue
+    // Whole words only: "Subtotal" is not in "Insert subtotals…" for axe's label-in-name rule.
+    if (containsWords(squash(label), visible)) continue
     el.setAttribute('aria-label', label ? `${visible}, ${label}` : visible)
   }
 }
