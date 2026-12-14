@@ -45,6 +45,8 @@ export interface PhoneShellActions {
   exportAs(format: PhoneExport): void
   customise(): void
   report(): void
+  /** The command palette: every command of the desktop ribbon, by name. */
+  commands(): void
 }
 
 export interface PhoneShellProps {
@@ -238,18 +240,33 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
     if (set !== undefined && Math.abs(zoomOf(api) - set) < 0.001) setZoom(api, 1)
   }, [api])
 
-  // Dashboard mode at phone width: each dashboard sheet is zoomed to fit the screen's width when shown.
+  // Dashboard mode at phone width: each dashboard sheet is zoomed to fit the screen's width when
+  // shown, and put back to the zoom it had when the mode ends.
   const activeSheetId = useMemo(() => api?.getActiveWorkbook()?.getActiveSheet().getSheetId() ?? '', [api, version])
+  const fitted = useRef(new Map<string, number>())
   useEffect(() => {
     if (!api || !engine || !dashboardOn || !grid) return
     const timer = setTimeout(() => {
       const width = dashboardWidth(engine)
       if (!width) return
       const fit = Math.floor(Math.min(1, Math.max(0.5, (grid.clientWidth - 8) / width)) * 20) / 20
+      if (!fitted.current.has(activeSheetId)) fitted.current.set(activeSheetId, zoomOf(api))
       if (Math.abs(zoomOf(api) - fit) > 0.001) setZoom(api, fit)
     }, 50)
     return () => clearTimeout(timer)
   }, [api, engine, dashboardOn, grid, activeSheetId])
+  useEffect(() => {
+    if (dashboardOn || !api || !fitted.current.size) return
+    const workbook = api.getActiveWorkbook()
+    for (const [sheetId, zoom] of fitted.current) {
+      try {
+        ;(workbook?.getSheetBySheetId(sheetId) as unknown as { zoom?(ratio: number): unknown } | null)?.zoom?.(zoom)
+      } catch {
+        // The sheet is gone.
+      }
+    }
+    fitted.current.clear()
+  }, [api, dashboardOn])
 
   // The ⋯ menu: Esc or a press outside closes it, focus goes back to its button.
   useEffect(() => {
@@ -313,6 +330,8 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
       <Tool icon={<PhIcon.Freeze />} label={frozen ? 'Unfreeze' : 'Freeze panes'} pressed={frozen} onClick={() => api && void toggleFreeze(api, say)} />
       {zoomTools}
       <Tool icon={<PhIcon.Notebook />} label="Notebook" onClick={() => exec('notebook')} />
+      {settings.aiButton && <Tool icon={<PhIcon.Assistant />} label="Assistant" onClick={() => exec('assistant')} />}
+      <Tool icon={<PhIcon.Data />} label="Data tables" onClick={() => exec('dataPanel')} />
       <Tool icon={<PhIcon.Dashboard />} label={dashboardOn ? 'Exit dashboard' : 'Dashboard mode'} pressed={dashboardOn} onClick={() => exec('dashboard')} />
     </div>
   )
@@ -505,6 +524,7 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
                     ))}
                   </div>
                 )}
+                {menuItem('All commands…', () => { closeMenu(false); actions.commands() })}
                 {menuItem('Customise', () => { closeMenu(false); actions.customise() })}
                 {menuItem('Report a problem', () => { closeMenu(false); actions.report() })}
               </div>

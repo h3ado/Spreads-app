@@ -35,6 +35,8 @@ export const COMMANDS = {
   notebook: 'notebook.toggle',
   dashboard: 'dashboard.toggle-mode',
   find: 'ui.operation.open-find-dialog',
+  assistant: 'ai-assistant.toggle',
+  dataPanel: 'sheet-data.open-panel',
 } as const
 
 export type CommandName = keyof typeof COMMANDS

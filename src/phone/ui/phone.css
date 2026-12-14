@@ -66,10 +66,11 @@
   background: var(--sa-selected);
 }
 
+/* The accent as an outline on its tint: white on the accent is under 4.5:1 at this size in some themes. */
 .ph-button--primary {
-  border-color: var(--sa-accent);
-  background: var(--sa-accent);
-  color: var(--sa-accent-text);
+  border: 2px solid var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
   font-weight: 600;
 }
 
@@ -783,9 +784,20 @@
   background: var(--sa-bg);
 }
 
-:root[data-layout='phone'] section[data-u-comp='sidebar'][aria-expanded='true'] > * {
+:root[data-layout='phone'] section[data-u-comp='sidebar'][aria-expanded='true'] > *:not([role='separator']) {
   width: 100% !important;
   max-width: none !important;
+}
+
+/* No resizing a panel that fills the screen. */
+:root[data-layout='phone'] section[data-u-comp='sidebar'] [role='separator'][aria-orientation='vertical'] {
+  display: none !important;
+}
+
+:root[data-layout='phone'] section[data-u-comp='sidebar'] button[aria-label='Close sidebar'] {
+  width: var(--ph-tap) !important;
+  height: var(--ph-tap) !important;
+  font-size: 20px;
 }
 
 /*
@@ -811,10 +823,16 @@
   transform: none !important;
 }
 
-/* Univer's own dialogs (find, number format, …) fit the width. */
-:root[data-layout='phone'] .univer-dialog,
-:root[data-layout='phone'] [role='dialog'][data-u-comp] {
-  max-width: calc(100vw - 16px) !important;
+/*
+ * Univer's own dialogs (find and replace, number format, confirmations) span the width at
+ * the top and keep their own height: find leaves the grid in view to show its matches.
+ */
+:root[data-layout='phone'] [role='dialog'][class*='univer-']:not(.ph-dialog):not(.ph-editor) {
+  inset: 0 0 auto 0 !important;
+  height: auto !important;
+  max-height: 100dvh !important;
+  padding-top: env(safe-area-inset-top);
+  border-radius: 0 0 12px 12px !important;
 }
 
 /* Popups and menus never run off the side. */
@@ -823,13 +841,10 @@
   max-width: calc(100vw - 8px);
 }
 
-/* Slicers and form controls on dashboards: finger-sized items. */
-:root[data-layout='phone'] .dsl__item,
-:root[data-layout='phone'] .dsl__period {
-  min-height: var(--ph-tap);
-}
-
-:root[data-layout='phone'] .dsl__icon {
-  min-width: 36px;
-  min-height: 36px;
+/*
+ * Dashboard mode's floating bar: the phone top bar has its own Exit, and sheet switching is
+ * the sheet strip; the bar would sit over the top bar's buttons.
+ */
+:root[data-layout='phone'] .dsh-bar {
+  display: none !important;
 }

@@ -569,6 +569,7 @@ export function App() {
     exportAs: phoneExport,
     customise: () => setCustomiseOpen(true),
     report: () => openReportDialog('report'),
+    commands: () => getWorkbookActions()?.openPalette(),
   }), [handleNew, handleOpen, handleSave, handleSaveAs, phoneExport])
 
   const barHidden = settings.autoHideBar && !barVisible

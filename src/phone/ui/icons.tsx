@@ -39,6 +39,8 @@ export const PhIcon = {
   Copy: () => <Svg><path d="M5.5 5.5h8v8h-8z" /><path d="M10.5 5.5v-3h-8v8h3" /></Svg>,
   Cut: () => <Svg><circle cx="4.5" cy="12" r="2" /><circle cx="11.5" cy="12" r="2" /><path d="M5.8 10.5L12 2.5M10.2 10.5L4 2.5" /></Svg>,
   Paste: () => <Svg><path d="M4.5 2.5h-2v12h11v-12h-2" /><path d="M5.5 1.5h5v2.5h-5z" /></Svg>,
+  Assistant: () => <Svg><path d="M7 1.5l1.3 3.7L12 6.5 8.3 7.8 7 11.5 5.7 7.8 2 6.5l3.7-1.3z" /><path d="M12 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" /></Svg>,
+  Data: () => <Svg><ellipse cx="8" cy="3.5" rx="5.5" ry="2" /><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2" /></Svg>,
   Sheets: () => <Svg><path d="M2 3h12M2 8h12M2 13h12" /></Svg>,
   Plus: () => <Svg><path d="M8 3v10M3 8h10" /></Svg>,
   Handle: () => <Svg><path d="M4 10l4-4 4 4" /></Svg>,

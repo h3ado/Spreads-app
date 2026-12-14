@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { expect, ribbon, ribbonTab, setValues, test } from '../fixtures'
+import { expect, openPhoneApp, ribbon, ribbonTab, setValues, tapCell, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -92,6 +92,56 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('radio', { name: 'Read' }).click()
       const read = await scan(page)
       expect({ edit, editing, read }).toEqual({ edit: [], editing: [], read: [] })
+    })
+  })
+}
+
+// The phone layout (src/phone) on an iPhone-sized touch screen, in the light and dark schemes.
+const { defaultBrowserType: _browser, ...iPhone } = devices['iPhone 13']
+void _browser
+for (const theme of ['light', 'dark'] as const) {
+  test.describe(`phone layout, ${theme} scheme`, () => {
+    test.use({ ...iPhone })
+
+    test('axe: phone screens (main, tools sheet, menu, cell editor, sheet list, Customise)', async ({ page, problems }) => {
+      void problems
+      await page.addInitScript((scheme) => localStorage.setItem('spreadsheet.ui', JSON.stringify({ theme: scheme })), theme)
+      await openPhoneApp(page)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await setValues(page, 'A1', [['Region', 'Sales'], ['East', 10]])
+      const found: Record<string, string[]> = {}
+      found.main = await scan(page)
+
+      const tools = page.getByRole('region', { name: 'Tools' })
+      await tools.getByRole('button', { name: 'Show more tools' }).tap()
+      await expect(tools).toHaveAttribute('data-snap', 'half')
+      for (const group of ['Edit', 'Data', 'Insert', 'View']) {
+        await tools.getByRole('tab', { name: group }).tap()
+        found[`tools ${group}`] = await scan(page)
+      }
+      await page.keyboard.press('Escape')
+
+      await page.getByRole('button', { name: 'More', exact: true }).tap()
+      await page.getByRole('menuitem', { name: 'Export' }).tap()
+      found.menu = await scan(page)
+      await page.keyboard.press('Escape')
+
+      await tapCell(page, 'B2')
+      await page.locator('[data-phone-shell]').getByRole('button', { name: 'Edit' }).tap()
+      await expect(page.getByRole('dialog', { name: /Edit B2/ })).toBeVisible()
+      found.editor = await scan(page)
+      await page.getByRole('dialog', { name: /Edit B2/ }).getByRole('button', { name: 'Cancel' }).tap()
+
+      await page.getByRole('navigation', { name: 'Sheets' }).getByRole('button', { name: 'All sheets' }).tap()
+      await expect(page.getByRole('dialog', { name: 'Sheets' })).toBeVisible()
+      found.sheets = await scan(page)
+      await page.keyboard.press('Escape')
+
+      await page.getByRole('button', { name: 'More', exact: true }).tap()
+      await page.getByRole('menuitem', { name: 'Customise' }).tap()
+      await expect(page.getByRole('dialog', { name: 'Customise' })).toBeVisible()
+      found.customise = await scan(page)
+      expect(found).toEqual(Object.fromEntries(Object.keys(found).map((key) => [key, []])))
     })
   })
 }

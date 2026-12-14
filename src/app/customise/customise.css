@@ -306,6 +306,15 @@
   font-size: 15px;
 }
 
+:root[data-layout='phone'] .cz-swatches {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+:root[data-layout='phone'] .cz-accent,
+:root[data-layout='phone'] .cz-accent__choices {
+  flex-wrap: wrap;
+}
+
 :root[data-layout='phone'] .cz-row {
   flex-wrap: wrap;
   min-height: 48px;
