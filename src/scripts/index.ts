@@ -16,9 +16,8 @@ import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { Observable } from 'rxjs'
-import sandboxUrl from './script-sandbox.worker.ts?worker&url'
 import { ScriptsController } from './controller'
-import type { WorkerLike } from './runner'
+import { createSandboxWorker } from './sandbox-worker'
 
 export const SCRIPT_COMMANDS = {
   openEditor: 'scripts.open-editor',
@@ -39,13 +38,6 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'scripts-stop-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 5.5 }), path('M6 6h4v4H6z', { fill: 'currentColor' })),
   'scripts-relative-icon': icon(path('M2.5 2.5h4v4h-4z'), path('M9.5 9.5h4v4h-4z'), path('M6.5 6.5l3 3'), path('M9.5 7.5v2h-2')),
   'scripts-run-icon': icon(path('M5 3l8 5-8 5z', { fill: 'currentColor' })),
-}
-
-/** A fresh sandbox worker. `?network=1` tells the server to serve it with a CSP that allows connections. */
-function createSandboxWorker({ allowNetwork }: { allowNetwork: boolean }): WorkerLike {
-  const url = new URL(sandboxUrl, location.href)
-  if (allowNetwork) url.searchParams.set('network', '1')
-  return new Worker(url, { type: 'module', name: 'script-sandbox' }) as unknown as WorkerLike
 }
 
 let current: ScriptsController | null = null

@@ -1,9 +1,10 @@
 /**
  * The Excel ribbon's generated CSS: each group's caption ("Clipboard", "Font", …) and each
- * button's place in its group's three rows (src/univer/ribbon-layout.ts, ribbonCss).
+ * button's place in its group's three rows (src/univer/ribbon-layout.ts, ribbonCss), redrawn
+ * when groups are added at run time (plugins).
  * Univer renders the groups, so these are CSS rather than elements of ours.
  */
-import { ribbonCss } from './ribbon-layout'
+import { onDynamicRibbonChange, ribbonCss, ribbonTabs } from './ribbon-layout'
 
 const STYLE_ID = 'sa-ribbon-layout'
 
@@ -11,7 +12,13 @@ export function installRibbonLayoutCss(doc: Document | undefined = typeof docume
   if (!doc || doc.getElementById(STYLE_ID)) return () => {}
   const style = doc.createElement('style')
   style.id = STYLE_ID
-  style.textContent = ribbonCss()
+  style.textContent = ribbonCss(ribbonTabs())
   doc.head.appendChild(style)
-  return () => style.remove()
+  const off = onDynamicRibbonChange(() => {
+    style.textContent = ribbonCss(ribbonTabs())
+  })
+  return () => {
+    off()
+    style.remove()
+  }
 }

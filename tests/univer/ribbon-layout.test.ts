@@ -148,3 +148,41 @@ describe('Excel ribbon CSS', () => {
     expect(ribbonCss(tabs)).toBe(`[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]{--sa-group-caption:"A \\"quoted\\" \\\\ name"}`)
   })
 })
+
+describe('ribbon groups added at run time (plugins)', () => {
+  const group = { key: 'plugins.group.user_com_example_texttools.Plugins', tab: 'ribbon.plugins', caption: 'Plugins: Text tools', buttons: [
+    { id: 'plugin.com.example.texttools.titleCase', shortName: 'Title Case' },
+    { id: 'plugin.com.example.texttools.panel.wordcount', shortName: 'Word Count' },
+  ] }
+
+  it('gives plugin buttons a small size with their short name, in a tab of their own', async () => {
+    const { ribbonTabs, setDynamicRibbonGroups, dynamicRibbonGroups, onDynamicRibbonChange, RIBBON_TAB_KEYS } = await import('../../src/univer/ribbon-layout')
+    expect(RIBBON_TAB_KEYS.Plugins).toBe('ribbon.plugins')
+    const tabs = ribbonTabs([group])
+    const plugins = tabs.find((t) => t.key === 'ribbon.plugins')!
+    expect(plugins.groups[0]).toMatchObject({ caption: 'Plugins: Text tools', columns: [[{ size: 'S', title: 'Title Case' }, { size: 'S', title: 'Word Count' }]] })
+    const config = excelMenuConfig(tabs)
+    expect(config['plugin.com.example.texttools.titleCase']).toMatchObject({ title: 'Title Case', gridLayout: { showLabel: true, rowSpan: 1 } })
+    expect(ribbonCss(tabs)).toContain('--sa-group-caption:"Plugins: Text tools"')
+    // The table itself is untouched; changes are announced.
+    expect(EXCEL_RIBBON.some((t) => t.key === 'ribbon.plugins')).toBe(false)
+    let calls = 0
+    const off = onDynamicRibbonChange(() => calls++)
+    setDynamicRibbonGroups('test', [group])
+    setDynamicRibbonGroups('test', [group])
+    expect(dynamicRibbonGroups()).toEqual([group])
+    setDynamicRibbonGroups('test', [])
+    off()
+    expect(calls).toBe(2)
+    expect(ribbonTabs()).toBe(EXCEL_RIBBON)
+  })
+
+  it('adds to an existing tab after its own groups, and cuts long captions', async () => {
+    const { ribbonTabs, DYNAMIC_CAPTION_MAX } = await import('../../src/univer/ribbon-layout')
+    const long = { ...group, tab: 'ribbon.data', caption: `Plugins: ${'A very long plugin name'.repeat(2)}` }
+    const data = ribbonTabs([long]).find((t) => t.key === 'ribbon.data')!
+    const added = data.groups[data.groups.length - 1]
+    expect(added.caption.length).toBeLessThanOrEqual(DYNAMIC_CAPTION_MAX)
+    expect(added.order).toBeGreaterThan(Math.max(...EXCEL_RIBBON.find((t) => t.key === 'ribbon.data')!.groups.map((g) => g.order)))
+  })
+})

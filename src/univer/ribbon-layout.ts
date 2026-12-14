@@ -318,6 +318,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
       { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
+      { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, columns: [L('plugins.open-manager', 'Plugins')] },
     ],
   },
   {
@@ -484,4 +485,81 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
     }
   }
   return rules.join('\n')
+}
+
+// ------------------------------------------------------------------ groups added at run time (plugins)
+
+/** Univer's tab key for each tab a plugin may put its buttons on. */
+export const RIBBON_TAB_KEYS: Readonly<Record<string, string>> = {
+  Start: 'ribbon.start',
+  Insert: 'ribbon.insert',
+  Data: 'ribbon.data',
+  Formulas: 'ribbon.formulas',
+  Review: 'ribbon.review',
+  View: 'ribbon.view',
+  Developer: 'ribbon.developer',
+  Plugins: 'ribbon.plugins',
+}
+
+/** A group added while the app runs: small buttons with short names, stacked three high. */
+export interface DynamicRibbonGroup {
+  /** Univer's group key (unique). */
+  key: string
+  /** Univer's tab key (RIBBON_TAB_KEYS). */
+  tab: string
+  caption: string
+  buttons: Array<{ id: string; shortName: string }>
+}
+
+const dynamicGroups = new Map<string, DynamicRibbonGroup[]>()
+const dynamicListeners = new Set<() => void>()
+let dynamicVersion = 0
+
+/** Captions are cut to this many characters (the group is only as wide as its buttons). */
+export const DYNAMIC_CAPTION_MAX = 28
+
+/** Sets the groups one source (e.g. `plugins`) adds; replaces what it added before. */
+export function setDynamicRibbonGroups(source: string, groups: DynamicRibbonGroup[]): void {
+  const before = JSON.stringify(dynamicGroups.get(source) ?? [])
+  if (groups.length) dynamicGroups.set(source, groups)
+  else dynamicGroups.delete(source)
+  if (JSON.stringify(groups) === before) return
+  dynamicVersion++
+  for (const listener of [...dynamicListeners]) listener()
+}
+
+/** Every group added at run time, in the order their sources added them. */
+export function dynamicRibbonGroups(): DynamicRibbonGroup[] {
+  return [...dynamicGroups.values()].flat()
+}
+
+/** Changes whenever the run-time groups change (a cache key). */
+export function dynamicRibbonVersion(): number {
+  return dynamicVersion
+}
+
+export function onDynamicRibbonChange(listener: () => void): () => void {
+  dynamicListeners.add(listener)
+  return () => dynamicListeners.delete(listener)
+}
+
+/** A run-time group as a table group: small buttons with their short names, three to a column, after the tab's own groups. */
+export function dynamicGroupSpec(group: DynamicRibbonGroup, order: number): RibbonGroupSpec {
+  const cells = group.buttons.map((b) => S(b.id, b.shortName))
+  const columns: RibbonColumn[] = []
+  for (let i = 0; i < cells.length; i += RIBBON_ROWS) columns.push(cells.slice(i, i + RIBBON_ROWS))
+  const caption = group.caption.length > DYNAMIC_CAPTION_MAX ? `${group.caption.slice(0, DYNAMIC_CAPTION_MAX - 1)}…` : group.caption
+  return { key: group.key, caption, order, columns }
+}
+
+/** The Excel ribbon table with the run-time groups added (to their tab, or to a tab of their own). */
+export function ribbonTabs(groups: DynamicRibbonGroup[] = dynamicRibbonGroups()): RibbonTabSpec[] {
+  if (!groups.length) return EXCEL_RIBBON
+  const tabs = EXCEL_RIBBON.map((tab) => ({ key: tab.key, groups: [...tab.groups] }))
+  groups.forEach((group, i) => {
+    let tab = tabs.find((t) => t.key === group.tab)
+    if (!tab) tabs.push((tab = { key: group.tab, groups: [] }))
+    tab.groups.push(dynamicGroupSpec(group, 100 + i))
+  })
+  return tabs
 }

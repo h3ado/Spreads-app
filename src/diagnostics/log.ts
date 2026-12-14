@@ -32,6 +32,8 @@ export type LogKind =
   | 'main'
   /** Backing up versions to a folder, or restoring from one (src/backup). */
   | 'backup'
+  /** A plugin was stopped: it threw, ran past its time limit, or its sandbox failed (src/plugins). */
+  | 'plugin'
   /** Logged on purpose (`window.__diagnostics.test()` in development builds). */
   | 'test'
 

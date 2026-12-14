@@ -77,6 +77,27 @@ export type WorkerToMain =
   | { type: 'udf-defined'; requestId: number; functions: UdfInfo[]; errors: ScriptError[] }
   | { type: 'udf-result'; callId: number; ok: true; value: UdfValue }
   | { type: 'udf-result'; callId: number; ok: false; error: string }
+  // Plugins (src/plugins): one sandbox worker per plugin.
+  /** `failed`: the plugin's source threw while loading; nothing of it is registered. */
+  | { type: 'plugin-loaded'; requestId: number; functions: UdfInfo[]; errors: ScriptError[]; failed?: ScriptError }
+  | { type: 'plugin-done'; invokeId: number; ok: true }
+  | { type: 'plugin-done'; invokeId: number; ok: false; error: ScriptError }
+  | { type: 'plugin-panel'; panelId: string; ui: unknown }
+
+/** What a plugin's sandbox needs to load it (checked by the main thread first, src/plugins/manifest.ts). */
+export interface PluginLoadSpec {
+  id: string
+  name: string
+  version: string
+  permissions: string[]
+  source: string
+  /** Declared functions: spreadsheet name (PREFIX.NAME), bare name, description, parameters. */
+  functions: UdfInfo[]
+  commands: string[]
+  panels: string[]
+}
+
+export type PluginInvokeKind = 'command' | 'panel-open' | 'panel-event'
 
 export type MainToWorker =
   | { type: 'run'; runId: number; name: string; source: string; allowNetwork: boolean }
@@ -84,6 +105,8 @@ export type MainToWorker =
   | { type: 'result'; id: number; ok: false; error: string }
   | { type: 'udf-define'; requestId: number; scripts: Array<{ name: string; source: string }>; allowNetwork: boolean }
   | { type: 'udf-call'; callId: number; name: string; args: UdfValue[] }
+  | { type: 'plugin-load'; requestId: number; plugin: PluginLoadSpec; allowNetwork: boolean }
+  | { type: 'plugin-invoke'; invokeId: number; kind: PluginInvokeKind; target: string; event?: unknown }
 
 export interface ScriptError {
   message: string
