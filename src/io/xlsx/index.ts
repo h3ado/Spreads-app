@@ -39,6 +39,7 @@ import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
 import { exportNotebooks, importNotebooks } from './notebook'
 import { exportPivots, importPivots } from './pivots'
+import { exportAppData, importAppData } from './app-data'
 import { exportLinkedData, importLinkedData, linkedFormulaOut } from './linked'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
@@ -123,6 +124,8 @@ const importSteps: ImportStep[] = [
   importRisk,
   importChecks,
   importNotebooks,
+  // After pivots (pivot schedules find their pivot by its cell): plugins, schedules, alerts, branches.
+  importAppData,
   // After cells: Excel's _FV(A2,"Price") back to the dot syntax A2.Price.
   importLinkedData,
 ]
@@ -296,5 +299,6 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   await exportExternalLinks(ctx, links)
   await exportChecks(ctx)
   await exportNotebooks(ctx)
+  await exportAppData(ctx)
   return pkg.generate()
 }

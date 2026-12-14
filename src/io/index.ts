@@ -139,7 +139,10 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
   if (format !== 'sheet' && options.report) {
     // Branches (src/branches) live only in the native format.
     const branches = branchesOfSnapshot(workbook)
-    if (branches.branches.length) options.report.info('Branches', `Branches are not saved in .${format === 'md' ? 'md' : format}: only the current branch ("${lineName(branches, branches.current)}") was exported`)
+    if (branches.branches.length) {
+      if (format === 'xlsx' || format === 'xlsm') options.report.info('Branches', `Branch snapshots are saved only in .sheet files: the .${format} holds the current branch ("${lineName(branches, branches.current)}") and the branch list`)
+      else options.report.info('Branches', `Branches are not saved in .${format === 'md' ? 'md' : format}: only the current branch ("${lineName(branches, branches.current)}") was exported`)
+    }
   }
   if (format === 'xlsx' || format === 'xlsm') {
     const { password, ...rest } = options
