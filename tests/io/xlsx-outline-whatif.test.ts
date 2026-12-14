@@ -98,7 +98,8 @@ describe('what-if data tables and scenarios to .xlsx and back', () => {
   it('reads the same tables and scenarios back', async () => {
     const back = await importBytes('book.xlsx', await exportWorkbook(book))
     const id = back.sheet('Model').id as string
-    const state = back.resource<typeof whatIf>('SHEET_WHATIF_PLUGIN')!
+    type Stored = { tables: Record<string, Array<{ id: string }>>; scenarios: Record<string, Array<{ name: string; comment: string; cells: unknown[] }>> }
+    const state = back.resource<Stored>('SHEET_WHATIF_PLUGIN')!
     const withSheet = (input?: { row: number; column: number }) => (input ? { sheetId: id, row: input.row, column: input.column } : undefined)
     const strip = <T extends { id: string }>(items: T[]) => items.map(({ id: _id, ...rest }) => JSON.parse(JSON.stringify(rest)))
     expect(strip(state.tables[id])).toEqual(strip(whatIf.tables.s1.map((t) => ({ ...t, rowInput: withSheet(t.rowInput), columnInput: withSheet(t.columnInput) }))))
