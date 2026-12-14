@@ -8,6 +8,7 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { DEV_CSP, isDocumentRequest } from './csp.mjs'
 import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
@@ -55,10 +56,12 @@ export function aiProxyPlugin() {
       if (collab && !String(req.url ?? '').startsWith('/api/collab') && collab.gate(req, res)) return
       next()
     })
-    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
+    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs); the dev
+    // server's pages get the production policy plus what hot reload needs (server/csp.mjs).
     server.middlewares.use((req, res, next) => {
       const csp = sandboxCsp(req.url, { local: isLoopbackRequest(req) })
       if (csp) res.setHeader('Content-Security-Policy', csp)
+      else if (dev && isDocumentRequest(req)) res.setHeader('Content-Security-Policy', DEV_CSP)
       next()
     })
     server.middlewares.use((req, res, next) => {

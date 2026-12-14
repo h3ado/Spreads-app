@@ -14,6 +14,7 @@
  * back, and still lets the formula engine recalculate (it ignores `onlyLocal`
  * mutations, so that flag would leave formulas stale).
  */
+import { sanitizeColorsDeep } from '../security/css-color'
 import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType, type Injector, type Workbook } from '@univerjs/presets'
 import type { LogEntry, Replica } from './client'
@@ -115,7 +116,9 @@ export class UniverReplica implements Replica {
         }
         try {
           // `fromChangeset` keeps the formula engine from rewriting cells it already handled (ot/cells.ts).
-          const ok = this.commands.syncExecuteCommand(mut.id, clone(mut.params), mut.meta?.quiet ? { ...options, fromChangeset: true } : options)
+          // A collaborator's colours reach the page's HTML and CSS (print preview, linked pictures): plain colours only.
+          const params = options.fromCollab ? sanitizeColorsDeep(clone(mut.params)) : clone(mut.params)
+          const ok = this.commands.syncExecuteCommand(mut.id, params, mut.meta?.quiet ? { ...options, fromChangeset: true } : options)
           if (ok === false) console.warn(`[collab] ${mut.id} did not apply`)
           else applied.push(mut)
         } catch (error) {

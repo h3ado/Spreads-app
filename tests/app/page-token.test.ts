@@ -106,6 +106,15 @@ describe('the Vite dev server mounts the guard before the API', () => {
       const page = await run('/')
       expect(page.reachedVite).toBe(true)
       expect(String(page.headers['set-cookie'])).toMatch(/^sa_page=/)
+      // The dev server's page gets the production policy (plus hot reload); scripts and API calls do not.
+      let csp = ''
+      const req = { url: '/', method: 'GET', headers: { 'sec-fetch-dest': 'document' }, socket: { remoteAddress: '127.0.0.1' } }
+      stack[2](req, { setHeader: (k: string, v: string) => { if (k.toLowerCase() === 'content-security-policy') csp = v } }, () => {})
+      expect(csp).toContain("img-src 'self' data: blob:")
+      expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+      let scriptCsp = ''
+      stack[2]({ ...req, url: '/src/main.tsx', headers: { 'sec-fetch-dest': 'script' } }, { setHeader: (_k: string, v: string) => (scriptCsp = v) }, () => {})
+      expect(scriptCsp).toBe('')
     } finally {
       if (before === undefined) delete process.env.COLLAB
       else process.env.COLLAB = before

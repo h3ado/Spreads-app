@@ -10,6 +10,7 @@
 import type { ICellData, IStyleData, Worksheet } from '@univerjs/presets'
 import { iconMap } from '@univerjs/sheets-conditional-formatting'
 import type { PrintCell, PrintCellStyle } from './layout'
+import { safeCssColor } from '../security/css-color'
 
 const ERRORS = new Set(['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#GETTING_DATA', '#SPILL!', '#CALC!', '#FIELD!', '#BLOCKED!', '#CONNECT!', '#BUSY!', '#UNKNOWN!'])
 
@@ -22,9 +23,9 @@ interface InterceptedCell extends ICellData {
   fontRenderExtension?: { isSkip?: boolean }
 }
 
+/** A style colour as plain colour syntax (src/security/css-color.ts); anything else counts as no colour. */
 function colorOf(value: unknown): string | null {
-  const rgb = (value as { rgb?: string } | null | undefined)?.rgb
-  return typeof rgb === 'string' && rgb ? rgb : null
+  return safeCssColor((value as { rgb?: unknown } | null | undefined)?.rgb, null)
 }
 
 /** Number shown the way Excel's General format shows it: up to 11 significant digits, no float noise. */
@@ -95,7 +96,7 @@ export function readCell(worksheet: Worksheet, row: number, column: number): Pri
   }
   if (!text && !hasStyle && !cell?.dataBar && !cell?.iconSet) return null
   const out: PrintCell = { text, kind, style: styleOf(style ?? {}) }
-  if (cell?.dataBar) out.dataBar = { color: cell.dataBar.color, startPoint: cell.dataBar.startPoint, value: cell.dataBar.value, gradient: !!cell.dataBar.isGradient }
+  if (cell?.dataBar) out.dataBar = { color: safeCssColor(cell.dataBar.color, '#638ec6'), startPoint: cell.dataBar.startPoint, value: cell.dataBar.value, gradient: !!cell.dataBar.isGradient }
   if (cell?.iconSet) {
     const list = (iconMap as Record<string, string[]>)[cell.iconSet.iconType]
     const icon = list?.[Number(cell.iconSet.iconId)]

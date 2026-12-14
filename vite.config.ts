@@ -4,19 +4,13 @@ import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import { buildStats, startupFiles } from './scripts/build-stats.mjs'
+import { APP_CSP } from './server/csp.mjs'
 import { aiProxyPlugin } from './server/vite-plugin.mjs'
 
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "worker-src 'self' blob:",
-  "connect-src 'self' ws: wss: https:",
-].join('; ')
+/** The page's policy, shared with the dev server's header (server/csp.mjs). */
+const CSP = APP_CSP
 
-/** Adds a Content-Security-Policy to production builds (dev needs inline scripts for hot reload). */
+/** Adds the Content-Security-Policy to production builds as a meta tag (the dev server sends DEV_CSP as a header). */
 function contentSecurityPolicy(): Plugin {
   return {
     name: 'content-security-policy',

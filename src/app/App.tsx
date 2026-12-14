@@ -24,6 +24,7 @@ import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnos
 import { onOpenBackupDialog, openBackupDialog, type BackupTab } from '../backup/open'
 import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../backup/settings'
 import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
+import { sanitizeWorkbookStyles } from '../security/css-color'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
@@ -119,6 +120,8 @@ export function App() {
     const id = unitId ?? `workbook-${Date.now()}`
     // Before creating it: features decide on WorkbookCreated whether to trust it.
     setProvenance(id, provenance)
+    // Style colours from anywhere but this session reach HTML and CSS later: plain colours only.
+    if (provenance !== 'new') sanitizeWorkbookStyles(data)
     const workbook = api.createWorkbook({ ...data, locale: appLocale(data), id, name: next.name })
     const workbookId = workbook.getId()
     dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
