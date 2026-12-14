@@ -19,9 +19,13 @@ import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptIns
 import { AppLogo, BarIcon } from './bar-icons'
 import { AutoHideBar } from './auto-hide'
 import { getUiSettings, onOpenCustomise, subscribeUiSettings } from './ui-settings'
+import { diagnostics, noteHandledError } from '../diagnostics'
+import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnostics/open'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
+// Help → Report a Problem / Error Log (src/diagnostics), likewise.
+const ReportDialog = lazy(() => import('../diagnostics/ui/ReportDialog'))
 
 interface DocumentState {
   name: string
@@ -78,6 +82,9 @@ export function App() {
   docRef.current = doc
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const [customiseOpen, setCustomiseOpen] = useState(false)
+  const [reportTab, setReportTab] = useState<ReportTab | null>(null)
+  // Errors logged this session that nobody has told the user about (src/diagnostics).
+  const problems = useSyncExternalStore(diagnostics.subscribe, diagnostics.sessionCount)
   const headerRef = useRef<HTMLElement>(null)
   const [barVisible, setBarVisible] = useState(true)
   const autoHideRef = useRef<AutoHideBar | null>(null)
@@ -443,6 +450,12 @@ export function App() {
 
   // The Customise panel opens from the file bar's gear, View → Appearance and the command palette.
   useEffect(() => onOpenCustomise(() => setCustomiseOpen(true)), [])
+  // Report a Problem opens from the Help tab, the command palette and the problems hint.
+  useEffect(() => onOpenReportDialog(setReportTab), [])
+  // An error the shell shows the user is not news for the "problems logged" hint.
+  useEffect(() => {
+    if (status?.kind === 'error') noteHandledError()
+  }, [status])
 
   // Animations off (Customise → Features, or the system's "reduce motion"): one attribute on <html> that app.css keys on.
   useEffect(() => {
@@ -544,6 +557,11 @@ export function App() {
         <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
           {status?.text}
         </div>
+        {problems > 0 && (
+          <button type="button" className="app-bar__problems" title="Errors were logged on this computer. Open Report a Problem to look at them." onClick={() => openReportDialog('log')}>
+            {problems === 1 ? '1 problem logged' : `${problems} problems logged`}
+          </button>
+        )}
         <button type="button" className="app-bar__settings" title="Customise: theme, layout and features" aria-label="Customise" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
           <BarIcon.Settings />
         </button>
@@ -563,6 +581,16 @@ export function App() {
               },
               set: (show) => void activeSheet()?.setHiddenGridlines?.(!show),
             }}
+          />
+        </Suspense>
+      )}
+      {reportTab && (
+        <Suspense fallback={null}>
+          <ReportDialog
+            initialTab={reportTab}
+            onClose={() => setReportTab(null)}
+            workbookBytes={() => snapshot('sheet')}
+            onSaved={(name) => report('info', `Saved ${name}`)}
           />
         </Suspense>
       )}

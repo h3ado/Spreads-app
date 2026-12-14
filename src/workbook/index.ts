@@ -20,6 +20,7 @@ import { appActions, documentOpener } from '../app/documents'
 import { installAvailable, promptInstall } from '../app/pwa'
 import { colorSchemeSetting, type ColorSchemeSetting, setColorSchemeSetting } from '../app/theme'
 import { openCustomise } from '../app/ui-settings'
+import { openReportDialog } from '../diagnostics/open'
 import { activeCell, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import { WorkbookController } from './controller'
@@ -191,6 +192,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.scheme.blackout': { title: 'Blackout', icon: 'wb-scheme-blackout-icon', tooltip: 'True black, for OLED screens', run: scheme('blackout') },
     'workbook.scheme.paper': { title: 'Paper', icon: 'wb-scheme-paper-icon', tooltip: 'Warm paper and ink, like an e-reader', run: scheme('paper') },
     'workbook.scheme.stealth': { title: 'Stealth', icon: 'wb-scheme-stealth-icon', tooltip: 'Black, with everything a dim grey', run: scheme('stealth') },
+    'diagnostics.report-problem': { title: 'Report a Problem…', icon: 'diagnostics-report-icon', tooltip: 'Save a problem report file (nothing is sent anywhere)', run: () => openReportDialog('report') },
+    'diagnostics.error-log': { title: 'Error Log', icon: 'diagnostics-log-icon', tooltip: 'Errors this app logged on this computer', run: () => openReportDialog('log') },
     'workbook.customise': { title: 'Customise…', icon: 'wb-customise-icon', tooltip: 'Theme, layout and features', run: openCustomise },
   }
   for (const theme of THEMES) {
@@ -290,6 +293,12 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           ...button('workbook.shortcuts', 1),
           ...button('workbook.versions', 2),
         },
+        'ribbon.help.support': {
+          order: 1,
+          title: 'Support',
+          ...button('diagnostics.report-problem', 0),
+          ...button('diagnostics.error-log', 1),
+        },
       },
     },
   })
@@ -333,6 +342,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['New from Template…', 'File', () => controller.open({ kind: 'templates' })],
       ['Save as Template…', 'File', () => controller.open({ kind: 'saveTemplate' })],
       ['Keyboard Shortcuts', 'Help', () => controller.open({ kind: 'shortcuts' })],
+      ['Report a Problem…', 'Help', () => openReportDialog('report')],
+      ['Error Log', 'Help', () => openReportDialog('log')],
       ['Appearance: Dark', 'View', scheme('dark')],
       ['Appearance: Light', 'View', scheme('light')],
       ['Appearance: Match System', 'View', scheme('system')],

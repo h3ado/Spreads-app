@@ -388,3 +388,72 @@ body {
     outline: 1px solid Highlight;
   }
 }
+
+/* The app shell's error screen (src/diagnostics/boundary.tsx). */
+.app-crash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.app-crash__box {
+  max-width: 520px;
+}
+
+.app-crash h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.app-crash p {
+  margin: 0 0 10px;
+  color: var(--sa-muted);
+}
+
+.app-crash__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.app-crash__actions button {
+  padding: 6px 14px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-crash__actions .app-crash__primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+/* "1 problem logged" in the file bar: opens Report a Problem (src/diagnostics). */
+.app-bar__problems {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-bar__problems:hover {
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}

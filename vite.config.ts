@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -93,7 +94,11 @@ function installableApp() {
   })
 }
 
+/** The app's version (package.json), for the local error log and problem reports (src/diagnostics). */
+const APP_VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   // Relative asset paths so the same build works on the web and inside the desktop shell.
   base: './',
   // The AI proxy keeps API credentials in the server process; the page calls it at /api/ai/*.

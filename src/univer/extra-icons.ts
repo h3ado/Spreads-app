@@ -34,6 +34,9 @@ export const EXTRA_ICONS: Record<string, () => El> = {
   'print-pdf-icon': svg(p('M3.5 1.5h6l3 3v10h-9z'), p('M9.5 1.5v3h3'), p('M5.5 9.5c1.5-.5 3.5-2.5 3-4s-1.7.3-1 2.3 2 3.4 3 3.2-.7-1.3-5 0z', { strokeWidth: 0.9 })),
   // View: dashboard input cells
   'dashboard-unmark-icon': svg(p('M2 4.5h12v7H2z'), p('M5 8h4'), p('M10.5 6.5l2.5 3M13 6.5l-2.5 3', { strokeWidth: 1 })),
+  // Help: Report a Problem (a page with a warning mark) and Error Log (a list with a mark)
+  'diagnostics-report-icon': svg(p('M3.5 1.5h6l3 3v10h-9z'), p('M9.5 1.5v3h3'), p('M8 6.5v3.2'), circle(8, 11.6, 0.5, { fill: 'currentColor' })),
+  'diagnostics-log-icon': svg(p('M5.5 3.5h8M5.5 8h8M5.5 12.5h8'), p('M2 2.5l1.5 2M3.5 2.5L2 4.5', { strokeWidth: 1 }), circle(2.7, 8, 0.6, { fill: 'currentColor' }), circle(2.7, 12.5, 0.6, { fill: 'currentColor' })),
   // Review
   'wb-comment-add-icon': svg(p('M2.5 3h11v7.5H7L4 13v-2.5H2.5z'), p('M8 4.8v4M6 6.8h4')),
   'wb-comment-show-icon': svg(p('M1.5 2h9v6H6L3.5 10V8h-2z'), p('M12.5 5.5h2V12h-1.5v1.8L10.6 12H6.5v-2')),

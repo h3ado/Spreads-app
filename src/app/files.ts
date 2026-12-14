@@ -51,6 +51,8 @@ interface DesktopBridge {
   onOpenFile?(listener: (file: DesktopFile) => void): () => void
   /** The shell asks for a save before the window closes; resolve true once saved. */
   onSaveRequest?(listener: () => Promise<boolean>): () => void
+  /** Errors in the shell's main process, for the local error log (src/diagnostics). */
+  onMainError?(listener: (entry: { message: string; stack?: string }) => void): () => void
 }
 
 declare global {
@@ -64,8 +66,8 @@ declare global {
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const isDesktop = Boolean(desktop)
 
-/** Formats this app writes: the workbook formats, plus PDF from Print and Parquet from the data engine. */
-export type SaveFormat = ExportFormat | 'pdf' | 'parquet'
+/** Formats this app writes: the workbook formats, plus PDF from Print, Parquet from the data engine and problem reports (.zip). */
+export type SaveFormat = ExportFormat | 'pdf' | 'parquet' | 'zip'
 
 const MIME: Record<SaveFormat, string> = {
   sheet: 'application/json',
@@ -77,13 +79,14 @@ const MIME: Record<SaveFormat, string> = {
   md: 'text/markdown',
   html: 'text/html',
   parquet: 'application/vnd.apache.parquet',
+  zip: 'application/zip',
 }
 const EXTENSION: Record<SaveFormat, string> = {
-  sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet',
+  sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet', zip: '.zip',
 }
 const LABEL: Record<SaveFormat, string> = {
   sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
-  ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file',
+  ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file', zip: 'Zip archive',
 }
 const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']
 

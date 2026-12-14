@@ -1,0 +1,269 @@
+/* Report a Problem dialog, error log and the app's error screen (src/diagnostics). Only --sa-* colours, so every theme works. */
+
+.dg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.dg-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 640px);
+  max-height: 86vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.dg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 4px;
+}
+
+.dg-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dg-close,
+.dg-link {
+  border: none;
+  background: none;
+  color: var(--sa-muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.dg-link {
+  color: var(--sa-accent);
+}
+
+.dg-link:disabled {
+  color: var(--sa-muted);
+  cursor: default;
+}
+
+.dg-close:hover,
+.dg-link:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.dg-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 16px 0;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.dg-tabs [role=tab] {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--sa-muted);
+  font: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.dg-tabs [role=tab][aria-selected=true] {
+  color: var(--sa-text);
+  border-bottom-color: var(--sa-accent);
+}
+
+.dg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 16px;
+}
+
+.dg-note {
+  margin: 0 0 10px;
+  color: var(--sa-muted);
+}
+
+.dg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.dg-field textarea {
+  resize: vertical;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+}
+
+.dg-include {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.dg-include legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.dg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dg-warning {
+  margin: -2px 0 0 22px;
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.dg-warning--on,
+.dg-warn-on {
+  color: var(--sa-warn);
+}
+
+.dg-errors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dg-errors--compact {
+  max-height: 180px;
+  overflow: auto;
+  margin-left: 22px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.dg-error {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.dg-error:last-child {
+  border-bottom: none;
+}
+
+.dg-error__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dg-error time {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.dg-kind,
+.dg-count {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--sa-hover);
+  font-size: 11px;
+}
+
+.dg-error__message {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dg-error details {
+  margin-top: 4px;
+}
+
+.dg-error pre {
+  margin: 4px 0 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--sa-surface);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dg-context {
+  margin: 4px 0 0;
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.dg-empty {
+  color: var(--sa-muted);
+}
+
+.dg-message {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--sa-good);
+}
+
+.dg-message--error {
+  color: var(--sa-danger);
+}
+
+.dg-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.dg-foot button {
+  padding: 5px 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dg-foot button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dg-foot .dg-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.dg-dialog :focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.dg-include input[type=checkbox] {
+  accent-color: var(--sa-accent);
+}

@@ -5,10 +5,15 @@
  * the grid (docs/performance.md). Univer's RPC handshake is started by the UI thread
  * (`ChannelClient` asks the worker to announce itself), so a worker that is ready first loses nothing.
  */
+import { watchWorker } from '../diagnostics'
+
 let early: Worker | null = null
 
 function create(): Worker {
-  return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  // Its `error` and `messageerror` events go to the local error log (src/diagnostics).
+  watchWorker(worker)
+  return worker
 }
 
 /** Starts the worker now (once); the grid takes it over with `takeFormulaWorker`. */

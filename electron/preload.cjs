@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('desktop', {
   setMenuCommands: (commands) => ipcRenderer.send('menu:commands', commands),
   onMenu: (listener) => listen('menu', listener),
   onMenuCommand: (listener) => listen('menu:command', listener),
+  /** Errors in the shell's main process, for the page's local error log (one window gets each; never sent anywhere). */
+  onMainError: (listener) => {
+    const stop = listen('diagnostics:main-error', listener)
+    ipcRenderer.send('diagnostics:ready')
+    return stop
+  },
   /** Files the shell opens in this window (Finder, Open Recent, the command line); signals the page is ready for them. */
   onOpenFile: (listener) => {
     const stop = listen('file:opened', listener)

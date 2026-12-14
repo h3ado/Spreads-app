@@ -30,6 +30,7 @@ const SAVE_TYPES = {
   html: 'Web page',
   parquet: 'Parquet file',
   pdf: 'PDF document',
+  zip: 'Zip archive',
 }
 
 /** Largest file the shell reads or writes for the page (the page holds it in memory). */
@@ -410,7 +411,39 @@ function serverEnvironment(base, fromConfig, options) {
   return env
 }
 
+/** Main-process errors kept for a window that has not asked for them yet. */
+const MAX_MAIN_ERRORS = 50
+
+/**
+ * A main-process error as sent to the page's local error log (src/diagnostics): message and
+ * stack only, trimmed, with the home folder replaced by "~" (the page scrubs it fully before
+ * storing). `origin` is Node's ('uncaughtException', 'unhandledRejection') or a short label.
+ * @param {unknown} error @param {string} origin @param {string} [home]
+ * @returns {{ message: string, stack?: string }}
+ */
+function mainErrorEntry(error, origin, home = '') {
+  /** @param {string} text */
+  const clean = (text) => (home ? text.split(home).join('~') : text)
+  let message = 'Unknown error'
+  let stack
+  try {
+    if (error instanceof Error) {
+      message = `${error.name && error.name !== 'Error' ? `${error.name}: ` : ''}${error.message}`
+      stack = typeof error.stack === 'string' ? error.stack : undefined
+    } else if (typeof error === 'string') message = error
+    else if (typeof error === 'number' || typeof error === 'boolean') message = String(error)
+    else message = `[${Object.prototype.toString.call(error).slice(8, -1).toLowerCase()}]`
+  } catch {
+    message = '[unreadable]'
+  }
+  const entry = { message: clean(`${origin ? `${origin}: ` : ''}${message}`).slice(0, 2000) }
+  if (stack) return { ...entry, stack: clean(stack).slice(0, 4000) }
+  return entry
+}
+
 module.exports = {
+  MAX_MAIN_ERRORS,
+  mainErrorEntry,
   parseServerEnv,
   serverEnvironment,
   FILE_TYPES,

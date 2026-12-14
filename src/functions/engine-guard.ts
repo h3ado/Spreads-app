@@ -12,6 +12,7 @@ import {
   SetFormulaCalculationNotificationMutation,
 } from '@univerjs/engine-formula'
 import { ICommandService } from '@univerjs/presets'
+import { recordError } from '../diagnostics'
 
 /**
  * Keeps one bad formula from stopping every other formula.
@@ -67,6 +68,9 @@ function report(where: string, error: unknown): void {
   if (reported.has(key) || reported.size > 200) return
   reported.add(key)
   console.warn(`[formula guard] ${key}`, error)
+  // The local error log (src/diagnostics): each distinct failure once, like the warning above. The cell
+  // already shows #VALUE!, so it does not count as news for the status hint (kind 'engine').
+  recordError('engine', error, { prefix: `[formula guard] ${where}:` })
 }
 
 const valueError = () => ErrorValueObject.create(ErrorType.VALUE)
