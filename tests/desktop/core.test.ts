@@ -57,6 +57,10 @@ describe('IPC argument checks', () => {
     expect(core.validateSaveRequest({ path: 'a.sheet', data: bytes }, new Set(['a.sheet']))).toBeNull()
     expect(core.validateSaveRequest({ path: '/Users/me/a.sheet\0.txt', data: bytes }, known)).toBeNull()
     expect(core.validateSaveRequest({ path: '/Users/me/a.sheet', data: 'text' }, known)).toBeNull()
+    // Imported files are known (opened) but never written back to.
+    const opened = new Set(['/Users/me/book.xlsx', '/Users/me/macros.xlsm', '/Users/me/data.csv', '/Users/me/calc.ods', '/Users/me/BOOK.SHEET'])
+    for (const file of ['/Users/me/book.xlsx', '/Users/me/macros.xlsm', '/Users/me/data.csv', '/Users/me/calc.ods']) expect(core.validateSaveRequest({ path: file, data: bytes }, opened), file).toBeNull()
+    expect(core.validateSaveRequest({ path: '/Users/me/BOOK.SHEET', data: bytes }, opened)).not.toBeNull()
   })
 
   it('read (revert) needs a known path of an openable type', () => {
@@ -174,6 +178,12 @@ describe('local server environment and policy', () => {
     expect(csp).toContain("connect-src 'self' http://127.0.0.1:5555 ws://127.0.0.1:5555")
     expect(csp).toContain("object-src 'none'")
     expect(csp).not.toMatch(/https:|\*/)
+    expect(csp).not.toContain('unsafe-inline\' \'wasm')
+    // --dev keeps a policy too: only React Refresh's inline script is added.
+    const dev = core.contentSecurityPolicy('http://localhost:5173', { dev: true })
+    expect(dev).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+    expect(dev).toContain("connect-src 'self' http://localhost:5173 ws://localhost:5173")
+    expect(dev).toContain("img-src 'self' data: blob:")
   })
 })
 

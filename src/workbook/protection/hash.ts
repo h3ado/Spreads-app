@@ -53,6 +53,8 @@ export function fromBase64(text: string): Uint8Array {
 export async function iteratedHash(password: string, salt: Uint8Array, spinCount: number, algorithm = 'SHA-512'): Promise<Uint8Array> {
   const name = ALGORITHMS[algorithm.toUpperCase()] ?? ALGORITHMS[algorithm]
   if (!name) throw new Error(`Passwords hashed with ${algorithm} cannot be checked in this app.`)
+  // A file's protection may ask for any number of rounds; Excel uses 100,000 (as src/io/crypto.ts limits it).
+  if (!Number.isInteger(spinCount) || spinCount < 0 || spinCount > 10_000_000) throw new Error('This password hash asks for too many hashing rounds to check (the limit is 10,000,000).')
   const crypto = subtle()
   const pw = utf16le(password)
   const first = new Uint8Array(salt.length + pw.length)

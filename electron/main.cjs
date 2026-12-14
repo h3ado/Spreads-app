@@ -948,14 +948,14 @@ if (!app.requestSingleInstanceLock()) {
 /** Session-wide rules: a strict CSP, no permissions beyond the clipboard, no downloads of remote content. */
 function lockDownSession() {
   const ses = session.defaultSession
-  // Packaged app: a strict policy on every response from the local server (the page and its workers).
-  // The dev server (--dev) needs Vite's inline scripts, so it keeps the build's own policy.
-  if (!DEV) {
-    const policy = core.contentSecurityPolicy(appOrigin)
+  // A strict policy on every response from the local server (the page and its workers). With --dev the
+  // page comes from Vite, which needs its React Refresh inline script; nothing else is relaxed.
+  {
+    const policy = core.contentSecurityPolicy(appOrigin, { dev: DEV })
     ses.webRequest.onHeadersReceived({ urls: [`${appOrigin}/*`] }, (details, callback) => {
       const headers = { ...(details.responseHeaders ?? {}) }
       const has = Object.keys(headers).some((key) => key.toLowerCase() === 'content-security-policy')
-      // The script sandbox worker already gets its own, stricter policy from the server.
+      // The script sandbox worker (and, in --dev, Vite's page) already get their own policy from the server.
       if (!has) headers['Content-Security-Policy'] = [policy]
       callback({ responseHeaders: headers })
     })

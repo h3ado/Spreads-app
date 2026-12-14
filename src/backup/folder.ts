@@ -6,6 +6,7 @@
  * Paths are always `dir` + `file` inside the backup root (`Spreadsheet Backups/`), each one
  * name, never a path: `dir` is '' for the root itself or one workbook folder.
  */
+import { checkZipSizes } from '../io/xlsx/package'
 import { BACKUP_ROOT, isSafeSegment, MANIFEST_FILE } from './layout'
 
 export interface FolderEntry {
@@ -206,6 +207,8 @@ export function desktopFolder(bridge: DesktopBackupBridge, root: 'backup' | 'res
 export async function zipFolder(bytes: Uint8Array): Promise<BackupFolder> {
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(bytes)
+  // A backup .zip comes from outside too: the same unpacked-size limits as .xlsx.
+  checkZipSizes(zip)
   const prefix = Object.keys(zip.files).some((name) => name.startsWith(`${BACKUP_ROOT}/`)) ? `${BACKUP_ROOT}/` : ''
   const readOnly = () => Promise.reject(new Error('A .zip backup is read only.'))
   return {

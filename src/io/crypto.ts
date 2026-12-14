@@ -203,6 +203,9 @@ async function aesEcbDecrypt(keyBytes: Uint8Array, data: Uint8Array): Promise<Ui
 
 // ------------------------------------------------------------------ Agile encryption
 
+/** Most password hashing rounds an encrypted file may ask for (Excel uses 100,000). */
+export const MAX_SPIN_COUNT = 10_000_000
+
 const BLOCK_VERIFIER_INPUT = new Uint8Array([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79])
 const BLOCK_VERIFIER_VALUE = new Uint8Array([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e])
 const BLOCK_KEY = new Uint8Array([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6])
@@ -227,6 +230,8 @@ async function agileKey(info: Document | null, password: string): Promise<{ key:
   if (!algorithm) throw new Error(`Hash algorithm ${encrypted.hashAlgorithm} is not supported.`)
   const salt = base64(encrypted.saltValue)
   const spin = Number(encrypted.spinCount ?? 100000)
+  // Excel writes 100,000. A file asking for billions would keep the app hashing for hours.
+  if (!Number.isInteger(spin) || spin < 0 || spin > MAX_SPIN_COUNT) throw new Error(`This file asks for ${Number.isFinite(spin) ? spin.toLocaleString('en-US') : 'an invalid number of'} password hashing rounds (Excel uses 100,000; the limit is ${MAX_SPIN_COUNT.toLocaleString('en-US')}), so it was not opened. It may be damaged or built to hang the app.`)
   const keyBytes = Number(encrypted.keyBits ?? 256) / 8
   const hashSize = Number(encrypted.hashSize ?? 64)
 
