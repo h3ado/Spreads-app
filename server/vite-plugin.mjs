@@ -79,16 +79,33 @@ export function aiProxyPlugin() {
     config: (_config, env) => {
       loadServerEnv(process.cwd())
       lan = lanSettings({ env: process.env, run: env.mode === 'lan', root: process.cwd() })
-      if (!lan.enabled) return {}
+      // The dev server serves any file under the project; never the collaboration store or local settings.
+      const fs = { deny: devServerDeny(process.cwd(), collabOptionsFromEnv(process.cwd()).dataDir) }
+      if (!lan.enabled) return { server: { fs }, preview: {} }
       // Vite refuses Host names it does not know (IP addresses are always allowed).
       const https = lan.tls ? readTls(lan.tls) : undefined
       // COLLAB_BIND=0.0.0.0 (asked for explicitly): Vite itself listens everywhere; otherwise it stays on localhost.
       const host = lan.bind === '0.0.0.0' ? '0.0.0.0' : undefined
-      return { server: { allowedHosts: lan.allowedHosts, https, host }, preview: { allowedHosts: lan.allowedHosts, https, host } }
+      return { server: { allowedHosts: lan.allowedHosts, https, host, fs }, preview: { allowedHosts: lan.allowedHosts, https, host } }
     },
     configureServer: (server) => mount(server, true),
     configurePreviewServer: (server) => mount(server, false),
   }
+}
+
+/** Vite's own list of files it never serves (server.fs.deny replaces it, so it is repeated here). */
+const VITE_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**']
+
+/**
+ * Files the dev server must never serve, even to a device invited in LAN mode: the
+ * collaboration store (accounts, password and session hashes, every shared workbook),
+ * wherever COLLAB_DATA_DIR puts it, and the project's local Claude settings.
+ * Patterns with a slash are matched against absolute paths.
+ * @param {string} root @param {string} dataDir
+ */
+export function devServerDeny(root, dataDir) {
+  const abs = (/** @type {string} */ path) => path.replace(/\\/g, '/').replace(/\/+$/, '')
+  return [...new Set([...VITE_DENY, '**/.collab-data/**', `${abs(dataDir)}/**`, `${abs(root)}/.claude/**`])]
 }
 
 /**
