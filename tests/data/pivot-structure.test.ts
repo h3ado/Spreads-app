@@ -141,12 +141,13 @@ describe('table sources', () => {
     expect(tableForRange({ kind: 'range', sheetId: 'data', range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 3 } }, [table])).toBeNull()
   })
 
-  it('follows the table as it grows, moves or is deleted', () => {
+  it('follows the table as it grows or moves', () => {
     const source = { kind: 'range' as const, sheetId: 'data', range: table.range, table: 'tbl' }
     expect(followTable(source, [table])).toBeNull()
     expect(followTable(source, [{ ...table, range: { ...table.range, endRow: 12 } }])).toEqual({ ...source, range: { ...table.range, endRow: 12 } })
     expect(followTable(source, [{ ...table, sheetId: 'moved' }])).toMatchObject({ sheetId: 'moved' })
-    expect(followTable(source, [])).toEqual({ kind: 'range', sheetId: 'data', range: table.range })
+    // A table that is not listed (deleted, or not loaded yet) leaves the last range in place.
+    expect(followTable(source, [])).toBeNull()
     // A plain range never follows a table.
     expect(followTable(pivot().source, [{ ...table, range: { ...table.range, endRow: 12 } }])).toBeNull()
   })

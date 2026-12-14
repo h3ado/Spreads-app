@@ -100,16 +100,13 @@ export function tableSourceRange(table: TableShape): CellRange | null {
 
 /**
  * A table-linked source after the tables changed: follows the table's range (it grew,
- * shrank or moved) or, when the table was deleted, stays a plain range. Null when
- * nothing changes.
+ * shrank or moved). Null when nothing changes. A table that is not listed (deleted, or
+ * not loaded yet while a workbook opens) leaves the source on its last range.
  */
 export function followTable(source: PivotSource, tables: readonly TableShape[]): PivotSource | null {
   if (source.kind !== 'range' || !source.table) return null
   const table = tables.find((candidate) => candidate.id === source.table)
-  if (!table) {
-    const { table: _dropped, ...plain } = source
-    return plain
-  }
+  if (!table) return null
   const range = tableSourceRange(table)
   if (!range) return null
   if (table.sheetId === source.sheetId && JSON.stringify(range) === JSON.stringify(source.range) && !source.deleted) return null

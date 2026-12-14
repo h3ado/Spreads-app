@@ -89,3 +89,28 @@ test('pivot: calculated field and item, auto refresh, follows inserted rows', as
   await undo(page)
   await expect.poll(() => pivotRows(page, 3)).toMatchObject({ North: [150, 70], 'Grand Total': [640, 275] })
 })
+
+test('pivot over a sheet table follows the table and names it as the source', async ({ app: page }) => {
+  await setValues(page, 'A1', [['Region', 'Revenue'], ['North', 10], ['South', 20], ['North', 5]])
+  await page.evaluate(async () => {
+    const api = window.__sheet as unknown as { executeCommand(id: string, params: unknown): Promise<boolean>; getActiveWorkbook(): { getId(): string; getActiveSheet(): { getSheetId(): string } } }
+    const workbook = api.getActiveWorkbook()
+    await api.executeCommand('sheet.command.add-table', { unitId: workbook.getId(), subUnitId: workbook.getActiveSheet().getSheetId(), range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 } })
+  })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __tables: { layout(): { tables: unknown[] } } }).__tables.layout().tables.length)).toBe(1)
+  await select(page, 'A1:B4')
+  await ribbon(page, 'Insert', 'sheet-data.pivot')
+  const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+  await expect(panel.getByText(/Source: Table1 \(Sheet1!A1:B4\)/)).toBeVisible()
+  await panel.getByTitle(/^Region \(/).hover()
+  await panel.getByRole('button', { name: 'Add Region to Rows' }).click()
+  await panel.getByTitle(/^Revenue \(/).hover()
+  await panel.getByRole('button', { name: 'Add Revenue to Values' }).click()
+  await expect.poll(() => pivotRows(page)).toMatchObject({ North: [15], 'Grand Total': [35] })
+
+  // A row inserted at the end of the table grows it; the pivot reads the new row once it is filled in.
+  await insertRows(page, 'Sheet1', 3, 1)
+  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getSheetByName('Sheet1')!.getRange('A4:B4').setValues([[{ v: 'South' }, { v: 7 }]] as never))
+  await expect.poll(() => pivotRows(page)).toMatchObject({ South: [27], 'Grand Total': [42] })
+  await expect(panel.getByText(/Source: Table1 \(Sheet1!A1:B5\)/)).toBeVisible()
+})
