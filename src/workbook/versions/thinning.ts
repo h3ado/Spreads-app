@@ -37,3 +37,20 @@ export function versionsToDrop(versions: VersionStamp[], now: number, max = MAX_
   const survivors = new Set(kept.slice(0, max).map((version) => version.id))
   return versions.filter((version) => !survivors.has(version.id)).map((version) => version.id)
 }
+
+/**
+ * `versionsToDrop` per workbook branch (src/branches: versions tagged `branch`; untagged ones
+ * are the main line), so one line's autosaves never push out another's. Pinned versions (a
+ * branch's base or head, needed for merging) are never dropped and don't count.
+ */
+export function versionsToDropTagged(versions: Array<VersionStamp & { branch?: string; pinned?: boolean }>, now: number, max = MAX_VERSIONS): string[] {
+  const groups = new Map<string, VersionStamp[]>()
+  for (const version of versions) {
+    if (version.pinned) continue
+    const key = version.branch ?? ''
+    const list = groups.get(key)
+    if (list) list.push(version)
+    else groups.set(key, [version])
+  }
+  return [...groups.values()].flatMap((group) => versionsToDrop(group, now, max))
+}

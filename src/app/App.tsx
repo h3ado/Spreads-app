@@ -24,6 +24,7 @@ import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnos
 import { onOpenBackupDialog, openBackupDialog, type BackupTab } from '../backup/open'
 import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../backup/settings'
 import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
+import { getBranchChip, openBranchesFromChip, subscribeBranchChip } from '../branches/current'
 import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
 import { getLayout, subscribeLayout } from '../phone/layout'
@@ -109,6 +110,8 @@ export function App() {
   const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   // Errors logged this session that nobody has told the user about (src/diagnostics).
   const problems = useSyncExternalStore(diagnostics.subscribe, diagnostics.sessionCount)
+  // The workbook branch shown beside the name when it is not main (src/branches).
+  const branchChip = useSyncExternalStore(subscribeBranchChip, getBranchChip)
   const headerRef = useRef<HTMLElement>(null)
   const [barVisible, setBarVisible] = useState(true)
   const autoHideRef = useRef<AutoHideBar | null>(null)
@@ -591,6 +594,11 @@ export function App() {
           <span className="app-bar__name">{doc.name}</span>
           {doc.dirty && <span className="app-bar__dirty" role="img" aria-label="Unsaved changes" />}
         </div>
+        {branchChip.name && (
+          <button type="button" className="app-bar__branch" title="This workbook is on a branch. Click to switch branches or merge (Review › Branches)." onClick={openBranchesFromChip}>
+            Branch: {branchChip.name}
+          </button>
+        )}
         <nav className="app-bar__actions">
           <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>
           <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>

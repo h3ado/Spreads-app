@@ -14,6 +14,17 @@ import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 
 type Controller = import('./runtime').CompareController
+type Source = import('./sources').CompareSource
+
+let loader: (() => Promise<Controller | null>) | null = null
+
+/** Opens Compare Workbooks on two given sides (used by src/branches). False when compare is not installed. */
+export async function compareSources(before: Source, after: Source): Promise<boolean> {
+  const controller = await loader?.()
+  if (!controller) return false
+  await controller.showWith(before, after)
+  return true
+}
 
 export const COMPARE_COMMAND = 'compare.open'
 const ICON = 'compare-workbooks-icon'
@@ -40,6 +51,7 @@ export function installCompare(engine: { univer: Univer; univerAPI: FUniver }): 
     })
     return loading
   }
+  loader = load
 
   disposables.push(injector.get(IconManager).register(ICON, CompareIcon))
   disposables.push(injector.get(ICommandService).registerCommand({
@@ -80,6 +92,7 @@ export function installCompare(engine: { univer: Univer; univerAPI: FUniver }): 
 
   return () => {
     disposed = true
+    if (loader === load) loader = null
     controller?.dispose()
     controller = null
     disposables.forEach((d) => d.dispose())

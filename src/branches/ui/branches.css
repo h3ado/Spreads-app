@@ -1,0 +1,298 @@
+/* Branches dialogs. Colours come only from the app's --sa-* variables (light, dark and the variants). */
+
+.br-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1990; /* under Compare Workbooks (2000), which the merge preview opens */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sa-overlay);
+}
+
+.br-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 760px);
+  max-height: min(90vh, 760px);
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.br-dialog--wide {
+  width: min(96vw, 980px);
+  height: min(90vh, 820px);
+}
+
+.br-dialog form {
+  display: contents;
+}
+
+.br-head {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.br-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.br-head .br-close {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
+.br-body {
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.br-body--scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.br-foot {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.br-dialog button,
+.br-dialog input,
+.br-dialog select {
+  font: inherit;
+  color: inherit;
+}
+
+.br-dialog button {
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+  cursor: pointer;
+}
+
+.br-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.br-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.br-dialog button:focus-visible,
+.br-dialog input:focus-visible {
+  outline: 2px solid var(--sa-focus, var(--sa-accent));
+  outline-offset: 1px;
+}
+
+.br-dialog button.br-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.br-dialog button.br-danger {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+}
+
+.br-muted {
+  color: var(--sa-muted);
+}
+
+.br-note {
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.br-message {
+  min-height: 1em;
+  margin: 8px 0;
+}
+
+.br-message:empty {
+  display: none;
+}
+
+.br-message--error {
+  color: var(--sa-danger);
+}
+
+.br-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.br-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.br-table th,
+.br-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.br-table thead th {
+  color: var(--sa-muted);
+  font-weight: 600;
+}
+
+.br-table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.br-current {
+  background: var(--sa-selected);
+}
+
+.br-badge {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.br-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.br-field {
+  display: block;
+  margin: 8px 0 4px;
+  font-weight: 600;
+}
+
+.br-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.br-input--inline {
+  width: auto;
+  min-width: 12em;
+  flex: 1;
+}
+
+.br-input:disabled {
+  opacity: 0.6;
+}
+
+.br-summary {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.br-notes {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.br-changes {
+  margin-bottom: 10px;
+}
+
+.br-changes ul {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.br-bulk {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.br-group h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.br-conflict {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.br-conflict--done {
+  background: var(--sa-surface);
+}
+
+.br-conflict legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.br-sides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.br-sides dt {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.br-sides dd {
+  margin: 2px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.br-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.br-choices label,
+.br-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.br-check {
+  margin-top: 10px;
+}

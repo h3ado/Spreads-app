@@ -11,6 +11,9 @@ export interface AddedVersion {
   name: string
   savedAt: number
   kind: VersionKind
+  /** The workbook branch (src/branches) for versions not on the main line. */
+  branch?: string
+  branchName?: string
   /** The workbook as JSON. */
   data: string
 }
@@ -40,6 +43,8 @@ export interface VersionImport {
   savedAt: number
   kind: VersionKind
   data: string
+  /** The branch a backed-up version belonged to (absent: main). */
+  branch?: { id: string; name: string }
 }
 
 let importer: ((version: VersionImport) => Promise<void>) | null = null
@@ -51,4 +56,21 @@ export function setVersionImporter(next: typeof importer): void {
 
 export function versionImporter(): typeof importer {
   return importer
+}
+
+/** The branch the open workbook is on (src/branches registers this), for tagging autosaves. */
+let branchResolver: (() => { id: string; name: string } | null) | null = null
+
+export function setVersionBranchResolver(next: typeof branchResolver): void {
+  branchResolver = next
+}
+
+/** `{ branch, branchName }` for a version written now, or {} on the main line. */
+export function currentVersionBranch(): { branch?: string; branchName?: string } {
+  try {
+    const branch = branchResolver?.()
+    return branch ? { branch: branch.id, branchName: branch.name } : {}
+  } catch {
+    return {}
+  }
 }
