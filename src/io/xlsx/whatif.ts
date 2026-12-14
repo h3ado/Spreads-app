@@ -13,8 +13,8 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  * - Scenarios (SHEET_WHATIF_PLUGIN `scenarios`) <-> the worksheet's <scenarios>.
  * - Watch Window (SHEET_AUDIT_PLUGIN `watches`) <-> the worksheet's <cellWatches>,
  *   which Excel itself uses for its Watch Window.
- * - Pivot tables, timelines, VBA (sparklines: sparklines.ts; external links: links.ts; table slicers: slicers.ts): imported as their values
- *   or left out, each with a report line; app pivots export as their values.
+ * - Timelines, VBA (pivot tables: pivots.ts; sparklines: sparklines.ts; external links: links.ts; table slicers: slicers.ts):
+ *   imported as their values or left out, each with a report line.
  * - =SQL(), =STOCKQUOTE(), =FXRATE() and =FXCONVERT() formulas (this app only) export as their current values.
  */
 
@@ -77,10 +77,7 @@ export async function importWhatIf(ctx: ImportContext): Promise<void> {
       const at = parseCell(attr(el, 'r') ?? '')
       if (at) watches.push({ sheetId: sheet.id, row: at.row, column: at.column })
     }
-    // Things kept only as values.
-    if ((await ctx.pkg.relsOfType(sheet.path, REL.pivotTable)).length) {
-      ctx.report.approximated('Pivot tables', `Pivot table(s) on ${sheet.name} were imported as their values (rebuild them with Insert > Pivot table to make them live)`)
-    }
+    // Pivot tables: pivots.ts (live pivots over worksheet ranges, values otherwise).
     // Table slicers are imported (slicers.ts), which also reports slicers on pivot tables.
     if (descendants(path(root, 'extLst'), 'timelineRefs').length) {
       ctx.report.dropped('Slicers', `Timelines on ${sheet.name} were left out (they filter pivot tables, which are imported as values)`)
@@ -167,8 +164,8 @@ export function exportWhatIf(ctx: ExportContext): void {
   }
   if ((audit?.watches ?? []).some((watch) => !sheetIndex.has(watch.sheetId))) ctx.report.dropped('Watch Window', 'Watches on deleted sheets were left out')
   if (audit?.rules?.hardCoded) ctx.report.info('Formula auditing', 'The hard-coded-number model check is this app\'s own; Excel has no such rule, so it is not in the file')
-  const data = ctx.resources[DATA_RESOURCE] as { pivots?: Array<{ name: string }>; tables?: unknown[] } | undefined
-  for (const pivot of data?.pivots ?? []) ctx.report.approximated('Pivot tables', `Pivot table "${pivot.name}" was exported as values (Excel pivot caches are not written)`)
+  // Pivot tables: pivots.ts writes range pivots as Excel PivotTables and reports the rest.
+  const data = ctx.resources[DATA_RESOURCE] as { tables?: unknown[] } | undefined
   if (data?.tables?.length) ctx.report.dropped('Data', 'Imported data tables (the DuckDB tables behind the Data panel) are not part of an Excel file; only values in cells are exported')
   const model = (data as { model?: { relationships?: unknown[]; measures?: unknown[]; calculatedColumns?: unknown[] } } | undefined)?.model
   if (model?.relationships?.length || model?.measures?.length || model?.calculatedColumns?.length) ctx.report.dropped('Data model', 'Relationships, measures and calculated columns are not written to Excel (no Power Pivot model); pivots that use them are exported as values')

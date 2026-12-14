@@ -15,7 +15,7 @@ async function pivotRows(page: Page, top = 1): Promise<Record<string, unknown[]>
 /** Inserts rows through Univer's own insert command (the same one the row menu runs). */
 async function insertRows(page: Page, sheetName: string, before: number, count: number): Promise<void> {
   await page.evaluate(({ sheetName, before, count }) => {
-    const sheet = window.__sheet!.getActiveWorkbook()!.getSheetByName(sheetName)!
+    const sheet = window.__sheet!.getActiveWorkbook()!.getSheetByName(sheetName) as unknown as { insertRowsBefore(at: number, count: number): void }
     sheet.insertRowsBefore(before, count)
   }, { sheetName, before, count })
 }
@@ -81,7 +81,7 @@ test('pivot: calculated field and item, auto refresh, follows inserted rows', as
   // Rows inserted above the pivot: it moves down with its cells, and keeps following its source.
   await insertRows(page, 'Pivot', 0, 2)
   await expect.poll(() => cellValues(page, 'A1:C2', 'Pivot')).toEqual([[null, null, null], [null, null, null]])
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getSheetByName('Sheet1')!.getRange('D2').setValue(200))
+  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getSheetByName('Sheet1')!.getRange('D2').setValues([[{ v: 200 }]] as never))
   await expect.poll(() => pivotRows(page, 3)).toMatchObject({ North: [250, 170], 'N+S': [400, 240], 'Grand Total': [840, 475] })
   expect((await cellValues(page, 'A1:A2', 'Pivot')).flat()).toEqual([null, null])
 

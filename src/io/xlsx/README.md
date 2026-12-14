@@ -27,6 +27,7 @@ the app.
 | `protection.ts` | sheet/workbook protection |
 | `print.ts` | print settings |
 | `view.ts`, `theme.ts` | view, theme, calculation settings |
+| `pivots.ts` | app pivots over sheet ranges <-> Excel PivotTables (cache definition with worksheet source, `refreshOnLoad`, empty records; calculated fields as `cacheField formula databaseField="0"`, calculated items as `calculatedItems`; list filters as hidden items); data-table and measure pivots stay values |
 | `whatif.ts` | data tables, scenarios, watch window, things only one side has |
 | `solver.ts` | Solver models <-> Excel's hidden `solver_*` names |
 | `risk.ts` | Monte Carlo set-up and RISK.* formulas <-> custom XML part `urn:spreadsheet-app:risk` (Excel sees the mean values) |
@@ -117,8 +118,9 @@ App feature resources (read through their own modules' types):
 - `SHEET_RISK_PLUGIN` (src/risk/store.ts): `RiskModel` (src/risk/model.ts); in .xlsx a
   custom XML part (`risk.ts`) with the model (cells carry `sheetName`) and every RISK.*
   cell's formula and exported value, restored on import when the cell is unchanged.
-- `SHEET_DATA_PLUGIN` (src/data/db/persist.ts): `{ version: 1, tables, pivots }`; pivots
-  write their results into ordinary cells.
+- `SHEET_DATA_PLUGIN` (src/data/db/persist.ts): `{ version: 3, tables, pivots, model, dataSheets }`;
+  pivots write their results into ordinary cells; range pivots are also written as Excel
+  PivotTables (`pivots.ts`).
 
 Resources this folder reads and writes:
 

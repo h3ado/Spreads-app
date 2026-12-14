@@ -38,6 +38,7 @@ import { exportRisk, importRisk, isRiskFormula } from './risk'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
 import { exportNotebooks, importNotebooks } from './notebook'
+import { exportPivots, importPivots } from './pivots'
 import { exportLinkedData, importLinkedData, linkedFormulaOut } from './linked'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
@@ -109,6 +110,7 @@ const importSteps: ImportStep[] = [
   importOutline,
   importPrint,
   importWhatIf,
+  importPivots,
   // After cells and names: rewrites their [1]Sheet!A1 references to file names.
   importExternalLinks,
   importSparklines,
@@ -149,6 +151,7 @@ const exportSteps: ExportStep[] = [
   exportQueries,
   exportRisk,
   exportLinkedData,
+  exportPivots,
   // Last: earlier steps add names (print areas, filter ranges).
   writeDefinedNames,
 ]
