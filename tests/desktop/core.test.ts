@@ -189,3 +189,21 @@ describe('menu model details', () => {
     expect(menus.format[0].submenu?.[0].label).toBe('Margins')
   })
 })
+
+describe('diagnostics: main-process errors', () => {
+  it('saves problem reports as .zip', () => {
+    expect(core.validateSaveAsRequest({ defaultName: 'spreadsheet-report-2026-12-13-0930.zip', data: bytes })?.extension).toBe('zip')
+  })
+  it('sends message and stack only, trimmed, with the home folder as ~', () => {
+    const error = new TypeError('cannot read /Users/alice/x.json')
+    error.stack = 'TypeError: cannot read /Users/alice/x.json\n    at f (/Users/alice/app/electron/main.cjs:1:2)'
+    expect(core.mainErrorEntry(error, 'uncaughtException', '/Users/alice')).toEqual({
+      message: 'uncaughtException: TypeError: cannot read ~/x.json',
+      stack: 'TypeError: cannot read ~/x.json\n    at f (~/app/electron/main.cjs:1:2)',
+    })
+    expect(core.mainErrorEntry('window process gone (crashed, exit code 5)', 'render-process-gone')).toEqual({ message: 'render-process-gone: window process gone (crashed, exit code 5)' })
+    // Objects are never stringified.
+    expect(core.mainErrorEntry({ secret: 'x' }, '')).toEqual({ message: '[object]' })
+    expect(core.mainErrorEntry('x'.repeat(5000), 'o').message).toHaveLength(2000)
+  })
+})

@@ -664,6 +664,48 @@ ipcMain.on('menu:commands', (event, raw) => {
   scheduleMenu()
 })
 
+// ---------------------------------------------------------------------------
+// Diagnostics: main-process errors go to one window's local error log (src/diagnostics).
+// Nothing is sent anywhere; errors from before a window asked for them wait here (capped).
+// ---------------------------------------------------------------------------
+
+/** @type {Array<{ message: string, stack?: string }>} */
+const mainErrors = []
+/** Windows whose page listens for main-process errors. @type {Set<number>} */
+const diagnosticsWindows = new Set()
+
+/** @param {unknown} error @param {string} origin */
+function recordMainError(error, origin) {
+  try {
+    const entry = core.mainErrorEntry(error, origin, require('node:os').homedir())
+    // The focused window if it listens, else any that does.
+    const target = [focusedState(), ...windows.values()].find((state) => state && diagnosticsWindows.has(state.win.webContents.id) && !state.win.isDestroyed())
+    if (target) send(target, 'diagnostics:main-error', entry)
+    else {
+      mainErrors.push(entry)
+      if (mainErrors.length > core.MAX_MAIN_ERRORS) mainErrors.shift()
+    }
+  } catch {
+    // Logging must never fail the shell.
+  }
+}
+
+// A monitor only watches: Electron's own handling of the exception (its error dialog) is unchanged.
+process.on('uncaughtExceptionMonitor', (error, origin) => recordMainError(error, origin))
+app.on('render-process-gone', (_event, _contents, details) => recordMainError(`window process gone (${details.reason}, exit code ${details.exitCode})`, 'render-process-gone'))
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') recordMainError(`${details.type} process gone (${details.reason}, exit code ${details.exitCode})`, 'child-process-gone')
+})
+
+ipcMain.on('diagnostics:ready', (event) => {
+  const state = stateOf(event)
+  if (!state) return
+  const id = state.win.webContents.id
+  diagnosticsWindows.add(id)
+  state.win.once('closed', () => diagnosticsWindows.delete(id))
+  for (const entry of mainErrors.splice(0)) send(state, 'diagnostics:main-error', entry)
+})
+
 ipcMain.on('window:ready', (event) => {
   const state = stateOf(event)
   if (!state) return
