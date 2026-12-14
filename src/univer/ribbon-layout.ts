@@ -306,7 +306,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.review.compare', caption: 'Compare', order: 3, columns: [L('compare.open', 'Compare Workbooks')] },
       { key: 'ribbon.review.tests', caption: 'Tests', order: 4, columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
       { key: 'ribbon.review.collab', caption: 'Share', order: 5, columns: [L('collab.open-share', 'Share…'), L('collab.open-shared', 'Open Shared…')] },
-      { key: 'ribbon.review.history', caption: 'History', order: 6, columns: [L('history.open-cell', 'Cell History'), L('history.show-changes', 'Show Changes')] },
+      { key: 'ribbon.review.history', caption: 'History', order: 6, columns: [L('history.open-cell', 'Cell History'), L('history.show-changes', 'Show Changes'), L('undo-history.open', 'Undo History')] },
     ],
   },
   {
