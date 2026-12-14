@@ -116,6 +116,8 @@ export class PluginManager {
   private readonly hashes = new Map<string, string>()
   private readonly registered = new Map<string, string>()
   private readonly clashes = new Map<string, string[]>()
+  /** What was last asked to be registered per owner (names may then be refused as clashes). */
+  private readonly asked = new Map<string, string>()
   private readonly commandDisposables = new Map<string, IDisposable[]>()
   private menuGroups = new Map<string, string>()
   private readonly iconKeys = new Set<string>()
@@ -520,7 +522,8 @@ export class PluginManager {
       owners.add(owner)
       const functions = runtime.state === 'running' || runtime.state === 'stopped' ? runtime.functions : []
       const wanted = JSON.stringify(functions.map((f) => f.name))
-      if (this.registered.get(owner) === wanted && this.clashes.has(key)) continue
+      if (this.asked.get(owner) === wanted && this.registered.has(owner)) continue
+      this.asked.set(owner, wanted)
       const local = defineScriptFunctions(this.deps.univerAPI, functions, descriptions ? (info) => descriptions.registerDescriptions([describePluginFunction(info, runtime.manifest)]) : undefined, owner)
       const remote = this.bridge ? await this.bridge.define(functions.filter((f) => !local.clashes.includes(f.name)), owner) : local
       const clashes = [...new Set([...local.clashes, ...remote.clashes])]
@@ -534,6 +537,7 @@ export class PluginManager {
       if (this.bridge) await this.bridge.define([], owner)
       setScriptFunctionCaller(null, owner)
       this.registered.delete(owner)
+      this.asked.delete(owner)
       this.clashes.delete(owner.slice('plugin:'.length))
       changed = true
     }
