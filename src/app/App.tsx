@@ -21,11 +21,15 @@ import { AutoHideBar } from './auto-hide'
 import { getUiSettings, onOpenCustomise, subscribeUiSettings } from './ui-settings'
 import { diagnostics, noteHandledError } from '../diagnostics'
 import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnostics/open'
+import { onOpenBackupDialog, openBackupDialog, type BackupTab } from '../backup/open'
+import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../backup/settings'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
 // Help → Report a Problem / Error Log (src/diagnostics), likewise.
 const ReportDialog = lazy(() => import('../diagnostics/ui/ReportDialog'))
+// Help → Backup (src/backup), likewise.
+const BackupDialog = lazy(() => import('../backup/ui/BackupDialog'))
 
 interface DocumentState {
   name: string
@@ -83,6 +87,9 @@ export function App() {
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const [customiseOpen, setCustomiseOpen] = useState(false)
   const [reportTab, setReportTab] = useState<ReportTab | null>(null)
+  const [backupTab, setBackupTab] = useState<BackupTab | null>(null)
+  // Backups to a folder: the file bar says so when the browser's permission lapsed or a backup failed.
+  const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   // Errors logged this session that nobody has told the user about (src/diagnostics).
   const problems = useSyncExternalStore(diagnostics.subscribe, diagnostics.sessionCount)
   const headerRef = useRef<HTMLElement>(null)
@@ -452,6 +459,8 @@ export function App() {
   useEffect(() => onOpenCustomise(() => setCustomiseOpen(true)), [])
   // Report a Problem opens from the Help tab, the command palette and the problems hint.
   useEffect(() => onOpenReportDialog(setReportTab), [])
+  // Backup opens from the Help tab, the command palette, Customise and the backup status.
+  useEffect(() => onOpenBackupDialog(setBackupTab), [])
   // An error the shell shows the user is not news for the "problems logged" hint.
   useEffect(() => {
     if (status?.kind === 'error') noteHandledError()
@@ -562,6 +571,16 @@ export function App() {
             {problems === 1 ? '1 problem logged' : `${problems} problems logged`}
           </button>
         )}
+        {backupStatus.state === 'paused' && (
+          <button type="button" className="app-bar__backup" title="The browser needs your permission again to write to the backup folder" onClick={() => void reconnectBackup()}>
+            Backup paused — click to reconnect
+          </button>
+        )}
+        {backupStatus.state === 'error' && (
+          <button type="button" className="app-bar__backup app-bar__backup--error" title={backupStatus.message ?? 'The last backup failed'} onClick={() => openBackupDialog('backup')}>
+            Backup failed
+          </button>
+        )}
         <button type="button" className="app-bar__settings" title="Customise: theme, layout and features" aria-label="Customise" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
           <BarIcon.Settings />
         </button>
@@ -592,6 +611,11 @@ export function App() {
             workbookBytes={() => snapshot('sheet')}
             onSaved={(name) => report('info', `Saved ${name}`)}
           />
+        </Suspense>
+      )}
+      {backupTab && (
+        <Suspense fallback={null}>
+          <BackupDialog initialTab={backupTab} onClose={() => setBackupTab(null)} onOpened={(name) => report('info', `Opened ${name}`)} />
         </Suspense>
       )}
       <main ref={containerRef} className="app-grid" />

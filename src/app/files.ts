@@ -53,6 +53,8 @@ interface DesktopBridge {
   onSaveRequest?(listener: () => Promise<boolean>): () => void
   /** Errors in the shell's main process, for the local error log (src/diagnostics). */
   onMainError?(listener: (entry: { message: string; stack?: string }) => void): () => void
+  /** Backups to a folder (src/backup/folder.ts DesktopBackupBridge). */
+  backup?: import('../backup/folder').DesktopBackupBridge
 }
 
 declare global {

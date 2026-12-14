@@ -15,6 +15,16 @@ contextBridge.exposeInMainWorld('desktop', {
   saveFile: (request) => ipcRenderer.invoke('file:save', request),
   readFile: (request) => ipcRenderer.invoke('file:read', request),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  /** Backups to a folder chosen in a native dialog; the page names files inside it, never paths (electron/backup.cjs). */
+  backup: {
+    chooseFolder: (request) => ipcRenderer.invoke('backup:choose-folder', request),
+    folder: () => ipcRenderer.invoke('backup:folder'),
+    write: (request) => ipcRenderer.invoke('backup:write', request),
+    read: (request) => ipcRenderer.invoke('backup:read', request),
+    list: (request) => ipcRenderer.invoke('backup:list', request),
+    remove: (request) => ipcRenderer.invoke('backup:remove', request),
+    openFolder: () => ipcRenderer.invoke('backup:open-folder'),
+  },
   setDocumentState: (state) => ipcRenderer.send('document:state', state),
   setMenuCommands: (commands) => ipcRenderer.send('menu:commands', commands),
   onMenu: (listener) => listen('menu', listener),

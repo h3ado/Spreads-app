@@ -1,0 +1,344 @@
+/* Backup dialog (src/backup). Only --sa-* colours, so every theme works. */
+
+.bk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.bk-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 780px);
+  max-height: 86vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.bk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 4px;
+}
+
+.bk-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.bk-close {
+  border: none;
+  background: none;
+  color: var(--sa-muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.bk-close:hover {
+  background: var(--sa-hover);
+}
+
+.bk-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 16px 0;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.bk-tabs [role=tab] {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--sa-muted);
+  font: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.bk-tabs [role=tab][aria-selected=true] {
+  color: var(--sa-text);
+  border-bottom-color: var(--sa-accent);
+}
+
+.bk-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 16px 14px;
+}
+
+.bk-note,
+.bk-hint {
+  margin: 0 0 10px;
+  color: var(--sa-muted);
+}
+
+.bk-hint {
+  margin-top: -4px;
+  font-size: 12px;
+}
+
+.bk-dialog button {
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bk-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.bk-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.bk-dialog .bk-close {
+  border: none;
+  background: none;
+}
+
+.bk-dialog .bk-tabs [role=tab] {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+}
+
+.bk-dialog .bk-tabs [role=tab][aria-selected=true] {
+  border-bottom-color: var(--sa-accent);
+}
+
+.bk-dialog .bk-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.bk-dialog .bk-primary:hover:not(:disabled) {
+  background: var(--sa-accent);
+  filter: brightness(1.08);
+}
+
+.bk-dialog :focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.bk-folder,
+.bk-row,
+.bk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bk-row--spread {
+  justify-content: space-between;
+}
+
+.bk-folder__label {
+  color: var(--sa-muted);
+}
+
+.bk-folder__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bk-row input[type=checkbox] {
+  accent-color: var(--sa-accent);
+}
+
+.bk-number {
+  width: 5em;
+  padding: 3px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  font: inherit;
+}
+
+.bk-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.bk-status--warning {
+  border-color: var(--sa-warn);
+}
+
+.bk-status--error {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+}
+
+.bk-unsupported {
+  padding: 10px 12px;
+  border: 1px dashed var(--sa-border);
+  border-radius: 6px;
+}
+
+.bk-unsupported p {
+  margin: 0 0 8px;
+}
+
+.bk-columns {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 2.2fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.bk-workbooks {
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.bk-dialog .bk-workbooks button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--sa-border);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  padding: 6px 10px;
+}
+
+.bk-dialog .bk-workbooks button.bk-selected {
+  background: var(--sa-selected);
+}
+
+.bk-wb__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bk-wb__meta {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.bk-versions {
+  min-width: 0;
+}
+
+.bk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bk-table th,
+.bk-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.bk-table th {
+  color: var(--sa-muted);
+  font-weight: 500;
+}
+
+.bk-table tr.bk-selected td {
+  background: var(--sa-selected);
+}
+
+.bk-cell-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.bk-cell-actions button + button {
+  margin-left: 4px;
+}
+
+.bk-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--sa-hover);
+  color: var(--sa-muted);
+  font-size: 11px;
+}
+
+.bk-preview {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--sa-surface);
+  overflow-wrap: anywhere;
+}
+
+.bk-warn {
+  color: var(--sa-warn);
+}
+
+.bk-problems {
+  margin-top: 10px;
+}
+
+.bk-problems ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.bk-problems code {
+  overflow-wrap: anywhere;
+}
+
+.bk-message {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--sa-good);
+}
+
+.bk-message--error {
+  color: var(--sa-danger);
+}
+
+.bk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

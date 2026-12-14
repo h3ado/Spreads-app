@@ -457,3 +457,25 @@ body {
   background: var(--sa-hover);
   color: var(--sa-text);
 }
+
+/* "Backup paused — click to reconnect" / "Backup failed" (src/backup). */
+.app-bar__backup {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-warn);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-bar__backup--error {
+  border-color: var(--sa-danger);
+}
+
+.app-bar__backup:hover {
+  background: var(--sa-hover);
+}

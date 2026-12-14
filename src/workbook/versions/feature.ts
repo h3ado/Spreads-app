@@ -11,6 +11,7 @@ import type { FUniver, IDisposable, IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { appActions, documentOpener, onDocumentEvent } from '../../app/documents'
 import { idbAll, idbAvailable, idbDelete, idbGet, idbPut, STORES } from '../idb'
+import { emitVersionAdded, setVersionImporter } from './events'
 import { versionsToDrop } from './thinning'
 
 export type VersionKind = 'auto' | 'save' | 'before-restore'
@@ -82,6 +83,9 @@ export class VersionsFeature {
       },
     })
     this.setInterval(this.interval())
+    // Restoring from a backup folder (src/backup) adds versions through the same path; they are
+    // kept through the hourly/daily thinning (still within the overall limit).
+    setVersionImporter((version) => this.addVersion(version, true).then(() => undefined))
   }
 
   interval(): number {
@@ -132,9 +136,11 @@ export class VersionsFeature {
     return !this.lastError
   }
 
-  private async addVersion(entry: { docKey: string; name: string; kind: VersionKind; data: string; savedAt: number }): Promise<VersionRecord> {
-    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(entry.kind !== 'auto' ? { keep: true } : {}), ...entry }
+  private async addVersion(entry: { docKey: string; name: string; kind: VersionKind; data: string; savedAt: number }, keep = entry.kind !== 'auto'): Promise<VersionRecord> {
+    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(keep ? { keep: true } : {}), ...entry }
     await idbPut(STORES.versions, record)
+    // Backups to a folder follow new versions through this event (they run later, off this path).
+    emitVersionAdded(record)
     const all = await idbAll<VersionRecord>(STORES.versions, { name: 'docKey', value: entry.docKey })
     for (const id of versionsToDrop(all, Date.now())) await idbDelete(STORES.versions, id)
     return record
@@ -202,6 +208,7 @@ export class VersionsFeature {
   }
 
   dispose(): void {
+    setVersionImporter(null)
     if (this.timer) clearInterval(this.timer)
     this.disposables.forEach((d) => d.dispose())
   }

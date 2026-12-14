@@ -322,7 +322,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.help',
     groups: [
-      { key: 'ribbon.help.help', caption: 'Help', order: 0, columns: [L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History')] },
+      { key: 'ribbon.help.help', caption: 'Help', order: 0, columns: [L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History'), L('backup.open', 'Backup')] },
       { key: 'ribbon.help.support', caption: 'Support', order: 1, columns: [L('diagnostics.report-problem', 'Report Problem'), L('diagnostics.error-log', 'Error Log')] },
     ],
   },
