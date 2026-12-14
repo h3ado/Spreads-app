@@ -91,6 +91,11 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
       createElement('path', { key: 'a', d: 'M2 4h7M2 7.5h5M2 11h4' }),
       createElement('path', { key: 'b', d: 'M9 13.5l.5-2 4-4 1.5 1.5-4 4z' }),
     )),
+    icons.register('query-icon-example', () => svg(
+      createElement('path', { key: 'a', d: 'M2 3.5h5M2 7h5M2 10.5h5' }),
+      createElement('path', { key: 'b', d: 'M9 7h5M12 5l2 2-2 2' }),
+      createElement('path', { key: 'c', d: 'M10 12.5l1.2-3 1.2 3M10.4 11.6h1.6' }),
+    )),
     icons.register('query-icon-connection', () => svg(
       createElement('ellipse', { key: 'a', cx: 5.5, cy: 3.5, rx: 3.5, ry: 1.5 }),
       createElement('path', { key: 'b', d: 'M2 3.5v6c0 .8 1.6 1.5 3.5 1.5s3.5-.7 3.5-1.5v-6' }),
@@ -116,6 +121,14 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
     if (connections.length === 1) controller.createFrom({ kind: 'connection', connectionId: connections[0].id })
     else openSidebar()
   })
+  const cleanByExample = register('query.clean-by-example', async () => {
+    const opened = controller.cleanByExampleFromSelection()
+    if (!opened) return
+    // The editor is opened through the same lazy chunk; by then it is the current one.
+    const module = await loadHost()
+    const editor = module.currentEditor()
+    if (editor?.state.draft.id === opened.draft.id) editor.openByExampleWhenReady('replace', opened.columnIndex)
+  })
   const panel = register('query.open-panel', () => openSidebar())
   const edit = register('query.edit', () => {
     const query = controller.queryAtSelection() ?? (controller.list().length === 1 ? controller.list()[0] : null)
@@ -135,6 +148,7 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
       'ribbon.data.connections': {
         ...button(fromTable, 10, 'From Table/Range', 'Make a query from the selected cells or table, to clean and reshape them in the Query Editor', 'query-icon-table'),
         ...button(fromConnection, 11, 'From Connection', 'Make a query from a data connection\'s result', 'query-icon-connection'),
+        ...button(cleanByExample, 11.5, 'Clean by Example', 'Clean the selected column by typing what a few rows should look like: a query with the steps that do it', 'query-icon-example'),
       },
       'ribbon.data.queries': {
         order: -0.5,

@@ -228,7 +228,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
     groups: [
       { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, columns: [
         L('connections.menu.get-data', 'Get Data'),
-        [S('query.from-table', 'From Table/Range'), S('query.from-connection', 'From Connection')],
+        [S('query.from-table', 'From Table/Range'), S('query.from-connection', 'From Connection'), S('query.clean-by-example', 'Clean by Example')],
       ] },
       { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, columns: [
         L('connections.refresh-all', 'Refresh All'),

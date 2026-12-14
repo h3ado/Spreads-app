@@ -97,11 +97,27 @@ export const JOIN_LABELS: Record<JoinKind, string> = {
   anti: 'Left anti (rows only in first)',
 }
 
-export type TextTransform = 'trim' | 'clean' | 'upper' | 'lower' | 'proper'
-export const TEXT_TRANSFORMS: TextTransform[] = ['trim', 'clean', 'upper', 'lower', 'proper']
+export type TextTransform = 'trim' | 'clean' | 'collapse' | 'upper' | 'lower' | 'proper'
+export const TEXT_TRANSFORMS: TextTransform[] = ['trim', 'clean', 'collapse', 'upper', 'lower', 'proper']
 export const TEXT_TRANSFORM_LABELS: Record<TextTransform, string> = {
-  trim: 'Trim', clean: 'Clean', upper: 'UPPERCASE', lower: 'lowercase', proper: 'Capitalize Each Word',
+  trim: 'Trim', clean: 'Clean', collapse: 'Trim and collapse spaces', upper: 'UPPERCASE', lower: 'lowercase', proper: 'Capitalize Each Word',
 }
+
+/**
+ * Extract (text out of text): the first/last N characters, a range, the text before/after a
+ * delimiter (its first occurrence, or its last with `fromEnd`), between two delimiters, the
+ * N-th part split by a delimiter (negative: from the end), only the digits, or the initials of
+ * the words joined by `delimiter`. An empty result is null (blank).
+ */
+export type ExtractMode = 'first' | 'last' | 'range' | 'before' | 'after' | 'between' | 'token' | 'digits' | 'initials'
+export const EXTRACT_MODES: ExtractMode[] = ['first', 'last', 'range', 'before', 'after', 'between', 'token', 'digits', 'initials']
+export const EXTRACT_MODE_LABELS: Record<ExtractMode, string> = {
+  first: 'First characters', last: 'Last characters', range: 'Range of characters', before: 'Text before delimiter', after: 'Text after delimiter',
+  between: 'Text between delimiters', token: 'Part split by delimiter', digits: 'Digits only', initials: 'Initials of the words',
+}
+
+/** Date patterns of the Format Date step: d dd m mm mmm mmmm yy yyyy ddd dddd, other characters literal. */
+export const DATE_PATTERN_TOKENS = ['yyyy', 'yy', 'mmmm', 'mmm', 'mm', 'm', 'dddd', 'ddd', 'dd', 'd'] as const
 
 export type StepBody =
   | { type: 'filter'; group: FilterGroup }
@@ -124,7 +140,8 @@ export type StepBody =
     parts?: number
     intoRows?: boolean
   }
-  | { type: 'mergeColumns'; columns: string[]; separator: string; name: string }
+  /** Blank values are skipped (with their separator). `keep`: the merged columns stay, the new one goes after the last of them. */
+  | { type: 'mergeColumns'; columns: string[]; separator: string; name: string; keep?: boolean }
   | { type: 'unpivot'; columns: string[]; mode: 'selected' | 'other'; attribute: string; value: string }
   | { type: 'pivot'; column: string; valueColumn: string; aggregate: Aggregate; values: string[] }
   | { type: 'groupBy'; keys: string[]; aggregates: Array<{ name: string; op: Aggregate; column?: string }> }
@@ -138,6 +155,33 @@ export type StepBody =
   | { type: 'keepRows'; mode: 'top' | 'bottom'; count: number }
   | { type: 'merge'; queryId: string; join: JoinKind; keys: Array<{ left: string; right: string }>; expand: string[]; prefix?: string }
   | { type: 'append'; queryIds: string[] }
+  | {
+    type: 'extract'
+    column: string
+    mode: ExtractMode
+    /** first / last / range: number of characters. */
+    count?: number
+    /** range: first character (1-based). */
+    start?: number
+    /** before / after / between (start) / token / initials (joiner). */
+    delimiter?: string
+    /** between: the closing delimiter. */
+    endDelimiter?: string
+    /** token: which part, 1-based; negative counts from the end (-1 = last). */
+    index?: number
+    /** before / after: at the last occurrence instead of the first. */
+    fromEnd?: boolean
+  }
+  /** Text with a prefix and suffix, padded on the left to `padLength` with `padChar` (default "0") first. Blanks stay blank. */
+  | { type: 'affix'; column: string; prefix?: string; suffix?: string; padLength?: number; padChar?: string }
+  /** A number (or text read as one: "1,234.5", "$12", "12%") as text with fixed decimals. */
+  | { type: 'formatNumber'; column: string; decimals: number; thousands: boolean }
+  /** A date (or text read with the `from` pattern) as text in the `to` pattern. */
+  | { type: 'formatDate'; column: string; from?: string; to: string }
+  /** Values (compared trimmed and without case) replaced by a table; others kept or blanked. */
+  | { type: 'mapValues'; column: string; pairs: Array<{ from: string; to: string }>; otherwise: 'keep' | 'blank' }
+  /** The digits of the value poured into a pattern ("(###) ###-####"; # = a digit, the last ones used). Too few digits: blank. */
+  | { type: 'mask'; column: string; pattern: string }
 
 export type StepType = StepBody['type']
 
@@ -154,6 +198,8 @@ export const STEP_LABELS: Record<StepType, string> = {
   unpivot: 'Unpivoted columns', pivot: 'Pivoted column', groupBy: 'Grouped rows', removeDuplicates: 'Removed duplicates',
   fill: 'Filled', replace: 'Replaced value', transform: 'Transformed text', addColumn: 'Added custom column',
   sort: 'Sorted rows', keepRows: 'Kept rows', merge: 'Merged queries', append: 'Appended queries',
+  extract: 'Extracted text', affix: 'Added prefix/suffix', formatNumber: 'Formatted number', formatDate: 'Formatted date',
+  mapValues: 'Mapped values', mask: 'Applied digit pattern',
 }
 
 export const STEP_TYPES = Object.keys(STEP_LABELS) as StepType[]
@@ -290,7 +336,11 @@ export function readStepBody(raw: Record<string, unknown>): StepBody | null {
       if (raw.intoRows === true) out.intoRows = true
       return out
     }
-    case 'mergeColumns': return { type: 'mergeColumns', columns: names(raw.columns), separator: str(raw.separator, 100) ?? '', name: str(raw.name, 500) || 'Merged' }
+    case 'mergeColumns': {
+      const out: StepBody = { type: 'mergeColumns', columns: names(raw.columns), separator: str(raw.separator, 100) ?? '', name: str(raw.name, 500) || 'Merged' }
+      if (raw.keep === true) out.keep = true
+      return out
+    }
     case 'unpivot': return { type: 'unpivot', columns: names(raw.columns), mode: raw.mode === 'other' ? 'other' : 'selected', attribute: str(raw.attribute, 500) || 'Attribute', value: str(raw.value, 500) || 'Value' }
     case 'pivot': {
       const column = str(raw.column)
@@ -333,6 +383,54 @@ export function readStepBody(raw: Record<string, unknown>): StepBody | null {
       return out
     }
     case 'append': return { type: 'append', queryIds: names(raw.queryIds, 50) }
+    case 'extract': {
+      const column = str(raw.column)
+      if (!column) return null
+      const out: Extract<StepBody, { type: 'extract' }> = { type: 'extract', column, mode: oneOf(raw.mode, EXTRACT_MODES, 'first') }
+      if (raw.count !== undefined) out.count = int(raw.count, 1, 0, 100_000)
+      if (raw.start !== undefined) out.start = int(raw.start, 1, 1, 100_000)
+      if (typeof raw.delimiter === 'string') out.delimiter = raw.delimiter.slice(0, 100)
+      if (typeof raw.endDelimiter === 'string') out.endDelimiter = raw.endDelimiter.slice(0, 100)
+      if (typeof raw.index === 'number' && Number.isFinite(raw.index)) out.index = Math.max(-1000, Math.min(1000, Math.trunc(raw.index))) || 1
+      if (raw.fromEnd === true) out.fromEnd = true
+      return out
+    }
+    case 'affix': {
+      const column = str(raw.column)
+      if (!column) return null
+      const out: Extract<StepBody, { type: 'affix' }> = { type: 'affix', column }
+      const prefix = str(raw.prefix, 1000)
+      const suffix = str(raw.suffix, 1000)
+      if (prefix) out.prefix = prefix
+      if (suffix) out.suffix = suffix
+      if (raw.padLength !== undefined) out.padLength = int(raw.padLength, 0, 0, 1000)
+      if (typeof raw.padChar === 'string' && raw.padChar) out.padChar = [...raw.padChar][0]
+      return out
+    }
+    case 'formatNumber': {
+      const column = str(raw.column)
+      return column ? { type: 'formatNumber', column, decimals: int(raw.decimals, 2, 0, 10), thousands: raw.thousands === true } : null
+    }
+    case 'formatDate': {
+      const column = str(raw.column)
+      if (!column) return null
+      const out: Extract<StepBody, { type: 'formatDate' }> = { type: 'formatDate', column, to: str(raw.to, 100) || 'yyyy-mm-dd' }
+      const from = str(raw.from, 100)
+      if (from) out.from = from
+      return out
+    }
+    case 'mapValues': {
+      const column = str(raw.column)
+      if (!column) return null
+      const pairs = Array.isArray(raw.pairs)
+        ? raw.pairs.filter(isObject).map((p) => ({ from: str(p.from, 1000) ?? '', to: str(p.to, 1000) ?? '' })).slice(0, 1000)
+        : []
+      return { type: 'mapValues', column, pairs, otherwise: raw.otherwise === 'blank' ? 'blank' : 'keep' }
+    }
+    case 'mask': {
+      const column = str(raw.column)
+      return column ? { type: 'mask', column, pattern: str(raw.pattern, 200) ?? '' } : null
+    }
     default: return null
   }
 }
@@ -418,6 +516,8 @@ export function uniqueQueryName(wanted: string, taken: Iterable<string>): string
 }
 
 export function stepName(step: Step): string {
+  // Merge Columns' `name` is the new column's name, not the step's (the two share the field).
+  if (step.type === 'mergeColumns') return STEP_LABELS.mergeColumns
   return step.name?.trim() || STEP_LABELS[step.type]
 }
 
