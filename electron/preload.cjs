@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld('desktop', {
     openFolder: () => ipcRenderer.invoke('backup:open-folder'),
   },
   setDocumentState: (state) => ipcRenderer.send('document:state', state),
+  /** Alerts (src/alerts): a native notification (plain text, checked by the shell); a click comes back as the rule id. */
+  alerts: {
+    notify: (request) => ipcRenderer.send('alerts:notify', request),
+    onActivate: (listener) => listen('alerts:activate', listener),
+  },
+  /** Something is scheduled (refresh schedules, alert rules): keep timers running while the window is in the background. */
+  setBackgroundWork: (active) => ipcRenderer.send('background:work', active),
   setMenuCommands: (commands) => ipcRenderer.send('menu:commands', commands),
   onMenu: (listener) => listen('menu', listener),
   onMenuCommand: (listener) => listen('menu:command', listener),

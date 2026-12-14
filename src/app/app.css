@@ -458,6 +458,24 @@ body {
   color: var(--sa-text);
 }
 
+/* "2 alerts": alerts fired since the Alerts log was last looked at (src/alerts). */
+.app-bar__alerts {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-warn);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-bar__alerts:hover {
+  background: var(--sa-hover);
+}
+
 /* "Backup paused — click to reconnect" / "Backup failed" (src/backup). */
 .app-bar__backup {
   flex: none;

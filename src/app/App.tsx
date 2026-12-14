@@ -23,6 +23,7 @@ import { diagnostics, noteHandledError } from '../diagnostics'
 import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnostics/open'
 import { onOpenBackupDialog, openBackupDialog, type BackupTab } from '../backup/open'
 import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../backup/settings'
+import { openAlertsDialog, subscribeUnseenAlerts, unseenAlerts } from '../alerts/status'
 import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
 import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
@@ -109,6 +110,8 @@ export function App() {
   const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   // Errors logged this session that nobody has told the user about (src/diagnostics).
   const problems = useSyncExternalStore(diagnostics.subscribe, diagnostics.sessionCount)
+  // Alerts that fired since the user last looked at the Alerts log (src/alerts).
+  const alertsUnseen = useSyncExternalStore(subscribeUnseenAlerts, unseenAlerts)
   const headerRef = useRef<HTMLElement>(null)
   const [barVisible, setBarVisible] = useState(true)
   const autoHideRef = useRef<AutoHideBar | null>(null)
@@ -628,6 +631,11 @@ export function App() {
         {problems > 0 && (
           <button type="button" className="app-bar__problems" title="Errors were logged on this computer. Open Report a Problem to look at them." onClick={() => openReportDialog('log')}>
             {problems === 1 ? '1 problem logged' : `${problems} problems logged`}
+          </button>
+        )}
+        {alertsUnseen > 0 && (
+          <button type="button" className="app-bar__alerts" title="Alerts fired since you last looked. Open the Alerts log." onClick={() => openAlertsDialog('log')}>
+            {alertsUnseen === 1 ? '1 alert' : `${alertsUnseen} alerts`}
           </button>
         )}
         {backupStatus.state === 'paused' && (

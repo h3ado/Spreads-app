@@ -53,7 +53,7 @@ export function installChecks(engine: { univer: Univer; univerAPI: FUniver }): (
     return loading
   }
   const markers = new CheckMarkers(univerAPI, runner, () => void load().then((p) => p?.show()))
-  setChecksApi({ results: () => runner.results(), runAll: () => runner.runAll() })
+  setChecksApi({ results: () => runner.results(), runAll: () => runner.runAll(), subscribe: (listener) => runner.subscribe(listener), rules: (unitId) => store.get(unitId).rules.map((rule) => ({ id: rule.id, name: rule.name })) })
 
   disposables.push(injector.get(IconManager).register(ICON, TestsIcon))
   disposables.push(injector.get(ICommandService).registerCommand({

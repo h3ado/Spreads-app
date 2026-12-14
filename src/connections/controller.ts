@@ -62,6 +62,23 @@ export interface RefreshedEvent {
 }
 export type RefreshedHook = (event: RefreshedEvent) => Promise<{ refreshed: number; failed: number }>
 
+/**
+ * The app-wide scheduler (src/schedule) when it is installed: it then times connections too
+ * (from their own refresh setting or a schedule), and this controller's own timer stays idle.
+ */
+export interface ScheduleDelegate {
+  /** The active workbook's connections, or whether automatic refresh is allowed, changed. */
+  sync(): void
+  /** Automatic refresh of `unitId` was just allowed: run its "on open" and missed items. */
+  opened(unitId: string): void
+  /** When a connection refreshes next by the clock (null: not scheduled or paused). */
+  nextRunAt(connectionId: string): number | null
+  /** Whether the workbook has schedules of its own (queries, pivots, schedule entries). */
+  hasSchedules(unitId: string): boolean
+  /** Automatic refresh of `unitId` waits for the user: show the consent bar. */
+  consentNeeded(unitId: string): void
+}
+
 export type PanelRequest = { mode: 'list' } | { mode: 'create'; kind: ConnectionKind } | { mode: 'edit'; id: string }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -82,6 +99,7 @@ export class ConnectionsController {
   private sourcesInfo: SourcesInfo | null = null
   private readonly stops: Array<() => void> = []
   private readonly hooks = new Set<RefreshedHook>()
+  private delegate: ScheduleDelegate | null = null
   request: PanelRequest = { mode: 'list' }
 
   constructor(private readonly engine: Engine, readonly store: ConnectionStore, private readonly options: ControllerOptions = {}) {
@@ -156,7 +174,47 @@ export class ConnectionsController {
   }
 
   nextRefreshAt(id: string): number | null {
+    if (this.delegate) return this.delegate.nextRunAt(id)
     return this.scheduler.schedule()[id]?.dueAt ?? null
+  }
+
+  /** Whether automatic refresh may run for this workbook (allowed, or made in this session). */
+  automaticAllowed(unitId = this.activeUnitId()): boolean {
+    return !!unitId && this.allowed.has(unitId) && !this.pending.has(unitId)
+  }
+
+  /** Whether automatic refresh of this workbook waits for the user's go-ahead. */
+  awaitingConsentFor(unitId: string | null): boolean {
+    return !!unitId && this.pending.has(unitId)
+  }
+
+  /** Hands timing to the app-wide scheduler (src/schedule); null takes it back. */
+  setScheduleDelegate(delegate: ScheduleDelegate | null): void {
+    this.delegate = delegate
+    this.syncSchedule()
+  }
+
+  /**
+   * The user set up a schedule in this session. Like saving a timed connection, that allows
+   * automatic refresh, unless the workbook is waiting for consent: that needs the Allow button.
+   */
+  scheduleEdited(unitId: string): void {
+    if (this.pending.has(unitId)) return
+    this.allow(unitId)
+    this.syncSchedule()
+    this.bump()
+  }
+
+  /**
+   * A workbook's schedules loaded after its connections (src/schedule): automatic refresh
+   * waits for the user unless it was already allowed.
+   */
+  requireConsent(unitId: string): void {
+    if (this.allowed.has(unitId) || this.pending.has(unitId)) return
+    this.pending.add(unitId)
+    this.syncSchedule()
+    this.bump()
+    this.delegate?.consentNeeded(unitId)
   }
 
   private notify(text: string, kind: 'success' | 'info' | 'warning' | 'error' = 'info'): void {
@@ -420,7 +478,7 @@ export class ConnectionsController {
    * waits for the user's go-ahead again, and a changed connection for their approval.
    * Called by the store events here and by src/query for queries.
    */
-  remoteChange(unitId: string, what: 'connection' | 'query', id: string): void {
+  remoteChange(unitId: string, what: 'connection' | 'query' | 'schedule', id: string): void {
     if (what === 'connection') {
       if (!this.store.connection(unitId, id)) {
         this.unapproved.get(unitId)?.delete(id)
@@ -431,7 +489,7 @@ export class ConnectionsController {
       this.unapproved.set(unitId, waiting)
     }
     const hadConsent = this.allowed.delete(unitId)
-    const automatic = this.store.list(unitId).some((c) => c.refresh.mode !== 'manual')
+    const automatic = this.store.list(unitId).some((c) => c.refresh.mode !== 'manual') || !!this.delegate?.hasSchedules(unitId)
     if (automatic || this.unapproved.get(unitId)?.size) this.pending.add(unitId)
     this.syncSchedule()
     this.bump()
@@ -439,7 +497,7 @@ export class ConnectionsController {
     const name = what === 'connection' ? this.store.connection(unitId, id)?.name : null
     showNotice({
       key: `connections:${unitId}`,
-      message: `Someone else in this shared workbook ${name ? `changed the data connection "${name}"` : 'changed a query'}. Automatic refresh${hadConsent ? ' is paused' : ' stays off'} until you allow it: it would run on this computer with your data sources.`,
+      message: `Someone else in this shared workbook ${name ? `changed the data connection "${name}"` : what === 'schedule' ? 'changed a refresh schedule' : 'changed a query'}. Automatic refresh${hadConsent ? ' is paused' : ' stays off'} until you allow it: it would run on this computer with your data sources.`,
       enableLabel: 'Allow refresh',
       onEnable: () => this.allowAutomatic(),
       onLater: () => this.openPanel({ mode: 'list' }),
@@ -456,13 +514,19 @@ export class ConnectionsController {
     hideNotice(`connections:${unitId}`)
     this.syncSchedule()
     this.bump()
+    if (this.delegate) {
+      this.delegate.opened(unitId)
+      return
+    }
     for (const connection of this.store.list(unitId)) if (connection.refresh.mode === 'open') void this.refresh(connection.id)
   }
 
   private onLoaded(unitId: string): void {
     const automatic = this.store.list(unitId).filter((c) => c.refresh.mode !== 'manual')
-    if (!automatic.length || this.allowed.has(unitId)) return
+    if ((!automatic.length && !this.delegate?.hasSchedules(unitId)) || this.allowed.has(unitId)) return
     this.pending.add(unitId)
+    this.delegate?.consentNeeded(unitId)
+    if (!automatic.length) return
     // After the workbook is in place and active.
     setTimeout(() => {
       if (this.pending.has(unitId) && this.activeUnitId() === unitId) this.openPanel({ mode: 'list' })
@@ -475,6 +539,11 @@ export class ConnectionsController {
 
   /** Points the timer at the active workbook's timed connections. */
   syncSchedule(): void {
+    if (this.delegate) {
+      this.scheduler.setItems([])
+      this.delegate.sync()
+      return
+    }
     const unitId = this.activeUnitId()
     if (unitId !== this.schedulerUnit) {
       this.schedulerUnit = unitId

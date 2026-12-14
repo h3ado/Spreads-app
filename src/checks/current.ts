@@ -11,6 +11,10 @@ export interface ChecksApi {
   results(): ChecksSummary
   /** Runs every rule now. */
   runAll(): Promise<ChecksSummary | null>
+  /** Calls `listener` whenever the results change (alerts follow tests through this). */
+  subscribe?(listener: () => void): () => void
+  /** The tests of a workbook (id and name), for pickers. */
+  rules?(unitId: string): Array<{ id: string; name: string }>
 }
 
 let current: ChecksApi | null = null

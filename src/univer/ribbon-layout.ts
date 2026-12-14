@@ -259,6 +259,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       { key: 'ribbon.data.outline', caption: 'Outline', order: 6, columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
       { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
+      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
       { key: 'ribbon.data.others', caption: 'Find', order: 8, columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
     ],
   },

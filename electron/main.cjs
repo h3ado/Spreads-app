@@ -3,7 +3,7 @@
 // The page is served by the app's own Node server (server/index.mjs) on 127.0.0.1, started
 // here in a utility process, so the AI, market, connections and collaboration endpoints work
 // exactly as in `npm run serve`. Credentials stay in that server process.
-const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const path = require('node:path')
@@ -835,6 +835,43 @@ ipcMain.on('document:state', (event, raw) => {
   }
   if (changed) scheduleMenu()
   if (SMOKE) for (const listener of smokeStateListeners) listener()
+})
+
+// ---------------------------------------------------------------------------
+// Alerts and schedules (src/alerts, src/schedule). They run in the page; the shell only shows
+// native notifications and stops throttling a window's timers while it has something scheduled.
+// ---------------------------------------------------------------------------
+
+/** Notifications still on screen, kept referenced so their click handlers survive garbage collection. */
+const liveNotifications = new Set()
+
+ipcMain.on('alerts:notify', (event, raw) => {
+  const state = stateOf(event)
+  const valid = state && core.validateAlertNotification(raw)
+  if (!state || !valid || !Notification.isSupported()) return
+  const notification = new Notification({ title: valid.title, body: valid.body, silent: false })
+  liveNotifications.add(notification)
+  const forget = () => liveNotifications.delete(notification)
+  notification.on('click', () => {
+    forget()
+    const win = state.win
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    send(state, 'alerts:activate', valid.id)
+  })
+  notification.on('close', forget)
+  notification.show()
+})
+
+ipcMain.on('background:work', (event, raw) => {
+  const state = stateOf(event)
+  const active = core.validateBackgroundWork(raw)
+  if (!state || active === null || state.win.isDestroyed()) return
+  // Chromium throttles timers of hidden or minimised windows (to once a minute or less); a window
+  // with schedules or alerts keeps its timers while it has some, and only then.
+  state.win.webContents.setBackgroundThrottling(!active)
 })
 
 ipcMain.on('document:save-result', (event, raw) => {
