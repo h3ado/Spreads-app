@@ -290,6 +290,49 @@
   color: var(--sa-text) !important;
 }
 
+.cz-select {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* In the phone layout the panel fills the screen (src/phone/ui/phone.css) with bigger controls. */
+:root[data-layout='phone'] .cz-panel {
+  font-size: 15px;
+}
+
+:root[data-layout='phone'] .cz-swatches {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+:root[data-layout='phone'] .cz-accent,
+:root[data-layout='phone'] .cz-accent__choices {
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .cz-row {
+  flex-wrap: wrap;
+  min-height: 48px;
+}
+
+:root[data-layout='phone'] .cz-segment {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 13px !important;
+}
+
+:root[data-layout='phone'] .cz-icon-button {
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .cz-foot {
   display: flex;
   justify-content: flex-end;

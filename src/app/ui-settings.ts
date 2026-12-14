@@ -21,6 +21,14 @@ export type BarLabels = 'auto' | 'always' | 'never'
  */
 export type RibbonStyle = 'excel' | 'classic' | 'compact'
 export const RIBBON_STYLES: readonly RibbonStyle[] = ['excel', 'classic', 'compact']
+/**
+ * Which layout the app uses: Auto picks the phone layout on narrow touch screens
+ * (src/phone/layout.ts), Desktop and Phone force one (testing on a computer, tablets).
+ */
+export type LayoutSetting = 'auto' | 'desktop' | 'phone'
+export const LAYOUT_SETTINGS: readonly LayoutSetting[] = ['auto', 'desktop', 'phone']
+/** Grid zoom (per cent) the phone layout starts sheets at, for fingers rather than a pointer. */
+export const PHONE_ZOOMS: readonly number[] = [100, 110, 115, 125, 150]
 
 export interface UiSettings {
   theme: ColorSchemeSetting
@@ -38,6 +46,10 @@ export interface UiSettings {
   reduceMotion: boolean
   /** Accent colour (#rrggbb) for buttons, links, selection and focus; null keeps the theme's own. */
   accent: string | null
+  /** Auto (narrow touch screens get the phone layout), Desktop or Phone. */
+  layout: LayoutSetting
+  /** Zoom (per cent) sheets start at in the phone layout; one of PHONE_ZOOMS. */
+  phoneZoom: number
 }
 
 export const UI_SETTINGS_KEY = 'spreadsheet.ui'
@@ -56,6 +68,8 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   aiButton: true,
   reduceMotion: false,
   accent: null,
+  layout: 'auto',
+  phoneZoom: 115,
 })
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -78,6 +92,8 @@ function storage(): Store {
 
 const isScheme = (value: unknown): value is ColorSchemeSetting => typeof value === 'string' && (COLOR_SCHEMES as readonly string[]).includes(value)
 const isLabels = (value: unknown): value is BarLabels => value === 'auto' || value === 'always' || value === 'never'
+const isLayout = (value: unknown): value is LayoutSetting => typeof value === 'string' && (LAYOUT_SETTINGS as readonly string[]).includes(value)
+const isPhoneZoom = (value: unknown): value is number => typeof value === 'number' && PHONE_ZOOMS.includes(value)
 const isRibbonStyle = (value: unknown): value is RibbonStyle => typeof value === 'string' && (RIBBON_STYLES as readonly string[]).includes(value)
 
 /** The stored ribbon style; settings written before it existed kept only `compactRibbon: true|false`. */
@@ -108,6 +124,9 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     aiButton: bool('aiButton'),
     reduceMotion: bool('reduceMotion'),
     accent: normaliseAccent(stored.accent),
+    // Settings saved before the phone layout existed have neither: Auto, and the default zoom.
+    layout: isLayout(stored.layout) ? stored.layout : DEFAULT_UI_SETTINGS.layout,
+    phoneZoom: isPhoneZoom(stored.phoneZoom) ? stored.phoneZoom : DEFAULT_UI_SETTINGS.phoneZoom,
   }
 }
 

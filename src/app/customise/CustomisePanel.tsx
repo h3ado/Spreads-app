@@ -13,7 +13,7 @@ import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from 
 import { ACCENT_PRESETS } from '../accent'
 import { PrefIcon } from '../bar-icons'
 import { setColorSchemeSetting } from '../theme'
-import { type BarLabels, type ColorSchemeSetting, getUiSettings, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
+import { type BarLabels, type ColorSchemeSetting, getUiSettings, type LayoutSetting, PHONE_ZOOMS, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
 import './customise.css'
 
@@ -36,6 +36,12 @@ const RIBBON_STYLES: Array<{ id: RibbonStyle; name: string; hint: string; icon: 
   { id: 'excel', name: 'Excel', hint: 'Named buttons in groups, as in Excel', icon: PrefIcon.RibbonExcel },
   { id: 'classic', name: 'Classic', hint: 'One row of icons under the tabs', icon: PrefIcon.RibbonClassic },
   { id: 'compact', name: 'Compact', hint: 'One row, the tabs in a menu', icon: PrefIcon.RibbonCompact },
+]
+
+const LAYOUTS: Array<{ id: LayoutSetting; name: string; hint: string }> = [
+  { id: 'auto', name: 'Auto', hint: 'Phone layout on narrow touch screens, desktop everywhere else' },
+  { id: 'desktop', name: 'Desktop', hint: 'Ribbon and file bar, whatever the screen' },
+  { id: 'phone', name: 'Phone', hint: 'Compact bar and a tools sheet at the bottom, for touch' },
 ]
 
 const LABELS: Array<{ id: BarLabels; name: string }> = [
@@ -139,6 +145,32 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
 
       <section className="cz-section" aria-labelledby="cz-layout">
         <h3 id="cz-layout" className="cz-section__title"><PrefIcon.Ribbon /> Layout</h3>
+        <div className="cz-row">
+          <span className="cz-row__icon"><PrefIcon.Phone /></span>
+          <span className="cz-row__text">
+            <span className="cz-row__label" id="cz-layout-mode">Layout</span>
+            <span className="cz-row__hint">{LAYOUTS.find((option) => option.id === settings.layout)?.hint}</span>
+          </span>
+          <span className="cz-segments" role="radiogroup" aria-labelledby="cz-layout-mode">
+            {LAYOUTS.map((option) => (
+              <button key={option.id} type="button" role="radio" aria-checked={settings.layout === option.id} title={option.hint} className={`cz-segment${settings.layout === option.id ? ' cz-segment--on' : ''}`} onClick={() => set({ layout: option.id })}>
+                {option.name}
+              </button>
+            ))}
+          </span>
+        </div>
+        {settings.layout !== 'desktop' && (
+          <label className="cz-row">
+            <span className="cz-row__icon"><PrefIcon.Zoom /></span>
+            <span className="cz-row__text">
+              <span className="cz-row__label">Phone zoom</span>
+              <span className="cz-row__hint">Sheets start at this zoom in the phone layout</span>
+            </span>
+            <select className="cz-select" aria-label="Phone zoom" value={settings.phoneZoom} onChange={(event) => set({ phoneZoom: Number(event.target.value) })}>
+              {PHONE_ZOOMS.map((zoom) => <option key={zoom} value={zoom}>{zoom}%</option>)}
+            </select>
+          </label>
+        )}
         <Toggle icon={<PrefIcon.AutoHide />} label="Auto-hide file bar" hint="Shows when the pointer reaches the top edge" checked={settings.autoHideBar} onChange={(on) => set({ autoHideBar: on })} />
         <div className="cz-row">
           <span className="cz-row__icon"><PrefIcon.Labels /></span>

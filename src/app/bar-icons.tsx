@@ -46,6 +46,8 @@ export const PrefIcon = {
   Assistant: () => <Svg><path d="M7 1.5l1.3 3.7L12 6.5 8.3 7.8 7 11.5 5.7 7.8 2 6.5l3.7-1.3z" /><path d="M12.5 10l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" strokeWidth={0.9} /></Svg>,
   Motion: () => <Svg><circle cx="10.5" cy="8" r="3" /><path d="M1.5 6h4M2.5 8h3M1.5 10h4" /></Svg>,
   Reset: () => <Svg><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" /><path d="M2.5 2.5v2.5H5" /></Svg>,
+  Phone: () => <Svg><path d="M4.5 1.5h7v13h-7z" /><path d="M7 12.5h2" /></Svg>,
+  Zoom: () => <Svg><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5l4 4M5 7h4M7 5v4" /></Svg>,
   Close: () => <Svg><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></Svg>,
   /** A folder with an arrow into it (Backup, src/backup). */
   Backup: () => <Svg><path d="M1.5 4.5h4.5l1.5 1.5h7v7.5h-13z" /><path d="M8 7.5v4M6.3 9.8 8 11.5l1.7-1.7" /></Svg>,

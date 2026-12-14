@@ -479,3 +479,29 @@ body {
 .app-bar__backup:hover {
   background: var(--sa-hover);
 }
+
+/*
+ * Phone layout (src/phone/layout.ts puts data-layout=phone on <html>): the desktop chrome
+ * stays mounted but hidden, so switching layouts never rebuilds the grid. The phone UI
+ * itself (src/phone/ui, a lazy chunk) brings the rest of its styles.
+ */
+:root[data-layout='phone'] .app-bar,
+:root[data-layout='phone'] .app-bar-handle,
+:root[data-layout='phone'] .app-grid [data-u-comp='headerbar'],
+:root[data-layout='phone'] .app-grid footer:has([data-u-comp='slide-tab-bar']) {
+  display: none !important;
+}
+
+/* The formula bar is a row of Univer's grid layout: it keeps its row, at no height. */
+:root[data-layout='phone'] .app-grid header:has(> [data-u-comp='formula-bar']) {
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  border: 0 !important;
+}
+
+:root[data-layout='phone'] .app-grid canvas[id^='univer-sheet-main-canvas'] {
+  /* The phone layout's gestures (src/phone/gestures.ts) scroll and zoom the grid, not the browser. */
+  touch-action: none;
+}

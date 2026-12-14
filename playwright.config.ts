@@ -12,6 +12,16 @@ import type { AppOptions } from './tests/e2e/fixtures'
  */
 const PORT = Number(process.env.E2E_PORT) || 5310
 // Shared workbooks, accounts and cell history go here, never into the repo's .collab-data/.
+/**
+ * Phone projects (tests/e2e/flows/phone.spec.ts): the iPhone 13 and Pixel 7 descriptors
+ * (viewport, device scale, touch, mobile user agent) on Chromium. WebKit is not installed here
+ * and is never downloaded, so Safari's own engine is not covered.
+ */
+const onChromium = (name: 'iPhone 13' | 'Pixel 7') => {
+  const { defaultBrowserType: _ignored, ...device } = devices[name]
+  void _ignored
+  return { ...device, browserName: 'chromium' as const }
+}
 const collabDir = process.env.E2E_COLLAB_DIR ?? (process.env.E2E_COLLAB_DIR = mkdtempSync(join(tmpdir(), 'sheet-e2e-collab-')))
 
 export default defineConfig<AppOptions>({
@@ -42,7 +52,9 @@ export default defineConfig<AppOptions>({
   projects: [
     { name: 'smoke-light', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
     { name: 'smoke-dark', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'dark' } },
-    { name: 'flows', testIgnore: ['smoke.spec.ts', 'perf.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+    { name: 'flows', testIgnore: ['smoke.spec.ts', 'perf.spec.ts', 'phone.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+    { name: 'phone-iphone', testMatch: 'phone.spec.ts', use: { ...onChromium('iPhone 13'), appTheme: 'light' } },
+    { name: 'phone-pixel', testMatch: 'phone.spec.ts', use: { ...onChromium('Pixel 7'), appTheme: 'light' } },
   ],
   webServer: {
     command: `npx vite --port ${PORT} --strictPort --bypass-lock`,

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { FIELDS, ICON_ONLY_ALLOWED } from '../../../src/univer/ribbon-layout'
-import { expect, RIBBON_TOOLBAR, ribbonTab, test, waitForApp } from '../fixtures'
+import { activeRange, clickCell, expect, RIBBON_TOOLBAR, ribbonTab, test, waitForApp } from '../fixtures'
 
 /**
  * Customise panel (src/app/customise/): themes, the auto-hide file bar, the ribbon style,
@@ -169,4 +169,23 @@ test('Excel ribbon: every visible button shows its name, except standard formatt
     expect(geometry.textTop, id).toBeGreaterThanOrEqual(geometry.iconBottom - 1)
     expect(geometry.textBottom, id).toBeLessThanOrEqual(geometry.buttonBottom + 1)
   }
+})
+
+test('Customise › Layout: Phone forces the phone layout on a desktop, live, and mouse clicks still select', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Customise' }).click()
+  const panel = page.getByRole('dialog', { name: /Customise/ })
+  await panel.getByRole('radiogroup', { name: 'Layout', exact: true }).getByRole('radio', { name: 'Phone' }).click()
+  await expect(page.locator('[data-phone-shell]')).toBeVisible()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-phone-shell]')).toHaveAttribute('data-ready', 'true')
+  await clickCell(page, 'C4')
+  await expect.poll(() => activeRange(page)).toBe('C4')
+  // Back to Auto: a wide window with a mouse is the desktop layout again.
+  await page.locator('[data-phone-shell]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Customise' }).click()
+  await page.getByRole('dialog', { name: /Customise/ }).getByRole('radiogroup', { name: 'Layout', exact: true }).getByRole('radio', { name: 'Auto' }).click()
+  await expect(page.locator('[data-phone-shell]')).toHaveCount(0)
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeVisible()
+  expect(await page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { getZoom(): number }).getZoom())).toBe(1)
 })

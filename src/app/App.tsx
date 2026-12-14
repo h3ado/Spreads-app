@@ -1,6 +1,6 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { appLocale } from './locale'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
@@ -26,6 +26,8 @@ import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../back
 import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
 import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
+import { getLayout, subscribeLayout } from '../phone/layout'
+import type { PhoneExport } from '../phone/ui/PhoneShell'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
@@ -33,6 +35,8 @@ const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
 const ReportDialog = lazy(() => import('../diagnostics/ui/ReportDialog'))
 // Help → Backup (src/backup), likewise.
 const BackupDialog = lazy(() => import('../backup/ui/BackupDialog'))
+// The phone layout (src/phone): its own chunk, loaded only when the phone layout is showing.
+const PhoneShell = lazy(() => import('../phone/ui/PhoneShell'))
 
 interface DocumentState {
   name: string
@@ -70,8 +74,18 @@ function blankWorkbook(): Partial<IWorkbookData> {
 }
 
 export function App() {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLElement | null>(null)
   const engineRef = useRef<SpreadsheetEngine | null>(null)
+  // The same engine as state, for the phone layout, which re-renders once the grid has started.
+  const [engine, setEngine] = useState<SpreadsheetEngine | null>(null)
+  const [gridElement, setGridElement] = useState<HTMLElement | null>(null)
+  const [phoneBottom, setPhoneBottom] = useState<HTMLElement | null>(null)
+  const layout = useSyncExternalStore(subscribeLayout, getLayout)
+  const gridRef = useCallback((element: HTMLElement | null) => {
+    containerRef.current = element
+    setGridElement(element)
+  }, [])
+  const phone = layout === 'phone'
   // A workbook to show once the grid has started (asked for before it was ready: a file the OS opened with the app, New).
   const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, Provenance, string | undefined] | null>(null)
   const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
@@ -153,6 +167,7 @@ export function App() {
       if (stopped) return
       engine = createSpreadsheet(container)
       engineRef.current = engine
+      setEngine(engine)
       // Handle for automated tests and console debugging in development builds only, and for the start-up
       // timing test against the production build when the page is opened with ?perf (tests/e2e/perf.spec.ts).
       if (import.meta.env.DEV || new URLSearchParams(location.search).has('perf')) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
@@ -172,6 +187,7 @@ export function App() {
       dirtyListenerRef.current?.dispose()
       engine?.dispose()
       engineRef.current = null
+      setEngine(null)
     }
   }, [loadWorkbook])
 
@@ -537,11 +553,35 @@ export function App() {
   useEffect(() => autoHideRef.current!.setPopupOpen(exportOpen), [exportOpen])
   useEffect(() => () => autoHideRef.current?.dispose(), [])
 
+  const phoneExport = useCallback((format: PhoneExport) => {
+    if (format === 'pdf') getPrintActions()?.open('pdf')
+    else void handleExport(format)
+  }, [handleExport])
+  const phoneNotify = useCallback((text: string, kind: 'info' | 'error' = 'info') => report(kind, text), [report])
+  const phoneActions = useMemo(() => ({
+    newWorkbook: handleNew,
+    newFromTemplate: () => getWorkbookActions()?.openTemplates(),
+    open: () => void handleOpen(),
+    save: () => void handleSave(),
+    saveAs: () => void handleSaveAs(),
+    share: () => void getCollab()?.afterSignIn('share'),
+    versions: () => getWorkbookActions()?.openVersions(),
+    exportAs: phoneExport,
+    customise: () => setCustomiseOpen(true),
+    report: () => openReportDialog('report'),
+    commands: () => getWorkbookActions()?.openPalette(),
+  }), [handleNew, handleOpen, handleSave, handleSaveAs, phoneExport])
+
   const barHidden = settings.autoHideBar && !barVisible
   const activeSheet = () => engineRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet() as { hasHiddenGridLines?(): boolean; setHiddenGridlines?(hidden: boolean): unknown } | undefined
 
   return (
-    <div className={`app${settings.autoHideBar ? ' app--autohide' : ''}`}>
+    <div className={`app${settings.autoHideBar ? ' app--autohide' : ''}${phone ? ' app--phone' : ''}`}>
+      {phone && (
+        <Suspense fallback={null}>
+          <PhoneShell engine={engine} grid={gridElement} bottom={phoneBottom} name={doc.name} dirty={doc.dirty} status={status} actions={phoneActions} notify={phoneNotify} />
+        </Suspense>
+      )}
       {settings.autoHideBar && barHidden && (
         <button type="button" className="app-bar-handle" aria-label="Show the file bar" title="Show the file bar" onClick={() => autoHideRef.current!.tap()}>▾</button>
       )}
@@ -637,7 +677,8 @@ export function App() {
           <BackupDialog initialTab={backupTab} onClose={() => setBackupTab(null)} onOpened={(name) => report('info', `Opened ${name}`)} />
         </Suspense>
       )}
-      <main ref={containerRef} className="app-grid" />
+      <main ref={gridRef} className="app-grid" />
+      {phone && <div ref={setPhoneBottom} className="ph-bottom-slot" />}
       {fileReport && <ReportPanel report={fileReport} onClose={() => setFileReport(null)} />}
       {parquetRequest && (
         <ParquetDialog

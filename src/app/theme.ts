@@ -54,8 +54,19 @@ export function applyDocumentScheme(): 'light' | 'dark' {
     const accent = getUiSettings().accent
     for (const name of ACCENT_VARS) root.style.removeProperty(name)
     if (accent) for (const [name, value] of Object.entries(accentCssVars(accent, scheme))) root.style.setProperty(name, value)
+    syncThemeColor(scheme)
   }
   return scheme
+}
+
+/** The browser's own bars (Android Chrome, an installed app's title bar) take the theme's surface colour. */
+function syncThemeColor(scheme: 'light' | 'dark'): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta || typeof getComputedStyle !== 'function') return
+  const surface = getComputedStyle(document.documentElement).getPropertyValue('--sa-surface').trim()
+  meta.content = surface || (scheme === 'dark' ? '#26282c' : '#f7f8fa')
+  // iOS standalone: a dark status bar style over dark themes.
+  document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', scheme === 'dark' ? 'black' : 'default')
 }
 
 // The page follows a changed setting even before the grid (and src/workbook/darkmode.ts) has loaded.
