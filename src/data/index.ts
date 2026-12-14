@@ -4,6 +4,8 @@ import { CommandType, ICommandService, IConfigService, IResourceManagerService, 
 import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { attachSqlWorker, setSqlHost } from '../functions/sql'
 import { DATA_RESOURCE, type PersistedState } from './db/persist'
+import { followStructure } from '../util/follow-structure'
+import { followPivots } from './pivot/follow'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
 import { DataStore, MODEL_MUTATIONS, SET_DATA_SHEET_MUTATION, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
 
@@ -130,6 +132,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
       if (event.type === 'load' && !store.isEmpty(event.unitId)) void load()
     }),
   })
+  // Pivots follow inserted/deleted rows and columns and deleted sheets in the same undo step.
+  disposables.push(followStructure(injector, (event) => followPivots(store, event)))
 
   // ---- =SQL(): this thread hosts the database; the formula worker gets a private port to it
   setSqlHost(async (request) => (await withController()).runFormula(request))

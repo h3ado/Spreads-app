@@ -39,7 +39,7 @@ export type StoreEvent =
   | { type: 'load'; unitId: string }
   | { type: 'unload'; unitId: string }
   | { type: 'table'; unitId: string; id: string; before: DataTable | null; after: DataTable | null }
-  | { type: 'pivot'; unitId: string; id: string; before: PivotDef | null; after: PivotDef | null }
+  | { type: 'pivot'; unitId: string; id: string; before: PivotDef | null; after: PivotDef | null; follow?: 'refresh' | 'quiet' }
   | { type: 'model'; unitId: string; part: ModelPart; id: string; before: unknown; after: unknown }
   | { type: 'dataSheet'; unitId: string; id: string; before: DataSheetDef | null; after: DataSheetDef | null }
 
@@ -81,6 +81,12 @@ export interface SetPivotParams {
   unitId: string
   id: string
   pivot: PivotDef | null
+  /**
+   * Set when the definition follows a structural change (inserted/deleted rows or columns,
+   * a deleted sheet; see pivot/shift.ts) or a sheet table's new range: the cells moved by
+   * themselves, so the pivot is only redrawn when `refresh`, never cleared at its old place.
+   */
+  follow?: 'refresh' | 'quiet'
 }
 
 export class DataStore {
@@ -242,12 +248,12 @@ export class DataStore {
   }
 
   /** Handler of the set-pivot mutation. */
-  setPivot({ unitId, id, pivot }: SetPivotParams): boolean {
+  setPivot({ unitId, id, pivot, follow }: SetPivotParams): boolean {
     const unit = this.unit(unitId)
     const before = unit.pivots.get(id) ?? null
     if (pivot) unit.pivots.set(id, pivot)
     else unit.pivots.delete(id)
-    this.emit({ type: 'pivot', unitId, id, before, after: pivot })
+    this.emit({ type: 'pivot', unitId, id, before, after: pivot, ...(follow ? { follow } : {}) })
     return true
   }
 

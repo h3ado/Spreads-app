@@ -11,6 +11,7 @@
  * themselves are not part of undo: deleting a table removes its definition and
  * keeps the rows until the workbook closes, so undo can bring it straight back.
  */
+import { nameUndoEntry } from '../history/undo/recorder'
 import type { FUniver, ICommandInfo, IDisposable, IMutationInfo, Injector, IWorksheetData, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IUndoRedoService, mergeWorksheetSnapshotWithDefault } from '@univerjs/presets'
 import { InsertSheetMutation, InsertSheetUndoMutationFactory, SetWorksheetActiveOperation } from '@univerjs/sheets'
@@ -1304,9 +1305,13 @@ export class DataController {
   }
 
   /** Runs a command's mutations and records them as one undo step. */
-  execute(unitId: string, redo: IMutationInfo[], undo: IMutationInfo[], undoable: boolean): void {
+  /** Runs mutations; when `undoable`, as one undo step, named `label` in the undo history when given. */
+  execute(unitId: string, redo: IMutationInfo[], undo: IMutationInfo[], undoable: boolean, label?: string): void {
     for (const mutation of redo) this.commands.syncExecuteCommand(mutation.id, mutation.params)
-    if (undoable) this.undoRedo.pushUndoRedo({ unitID: unitId, undoMutations: undo, redoMutations: redo })
+    if (!undoable) return
+    const item = { unitID: unitId, undoMutations: undo, redoMutations: redo }
+    this.undoRedo.pushUndoRedo(item)
+    if (label) nameUndoEntry(item, label)
   }
 
   onCommand(listener: (command: ICommandInfo) => void): IDisposable {

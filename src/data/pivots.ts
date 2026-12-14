@@ -30,8 +30,13 @@ import { createRangeTableSql, rangeTable } from './db/range-table'
 import { ident, type Sql, sql } from './db/sql'
 import { type CellScalar, type Column, type Filter, isoDate, newId } from './model'
 import { type CellRef, drillFilters, type GridCell, layoutPivot, type PivotGrid } from './pivot/layout'
-import { type CellRange, DEFAULT_OPTIONS, type PivotDef, type PivotSource, type ValueField } from './pivot/model'
-import { shiftPivot, STRUCTURE_MUTATIONS } from './pivot/shift'
+import { parseCalc, refsOf } from './pivot/calc'
+import {
+  type CalculatedField, type CalculatedItem, type CellRange, DEFAULT_OPTIONS, type PivotDef, type PivotSource, refreshesOnChange, type ValueField,
+} from './pivot/model'
+import { followTable, tableForRange, tableSourceRange } from './pivot/shift'
+import { AUTO_REFRESH_DELAY_MS } from './model/auto-refresh'
+import { onTableLayoutChange, type TableLayout, tableLayout } from '../tables/layout'
 import { type FieldGroup, ModelError } from './model/joins'
 import { type CompiledMeasure, compileMeasure } from './model/measures'
 import {
@@ -116,6 +121,23 @@ function matrixBounds(matrix: Record<string, Record<string, unknown>> | undefine
   return Number.isFinite(startRow) && Number.isFinite(startColumn) ? { startRow, endRow, startColumn, endColumn } : null
 }
 
+/** A pivot without value field `index`, with the sorts and Top N filters that pointed at it fixed. */
+export function withoutValueAt(def: PivotDef, index: number): PivotDef {
+  const fix = <T extends { sortBy?: { value: number }; top?: { count: number; value: number; bottom?: boolean } }>(field: T): T => {
+    const next = { ...field }
+    if (next.sortBy) {
+      if (next.sortBy.value === index) delete next.sortBy
+      else if (next.sortBy.value > index) next.sortBy = { value: next.sortBy.value - 1 }
+    }
+    if (next.top) {
+      if (next.top.value === index) delete next.top
+      else if (next.top.value > index) next.top = { ...next.top, value: next.top.value - 1 }
+    }
+    return next
+  }
+  return { ...def, values: def.values.filter((_, i) => i !== index), rows: def.rows.map(fix), columns: def.columns.map(fix) }
+}
+
 export class PivotManager {
   private readonly disposables: IDisposable[] = []
   private drawings!: ISheetDrawingService
@@ -159,6 +181,7 @@ export class PivotManager {
         const panel = controller.getPanel()
         if (pivot && !(panel?.kind === 'pivot' && panel.pivotId === pivot.id)) controller.openPanel({ kind: 'pivot', pivotId: pivot.id })
       }),
+      { dispose: onTableLayoutChange(() => this.onTables()) },
       api.addEvent(api.Event.BeforeSheetEditStart, (params) => {
         // 3 is a double-click; typing over a pivot cell is left alone (the next refresh rewrites it).
         if (params.eventType !== 3) return
@@ -240,9 +263,13 @@ export class PivotManager {
   sourceLabel(def: PivotDef, unitId = this.controller.activeUnitId()): string {
     if (!unitId) return ''
     if (def.source.kind === 'table') return this.store.table(unitId, def.source.tableId)?.name ?? '(deleted table)'
-    const sheet = this.workbook(unitId)?.getSheetBySheetId(def.source.sheetId)
-    const { range } = def.source
-    return `${sheet?.getName() ?? '(deleted sheet)'}!${a1(range.startRow, range.startColumn)}:${a1(range.endRow, range.endColumn)}`
+    if (def.source.deleted) return '#REF!'
+    const source = this.effectiveRange(unitId, def.source)
+    const sheet = this.workbook(unitId)?.getSheetBySheetId(source.sheetId)
+    const { range } = source
+    const table = source.table ? this.tables(unitId)?.find((candidate) => candidate.id === source.table) : null
+    const where = `${sheet?.getName() ?? '(deleted sheet)'}!${a1(range.startRow, range.startColumn)}:${a1(range.endRow, range.endColumn)}`
+    return table ? `${table.name} (${where})` : where
   }
 
   // ----------------------------------------------------------------- source
@@ -253,7 +280,9 @@ export class PivotManager {
   }
 
   /** Values of a range source, and which of its columns hold dates (by number format). */
-  private readRange(unitId: string, source: Extract<PivotSource, { kind: 'range' }>): { rows: CellScalar[][]; isDate: boolean[] } {
+  private readRange(unitId: string, given: Extract<PivotSource, { kind: 'range' }>): { rows: CellScalar[][]; isDate: boolean[] } {
+    if (given.deleted) throw new PivotError("The PivotTable's source reference isn't valid: its rows or columns were deleted. Choose a new source.")
+    const source = this.effectiveRange(unitId, given)
     const workbook = this.workbook(unitId)
     const sheet = workbook?.getSheetBySheetId(source.sheetId)
     if (!workbook || !sheet) throw new PivotError('The sheet this pivot reads from was deleted.')
@@ -278,6 +307,58 @@ export class PivotManager {
       rows.push(line)
     }
     return { rows, isDate: isDate.map(Boolean) }
+  }
+
+  /** Sheet tables of a workbook as pivots see them; null while the table layout does not know the workbook yet. */
+  private tables(unitId: string): TableLayout[] | null {
+    const layout = tableLayout()
+    if (!layout.sheets[unitId]) return null
+    return layout.tables.filter((table) => table.unitId === unitId)
+  }
+
+  /** A range source as it is now: a table-linked one reads the table's current range. */
+  effectiveRange(unitId: string, source: Extract<PivotSource, { kind: 'range' }>): Extract<PivotSource, { kind: 'range' }> {
+    if (!source.table) return source
+    const table = this.tables(unitId)?.find((candidate) => candidate.id === source.table)
+    const range = table && tableSourceRange(table)
+    return range ? { ...source, sheetId: table.sheetId, range } : source
+  }
+
+  /** Sheet tables changed (grew, shrank, moved, deleted): table-linked sources follow, then redraw. */
+  private onTables(): void {
+    for (const unitId of this.store.unitIds()) {
+      const tables = this.tables(unitId)
+      if (!tables) continue
+      for (const pivot of this.store.pivots(unitId)) {
+        const source = followTable(pivot.source, tables)
+        if (!source) continue
+        this.rangeColumns.delete(pivot.id)
+        this.run(() => this.controller.commands.syncExecuteCommand(SET_PIVOT_MUTATION, { unitId, id: pivot.id, pivot: { ...pivot, source }, follow: 'quiet' } satisfies SetPivotParams))
+        this.sourceChanged(unitId, pivot.id)
+      }
+    }
+  }
+
+  /** The source of a pivot changed: redraw it after a pause, or mark it stale when "Refresh when data changes" is off. */
+  private sourceChanged(unitId: string, pivotId: string): void {
+    const pivot = this.store.pivot(unitId, pivotId)
+    if (!pivot) return
+    if (!refreshesOnChange(pivot)) {
+      this.stale.add(pivotId)
+      this.controller.bump()
+      return
+    }
+    const pending = this.timers.get(pivotId)
+    if (pending) clearTimeout(pending)
+    this.timers.set(pivotId, setTimeout(() => {
+      this.timers.delete(pivotId)
+      if (this.controller.activeUnitId() === unitId) void this.refresh(pivotId)
+    }, AUTO_REFRESH_DELAY_MS))
+  }
+
+  /** Calculated fields of a pivot, for the field list. */
+  calculatedFields(def: PivotDef): CalculatedField[] {
+    return def.calculatedFields ?? []
   }
 
   /** The fields a pivot can use. Synchronous, for the builder. */
@@ -362,7 +443,17 @@ export class PivotManager {
       const used = new Set<string>([...def.rows, ...def.columns, ...def.filters].map((field) => field.column))
       for (const value of def.values) {
         if (value.measure) measures(value).fields.forEach((field) => used.add(field))
-        else used.add(value.column)
+        else if (!value.calculated) used.add(value.column)
+      }
+      // Calculated fields read the fields their formulas name (other calculated fields are not columns).
+      if (def.values.some((value) => value.calculated)) {
+        for (const field of def.calculatedFields ?? []) {
+          try {
+            for (const name of refsOf(parseCalc(field.formula, (ref) => ref))) if (model.locate(name)) used.add(name)
+          } catch {
+            // The pivot query reports the formula's problem.
+          }
+        }
       }
       for (const filter of slicerFilters(this.slicers(unitId).map((slicer) => slicer.spec), def.id)) used.add(filter.column)
       also.forEach((field) => used.add(field))
@@ -434,7 +525,7 @@ export class PivotManager {
    * @param clear definitions whose footprints are cleared first (the pivot's previous states)
    * @throws PivotError when the output would overwrite cells that are not the pivot's own
    */
-  private commit(unitId: string, def: PivotDef, grid: PivotGrid, clear: PivotDef[], options: { undoable: boolean; newSheet?: { id: string; name: string } }): PivotDef {
+  private commit(unitId: string, def: PivotDef, grid: PivotGrid, clear: PivotDef[], options: { undoable: boolean; newSheet?: { id: string; name: string }; label?: string }): PivotDef {
     const { controller } = this
     const workbook = this.workbook(unitId)
     if (!workbook) throw new PivotError('The workbook was closed.')
@@ -541,7 +632,7 @@ export class PivotManager {
       undo.unshift(chart.undo)
     }
 
-    this.run(() => controller.execute(unitId, redo, undo, options.undoable))
+    this.run(() => controller.execute(unitId, redo, undo, options.undoable, options.label))
     this.grids.set(def.id, grid)
     this.notes.set(def.id, grid.messages)
     this.problems.delete(def.id)
@@ -607,6 +698,9 @@ export class PivotManager {
     let name = initial.name ?? ''
     for (let n = 1; !name || taken.has(name.toLowerCase()); n++) name = `PivotTable${n}`
     const newSheet = target ? undefined : { id: newId('sheet'), name: this.controller.freeSheetName(unitId, 'Pivot') }
+    // A range that is exactly a sheet table follows the table from now on.
+    const table = tableForRange(source, this.tables(unitId) ?? [])
+    if (table && source.kind === 'range') source = { ...source, sheetId: table.sheetId, range: tableSourceRange(table) ?? source.range, table: table.id }
     const def: PivotDef = {
       id,
       name,
@@ -639,7 +733,7 @@ export class PivotManager {
    * Changes a pivot and redraws it. One undo step. When the new definition cannot be
    * drawn (a conflict, missing data) the definition is still saved and the reason shown.
    */
-  update(pivotId: string, change: Partial<PivotDef> | ((def: PivotDef) => PivotDef)): Promise<boolean> {
+  update(pivotId: string, change: Partial<PivotDef> | ((def: PivotDef) => PivotDef), label?: string): Promise<boolean> {
     const unitId = this.controller.activeUnitId()
     if (!unitId) return Promise.resolve(false)
     return this.enqueue(pivotId, async () => {
@@ -649,7 +743,7 @@ export class PivotManager {
       if (JSON.stringify(next) === JSON.stringify(current)) return false
       try {
         const grid = await this.compute(unitId, next)
-        this.commit(unitId, next, grid, [current], { undoable: true })
+        this.commit(unitId, next, grid, [current], { undoable: true, label })
         return true
       } catch (error) {
         // Keep the user's change (and the cells as they were) so the builder can show what is wrong.
@@ -659,11 +753,80 @@ export class PivotManager {
           [{ id: SET_PIVOT_MUTATION, params: { unitId, id: pivotId, pivot: kept } }],
           [{ id: SET_PIVOT_MUTATION, params: { unitId, id: pivotId, pivot: current } }],
           true,
+          label,
         ))
         this.fail(pivotId, error, true)
         return false
       }
     })
+  }
+
+  // ------------------------------------------------- calculated fields and items
+
+  /**
+   * Adds a calculated field, or changes the one named `previous` (renaming it renames the
+   * value fields that show it). New fields are added to Values, as in Excel. One undo step.
+   */
+  setCalculatedField(pivotId: string, field: CalculatedField, previous?: string): Promise<boolean> {
+    const formula = field.formula.trim().replace(/^=?/, '=')
+    const name = field.name.trim()
+    return this.update(pivotId, (current) => {
+      const list = current.calculatedFields ?? []
+      const at = previous === undefined ? -1 : list.findIndex((entry) => entry.name === previous)
+      const calculatedFields = at >= 0 ? list.map((entry, i) => (i === at ? { name, formula } : entry)) : [...list, { name, formula }]
+      let values = current.values.map((value) => (value.calculated && at >= 0 && value.column === previous ? { ...value, column: name } : value))
+      if (at < 0) values = [...values, { column: name, aggregate: 'sum', showAs: 'none', calculated: true }]
+      return { ...current, calculatedFields, values }
+    }, previous === undefined ? `Add calculated field ${name}` : `Change calculated field ${name}`)
+  }
+
+  /** Deletes a calculated field and the value fields that show it. One undo step. */
+  removeCalculatedField(pivotId: string, name: string): Promise<boolean> {
+    return this.update(pivotId, (current) => {
+      let next: PivotDef = { ...current, calculatedFields: (current.calculatedFields ?? []).filter((entry) => entry.name !== name) }
+      for (let i = next.values.length - 1; i >= 0; i--) if (next.values[i].calculated && next.values[i].column === name) next = withoutValueAt(next, i)
+      if (!next.calculatedFields?.length) delete next.calculatedFields
+      return next
+    }, `Delete calculated field ${name}`)
+  }
+
+  /** Adds a calculated item, or changes the one named `previous` in the same field. One undo step. */
+  setCalculatedItem(pivotId: string, item: CalculatedItem, previous?: string): Promise<boolean> {
+    const next: CalculatedItem = { field: item.field, name: item.name.trim(), formula: item.formula.trim().replace(/^=?/, '=') }
+    return this.update(pivotId, (current) => {
+      const list = current.calculatedItems ?? []
+      const at = previous === undefined ? -1 : list.findIndex((entry) => entry.field === item.field && entry.name === previous)
+      return { ...current, calculatedItems: at >= 0 ? list.map((entry, i) => (i === at ? next : entry)) : [...list, next] }
+    }, previous === undefined ? `Add calculated item ${next.name}` : `Change calculated item ${next.name}`)
+  }
+
+  removeCalculatedItem(pivotId: string, field: string, name: string): Promise<boolean> {
+    return this.update(pivotId, (current) => {
+      const calculatedItems = (current.calculatedItems ?? []).filter((entry) => !(entry.field === field && entry.name === name))
+      const next: PivotDef = { ...current, calculatedItems }
+      if (!calculatedItems.length) delete next.calculatedItems
+      return next
+    }, `Delete calculated item ${name}`)
+  }
+
+  /** Excel's "Refresh when data changes" for one pivot. One undo step. */
+  setRefreshOnChange(pivotId: string, on: boolean): Promise<boolean> {
+    return this.update(pivotId, (current) => {
+      const next = { ...current }
+      if (on) delete next.refreshOnChange
+      else next.refreshOnChange = false
+      return next
+    }, on ? 'Refresh pivot when data changes' : 'Stop refreshing pivot when data changes')
+  }
+
+  /** The pivot the user is working on: the open builder's, else the one at the selected cell. */
+  currentPivotId(): string | null {
+    const panel = this.controller.getPanel()
+    if (panel?.kind === 'pivot' && this.get(panel.pivotId)) return panel.pivotId
+    const fWorkbook = this.controller.api.getActiveWorkbook()
+    const range = fWorkbook?.getActiveRange()?.getRange()
+    if (!fWorkbook || !range) return null
+    return this.pivotAt(fWorkbook.getId(), fWorkbook.getActiveSheet().getSheetId(), range.startRow, range.startColumn)?.id ?? null
   }
 
   /** Removes a pivot and clears its cells. One undo step. */
@@ -729,6 +892,13 @@ export class PivotManager {
   onStore(event: Extract<StoreEvent, { type: 'pivot' }>): void {
     if (this.applying) return
     const { unitId, id, before, after } = event
+    if (event.follow && after) {
+      // Rows or columns moved the cells already; only a split output or deleted source rows need drawing again.
+      if (JSON.stringify(before?.source) !== JSON.stringify(after.source)) this.rangeColumns.delete(id)
+      if (event.follow === 'refresh') this.sourceChanged(unitId, id)
+      else this.controller.bump()
+      return
+    }
     if (!after) {
       this.grids.delete(id)
       if (before) this.clearSilently(unitId, before)
@@ -755,44 +925,16 @@ export class PivotManager {
       this.onDrawings(unitId)
       return
     }
-    const structure = STRUCTURE_MUTATIONS[command.id]
-    if (structure && params.subUnitId) {
-      this.onStructure(unitId, { ...structure, sheetId: params.subUnitId }, (params as { range?: CellRange }).range)
-      return
-    }
     if (command.id !== SetRangeValuesMutation.id || !params.subUnitId) return
-    const pivots = this.store.pivots(unitId).filter((pivot) => pivot.source.kind === 'range' && pivot.source.sheetId === params.subUnitId)
-    if (!pivots.length) return
     const bounds = matrixBounds(params.cellValue)
     if (!bounds) return
-    for (const pivot of pivots) {
-      if (pivot.source.kind !== 'range' || !intersects(pivot.source.range, bounds)) continue
+    for (const pivot of this.store.pivots(unitId)) {
+      if (pivot.source.kind !== 'range' || pivot.source.deleted) continue
+      const source = this.effectiveRange(unitId, pivot.source)
+      if (source.sheetId !== params.subUnitId || !intersects(source.range, bounds)) continue
       this.rangeColumns.delete(pivot.id)
       // Typing down a column fires one mutation per cell; one refresh after a pause covers them all.
-      const pending = this.timers.get(pivot.id)
-      if (pending) clearTimeout(pending)
-      this.timers.set(pivot.id, setTimeout(() => {
-        this.timers.delete(pivot.id)
-        if (this.controller.activeUnitId() === unitId) void this.refresh(pivot.id)
-      }, 250))
-    }
-  }
-
-  /**
-   * Rows or columns were inserted or removed: pivots on that sheet keep their place
-   * (their anchor moves with the cells) and range sources grow or shrink. Plain
-   * mutations, no undo step of their own: undoing the insert fires the opposite
-   * change, which lands here again.
-   */
-  private onStructure(unitId: string, change: Omit<import('./pivot/shift').StructureChange, 'at' | 'count'>, range: CellRange | undefined): void {
-    if (!range) return
-    const [at, last] = change.axis === 'row' ? [range.startRow, range.endRow] : [range.startColumn, range.endColumn]
-    const full = { ...change, at, count: last - at + 1 }
-    for (const pivot of this.store.pivots(unitId)) {
-      const next = shiftPivot(pivot, full)
-      if (next === pivot) continue
-      if (next.source !== pivot.source) this.rangeColumns.delete(pivot.id)
-      this.run(() => this.controller.commands.syncExecuteCommand(SET_PIVOT_MUTATION, { unitId, id: pivot.id, pivot: next } satisfies SetPivotParams))
+      this.sourceChanged(unitId, pivot.id)
     }
   }
 

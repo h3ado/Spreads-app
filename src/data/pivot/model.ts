@@ -109,6 +109,8 @@ export type PivotSource =
      * table-sourced pivots. A plain range only follows inserted and deleted rows.
      */
     table?: string
+    /** Every row or column of the range was deleted (Excel's "Reference isn't valid"). */
+    deleted?: boolean
   }
 
 export interface PivotOptions {
@@ -209,6 +211,7 @@ export function migratePivot(raw: unknown): PivotDef | null {
     if (typeof source.sheetId !== 'string' || !isRange(source.range)) return null
   } else return null
   if (source.kind === 'range' && source.table !== undefined && typeof source.table !== 'string') return null
+  if (source.kind === 'range' && source.deleted !== undefined && source.deleted !== true) return null
   const { anchor } = def
   if (typeof anchor.sheetId !== 'string' || !Number.isInteger(anchor.row) || !Number.isInteger(anchor.column)) return null
 
