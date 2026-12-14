@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Filter } from '../../src/data/model'
 import { DaxCompiler } from '../../src/data/model/dax/compile'
-import { daxPivotSql, groupingOf } from '../../src/data/model/dax/pivot'
+import { daxPivotSql, groupingOf, mergeMeasureRows } from '../../src/data/model/dax/pivot'
 import { compileMeasure } from '../../src/data/model/measures'
 import type { Measure } from '../../src/data/model/types'
 import { layoutPivot } from '../../src/data/pivot/layout'
@@ -36,7 +36,7 @@ function run(def: Shape, extra: Filter[] = []) {
   const used = new Set<string>([...def.rows, ...def.columns, ...def.filters, ...extra].map((f) => f.column))
   for (const v of def.values) if (!v.measure) used.add(v.column)
   const { relation, columns } = model.relation(used)
-  const { query } = daxPivotSql({
+  const { query, measures } = daxPivotSql({
     def,
     columns,
     relation,
@@ -49,7 +49,8 @@ function run(def: Shape, extra: Filter[] = []) {
       return at ? { tableId: at.table.id, column: at.column.name } : null
     },
   })
-  const grid = layoutPivot(def, db.run(query).rows)
+  const rows = mergeMeasureRows(db.run(query).rows, def.rows.length + def.columns.length, measures.map((m) => ({ index: m.index, rows: db.run(m.query).rows })))
+  const grid = layoutPivot(def, rows)
   return grid.cells.map((line) => line.map((cell) => (typeof cell.v === 'number' ? Math.round(cell.v * 1e6) / 1e6 : cell.v)))
 }
 

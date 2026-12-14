@@ -1003,12 +1003,16 @@ export class DaxCompiler {
       const scan = this.scan(table.id)
       const preds = env.preds.map((pred) => pred.build(scan)).filter((pred): pred is Sql => pred !== null)
       const d = sql`CAST(${scan.ref(table.id, column.name)!.expr} AS DATE)`
-      const set = sql`(SELECT ${shift(d, n, unit)} FROM ${scan.from()} WHERE ${and(preds)})`
-      if (unit === 'DAY') return sql`${r} IN ${set}`
-      // A whole month (or quarter, year) shifted is the whole target month, even when it has more days.
-      const m = last()
-      const end = shift(m, n, unit)
-      return sql`(${r} IN ${set} OR (${m} = last_day(${m}) AND ${r} > ${end} AND ${r} <= last_day(${end})))`
+      const shifted = sql`SELECT ${shift(d, n, unit)} AS "d" FROM ${scan.from()} WHERE ${and(preds)}`
+      if (unit === 'DAY') return sql`${r} IN (${shifted})`
+      // A whole month (or quarter, year) shifted is the whole target month, even when it has more days:
+      // when the last visible day ends its month, the days after the shifted last day up to its month
+      // end are added. One IN over one set (no OR) lets the database run it as a single semi-join.
+      const q = this.alias('q')
+      const end = shift(sql`${q}."m"`, n, unit)
+      const extra = sql`SELECT CAST(unnest(generate_series(CAST(${end} AS TIMESTAMP) + INTERVAL 1 DAY, CAST(last_day(${end}) AS TIMESTAMP), INTERVAL 1 DAY)) AS DATE) AS "d"
+        FROM (SELECT ${last()} AS "m") AS ${q} WHERE ${q}."m" = last_day(${q}."m")`
+      return sql`${r} IN (${shifted} UNION ALL ${extra})`
     }
     switch (name) {
       case 'DATESYTD':
@@ -1016,8 +1020,9 @@ export class DaxCompiler {
       case 'DATESMTD': {
         const unit = name === 'DATESYTD' ? sql`'year'` : name === 'DATESQTD' ? sql`'quarter'` : sql`'month'`
         condition = (r) => {
-          const m = last()
-          return sql`(${r} <= ${m} AND ${r} >= CAST(date_trunc(${unit}, ${m}) AS DATE))`
+          // The days from the period start to the last visible day, as one set (a semi-join).
+          const q = this.alias('q')
+          return sql`${r} IN (SELECT CAST(unnest(generate_series(CAST(date_trunc(${unit}, ${q}."m") AS TIMESTAMP), CAST(${q}."m" AS TIMESTAMP), INTERVAL 1 DAY)) AS DATE) FROM (SELECT ${last()} AS "m") AS ${q} WHERE ${q}."m" IS NOT NULL)`
         }
         break
       }

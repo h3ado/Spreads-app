@@ -54,7 +54,18 @@ export function groupingOf(r: number, c: number, rowCount: number, columnCount: 
   return g
 }
 
-export function daxPivotSql(input: DaxPivotInput): PivotQuery {
+/** The statement that computes one DAX value field (`index` among the pivot's values) for every cell. */
+export interface DaxMeasureQuery {
+  index: number
+  query: Sql
+}
+
+/**
+ * The pivot's statements: `query` gives every cell with the values that are not DAX
+ * measures (NULL in the DAX columns); each of `measures` gives one DAX measure per cell
+ * (keys, g, v). `mergeMeasureRows` puts them together.
+ */
+export function daxPivotSql(input: DaxPivotInput): PivotQuery & { measures: DaxMeasureQuery[] } {
   const { def, compiler } = input
   const dax = def.values.map((value) => input.daxMeasure(value))
   if ((def.calculatedItems ?? []).length) throw new Error('Calculated items cannot be used with data-model measures.')
@@ -90,17 +101,26 @@ export function daxPivotSql(input: DaxPivotInput): PivotQuery {
   }
 
   const keys = [...def.rows.map((_, i) => rowAlias(i)), ...def.columns.map((_, i) => columnAlias(i))]
-  const selects: Sql[] = []
-  for (let r = def.rows.length; r >= 0; r--) {
-    for (let c = def.columns.length; c >= 0; c--) {
-      const preds = [
-        ...context,
-        ...def.rows.slice(0, r).map((field, i) => axisPred(field, rowAlias(i))),
-        ...def.columns.slice(0, c).map((field, i) => axisPred(field, columnAlias(i))),
-      ].filter((pred): pred is Pred => pred !== null)
-      const values = def.values.map((_, i) => {
-        const measure = dax[i]
-        if (!measure) return sql`${cells}.${ident(`a${remap.get(i)}`)} AS ${ident(`a${i}`)}`
+  // With no item fields and no other values, `pivotSql` would list every source row; one cell is wanted.
+  const cellsQuery = keys.length === 0 && stripped.values.length === 0 ? sql`SELECT 0 AS g` : inner.query
+  const keyColumns = [...keys.map((key) => sql`${cells}.${key}`), sql`${cells}.g`]
+
+  // The cells with every value that is not a DAX measure (those are NULL here).
+  const main = sql`SELECT ${join([...keyColumns, ...def.values.map((_, i) => (dax[i] ? sql`CAST(NULL AS DOUBLE) AS ${ident(`a${i}`)}` : sql`${cells}.${ident(`a${remap.get(i)}`)} AS ${ident(`a${i}`)}`))])} FROM ${cells}`
+  // Each DAX measure on its own statement: one subquery per cell in every grouping set at once
+  // would hold many large joins in memory together.
+  const measures: DaxMeasureQuery[] = []
+  def.values.forEach((_, i) => {
+    const measure = dax[i]
+    if (!measure) return
+    const selects: Sql[] = []
+    for (let r = def.rows.length; r >= 0; r--) {
+      for (let c = def.columns.length; c >= 0; c--) {
+        const preds = [
+          ...context,
+          ...def.rows.slice(0, r).map((field, k) => axisPred(field, rowAlias(k))),
+          ...def.columns.slice(0, c).map((field, k) => axisPred(field, columnAlias(k))),
+        ].filter((pred): pred is Pred => pred !== null)
         let value: Sql
         try {
           value = compiler.measureSql(measure, preds)
@@ -108,15 +128,27 @@ export function daxPivotSql(input: DaxPivotInput): PivotQuery {
           if (error instanceof DaxError) throw new DaxError(`Measure "${measure.name}": ${error.message}`, error.at, error.end)
           throw error
         }
-        return sql`${value} AS ${ident(`a${i}`)}`
-      })
-      const g = groupingOf(r, c, def.rows.length, def.columns.length)
-      const columns = [...keys.map((key) => sql`${cells}.${key}`), sql`${cells}.g`, ...values]
-      selects.push(sql`SELECT ${join(columns)} FROM ${cells} WHERE ${cells}.g = ${int(g)}`)
+        const g = groupingOf(r, c, def.rows.length, def.columns.length)
+        selects.push(sql`SELECT ${join([...keyColumns, sql`${value} AS "v"`])} FROM ${cells} WHERE ${cells}.g = ${int(g)}`)
+      }
+    }
+    measures.push({ index: i, query: sql`WITH ${cells} AS MATERIALIZED (${cellsQuery}) ${join(selects, sql` UNION ALL `)}` })
+  })
+  return { query: sql`WITH ${cells} AS MATERIALIZED (${cellsQuery}) ${main}`, shape: { ...inner.shape, values: def.values.length }, measures }
+}
+
+/**
+ * Puts each DAX measure's values (rows of keys, g, v) into the main result's rows
+ * (keys, g, a0..), matching on the keys and g. Returns the main rows, filled in.
+ */
+export function mergeMeasureRows<T extends unknown[]>(main: T[], keyCount: number, results: ReadonlyArray<{ index: number; rows: readonly unknown[][] }>): T[] {
+  const at = new Map<string, T>()
+  for (const row of main) at.set(JSON.stringify(row.slice(0, keyCount + 1)), row)
+  for (const { index, rows } of results) {
+    for (const row of rows) {
+      const target = at.get(JSON.stringify(row.slice(0, keyCount + 1)))
+      if (target) target[keyCount + 1 + index] = row[keyCount + 1]
     }
   }
-  // With no item fields and no other values, `pivotSql` would list every source row; one cell is wanted.
-  const cellsQuery = keys.length === 0 && stripped.values.length === 0 ? sql`SELECT 0 AS g` : inner.query
-  const query = sql`WITH ${cells} AS MATERIALIZED (${cellsQuery}) ${join(selects, sql` UNION ALL `)}`
-  return { query, shape: { ...inner.shape, values: def.values.length } }
+  return main
 }

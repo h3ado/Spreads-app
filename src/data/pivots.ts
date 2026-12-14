@@ -41,7 +41,7 @@ import { type FieldGroup, ModelError } from './model/joins'
 import { type CompiledMeasure, compileMeasure } from './model/measures'
 import { DaxCompiler } from './model/dax/compile'
 import { DaxError } from './model/dax/parser'
-import { daxPivotSql } from './model/dax/pivot'
+import { type DaxMeasureQuery, daxPivotSql, mergeMeasureRows } from './model/dax/pivot'
 import type { Measure } from './model/types'
 import {
   migrateSlicer, periodsBetween, SLICER_COMPONENT_KEY, slicerFilters, type SlicerSpec, type TimelineUnit,
@@ -539,15 +539,26 @@ export class PivotManager {
     const extra = validFilters(slicerFilters(this.slicers(unitId).map((slicer) => slicer.spec), def.id), columns)
     const usable = { ...def, filters: validFilters(def.filters, columns) }
     let query: Sql
+    let measureQueries: DaxMeasureQuery[] = []
     try {
-      query = dax
-        ? daxPivotSql({ def: usable, columns, relation, extraFilters: extra, legacy: measures, ...dax }).query
-        : pivotSql(usable, columns, relation, extra, measures).query
+      if (dax) {
+        const built = daxPivotSql({ def: usable, columns, relation, extraFilters: extra, legacy: measures, ...dax })
+        query = built.query
+        measureQueries = built.measures
+      } else {
+        query = pivotSql(usable, columns, relation, extra, measures).query
+      }
     } catch (error) {
       if (error instanceof DaxError) throw new PivotError(error.message)
       throw new PivotError(error instanceof Error ? error.message : String(error))
     }
     const result = await engine.query(query, unit.connection)
+    if (measureQueries.length) {
+      // DAX measures run one statement each (see model/dax/pivot.ts), then join the cells by key.
+      const results = []
+      for (const measure of measureQueries) results.push({ index: measure.index, rows: (await engine.query(measure.query, unit.connection)).rows })
+      mergeMeasureRows(result.rows, def.rows.length + def.columns.length, results)
+    }
     return layoutPivot(this.displayDef(unitId, def), result.rows)
   }
 
