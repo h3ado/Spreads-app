@@ -848,3 +848,70 @@
 :root[data-layout='phone'] .dsh-bar {
   display: none !important;
 }
+
+/* Notebook pages: the page is the screen's width, a little less padding, nothing wider than the window. */
+:root[data-layout='phone'] .nb-scroll {
+  padding: 8px 0 32px;
+}
+
+:root[data-layout='phone'] .nb-page {
+  padding: 16px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .nb-title,
+:root[data-layout='phone'] .nb-title-input {
+  font-size: 24px;
+}
+
+:root[data-layout='phone'] .nb-block {
+  margin: 0;
+}
+
+:root[data-layout='phone'] .nb-menu,
+:root[data-layout='phone'] .nb-menu--types {
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+}
+
+:root[data-layout='phone'] .nb-toolbar button,
+:root[data-layout='phone'] .nb-toolbar select {
+  min-height: 36px;
+}
+
+/* The app's side panels (Spreadsheet Tests, Check Accessibility, cell history, scripts, plugin panels) fill the screen. */
+:root[data-layout='phone'] .ck-panel,
+:root[data-layout='phone'] .hi-panel,
+:root[data-layout='phone'] .pl-panel,
+:root[data-layout='phone'] .sc-panel {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1950 !important;
+  box-sizing: border-box;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 0 !important;
+}
+
+:root[data-layout='phone'] .sc-panel__resize {
+  display: none;
+}
+
+/* Notices and reports along the bottom stay inside the width, above the tools sheet. */
+:root[data-layout='phone'] .io-report,
+:root[data-layout='phone'] .trust-notices,
+:root[data-layout='phone'] .dsh-notice,
+:root[data-layout='phone'] .wi-progress {
+  left: 8px !important;
+  right: 8px !important;
+  bottom: calc(180px + env(safe-area-inset-bottom)) !important;
+  box-sizing: border-box;
+  width: auto !important;
+  max-width: none !important;
+  transform: none !important;
+}
