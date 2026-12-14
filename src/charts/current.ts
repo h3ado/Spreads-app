@@ -14,3 +14,15 @@ export function getController(): ChartController | null {
 export function setController(controller: ChartController | null): void {
   current = controller
 }
+
+let loader: (() => Promise<ChartController | null>) | null = null
+
+/** Set by installCharts: starts the lazy charts chunk if it is not running yet. */
+export function setChartsLoader(load: (() => Promise<ChartController | null>) | null): void {
+  loader = load
+}
+
+/** The controller, loading the charts chunk first if needed (null when charts are not installed). */
+export function loadCharts(): Promise<ChartController | null> {
+  return current ? Promise.resolve(current) : loader ? loader() : Promise.resolve(null)
+}

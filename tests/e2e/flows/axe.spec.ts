@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, ribbonTab, test } from '../fixtures'
+import { expect, ribbonTab, setValues, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -52,6 +52,26 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText(/Good to go|Investigate|issues?/).first()).toBeVisible()
       const checker = await scan(page)
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
+    })
+
+    test('axe: notebook page (read and edit, with a block being edited)', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Region', 'Sales'], ['East', 10], ['West', 20]])
+      await page.locator('[data-notebook-tab]').click()
+      await page.getByRole('button', { name: 'New notebook' }).click()
+      await page.getByRole('button', { name: /^Insert a block at position/ }).last().click()
+      await page.getByRole('menuitem', { name: /^Range or table/ }).click()
+      await page.getByRole('textbox', { name: 'Range, table or name' }).fill('A1:B3')
+      await page.getByRole('button', { name: 'Done' }).click()
+      await expect(page.getByRole('cell', { name: 'West' })).toBeVisible()
+      const edit = await scan(page)
+      await page.locator('.nb-block[data-block-type="text"]').first().focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('textbox', { name: 'Markdown' })).toBeVisible()
+      const editing = await scan(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('radio', { name: 'Read' }).click()
+      const read = await scan(page)
+      expect({ edit, editing, read }).toEqual({ edit: [], editing: [], read: [] })
     })
   })
 }

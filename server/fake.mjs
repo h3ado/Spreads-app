@@ -16,7 +16,7 @@
  *   usage?: Record<string, unknown>, chunk?: number }} Script
  */
 
-import { actionReply } from './fake-actions.mjs'
+import { actionReply, systemText } from './fake-actions.mjs'
 import { taskReply } from './fake-tasks.mjs'
 
 let counter = 0
@@ -96,6 +96,11 @@ export function fakeReply(params) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user' && textOf(m.content).trim())
   const prompt = textOf(lastUser?.content).toLowerCase()
   const delayMs = prompt.includes('slow') ? 120 : 25
+
+  // Notebook "Ask Claude to draft" (src/notebook/draft.ts): a short Markdown section with a live value.
+  if (!params.tools?.length && systemText(params.system).startsWith('You draft text for one section')) {
+    return { content: [{ type: 'text', text: '**Draft.** Sales came in at {{=SUM(C2:C4)}} this quarter.\n\n- East led the regions\n- West was flat' }], stop_reason: 'end_turn', usage, delayMs: 5 }
+  }
 
   if (!params.tools?.length) {
     // =AI() requests: a short single answer, numeric when the prompt asks for a number.

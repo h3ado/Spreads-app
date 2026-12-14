@@ -549,7 +549,7 @@ export function App() {
         <AppLogo />
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
           <span className="app-bar__name">{doc.name}</span>
-          {doc.dirty && <span className="app-bar__dirty" aria-label="Unsaved changes" />}
+          {doc.dirty && <span className="app-bar__dirty" role="img" aria-label="Unsaved changes" />}
         </div>
         <nav className="app-bar__actions">
           <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>
