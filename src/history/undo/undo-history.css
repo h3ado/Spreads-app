@@ -1,0 +1,117 @@
+/* Undo History panel (lazy). The frame is the shared side panel (.ck-panel, src/checks/ui/checks.css), which also goes full screen in the phone layout. */
+
+.uh-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.uh-hint {
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--sa-border);
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.uh-list-wrap {
+  padding: 0;
+}
+
+.uh-list {
+  min-height: 100%;
+  padding: 4px 0;
+  outline: none;
+}
+
+.uh-list:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: -2px;
+}
+
+.uh-list[aria-busy='true'] .uh-row {
+  cursor: progress;
+}
+
+.uh-section {
+  padding: 6px 14px 2px;
+  color: var(--sa-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.uh-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 14px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+
+.uh-row:hover {
+  background: var(--sa-hover);
+}
+
+.uh-row--active {
+  background: var(--sa-selected);
+  border-left-color: var(--sa-accent);
+}
+
+.uh-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uh-detail {
+  flex: none;
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+/* Redo entries are greyed (text colour stays readable: AA contrast). */
+.uh-row--redo .uh-label {
+  color: var(--sa-muted);
+  font-style: italic;
+}
+
+/* The current point: a line across the panel with a dot. */
+.uh-row--current {
+  align-items: center;
+  margin: 4px 0;
+  font-weight: 600;
+  border-top: 1px solid var(--sa-accent);
+  border-bottom: 1px solid var(--sa-accent);
+}
+
+.uh-marker {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sa-accent);
+}
+
+.uh-row--start .uh-label {
+  color: var(--sa-muted);
+}
+
+.uh-status {
+  min-height: 1.4em;
+  padding: 4px 14px;
+  font-size: 12px;
+}
+
+.uh-status:empty {
+  padding: 0;
+  min-height: 0;
+}
+
+.uh-foot {
+  color: var(--sa-muted);
+  font-size: 12px;
+}

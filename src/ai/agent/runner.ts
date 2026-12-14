@@ -27,6 +27,7 @@ import type { AiTransport } from '../transport'
 import { EMPTY_USAGE, type UsageTotals } from '../usage'
 import { type BudgetKind, budgetMessage, exceeded, type Limits, normalizeLimits, NO_USE, raise, tokensOf, type Used } from './budget'
 import { type Plan, type PlanStep, stepTools, validateFixStep, validatePlan } from './plan'
+import { nameUndoEntry } from '../../history/undo/recorder'
 import { beginBoundary, type Boundary, checkUndo, endBoundary, type UndoStep, undoSteps } from './undo'
 import { type Snapshot, snapshot, type Verification, verificationForPrompt, verify } from './verify'
 
@@ -244,7 +245,11 @@ export class TaskRunner {
         },
         afterApply: () => {
           if (record && this.applyStart) {
-            this.updateRun(record.index, { boundary: endBoundary(this.ctx(), this.applyStart) })
+            const boundary = endBoundary(this.ctx(), this.applyStart)
+            this.updateRun(record.index, { boundary })
+            // The Undo History panel lists the step by its title (src/history/undo).
+            const step = this.state.runs[record.index]?.step
+            if (boundary.entries > 0 && step) nameUndoEntry(boundary.after, `AI task step ${record.index + 1}: ${step.title}`)
             this.applyStart = null
           }
         },

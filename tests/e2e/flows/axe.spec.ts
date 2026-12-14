@@ -72,6 +72,15 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
     })
 
+    test('axe: Undo History panel (undo and redo entries)', async ({ app: page }) => {
+      for (const ref of ['A1', 'A2', 'A3']) await setValues(page, ref, [[1]])
+      await ribbon(page, 'Review', 'undo-history.open')
+      const panel = page.getByRole('complementary', { name: 'Undo History' })
+      await panel.getByRole('option', { name: /^Edit A2/ }).click()
+      await expect(panel.getByRole('group', { name: 'Redo' }).getByRole('option')).toHaveCount(1)
+      expect(await scan(page)).toEqual([])
+    })
+
     test('axe: Plugins manager (consent, installed list) and a plugin panel', async ({ app: page }) => {
       await setValues(page, 'A1', [['some words here'], ['more']])
       await ribbon(page, 'Developer', 'plugins.open-manager')
