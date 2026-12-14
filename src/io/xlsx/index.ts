@@ -37,6 +37,7 @@ import { exportQueries, importQueries } from './queries'
 import { exportRisk, importRisk, isRiskFormula } from './risk'
 import { exportExternalLinks, importExternalLinks, LinkExport } from './links'
 import { exportChecks, importChecks } from './checks'
+import { exportNotebooks, importNotebooks } from './notebook'
 import { exportLinkedData, importLinkedData, linkedFormulaOut } from './linked'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
@@ -119,6 +120,7 @@ const importSteps: ImportStep[] = [
   // After cells: puts RISK.* formulas back into cells that still hold their exported values.
   importRisk,
   importChecks,
+  importNotebooks,
   // After cells: Excel's _FV(A2,"Price") back to the dot syntax A2.Price.
   importLinkedData,
 ]
@@ -290,5 +292,6 @@ export async function workbookToXlsx(source: IWorkbookData, options: XlsxExportO
   await exportScripts(ctx, { macroEnabled: options.macroEnabled })
   await exportExternalLinks(ctx, links)
   await exportChecks(ctx)
+  await exportNotebooks(ctx)
   return pkg.generate()
 }

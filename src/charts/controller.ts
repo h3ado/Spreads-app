@@ -442,6 +442,15 @@ export class ChartController {
     return fresh
   }
 
+  /**
+   * Drops the cached table of a chart that is not on any sheet (a notebook's chart
+   * of a range), so the next getData reads the cells again. Sheet charts are
+   * invalidated by the controller itself.
+   */
+  forget(chartId: string): void {
+    this.cache.delete(chartId)
+  }
+
   subscribeData(chartId: string, listener: () => void): () => void {
     let listeners = this.dataListeners.get(chartId)
     if (!listeners) this.dataListeners.set(chartId, listeners = new Set())

@@ -139,6 +139,10 @@ describe('sheets, names and keyed state', () => {
     expect(transform([reply], [del])).toEqual([[], [del]])
     const print = (v: number): Mut => ({ id: 'print.mutation.set-sheet-settings', params: { unitId, subUnitId, settings: { scale: v } } })
     expect(transform([print(1)], [print(2)])).toEqual([[print(1)], []])
+    // Notebooks are keyed per notebook: edits of different notebooks both apply, the same one is last-writer-wins.
+    const notebook = (key: string, title: string): Mut => ({ id: 'notebook.mutation.set-notebook', params: { unitId, key, notebook: { id: key, title, blocks: [] } } })
+    expect(transform([notebook('nb-1', 'Mine')], [notebook('nb-1', 'Theirs')])).toEqual([[notebook('nb-1', 'Mine')], []])
+    expect(transform([notebook('nb-1', 'Mine')], [notebook('nb-2', 'Theirs')])).toEqual([[notebook('nb-1', 'Mine')], [notebook('nb-2', 'Theirs')]])
   })
 })
 

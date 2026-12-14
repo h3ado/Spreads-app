@@ -278,6 +278,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('dashboard.settings', 'Settings'), S('dashboard.share', 'Share'), S('dashboard.menu.arrange', 'Arrange')],
         [S('dashboard.mark-input', 'Mark Input Cells'), S('dashboard.unmark-input', 'Unmark Input')],
       ] },
+      { key: 'ribbon.view.notebook', caption: 'Notebook', order: 5, columns: [L('notebook.toggle', 'Notebook')] },
     ],
   },
   {

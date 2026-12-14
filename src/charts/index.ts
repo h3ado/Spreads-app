@@ -3,6 +3,7 @@ import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { CHART_COMPONENT_KEY, CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
+import { setChartsLoader } from './current'
 import { installSparklines } from './sparklines/install'
 
 type Runtime = typeof import('./runtime')
@@ -51,6 +52,7 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
     })
     return loading
   }
+  setChartsLoader(() => load().then(() => controller))
 
   // Univer mounts this for every chart drawing. It shows an empty frame until the chunk arrives.
   const Frame = lazy(() => load().then((runtime) => ({ default: runtime.ChartFrame as ComponentType<Record<string, unknown>> })))
@@ -120,6 +122,7 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
   const stopSparklines = installSparklines(engine)
 
   return () => {
+    setChartsLoader(null)
     stopSparklines()
     disposed = true
     controller?.dispose()
