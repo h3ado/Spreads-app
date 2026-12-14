@@ -150,4 +150,12 @@ describe.skipIf(!db.canSerialize)('statement guard (parse tree)', () => {
     // The name is defined by the query itself, so reading it reads the query's own rows.
     expect(check('with "file.csv" as (select 1 as x) select * from "file.csv"')).toBeNull()
   })
+
+  it('refuses WITH and table names that look like paths or addresses, in any scope', () => {
+    // The WITH name is defined in one sub-query, the "table" read in another, where DuckDB would fetch it.
+    expect(check('select * from (with "https://evil.example/x.csv" as (select 1 as a) select a from "https://evil.example/x.csv") t, "https://evil.example/x.csv"')).toMatch(/cannot be a WITH name/)
+    expect(check('with "/etc/hosts" as (select 1) select * from "/etc/hosts"')).toMatch(/cannot be a WITH name/)
+    expect(check('with "c:\\x.csv" as (select 1) select 1')).toMatch(/cannot be a WITH name/)
+    expect(check('select * from "data/x.csv"', ['data/x.csv'])).toMatch(/files and web addresses/)
+  })
 })

@@ -43,6 +43,9 @@ const DENIED_FUNCTION = /^(read_.*|.*_scan|.*_scanner|scan_.*|glob|query|query_t
 /** Table functions a query may call. Everything else that produces rows must be a table. */
 const ALLOWED_TABLE_FUNCTIONS = new Set(['range', 'generate_series', 'unnest', 'repeat_row'])
 
+/** A name that looks like a file path or URL (DuckDB would read such a "table" from the file system or the network). */
+const PATH_LIKE = /[:/\\]/
+
 /** Table-reference node types of DuckDB's parse tree that are harmless by themselves. */
 const ALLOWED_REF_TYPES = new Set(['BASE_TABLE', 'SUBQUERY', 'JOIN', 'TABLE_FUNCTION', 'EXPRESSION_LIST', 'EMPTY', 'EMPTY_FROM', 'PIVOT', 'CTE', 'COLUMN_DATA'])
 
@@ -239,18 +242,28 @@ export function checkAst(serialized: string, allowedTables: Iterable<string>): s
   if (!Array.isArray(statements) || statements.length !== 1) return 'Only one statement is allowed.'
 
   const allowed = new Set([...allowedTables].map((name) => name.toLowerCase()))
-  // Names defined by WITH anywhere in the statement can be read like tables.
+  let problem: string | null = null
+  // Names defined by WITH anywhere in the statement can be read like tables. The allow-list is
+  // not scoped, so a WITH name in one sub-query also lets the same name through elsewhere, where
+  // DuckDB would read it as a file or web address ("replacement scan"). Names that look like a
+  // path or URL are therefore refused outright, as WITH names and as tables.
   const collect = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(collect)
     if (!node || typeof node !== 'object') return
     const object = node as AstNode
     const map = (object.cte_map as { map?: Array<{ key?: unknown }> } | undefined)?.map
-    if (Array.isArray(map)) for (const entry of map) if (typeof entry.key === 'string') allowed.add(entry.key.toLowerCase())
+    if (Array.isArray(map)) {
+      for (const entry of map) {
+        if (typeof entry.key !== 'string') continue
+        if (PATH_LIKE.test(entry.key)) problem ??= `"${entry.key}" cannot be a WITH name: names with : / or \\ are not allowed.`
+        else allowed.add(entry.key.toLowerCase())
+      }
+    }
     for (const value of Object.values(object)) collect(value)
   }
   collect(statements)
+  if (problem) return problem
 
-  let problem: string | null = null
   const visit = (node: unknown): void => {
     if (problem) return
     if (Array.isArray(node)) return node.forEach(visit)
@@ -263,6 +276,7 @@ export function checkAst(serialized: string, allowedTables: Iterable<string>): s
       else if (type === 'BASE_TABLE') {
         const name = String(object.table_name ?? '')
         if (object.catalog_name || object.schema_name) problem = `Tables are referred to by name only; "${String(object.schema_name || object.catalog_name)}.${name}" is not allowed.`
+        else if (PATH_LIKE.test(name)) problem = `There is no data table named "${name}" (files and web addresses cannot be read).`
         else if (!allowed.has(name.toLowerCase())) problem = `There is no data table named "${name}".`
       } else if (type === 'TABLE_FUNCTION') {
         const fn = String((object.function as AstNode | undefined)?.function_name ?? '').toLowerCase()
