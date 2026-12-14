@@ -8,6 +8,7 @@ import { DEFAULT_HF_FONT, DEFAULT_HF_SIZE, type HFRun } from './headerfooter'
 import type { Item, PageLayout, PrintFont } from './layout'
 import type { Rect } from './paginate'
 import { safeCssColor } from '../security/css-color'
+import { isLocalPictureUrl } from '../security/urls'
 
 /**
  * Everything in the markup that comes from the workbook (text, colours, fonts,
@@ -29,21 +30,9 @@ export function attr(value: string): string {
   return escapeHtml(value)
 }
 
-/** A picture source the page may load: embedded data, a blob, or a path on the app's own origin. */
+/** A picture source the page may load: embedded data, a blob, or a path on the app's own origin (src/security/urls.ts). */
 export function safeImageSrc(src: string): string {
-  const text = String(src ?? '').trim()
-  if (/^data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml)[;,]/i.test(text) || /^blob:/i.test(text)) return text
-  // A relative path (not protocol-relative) stays on the app's origin.
-  if (/^\/(?!\/)/.test(text) || /^\.\.?\//.test(text)) return text
-  if (typeof location !== 'undefined') {
-    try {
-      const url = new URL(text, location.href)
-      if (url.origin === location.origin) return url.href
-    } catch {
-      // Not a URL.
-    }
-  }
-  return ''
+  return isLocalPictureUrl(src) ? String(src).trim() : ''
 }
 
 export function escapeHtml(text: string): string {

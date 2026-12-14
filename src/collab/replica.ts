@@ -15,6 +15,7 @@
  * mutations, so that flag would leave formulas stale).
  */
 import { sanitizeColorsDeep } from '../security/css-color'
+import { sanitizeDrawingsDeep } from '../security/urls'
 import type { IWorkbookData } from '@univerjs/presets'
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType, type Injector, type Workbook } from '@univerjs/presets'
 import type { LogEntry, Replica } from './client'
@@ -117,7 +118,8 @@ export class UniverReplica implements Replica {
         try {
           // `fromChangeset` keeps the formula engine from rewriting cells it already handled (ot/cells.ts).
           // A collaborator's colours reach the page's HTML and CSS (print preview, linked pictures): plain colours only.
-          const params = options.fromCollab ? sanitizeColorsDeep(clone(mut.params)) : clone(mut.params)
+          // Pictures that point at other sites are not loaded either (src/security/urls.ts).
+          const params = options.fromCollab ? sanitizeDrawingsDeep(sanitizeColorsDeep(clone(mut.params))) : clone(mut.params)
           const ok = this.commands.syncExecuteCommand(mut.id, params, mut.meta?.quiet ? { ...options, fromChangeset: true } : options)
           if (ok === false) console.warn(`[collab] ${mut.id} did not apply`)
           else applied.push(mut)
