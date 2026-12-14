@@ -116,50 +116,50 @@ export function BottomSheet({ groups, extra, request, onSnap }: BottomSheetProps
 
   return (
     <div className="ph-sheet-room">
-    <section
-      className={`ph-sheet ph-sheet--${state.snap}${state.dragHeight !== null ? ' is-dragging' : ''}`}
-      aria-label="Tools"
-      style={{ '--ph-sheet-h': `${height}px` } as CSSProperties}
-      data-snap={state.snap}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open && !event.defaultPrevented) {
-          event.preventDefault()
-          dispatch({ type: 'escape' })
-          handle.current?.focus()
-        }
-      }}
-    >
-      <div className="ph-sheet__grip" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-        <button
-          ref={handle}
-          type="button"
-          className="ph-sheet__handle"
-          aria-label={open ? 'Show fewer tools' : 'Show more tools'}
-          aria-expanded={open}
-          aria-controls="ph-sheet-panel"
-          onClick={(event) => {
-            // Pointer taps are handled by the drag logic (a press that did not move); this is the keyboard.
-            if (event.detail === 0) dispatch({ type: 'toggle' })
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              dispatch({ type: 'up' })
-            } else if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              dispatch({ type: 'down' })
-            }
-          }}
-        >
-          <span className="ph-sheet__bar" aria-hidden="true" />
-        </button>
-      </div>
-      {tabs}
-      <div id="ph-sheet-panel" className="ph-sheet__panel" role="tabpanel" aria-labelledby={active ? `ph-tab-${active.id}` : undefined}>
-        {active?.content}
-        {open && extra}
-      </div>
-    </section>
+      <section
+        className={`ph-sheet ph-sheet--${state.snap}${state.dragHeight !== null ? ' is-dragging' : ''}`}
+        aria-label="Tools"
+        style={{ '--ph-sheet-h': `${height}px` } as CSSProperties}
+        data-snap={state.snap}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open && !event.defaultPrevented) {
+            event.preventDefault()
+            dispatch({ type: 'escape' })
+            handle.current?.focus()
+          }
+        }}
+      >
+        <div className="ph-sheet__grip" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+          <button
+            ref={handle}
+            type="button"
+            className="ph-sheet__handle"
+            aria-label={open ? 'Show fewer tools' : 'Show more tools'}
+            aria-expanded={open}
+            aria-controls="ph-sheet-panel"
+            onClick={(event) => {
+              // Pointer taps are handled by the drag logic (a press that did not move); this is the keyboard.
+              if (event.detail === 0) dispatch({ type: 'toggle' })
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                dispatch({ type: 'up' })
+              } else if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                dispatch({ type: 'down' })
+              }
+            }}
+          >
+            <span className="ph-sheet__bar" aria-hidden="true" />
+          </button>
+        </div>
+        {tabs}
+        <div id="ph-sheet-panel" className="ph-sheet__panel" role="tabpanel" aria-labelledby={active ? `ph-tab-${active.id}` : undefined}>
+          {active?.content}
+          {open && extra}
+        </div>
+      </section>
     </div>
   )
 }

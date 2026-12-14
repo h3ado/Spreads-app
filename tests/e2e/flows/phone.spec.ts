@@ -95,6 +95,27 @@ test('sort a column from the bottom sheet, with a range picked in select-range m
   await expect(tools(page)).toHaveAttribute('data-snap', 'full')
   await page.keyboard.press('Escape')
   await expect(tools(page)).toHaveAttribute('data-snap', 'peek')
+
+  // Dragged up by its handle with a finger, it settles at the nearest height; dragged down, back to peek.
+  const grip = (await tools(page).locator('.ph-sheet__grip').boundingBox())!
+  const x = grip.x + grip.width / 2
+  const y = grip.y + grip.height / 2
+  const cdp = await page.context().newCDPSession(page)
+  const drag = async (from: number, to: number) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + ((to - from) * i) / 8 }] })
+      await page.waitForTimeout(40)
+    }
+    await page.waitForTimeout(150)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const height = page.viewportSize()!.height
+  await drag(y, y - height * 0.4)
+  await expect(tools(page)).toHaveAttribute('data-snap', 'half')
+  const top = (await tools(page).locator('.ph-sheet__grip').boundingBox())!
+  await drag(top.y + top.height / 2, height - 20)
+  await expect(tools(page)).toHaveAttribute('data-snap', 'peek')
 })
 
 test('switch sheets from the strip and the sheet list', async ({ page }) => {
