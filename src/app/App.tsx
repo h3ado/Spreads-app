@@ -183,10 +183,10 @@ export function App() {
 
   // Features (finance templates) open workbooks as new, unsaved documents through this.
   useEffect(() => {
-    setDocumentOpener((data, name) => {
+    setDocumentOpener((data, name, status) => {
       if (!confirmDiscard()) return false
       loadWorkbook(data, { name, ref: null })
-      setStatus({ kind: 'info', text: `New workbook from the ${name} template` })
+      setStatus({ kind: 'info', text: status ?? `New workbook from the ${name} template` })
       return true
     })
     return () => setDocumentOpener(null)

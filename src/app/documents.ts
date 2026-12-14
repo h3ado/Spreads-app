@@ -5,8 +5,11 @@
  */
 import type { IWorkbookData } from '@univerjs/presets'
 
-/** Opens `data` as a new, unsaved document named `name`. Returns false if the user kept the current one. */
-export type DocumentOpener = (data: Partial<IWorkbookData>, name: string) => boolean
+/**
+ * Opens `data` as a new, unsaved document named `name`. Returns false if the user kept the
+ * current one. `status` is the message shown after opening (templates say so by default).
+ */
+export type DocumentOpener = (data: Partial<IWorkbookData>, name: string, status?: string) => boolean
 
 let opener: DocumentOpener | null = null
 

@@ -295,7 +295,7 @@ function RestorePanel({ service, busy, run, onOpened }: { service: BackupService
                             if (!opened) return { kind: 'error', text: 'That version could not be opened (see the problems below).' }
                             const open = documentOpener()
                             const name = `${workbook.name} (backup ${when(version.savedAt)})`
-                            if (open?.(opened.data, name)) onOpened(name)
+                            if (open?.(opened.data, name, `Opened ${name} as a new, unsaved workbook`)) onOpened(name)
                           })}>Open this version</button>
                         </td>
                       </tr>

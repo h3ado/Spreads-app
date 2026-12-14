@@ -414,7 +414,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       name: record.name,
       restore: () => {
         const open = documentOpener()
-        if (open) open(JSON.parse(record.data), record.name)
+        if (open) open(JSON.parse(record.data), record.name, `Recovered ${record.name} as a new, unsaved workbook`)
       },
       discard: () => void versions.clearRecovery(),
     })
