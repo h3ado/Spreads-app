@@ -41,6 +41,8 @@ type Controller = import('./runtime').AssistantController
 
 const ICON_KEY = 'ai-assistant-icon'
 const TOGGLE_COMMAND = 'ai-assistant.toggle'
+export const EXPLAIN_NUMBER_COMMAND = 'ai-assistant.explain-number'
+export const AUDIT_MODEL_COMMAND = 'ai-assistant.audit-model'
 const OPEN_COMMAND = 'ai-assistant.open'
 /** How long a credentials check is trusted before =AI() asks the server again. */
 const STATUS_TTL_MS = 30_000
@@ -54,6 +56,31 @@ function AssistantIcon() {
   )
 }
 
+const EXPLAIN_ICON_KEY = 'ai-explain-number-icon'
+const AUDIT_ICON_KEY = 'ai-audit-model-icon'
+
+/** A magnifier over "123": explain how a number is worked out. */
+function ExplainNumberIcon() {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 16 16', width: '1em', height: '1em', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    createElement('circle', { cx: 6.5, cy: 6.5, r: 4.5 }),
+    createElement('path', { d: 'M10 10l4.5 4.5' }),
+    createElement('path', { d: 'M4.5 5.2l1-.7v4M7 5h1.6l-1.4 1.6h.6a.9.9 0 0 1 0 1.8H7', strokeWidth: 1 }),
+  )
+}
+
+/** A clipboard with a tick and a spark: Claude reviews the model. */
+function AuditModelIcon() {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 16 16', width: '1em', height: '1em', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    createElement('path', { d: 'M5 2.5H3.5v12h9v-12H11' }),
+    createElement('path', { d: 'M5.5 1.5h5v2h-5z' }),
+    createElement('path', { d: 'M5.5 9l1.7 1.7L10.5 7' }),
+    createElement('path', { d: 'M12.5 11.2l.4.9.9.4-.9.4-.4.9-.4-.9-.9-.4.9-.4z', fill: 'currentColor', stroke: 'none' }),
+  )
+}
 
 /**
  * AI assistant: a Claude side panel that reads and edits the workbook with the
@@ -93,6 +120,8 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     return onUiSettings((next) => subscriber.next(!next.aiButton))
   })
   disposables.push(injector.get(IconManager).register(ICON_KEY, AssistantIcon))
+  disposables.push(injector.get(IconManager).register(EXPLAIN_ICON_KEY, ExplainNumberIcon))
+  disposables.push(injector.get(IconManager).register(AUDIT_ICON_KEY, AuditModelIcon))
   disposables.push(injector.get(ICommandService).registerCommand({
     id: TOGGLE_COMMAND,
     type: CommandType.COMMAND,
@@ -140,6 +169,9 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     { id: 'ai-assistant.fix-error', title: 'Fix this error with AI', tooltip: 'Propose a fix for the error in the active cell, with a preview of the new values', run: (c) => c.fixError() },
     { id: 'ai-assistant.analyse-range', title: 'Analyse this data', tooltip: 'Open the assistant with a question about the selected cells, ready to send', run: (c) => c.analyseRange() },
     { id: 'ai-assistant.run-task', title: 'Run a task…', tooltip: 'Describe a multi-step job; Claude proposes a plan for your approval, then runs it step by step with self-checks', run: (c) => c.setTaskForm(true) },
+    // Model review (src/ai/review): the active cell's precedent chain explained in plain English; an AI audit of the whole model.
+    { id: EXPLAIN_NUMBER_COMMAND, title: 'Explain this number', tooltip: 'A plain-English walk-through of how the active cell\'s number is worked out, with each cell a link', run: (c) => c.explainNumber() },
+    { id: AUDIT_MODEL_COMMAND, title: 'Audit this model', tooltip: 'Claude runs the app\'s checks over the whole model, prioritises what they find and proposes fixes for your approval', run: (c) => c.startAudit() },
   ]
   const commands = injector.get(ICommandService)
   for (const action of actions) {
@@ -172,6 +204,8 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
     ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description (fx ✨ by the formula bar)', order + 4),
     ...item(actions[4].id, actions[4].title, actions[4].tooltip, order + 5),
     ...item(actions[5].id, actions[5].title, actions[5].tooltip, order + 6),
+    ...item(actions[6].id, actions[6].title, actions[6].tooltip, order + 7),
+    ...item(actions[7].id, actions[7].title, actions[7].tooltip, order + 8),
   })
   /** Shown only on a cell that shows an error or sits in a circular reference. */
   const noError$ = new Observable<boolean>((subscriber) => {
@@ -193,10 +227,20 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
         'ai-assistant.context': {
           order: 30,
           menuItemFactory: () => ({ id: 'ai-assistant.context', type: MenuItemType.SUBITEMS, title: 'Ask AI', icon: ICON_KEY }),
-          ...item(actions[2].id, 'Explain this range', actions[2].tooltip, 0),
-          ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description', 1),
-          ...item(actions[0].id, actions[0].title, actions[0].tooltip, 2),
+          ...item(actions[6].id, actions[6].title, actions[6].tooltip, 0),
+          ...item(actions[2].id, 'Explain this range', actions[2].tooltip, 1),
+          ...item(FORMULA_COMMAND, 'Formula from a description…', 'Write a formula for the active cell from a description', 2),
+          ...item(actions[0].id, actions[0].title, actions[0].tooltip, 3),
         },
+      },
+    },
+    // Formulas tab: an "AI Review" group after Formula Auditing (src/univer/ribbon-layout.ts lays it out).
+    'ribbon.formulas': {
+      'ribbon.formulas.ai': {
+        order: 3,
+        title: 'AI Review',
+        ...item(EXPLAIN_NUMBER_COMMAND, 'Explain Number', actions[6].tooltip, 0, { icon: EXPLAIN_ICON_KEY, hidden$: ribbonHidden$() }),
+        ...item(AUDIT_MODEL_COMMAND, 'Audit Model', actions[7].tooltip, 1, { icon: AUDIT_ICON_KEY, hidden$: ribbonHidden$() }),
       },
     },
   })

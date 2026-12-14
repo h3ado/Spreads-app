@@ -36,7 +36,7 @@ function clip(text: string): string {
 }
 
 /** The nearest text to the left of a cell in its row: the line item's label. */
-function rowLabel(sheet: FWorksheet, row: number, column: number): string | null {
+export function rowLabel(sheet: FWorksheet, row: number, column: number): string | null {
   for (let c = column - 1; c >= 0 && c >= column - 12; c--) {
     const value = readCell(sheet, row, c).value
     if (typeof value === 'string' && value.trim() && !ERROR.test(value)) return clip(value.trim())
@@ -45,7 +45,7 @@ function rowLabel(sheet: FWorksheet, row: number, column: number): string | null
 }
 
 /** The nearest text above a cell in its column: the column's heading (a period, a field). */
-function columnHeading(sheet: FWorksheet, row: number, column: number): string | null {
+export function columnHeading(sheet: FWorksheet, row: number, column: number): string | null {
   for (let r = row - 1; r >= 0 && r >= row - 40; r--) {
     const value = readCell(sheet, r, column).value
     if (typeof value === 'string' && value.trim() && !ERROR.test(value)) return clip(value.trim())

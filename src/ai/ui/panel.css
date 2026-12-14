@@ -449,3 +449,35 @@
   display: flex;
   justify-content: flex-start;
 }
+
+/* A cell reference the app sent to Claude (explain payload, audit findings): shows the cell. */
+.ai-panel .ai-cellref {
+  display: inline;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--dk-text-0969da, #0969da);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ai-panel .ai-cellref:hover {
+  text-decoration-style: solid;
+}
+
+.ai-panel .ai-cellref:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+/* The change summary in a proposal card: plain text colour, underlined (the link blue on the
+   dark theme's green "applied" surface fell below 4.5:1). */
+.ai-panel .ai-proposal .ai-link {
+  color: var(--sa-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

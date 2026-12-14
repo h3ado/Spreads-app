@@ -191,6 +191,23 @@ for (const theme of ['light', 'dark'] as const) {
       const read = await scan(page)
       expect({ edit, editing, read }).toEqual({ edit: [], editing: [], read: [] })
     })
+
+    test('axe: assistant with an explanation (cell links), an audit fix proposal and the audit report', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Revenue', 100, 120, 130], ['Cost', 60, 70, 80], ['Profit', '=B1-B2', 45, '=D1-D2'], ['Total', '=SUM(B3:D3)']])
+      await select(page, 'B4')
+      await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+      const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+      await expect(panel.locator('.ai-cellref').first()).toBeVisible({ timeout: 30_000 })
+      const explain = await scan(page)
+      await ribbon(page, 'Formulas', 'ai-assistant.audit-model')
+      const apply = panel.getByRole('button', { name: 'Apply all' })
+      await expect(apply).toHaveCount(1, { timeout: 30_000 })
+      const proposal = await scan(page)
+      await apply.click()
+      await expect(panel.getByLabel('Audit report')).toBeVisible({ timeout: 30_000 })
+      const report = await scan(page)
+      expect({ explain, proposal, report }).toEqual({ explain: [], proposal: [], report: [] })
+    })
   })
 }
 

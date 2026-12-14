@@ -6,6 +6,8 @@
  *  - build-model: plan, then build sheets (build_sheet) and check the result with the
  *    finance model check;
  *  - explain: read-only walkthrough from summarize_model;
+ *  - explain-number: plain-English walk-through of one cell's precedent chain, sent by
+ *    the app as an untrusted payload (src/ai/review/payload.ts);
  *  - fix-error: one fix_formula proposal for a cell showing an error, with the
  *    deterministic context gathered in code first (context.ts).
  *
@@ -19,10 +21,10 @@ import { cellAddress, quoteSheet } from '../a1'
 import { runModelCheck } from '../tools/engine'
 import { activeWorkbook } from '../tools/workbook'
 import { BUILD_MODEL_PROMPT } from '../prompts/build-model'
-import { EXPLAIN_PROMPT } from '../prompts/explain'
+import { EXPLAIN_NUMBER_PROMPT, EXPLAIN_PROMPT } from '../prompts/explain'
 import { FIX_ERROR_PROMPT } from '../prompts/fix-error'
 
-export type ActionId = 'build-model' | 'explain' | 'fix-error'
+export type ActionId = 'build-model' | 'explain' | 'explain-number' | 'fix-error'
 
 export interface AfterApplyReport {
   /** Merged into the tool result Claude reads. */
@@ -80,6 +82,13 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
     title: 'Explain',
     prompt: EXPLAIN_PROMPT,
     tools: READ_ONLY,
+  },
+  // "Explain this number" (src/ai/review): the precedent chain travels in the user message; a few read tools for a closer look.
+  'explain-number': {
+    id: 'explain-number',
+    title: 'Explain this number',
+    prompt: EXPLAIN_NUMBER_PROMPT,
+    tools: ['evaluate_formula', 'explain_cell', 'read_range', 'trace_precedents'],
   },
   'fix-error': {
     id: 'fix-error',

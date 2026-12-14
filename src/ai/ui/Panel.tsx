@@ -7,6 +7,8 @@ import { type Block, type Inline, parseMarkdown } from '../markdown'
 import type { Effort } from '../request'
 import type { AssistantController } from '../runtime'
 import { formatUsage } from '../usage'
+import { AuditView } from '../agent/ui/AuditView'
+import { controllerLinks, LinkedText, RefButton, type RefLinks } from './links'
 import './panel.css'
 
 const QUICK_ACTIONS: Array<[label: string, prompt: string]> = [
@@ -19,39 +21,42 @@ const QUICK_ACTIONS: Array<[label: string, prompt: string]> = [
 
 // ---------------------------------------------------------------- markdown (React elements only, never HTML)
 
-function InlineView({ nodes }: { nodes: Inline[] }) {
+function InlineView({ nodes, links }: { nodes: Inline[]; links: RefLinks | null }) {
   return (
     <>
       {nodes.map((node, i) => {
         switch (node.type) {
-          case 'text': return <Fragment key={i}>{node.text}</Fragment>
-          case 'strong': return <strong key={i}><InlineView nodes={node.children} /></strong>
-          case 'em': return <em key={i}><InlineView nodes={node.children} /></em>
-          case 'code': return <code key={i}>{node.text}</code>
-          case 'link': return <a key={i} href={node.href} target="_blank" rel="noopener noreferrer"><InlineView nodes={node.children} /></a>
+          case 'text': return <LinkedText key={i} text={node.text} links={links} />
+          case 'strong': return <strong key={i}><InlineView nodes={node.children} links={links} /></strong>
+          case 'em': return <em key={i}><InlineView nodes={node.children} links={links} /></em>
+          case 'code': {
+            const target = links?.index.size ? links.index.resolve(node.text) : null
+            return target && links ? <RefButton key={i} text={node.text} target={target} links={links} code /> : <code key={i}>{node.text}</code>
+          }
+          case 'link': return <a key={i} href={node.href} target="_blank" rel="noopener noreferrer"><InlineView nodes={node.children} links={null} /></a>
         }
       })}
     </>
   )
 }
 
-function Markdown({ text }: { text: string }) {
+export function Markdown({ text, links = null }: { text: string; links?: RefLinks | null }) {
   const blocks: Block[] = parseMarkdown(text)
   return (
     <div className="ai-md">
       {blocks.map((block, i) => {
         switch (block.type) {
-          case 'paragraph': return <p key={i}><InlineView nodes={block.children} /></p>
-          case 'heading': return <p key={i} className="ai-md__heading"><InlineView nodes={block.children} /></p>
+          case 'paragraph': return <p key={i}><InlineView nodes={block.children} links={links} /></p>
+          case 'heading': return <p key={i} className="ai-md__heading"><InlineView nodes={block.children} links={links} /></p>
           case 'code': return <pre key={i}><code>{block.text}</code></pre>
           case 'list': {
-            const items = block.items.map((item, j) => <li key={j}><InlineView nodes={item} /></li>)
+            const items = block.items.map((item, j) => <li key={j}><InlineView nodes={item} links={links} /></li>)
             return block.ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>
           }
           case 'table': return (
             <table key={i}>
-              <thead><tr>{block.header.map((cell, j) => <th key={j}><InlineView nodes={cell} /></th>)}</tr></thead>
-              <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((cell, j) => <td key={j}><InlineView nodes={cell} /></td>)}</tr>)}</tbody>
+              <thead><tr>{block.header.map((cell, j) => <th key={j}><InlineView nodes={cell} links={links} /></th>)}</tr></thead>
+              <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((cell, j) => <td key={j}><InlineView nodes={cell} links={links} /></td>)}</tr>)}</tbody>
             </table>
           )
         }
@@ -167,7 +172,7 @@ function ProposalCard({ controller, proposal }: { controller: AssistantControlle
 function ItemView({ controller, item }: { controller: AssistantController; item: Item }): ReactNode {
   switch (item.kind) {
     case 'user': return <div className="ai-msg ai-msg--user">{item.text}</div>
-    case 'text': return item.text ? <div className="ai-msg ai-msg--assistant"><Markdown text={item.text} /></div> : null
+    case 'text': return item.text ? <div className="ai-msg ai-msg--assistant"><Markdown text={item.text} links={controllerLinks(controller)} /></div> : null
     case 'thinking': return (
       <details className="ai-thinking">
         <summary>{item.done ? 'Thought' : 'Thinking…'}</summary>
@@ -256,8 +261,10 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
   const buildForm = useSyncExternalStore(controller.subscribeUi, controller.getBuildForm)
   const taskForm = useSyncExternalStore(controller.subscribeUi, controller.getTaskForm)
   const task = useSyncExternalStore(controller.task.subscribe, controller.task.getState)
-  const taskActive = task.phase !== 'idle'
-  const taskBusy = controller.task.busy
+  const audit = useSyncExternalStore(controller.audit.subscribe, controller.audit.getState)
+  const auditActive = audit.phase !== 'idle'
+  const taskActive = task.phase !== 'idle' || auditActive
+  const taskBusy = controller.task.busy || controller.audit.busy
   const [inserting, setInserting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -312,12 +319,15 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.setBuildForm(true)} title="Describe a model; Claude plans it, then proposes the whole build">Build a model…</button>
         <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.explain()} title="A walkthrough of the inputs, calculations and outputs">Explain workbook</button>
         <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.explain(controller.activeRange())} title="Explain the selected range">Explain selection</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.explainNumber()} title="A plain-English walk-through of how the active cell's number is worked out, with links to each cell">Explain this number</button>
+        <button type="button" disabled={state.busy || taskBusy} onClick={() => controller.startAudit()} title="Claude runs the app's checks over the whole model, prioritises the findings and proposes fixes for your approval">Audit this model</button>
         <button type="button" disabled={state.busy || taskBusy} onClick={() => void controller.fixError()} title="Fix the error in the active cell (#N/A, #REF!, #DIV/0!, #SPILL!…)">Fix error in cell</button>
         <button type="button" onClick={() => openFormulaBox()} title="Write a formula for the active cell from a description (the fx ✨ box by the formula bar)">Formula from description</button>
       </div>
       {buildForm && <BuildForm controller={controller} busy={state.busy} />}
       {taskForm && <TaskForm controller={controller} busy={state.busy || taskBusy} />}
-      {taskActive && <TaskView controller={controller} renderItem={(item) => <ItemView controller={controller} item={item} />} />}
+      {auditActive && <AuditView controller={controller} renderItem={(item) => <ItemView controller={controller} item={item} />} />}
+      {task.phase !== 'idle' && !auditActive && <TaskView controller={controller} renderItem={(item) => <ItemView controller={controller} item={item} />} />}
       {!taskActive && state.action && (
         <div className="ai-mode">
           <span><strong>{ACTIONS[state.action].title}</strong> · Claude has only this task&apos;s tools</span>
@@ -332,7 +342,7 @@ function Chat({ controller, fake }: { controller: AssistantController; fake: boo
         )}
         {state.items.map((item) => <ItemView key={item.id} controller={controller} item={item} />)}
         {state.busy && !state.items.some((i) => i.kind === 'proposal' && i.proposal.status === 'pending') && <div className="ai-working">Working…</div>}
-        {!state.busy && state.action === 'explain' && lastText && (
+        {!state.busy && (state.action === 'explain' || state.action === 'explain-number') && lastText && (
           <div className="ai-after">
             <button type="button" disabled={inserting} onClick={() => {
               setInserting(true)

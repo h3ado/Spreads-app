@@ -9,6 +9,8 @@ import { checksApi, plainResults } from '../../checks/current'
 import type { Features, SheetRange } from './features'
 import type { ReadToolName } from './schemas'
 import { summarizeModel } from './model'
+import { rememberRefs } from '../review/links'
+import { buildExplainPayload } from '../review/payload'
 import { a1, activeWorkbook, type Bounds, type CellScalar, readCell, resolveRange, sheetByName, spillsOf, ToolError, usedRange } from './workbook'
 
 export const MAX_READ_CELLS = 2000
@@ -248,6 +250,14 @@ async function queryData(ctx: ToolContext, input: Input) {
   }
 }
 
+/** explain_cell: the precedent chain of one cell (src/ai/review/payload.ts); its cells become links in the reply. */
+async function explainCell(ctx: ToolContext, input: Input) {
+  const { sheet, row, column } = oneCell(ctx, input.cell)
+  const { payload, refs } = await buildExplainPayload(ctx, { sheetId: sheet.getSheetId(), row, column })
+  rememberRefs(activeWorkbook(ctx.univerAPI).getId(), sheet.getSheetName(), refs)
+  return payload
+}
+
 /** Runs a read tool; the result is the text of the tool_result. */
 export async function runReadTool(ctx: ToolContext, name: ReadToolName, input: Input): Promise<string> {
   let result: unknown
@@ -263,6 +273,7 @@ export async function runReadTool(ctx: ToolContext, name: ReadToolName, input: I
     case 'evaluate_formula': result = await evaluateFormula(ctx, input); break
     case 'query_data_table': result = await queryData(ctx, input); break
     case 'summarize_model': result = await summarizeModel(ctx, input); break
+    case 'explain_cell': result = await explainCell(ctx, input); break
   }
   return JSON.stringify(result)
 }
@@ -281,6 +292,7 @@ export function describeReadCall(name: string, input: Input): string {
     case 'evaluate_formula': return `Evaluated the formula in ${String(input.cell ?? '')}`
     case 'query_data_table': return 'Queried a data table'
     case 'summarize_model': return input.sheet ? `Summarised the model on ${String(input.sheet)}` : 'Summarised the model'
+    case 'explain_cell': return `Traced how ${String(input.cell ?? '')} is worked out`
     default: return name
   }
 }

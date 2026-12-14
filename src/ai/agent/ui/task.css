@@ -62,7 +62,8 @@
 
 .ai-panel .ai-actions .ai-actions__task {
   border-color: var(--sa-accent);
-  color: var(--sa-accent);
+  /* Accent-coloured 12px text on the pill background fell below 4.5:1 (axe); the border carries the accent. */
+  color: var(--sa-text);
 }
 
 .ai-task {
@@ -396,4 +397,67 @@
 
 .ai-task-footer .ai-usage {
   flex-basis: 100%;
+}
+
+/* "Audit this model". */
+.ai-audit-checks {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.ai-audit-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-audit-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-audit-sev {
+  display: inline-block;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 12px;
+  color: var(--sa-text);
+  background: var(--sa-surface);
+}
+
+.ai-audit-sev--high {
+  border-color: var(--sa-danger);
+}
+
+.ai-audit-sev--medium {
+  border-color: var(--sa-warn);
+}
+
+.ai-audit-findings {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ai-audit-finding__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ai-audit-finding__title {
+  font-weight: 600;
+}
+
+.ai-audit-finding__cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }

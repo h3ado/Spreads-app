@@ -216,11 +216,16 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('finance.model-check', 'Model Check'),
         L('sheet-audit.model-map', 'Model Map'),
       ] },
-      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 3, columns: [
+      // Model review with Claude (src/ai/index.ts, src/ai/review).
+      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, columns: [
+        L('ai-assistant.explain-number', 'Explain Number'),
+        L('ai-assistant.audit-model', 'Audit Model'),
+      ] },
+      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, columns: [
         L('sheet-audit.menu.calculation', 'Calculation Options'),
         [S('sheet-audit.calculate-now', 'Calculate Now'), S('sheet-audit.calculate-sheet', 'Calculate Sheet')],
       ] },
-      { key: 'ribbon.formulas.others', caption: 'Engine', order: 4, columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
+      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
     ],
   },
   {
