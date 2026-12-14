@@ -1112,6 +1112,39 @@ export function valuesPred(tableId: string, column: string, values: readonly Cel
   return filterPred(tableId, column, { column, op: 'in', values: [...values] })
 }
 
+/** A column filter given by names, as cells give them: `table[column]` is one of `values`. */
+export interface MeasureFilter {
+  table: string
+  column: string
+  values: readonly CellScalar[]
+}
+
+/**
+ * The filter context of column filters named by table and column (=MEASURE, =CUBEVALUE).
+ * Values arrive as typed in cells and are converted to the column's kind of key.
+ * Throws an Error with a message for an unknown table or column.
+ */
+export function columnFilterPreds(tables: readonly SourceTable[], filters: readonly MeasureFilter[]): Pred[] {
+  return filters.map((filter) => {
+    const table = tables.find((t) => t.name === filter.table) ?? tables.find((t) => t.name.toLowerCase() === filter.table.toLowerCase())
+    if (!table) throw new Error(`There is no table named "${filter.table}".`)
+    const column = table.columns.find((c) => c.name === filter.column) ?? table.columns.find((c) => c.name.toLowerCase() === filter.column.toLowerCase())
+    if (!column) throw new Error(`"${table.name}" has no column "${filter.column}".`)
+    const values = filter.values.map((value): CellScalar => {
+      if (value === null) return null
+      if (column.kind === 'number') {
+        const n = typeof value === 'number' ? value : Number(String(value).trim())
+        return Number.isFinite(n) ? n : String(value)
+      }
+      if (column.kind === 'boolean') return typeof value === 'boolean' ? value : String(value).toLowerCase() === 'true'
+      // A date cell holds a serial number; date keys are ISO days.
+      if (column.kind === 'date' && typeof value === 'number' && Number.isFinite(value)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000).toISOString().slice(0, 10)
+      return String(value)
+    })
+    return valuesPred(table.id, column.name, values)
+  })
+}
+
 /** Why a measure does not compile, with where, or null. */
 export function daxProblem(model: DaxModel, measure: Measure): { message: string; at: number; end: number } | null {
   try {

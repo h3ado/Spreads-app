@@ -32,6 +32,7 @@ import { IsOmitted, isOmittedDescription } from './isomitted'
 import { Jis, jisDescription } from './jis'
 import { Phonetic, phoneticDescription } from './phonetic'
 import { installSqlWorkerBridge, Sql, sqlDescription } from './sql'
+import { CubeValue, Measure, measureDescriptions } from './measure'
 import { TrimRange, trimRangeDescription } from './trimrange'
 import { UsDollar, usDollarDescription } from './usdollar'
 import { WebService, webServiceDescription } from './webservice'
@@ -74,6 +75,9 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [Jis, 'JIS'],
   [PivotBy, 'PIVOTBY'],
   [Sql, 'SQL'],
+  // Data-model measures (src/data/model/dax) in cells, over the same channel as SQL().
+  [Measure, 'MEASURE' as IFunctionNames],
+  [CubeValue, 'CUBEVALUE' as IFunctionNames],
   // Market data through the app's server; the provider is chosen there (docs/market-data.md).
   [StockHistory, 'STOCKHISTORY'],
   [StockQuote, 'STOCKQUOTE'],
@@ -134,6 +138,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   aiDescription,
   ...groupPivotDescriptions,
   sqlDescription,
+  ...measureDescriptions,
   ...marketDescriptions,
   ...fxDescriptions,
   trimRangeDescription,

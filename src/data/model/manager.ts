@@ -18,9 +18,10 @@ import {
   type ModelPart, SET_CALCULATED_COLUMN_MUTATION, SET_DATE_TABLE_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_MEASURE_MUTATION, SET_RELATIONSHIP_MUTATION,
   type SetModelParams, type StoreEvent,
 } from '../store'
-import { DaxCompiler, type DaxModel, daxProblem, measureDependencies, type Pred, valuesPred } from './dax/compile'
+import { columnFilterPreds, DaxCompiler, type DaxModel, daxProblem, measureDependencies } from './dax/compile'
 import { continuityProblem, dateContinuitySql, dateTableSelect, readContinuity } from './dax/date-table'
 import { renameTableInDax } from './dax/rename'
+import type { MeasureFilter } from './dax/compile'
 import { dependentPivots, RefreshScheduler } from './auto-refresh'
 import { PivotModel, type SourceTable } from './joins'
 import { measureProblem } from './measures'
@@ -49,12 +50,7 @@ export interface MeasureDiagnostic {
   end: number
 }
 
-/** A column filter for evaluating a measure from a cell: `Table[Column]` is one of `values`. */
-export interface MeasureFilter {
-  table: string
-  column: string
-  values: Array<string | number | boolean | null>
-}
+export type { MeasureFilter } from './dax/compile'
 
 export interface ModelResult {
   ok: boolean
@@ -359,29 +355,6 @@ export class ModelManager {
     if (unitId && measure) this.apply<Measure>(unitId, 'measure', id, null, `Delete measure "${measure.name}"`)
   }
 
-  /** The filter context of column filters given by table and column names. */
-  private filterContext(unitId: string, filters: readonly MeasureFilter[]): Pred[] {
-    const tables = this.store.tables(unitId)
-    return filters.map((filter) => {
-      const table = tables.find((t) => t.name === filter.table) ?? tables.find((t) => t.name.toLowerCase() === filter.table.toLowerCase())
-      if (!table) throw new Error(`There is no table named "${filter.table}".`)
-      const columns = this.tableColumns(unitId, table)
-      const column = columns.find((c) => c.name === filter.column) ?? columns.find((c) => c.name.toLowerCase() === filter.column.toLowerCase())
-      if (!column) throw new Error(`"${table.name}" has no column "${filter.column}".`)
-      // Values arrive as typed in cells; keys compare as numbers, text or ISO dates.
-      const values = filter.values.map((value) => {
-        if (value === null) return null
-        if (column.kind === 'number') {
-          const n = typeof value === 'number' ? value : Number(String(value).trim())
-          return Number.isFinite(n) ? n : String(value)
-        }
-        if (column.kind === 'boolean') return typeof value === 'boolean' ? value : String(value).toLowerCase() === 'true'
-        return String(value)
-      })
-      return valuesPred(table.id, column.name, values)
-    })
-  }
-
   /**
    * A measure's value over the whole model, or in a context of column filters (for the
    * editor preview and `=MEASURE()` / `=CUBEVALUE()`). Throws with a message for the user.
@@ -395,7 +368,7 @@ export class ModelManager {
     }
     const measures = others ?? this.store.measures(unitId)
     const model = this.daxModel(unitId, measures.some((m) => m.id === measure.id) ? measures : [...measures, measure])
-    const expression = new DaxCompiler(model).measureSql({ ...measure, language: 'dax' }, this.filterContext(unitId, filters))
+    const expression = new DaxCompiler(model).measureSql({ ...measure, language: 'dax' }, columnFilterPreds(this.sourceTables(unitId), filters))
     const engine = await this.controller.db()
     const result = await engine.query(sql`SELECT ${expression} AS v`, unit.connection)
     const value = result.rows[0]?.[0]

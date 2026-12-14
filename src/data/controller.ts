@@ -32,6 +32,7 @@ import { compileExpression } from '../query/expr'
 import { ModelManager } from './model/manager'
 import type { CalculatedColumn } from './model/types'
 import { PivotManager } from './pivots'
+import { DaxError } from './model/dax/parser'
 import { type DataStore, SET_TABLE_MUTATION, type SetTableParams, type StoreEvent } from './store'
 import { PAGE_SIZE, type ViewerSource, ViewSession } from './viewer/session'
 
@@ -1175,9 +1176,22 @@ export class DataController {
       // Shown once per cell and reason, not on every recalculation.
       if (this.sqlErrors.get(key) !== message) {
         this.sqlErrors.set(key, message)
-        this.notify(`=SQL() in ${this.cellName(request)}: ${message}`, 'error')
+        this.notify(`=${request.measure?.fn ?? 'SQL'}() in ${this.cellName(request)}: ${message}`, 'error')
       }
       return { ok: false, error, message }
+    }
+    if (request.measure) {
+      // =MEASURE() / =CUBEVALUE(): a data-model measure, compiled here; nothing typed becomes SQL.
+      this.sqlUnits.add(request.unitId)
+      const measure = this.model.measureByName(request.unitId, request.measure.name)
+      if (!measure) return fail('na', `There is no measure named "${request.measure.name}".`)
+      try {
+        const value = await this.model.evaluateMeasure(request.unitId, measure, request.measure.filters)
+        this.sqlErrors.delete(key)
+        return { ok: true, rows: [[value]] }
+      } catch (error) {
+        return fail('value', error instanceof DaxError ? `Measure "${measure.name}": ${error.message}` : cleanDbMessage(error))
+      }
     }
     const unit = await this.attach(request.unitId)
     if (!unit) return fail('value', 'The workbook is not open.')

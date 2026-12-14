@@ -34,6 +34,19 @@ export interface SqlFunctionRequest {
   column: number
   query: string
   args: SqlFunctionArg[]
+  /**
+   * Set by `=MEASURE()` and `=CUBEVALUE()` (src/functions/measure.ts): evaluate a data-model
+   * measure instead of running `query` (which is then empty). Same channel, same host.
+   */
+  measure?: MeasureRequest
+}
+
+export interface MeasureRequest {
+  /** Which function asked, for messages. */
+  fn: 'MEASURE' | 'CUBEVALUE'
+  name: string
+  /** Column filters: `table[column]` is one of `values`. */
+  filters: Array<{ table: string; column: string; values: Primitive[] }>
 }
 
 export type SqlFunctionResponse =
@@ -126,7 +139,7 @@ export function attachSqlWorker(worker: Worker): () => void {
   }
 }
 
-async function send(request: SqlFunctionRequest): Promise<SqlFunctionResponse> {
+export async function sendToHost(request: SqlFunctionRequest): Promise<SqlFunctionResponse> {
   if (host) return host(request)
   if (!port) {
     const scope = globalThis as unknown as { postMessage?: (message: unknown) => void; document?: unknown }
@@ -147,14 +160,14 @@ async function send(request: SqlFunctionRequest): Promise<SqlFunctionResponse> {
   })
 }
 
-function primitive(value: BaseValueObject): Primitive {
+export function primitive(value: BaseValueObject): Primitive {
   if (value.isNull() || value.isError()) return null
   if (value.isBoolean()) return Boolean(value.getValue())
   if (value.isNumber()) return value.getValue() as number
   return String(value.getValue())
 }
 
-const ERRORS = { value: ErrorType.VALUE, na: ErrorType.NA, num: ErrorType.NUM } as const
+export const ERRORS = { value: ErrorType.VALUE, na: ErrorType.NA, num: ErrorType.NUM } as const
 
 export class Sql extends BaseFunction {
   override minParams = 1
@@ -182,7 +195,7 @@ export class Sql extends BaseFunction {
       query: text,
       args,
     }
-    const result = send(request).then(
+    const result = sendToHost(request).then(
       (response) => (response.ok ? grid(response.rows) : error(ERRORS[response.error])),
       () => error(ErrorType.VALUE),
     )

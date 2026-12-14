@@ -167,8 +167,10 @@ export function exportWhatIf(ctx: ExportContext): void {
   // Pivot tables: pivots.ts writes range pivots as Excel PivotTables and reports the rest.
   const data = ctx.resources[DATA_RESOURCE] as { tables?: unknown[] } | undefined
   if (data?.tables?.length) ctx.report.dropped('Data', 'Imported data tables (the DuckDB tables behind the Data panel) are not part of an Excel file; only values in cells are exported')
-  const model = (data as { model?: { relationships?: unknown[]; measures?: unknown[]; calculatedColumns?: unknown[] } } | undefined)?.model
+  const model = (data as { model?: { relationships?: unknown[]; measures?: unknown[]; calculatedColumns?: unknown[]; dateTables?: unknown[] } } | undefined)?.model
   if (model?.relationships?.length || model?.measures?.length || model?.calculatedColumns?.length) ctx.report.dropped('Data model', 'Relationships, measures and calculated columns are not written to Excel (no Power Pivot model); pivots that use them are exported as values')
+  // Excel keeps its data model in a binary item.data part (Power Pivot / VertiPaq), which is out of reach.
+  if (model?.measures?.length || model?.dateTables?.length) ctx.report.dropped('Data model measures', 'Data model measures are not saved in .xlsx (nor date-table marks); =MEASURE() and =CUBEVALUE() cells keep their last values')
 }
 
 /** True when a formula refers to another workbook: [1]Sheet!A1, '[Book.xlsx]Sheet'!A1, 'C:\path\[Book.xlsx]Sheet'!A1. */
