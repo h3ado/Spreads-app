@@ -9,6 +9,7 @@ import { type CellScalar, type Column, isoDate, isoDateTime } from '../../data/m
 import { describeStep } from '../describe'
 import type { QueryEditor } from '../editor'
 import { type QueryDestination, type Step, type StepBody, stepName, type StepType, type TargetType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS } from '../model'
+import { ByExamplePanel } from './ByExample'
 import { StepForm } from './StepForm'
 import { useEscapeToClose } from '../../app/use-escape'
 
@@ -68,8 +69,16 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
   }
   const forColumns = (column?: string) => (column && !picked.includes(column) ? [column] : picked.length ? picked : column ? [column] : [])
 
+  const byExample = (mode: 'replace' | 'add', column?: string) => {
+    setMenu(null)
+    const columns = mode === 'replace' ? (column ? [column] : picked.slice(0, 1)) : column && !picked.includes(column) ? [column] : picked.length ? picked : column ? [column] : []
+    const fallback = columns.length ? columns : preview?.columns.find((c) => c.kind === 'text')?.name ?? preview?.columns[0]?.name
+    const problem = editor.openByExample(mode, Array.isArray(fallback) ? fallback : fallback ? [fallback] : [])
+    if (problem) window.alert(problem)
+  }
+
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (state.form || state.loadDialog) return
+    if (state.form || state.loadDialog || state.byExample) return
     const mod = event.metaKey || event.ctrlKey
     if (mod && event.key.toLowerCase() === 'z') {
       event.preventDefault()
@@ -90,7 +99,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
     editor.close()
   }
   // Esc from anywhere (focus may still be on the grid): first closes an open column menu, then the editor.
-  useEscapeToClose(() => (menu ? setMenu(null) : close()), !state.form && !state.loadDialog)
+  useEscapeToClose(() => (menu ? setMenu(null) : state.byExample ? editor.closeByExample() : close()), !state.form && !state.loadDialog)
 
   const toolbar: Array<{ label: string; title: string; run(): void; disabled?: boolean } | 'sep'> = [
     { label: 'Choose Columns', title: 'Keep only some columns', run: () => form('keepColumns') },
@@ -109,6 +118,9 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
     { label: 'Merge Columns', title: 'Join several columns into one text column', run: () => form('mergeColumns') },
     { label: 'Replace Values', title: 'Replace values in columns', run: () => form('replace') },
     { label: 'Add Column', title: 'Add a column from a formula', run: () => form('addColumn') },
+    'sep',
+    { label: 'Clean by Example', title: 'Type what the selected column should look like for a few rows; the steps that do it are worked out for you', run: () => byExample('replace'), disabled: !preview || !!preview.error },
+    { label: 'Column from Examples', title: 'Add a column from examples of what it should contain, computed from the selected columns', run: () => byExample('add'), disabled: !preview || !!preview.error },
     'sep',
     { label: 'Merge Queries', title: 'Join another query on matching columns', run: () => form('merge'), disabled: !otherQueries.length },
     { label: 'Append Queries', title: 'Add the rows of other queries below', run: () => form('append'), disabled: !otherQueries.length },
@@ -204,7 +216,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
             <div className="qe-steps__hint">New steps go after the selected one. Drag to reorder; double-click to rename.</div>
           </aside>
 
-          <section className="qe-main">
+          <section className={`qe-main${state.byExample ? ' qe-main--narrow' : ''}`}>
             <div className="qe-formula" title="The selected step's settings">
               <span className="qe-fx">fx</span>
               <span className="qe-formula__text">{selectedStep ? describeStep(selectedStep, queryName) : `Source: ${controller.sourceLabel(draft.source)}`}</span>
@@ -279,6 +291,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
               <span className="qe-muted">Load to: {controller.destinationLabel(draft.destination)}</span>
             </div>
           </section>
+          {state.byExample && <ByExamplePanel editor={editor} />}
         </div>
 
         <div className="qe-foot">
@@ -297,6 +310,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
             onClose={() => setMenu(null)}
             add={add}
             form={form}
+            byExample={byExample}
           />
         )}
 
@@ -333,7 +347,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
   )
 }
 
-function ColumnMenu({ menu, columns, onClose, add, form }: { menu: Menu; columns: string[]; onClose(): void; add(body: StepBody): void; form(type: StepType, initial?: Partial<StepBody>): void }) {
+function ColumnMenu({ menu, columns, onClose, add, form, byExample }: { menu: Menu; columns: string[]; onClose(): void; add(body: StepBody): void; form(type: StepType, initial?: Partial<StepBody>): void; byExample(mode: 'replace' | 'add', column?: string): void }) {
   const [sub, setSub] = useState<'type' | 'transform' | null>(null)
   const one = columns.length === 1
   const label = one ? `"${columns[0]}"` : `${columns.length} columns`
@@ -356,8 +370,11 @@ function ColumnMenu({ menu, columns, onClose, add, form }: { menu: Menu; columns
       {sub === 'transform' && <div className="qe-menu__sub">{TEXT_TRANSFORMS.map((t) => <span key={t}>{item(TEXT_TRANSFORM_LABELS[t], () => add({ type: 'transform', columns, op: t }))}</span>)}</div>}
       <hr />
       {one && item('Split Column…', () => form('split', { column: columns[0] }))}
+      {one && item('Extract Text…', () => form('extract', { column: columns[0] }), 'First/last characters, text before/after/between delimiters, a part, digits or initials')}
       {!one && item('Merge Columns…', () => form('mergeColumns', { columns }))}
       {item('Replace Values…', () => form('replace', { columns }))}
+      {one && item('Clean by Example…', () => byExample('replace', columns[0]), 'Type what this column should look like for a few rows')}
+      {item('Add Column from Examples…', () => byExample('add', menu.column), 'A new column from examples of what it should contain')}
       {item('Fill Down', () => add({ type: 'fill', columns, direction: 'down' }))}
       {item('Fill Up', () => add({ type: 'fill', columns, direction: 'up' }))}
       <hr />

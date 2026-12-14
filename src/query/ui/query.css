@@ -41,8 +41,9 @@
 .qe-dialog button { cursor: pointer; }
 .qe-dialog button:hover:not(:disabled) { background: var(--sa-hover); }
 .qe-dialog button:disabled { opacity: 0.5; cursor: default; }
-.qe-dialog .qe-primary { border-color: var(--sa-accent); background: var(--sa-accent); color: var(--sa-accent-text); }
-.qe-dialog .qe-primary:hover:not(:disabled) { background: var(--sa-accent); filter: brightness(1.08); }
+/* As the plugin dialogs: white on the accent blue is under 4.5:1, so the accent is the border. */
+.qe-dialog .qe-primary { border-color: var(--sa-accent); background: var(--sa-selected); color: var(--sa-text); font-weight: 600; }
+.qe-dialog .qe-primary:hover:not(:disabled) { background: var(--sa-hover); }
 
 .qe-head, .qe-foot, .qe-toolbar, .qe-status, .qe-formula, .qe-row {
   display: flex;
@@ -255,3 +256,62 @@
 .qp-item__error { color: var(--sa-danger); font-size: 12px; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qp-item__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .qp-item__actions button { font-size: 12px; padding: 1px 6px; }
+
+/* Clean by example: a side area with an editable Result column. */
+.qe-bx {
+  width: 470px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--sa-border);
+  background: var(--sa-bg);
+}
+.qe-bx__head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; }
+.qe-bx__title { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qe-bx__settings { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px; }
+.qe-bx__sources { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 4px 8px 6px; border: 1px solid var(--sa-border); border-radius: 5px; }
+.qe-bx__sources legend { color: var(--sa-muted); font-size: 12px; padding: 0 4px; }
+.qe-bx__status { display: flex; align-items: center; gap: 8px; margin: 4px 10px; padding: 6px 8px; border-radius: 5px; border: 1px solid var(--sa-border); background: var(--sa-surface); }
+.qe-bx__status > span { flex: 1; }
+.qe-bx__status--warn { border-color: var(--sa-warn); }
+.qe-bx__status--error { border-color: var(--sa-danger); }
+.qe-bx__grid { flex: 1; overflow: auto; min-height: 120px; margin: 0 10px; border: 1px solid var(--sa-border); }
+.qe-bx__grid table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.qe-bx__grid th, .qe-bx__grid td {
+  border-bottom: 1px solid var(--sa-border);
+  border-right: 1px solid var(--sa-border);
+  padding: 2px 6px;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.qe-bx__grid th { position: sticky; top: 0; z-index: 1; background: var(--sa-surface); font-weight: 600; }
+.qe-bx__grid .qe-null { color: var(--sa-muted); font-style: italic; }
+.qe-bx__grid td.qe-bx__out { padding: 1px 2px; min-width: 150px; max-width: none; }
+.qe-dialog .qe-bx__out input { width: 100%; box-sizing: border-box; padding: 2px 6px; border-color: transparent; border-radius: 3px; background: transparent; }
+.qe-dialog .qe-bx__out input:focus { border-color: var(--sa-accent); outline: 2px solid var(--sa-focus, var(--sa-accent)); outline-offset: -1px; }
+.qe-dialog .qe-bx__out input::placeholder { color: var(--sa-muted); opacity: 1; font-style: italic; }
+.qe-bx__row--example td.qe-bx__out input { font-weight: 600; }
+.qe-bx__row--ambiguous td { background: var(--sa-selected); }
+.qe-dialog .qe-bx__row--ambiguous td.qe-bx__out input { border-color: var(--sa-warn); }
+.qe-bx__more { padding: 4px 6px; }
+.qe-bx__steps { padding: 6px 10px 0; max-height: 30%; overflow: auto; }
+.qe-bx__steps h4 { margin: 0 0 4px; font-size: 12px; color: var(--sa-muted); font-weight: 600; }
+.qe-bx__summary { margin: 0 0 4px; }
+.qe-bx__steps ol { margin: 0; padding-left: 20px; }
+.qe-bx__foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--sa-border); margin-top: 6px; }
+
+@media (max-width: 1100px) {
+  .qe-main--narrow .qe-grid th, .qe-main--narrow .qe-grid td { max-width: 140px; }
+}
+@media (max-width: 860px) {
+  .qe-body { flex-direction: column; }
+  .qe-bx { width: auto; border-left: none; border-top: 1px solid var(--sa-border); flex: 1; }
+  .qe-main--narrow { display: none; }
+}
+html[data-layout='phone'] .qe-body { flex-direction: column; }
+html[data-layout='phone'] .qe-bx { width: auto; border-left: none; flex: 1; }
+html[data-layout='phone'] .qe-main--narrow, html[data-layout='phone'] .qe-body:has(.qe-bx) .qe-steps { display: none; }

@@ -308,6 +308,40 @@ export class QueryController {
     return { row: top, column: left, rows: bottom - top + 1, columns: right - left + 1 }
   }
 
+  /**
+   * Data › Clean by Example on a sheet: a new query over the table or block of cells around
+   * the selected column (a one-column selection grows to its current region), and which
+   * column of it to clean. The editor opens; the caller turns on by-example mode.
+   */
+  cleanByExampleFromSelection(): { draft: Query; columnIndex: number } | null {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    const sheet = workbook?.getActiveSheet()
+    const range = sheet?.getSelection()?.getActiveRange()
+    if (!workbook || !sheet || !range) {
+      this.notify('Select a cell in the column to clean first.', 'warning')
+      return null
+    }
+    const column = range.getColumn()
+    let source = this.selectionSource()
+    if (typeof source !== 'string' && source.kind === 'range' && range.getWidth() === 1) {
+      const region = this.currentRegion(workbook.getId(), sheet.getSheetId(), range.getRow(), column)
+      if (region.rows >= 2) source = { kind: 'range', sheetId: sheet.getSheetId(), area: region }
+    }
+    if (typeof source === 'string') {
+      this.notify(source, 'warning')
+      return null
+    }
+    let left = 0
+    if (source.kind === 'range') left = source.area.column
+    else if (source.kind === 'sheet-table') {
+      const table = tableManager(this.injector)?.getTablesBySubunitId(workbook.getId(), sheet.getSheetId()).find((t) => t.getId() === (source as { tableId: string }).tableId)
+      left = table?.getRange().startColumn ?? column
+    }
+    const draft = this.draft(source)
+    this.options.openEditor?.(draft, true)
+    return { draft, columnIndex: Math.max(0, column - left) }
+  }
+
   /** Opens the editor on a new query over the selection (Data > From Table/Range). */
   fromSelection(): Query | null {
     const source = this.selectionSource()

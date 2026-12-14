@@ -3,7 +3,8 @@
  * at that step, and the editor's own undo history. Nothing reaches the workbook
  * until Close & Load (or Save), which is one undoable resource mutation.
  */
-import type { Column } from '../data/model'
+import type { CellScalar, Column } from '../data/model'
+import type { ByExampleResult } from './by-example'
 import type { CompiledQuery } from './compile'
 import type { Preview, QueryController } from './controller'
 import { newStepId, type Query, type QueryDestination, type Step, type StepBody, type StepType } from './model'
@@ -15,6 +16,29 @@ export interface StepFormRequest {
   /** Editing this step instead of adding one. */
   stepId?: string
 }
+
+/** Clean by example / Add column from examples, in progress. */
+export interface ByExampleState {
+  mode: 'replace' | 'add'
+  /** Columns the result comes from (replace: the one column cleaned). */
+  sources: string[]
+  /** Add: the new column's name. Replace: the column. */
+  target: string
+  /** Wanted outputs typed so far, by row of the preview. */
+  examples: Record<number, string>
+  /** Columns and rows (of the step the preview showed when it opened) the examples refer to. */
+  columns: Column[]
+  rows: CellScalar[][]
+  /** Steps are inserted after this step (-1: the source). */
+  after: number
+  /** The latest synthesis (null until there is an example). */
+  result: ByExampleResult | null
+  /** Synthesis is waiting for typing to pause. */
+  pending: boolean
+}
+
+/** Rows of the preview shown (and searched first) in the by-example panel. */
+export const BY_EXAMPLE_ROWS = 50
 
 export interface EditorState {
   draft: Query
@@ -33,6 +57,7 @@ export interface EditorState {
   loadDialog: boolean
   busy: boolean
   message: string | null
+  byExample: ByExampleState | null
 }
 
 export class QueryEditor {
@@ -42,12 +67,16 @@ export class QueryEditor {
   private readonly past: Query[] = []
   private readonly future: Query[] = []
   private previewSeq = 0
+  private synthTimer: ReturnType<typeof setTimeout> | null = null
+  private synthSeq = 0
+  /** Opens by-example mode once the first preview has arrived (Data › Clean by Example on a sheet). */
+  private pendingByExample: { mode: 'replace' | 'add'; columnIndex: number } | null = null
   closed = false
 
   constructor(readonly controller: QueryController, draft: Query, isNew: boolean, private readonly onClose: () => void) {
     this.state = {
       draft, isNew, selected: draft.steps.length - 1, preview: null, loading: false, rowCount: null, conversionErrors: null,
-      columns: [], form: null, loadDialog: false, busy: false, message: null,
+      columns: [], form: null, loadDialog: false, busy: false, message: null, byExample: null,
     }
     void this.refreshPreview(true)
   }
@@ -145,7 +174,8 @@ export class QueryEditor {
 
   renameStep(id: string, name: string): void {
     const steps = this.state.draft.steps.map((s) => {
-      if (s.id !== id) return s
+      // A Merge Columns step's `name` is its new column's name: renaming the step must not rename the column.
+      if (s.id !== id || s.type === 'mergeColumns') return s
       const next = { ...s }
       if (name.trim()) next.name = name.trim()
       else delete next.name
@@ -160,6 +190,122 @@ export class QueryEditor {
     const steps = this.state.draft.steps.filter((s) => s.id !== id)
     const selected = this.state.selected >= index ? this.state.selected - 1 : this.state.selected
     this.change({ ...this.state.draft, steps }, selected)
+  }
+
+  /** Inserts several steps after step `after` as one change, and selects the last. */
+  insertSteps(after: number, bodies: StepBody[]): Step[] {
+    const added = bodies.map((body) => ({ ...body, id: newStepId() }) as Step)
+    const at = Math.max(0, Math.min(this.state.draft.steps.length, after + 1))
+    const steps = [...this.state.draft.steps]
+    steps.splice(at, 0, ...added)
+    this.change({ ...this.state.draft, steps }, at + added.length - 1)
+    return added
+  }
+
+  // ------------------------------------------------------------ clean by example
+
+  /**
+   * Opens by-example mode on the preview at the selected step: `replace` cleans one
+   * column in place, `add` makes a new column from `columns`.
+   */
+  openByExample(mode: 'replace' | 'add', columns: string[]): string | null {
+    const preview = this.state.preview
+    if (!preview || preview.error) return 'The preview has to show rows first.'
+    const known = columns.filter((name) => preview.columns.some((c) => c.name === name))
+    if (!known.length) return 'Choose a column first.'
+    const sources = mode === 'replace' ? [known[0]] : known
+    const taken = new Set(preview.columns.map((c) => c.name.toLowerCase()))
+    let target = mode === 'replace' ? sources[0] : 'Custom'
+    if (mode === 'add') for (let n = 2; taken.has(target.toLowerCase()); n++) target = `Custom ${n}`
+    this.set({ byExample: { mode, sources, target, examples: {}, columns: preview.columns, rows: preview.rows, after: preview.at, result: null, pending: false } })
+    return null
+  }
+
+  /** Opens by-example mode on the `columnIndex`-th column as soon as the preview has rows. */
+  openByExampleWhenReady(mode: 'replace' | 'add', columnIndex: number): void {
+    const preview = this.state.preview
+    if (preview && !this.state.loading) {
+      const column = preview.columns[Math.max(0, Math.min(preview.columns.length - 1, columnIndex))]
+      if (column) this.openByExample(mode, [column.name])
+    } else this.pendingByExample = { mode, columnIndex }
+  }
+
+  closeByExample(): void {
+    if (this.synthTimer) clearTimeout(this.synthTimer)
+    this.synthTimer = null
+    this.synthSeq++
+    this.set({ byExample: null })
+  }
+
+  /** The wanted output of a row (empty text removes the example). Synthesis runs when typing pauses. */
+  setExample(row: number, output: string): void {
+    const current = this.state.byExample
+    if (!current) return
+    const examples = { ...current.examples }
+    if (output === '') delete examples[row]
+    else examples[row] = output
+    this.updateByExample({ examples })
+  }
+
+  setByExampleSources(sources: string[]): void {
+    this.updateByExample({ sources })
+  }
+
+  setByExampleTarget(target: string): void {
+    this.updateByExample({ target }, false)
+  }
+
+  private updateByExample(patch: Partial<ByExampleState>, rerun = true): void {
+    const current = this.state.byExample
+    if (!current) return
+    this.set({ byExample: { ...current, ...patch, pending: rerun || current.pending } })
+    if (!rerun) return
+    if (this.synthTimer) clearTimeout(this.synthTimer)
+    this.synthTimer = setTimeout(() => this.runSynthesis(), 250)
+  }
+
+  /** Runs the synthesis now (the debounce calls this; tests may too). */
+  async runSynthesis(): Promise<ByExampleResult | null> {
+    if (this.synthTimer) clearTimeout(this.synthTimer)
+    this.synthTimer = null
+    const state = this.state.byExample
+    if (!state) return null
+    const seq = ++this.synthSeq
+    const { synthesize } = await import('./by-example')
+    if (seq !== this.synthSeq || this.closed || this.state.byExample === null) return null
+    const index = (name: string) => state.columns.findIndex((c) => c.name === name)
+    const sources = state.sources.map(index).filter((i) => i >= 0)
+    const examples = Object.entries(state.examples).map(([row, output]) => ({ row: Number(row), output }))
+    const result = examples.length
+      ? synthesize({ columns: state.columns.map((c) => ({ name: c.name, kind: c.kind })), rows: state.rows, sources, examples, mode: state.mode, target: state.target.trim() || 'Custom', previewRows: BY_EXAMPLE_ROWS })
+      : null
+    const latest = this.state.byExample
+    if (latest) this.set({ byExample: { ...latest, result, pending: false } })
+    return result
+  }
+
+  /** Why the by-example steps cannot be added yet, or null. */
+  byExampleProblem(): string | null {
+    const state = this.state.byExample
+    if (!state) return 'Nothing to add.'
+    if (state.mode === 'add') {
+      const name = state.target.trim()
+      if (!name) return 'Name the new column.'
+      if (state.columns.some((c) => c.name.toLowerCase() === name.toLowerCase())) return `There is already a column named "${name}".`
+    }
+    if (!state.result?.best) return state.result?.reason ?? 'Type the result you want for a row.'
+    return null
+  }
+
+  /** Adds the suggested steps to the query (as ordinary steps) and leaves by-example mode. */
+  async acceptByExample(): Promise<boolean> {
+    if (this.state.byExample?.pending || (this.state.byExample && this.state.byExample.result === null)) await this.runSynthesis()
+    const state = this.state.byExample
+    if (!state || this.byExampleProblem()) return false
+    const steps = state.result!.best!.steps
+    this.closeByExample()
+    this.insertSteps(state.after, steps)
+    return true
   }
 
   /** Moves a step to another position (drag and drop in Applied Steps). */
@@ -202,6 +348,11 @@ export class QueryEditor {
       if (seq !== this.previewSeq || this.closed) return
       const names = new Set(preview.columns.map((c) => c.name))
       this.set({ preview, loading: false, columns: this.state.columns.filter((c) => names.has(c)) })
+      if (this.pendingByExample && !preview.error) {
+        const { mode, columnIndex } = this.pendingByExample
+        this.pendingByExample = null
+        this.openByExampleWhenReady(mode, columnIndex)
+      }
       // The row count and conversion errors come after the rows, so the preview is not held up.
       if (!preview.error) {
         const [rowCount, conversionErrors] = await Promise.all([
@@ -251,6 +402,7 @@ export class QueryEditor {
   }
 
   close(): void {
+    if (this.synthTimer) clearTimeout(this.synthTimer)
     this.closed = true
     this.listeners.clear()
     this.onClose()

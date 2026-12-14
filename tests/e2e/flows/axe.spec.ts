@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { expect, openPhoneApp, ribbon, ribbonTab, setValues, tapCell, test } from '../fixtures'
+import { expect, openPhoneApp, ribbon, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -70,6 +70,17 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText(/Good to go|Investigate|issues?/).first()).toBeVisible()
       const checker = await scan(page)
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
+    })
+
+    test('axe: Query Editor with Clean by example (examples, ambiguity hint, proposed steps)', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Code', 'Qty'], ['10-20-30', 1], ['40-50-60-70', 2], ['1-2-3', 3]])
+      await select(page, 'A2')
+      await ribbon(page, 'Data', 'query.clean-by-example')
+      const panel = page.getByRole('complementary', { name: 'Clean by example: Code' })
+      await panel.getByLabel(/^Result for row 1/).fill('30')
+      await expect(panel.getByRole('status')).toContainText('Ambiguous')
+      await expect(panel.getByRole('region', { name: 'Proposed steps' })).toContainText('Last part')
+      expect(await scan(page)).toEqual([])
     })
 
     test('axe: Undo History panel (undo and redo entries)', async ({ app: page }) => {

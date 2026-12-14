@@ -516,6 +516,8 @@ export function uniqueQueryName(wanted: string, taken: Iterable<string>): string
 }
 
 export function stepName(step: Step): string {
+  // Merge Columns' `name` is the new column's name, not the step's (the two share the field).
+  if (step.type === 'mergeColumns') return STEP_LABELS.mergeColumns
   return step.name?.trim() || STEP_LABELS[step.type]
 }
 
