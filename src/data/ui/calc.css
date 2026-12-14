@@ -113,3 +113,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Phone layout: the dialogs fill the screen, with finger-sized controls. */
+:root[data-layout='phone'] .sd-calc-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .sd-calc {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .sd-calc button,
+:root[data-layout='phone'] .sd-calc select,
+:root[data-layout='phone'] .sd-calc input {
+  min-height: 44px;
+}
