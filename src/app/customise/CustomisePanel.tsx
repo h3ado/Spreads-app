@@ -9,6 +9,7 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { openBackupDialog } from '../../backup/open'
 import { getBackupSettings, getBackupStatus, subscribeBackupSettings, subscribeBackupStatus } from '../../backup/settings'
+import { LINT_RULE_INFO, LINT_RULES } from '../../lint/rules'
 import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
 import { ACCENT_PRESETS } from '../accent'
 import { PrefIcon } from '../bar-icons'
@@ -223,6 +224,25 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <Toggle icon={<PrefIcon.Suggestions />} label="Suggestions" hint="Quick-analysis button and Flash Fill preview" checked={suggestions} onChange={setSuggestionsEnabled} />
         <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Start tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
         <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
+      </section>
+
+      <section className="cz-section" aria-labelledby="cz-formulas">
+        <h3 id="cz-formulas" className="cz-section__title"><PrefIcon.FormulaBar /> Formulas</h3>
+        <Toggle icon={<PrefIcon.FormulaBar />} label="Check formulas as I type" hint="Hints under the cell editor and formula bar, with quick fixes" checked={settings.formulaLint} onChange={(on) => set({ formulaLint: on })} />
+        {settings.formulaLint && (
+          <div className="cz-subrules" role="group" aria-label="Formula checks">
+            {LINT_RULES.map((rule) => (
+              <label key={rule} className="cz-subrule" title={LINT_RULE_INFO[rule].hint}>
+                <input
+                  type="checkbox"
+                  checked={!settings.lintRulesOff.includes(rule)}
+                  onChange={(event) => set({ lintRulesOff: event.target.checked ? settings.lintRulesOff.filter((id) => id !== rule) : [...settings.lintRulesOff, rule] })}
+                />
+                <span>{LINT_RULE_INFO[rule].label}</span>
+              </label>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="cz-section" aria-labelledby="cz-backup">

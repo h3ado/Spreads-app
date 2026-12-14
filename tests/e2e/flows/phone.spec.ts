@@ -66,6 +66,22 @@ test('phone layout: no ribbon or file bar, tap selects, the editor sheet writes 
   await expectCell(page, 'B2', 42)
 })
 
+test('the editor sheet shows formula checks as you type, with Fix', async ({ page }) => {
+  await setValues(page, 'A1', [['=SUM(B1:B9)', '=SUM(C1:C9)', null]])
+  await tapCell(page, 'C1')
+  await expect.poll(() => activeRange(page)).toBe('C1')
+  await page.locator('[data-phone-shell]').getByRole('button', { name: 'Edit' }).tap()
+  const editor = page.getByRole('dialog', { name: /Edit C1/ })
+  await editor.getByRole('textbox').fill('=SUM(D1:D8)')
+  const check = editor.getByRole('region', { name: 'Formula check' })
+  await expect(check).toContainText('one row shorter')
+  await check.getByRole('button', { name: 'Extend to D1:D9' }).tap()
+  await expect(editor.getByRole('textbox')).toHaveValue('=SUM(D1:D9)')
+  await expect(check).toBeHidden()
+  await editor.getByRole('button', { name: 'Done' }).tap()
+  await expect.poll(() => page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('C1').getFormula())).toBe('=SUM(D1:D9)')
+})
+
 test('sort a column from the bottom sheet, with a range picked in select-range mode', async ({ page }) => {
   await setValues(page, 'A1', [[3], [1], [4], [2]])
   await tapCell(page, 'A1')

@@ -10,6 +10,7 @@
  * (The Suggestions switch keeps its own key, src/suggest/settings.ts.)
  */
 import { normaliseAccent } from './accent'
+import { isLintRule, type LintRuleId } from '../lint/rules'
 
 export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper' | 'stealth'
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
@@ -50,6 +51,10 @@ export interface UiSettings {
   layout: LayoutSetting
   /** Zoom (per cent) sheets start at in the phone layout; one of PHONE_ZOOMS. */
   phoneZoom: number
+  /** Check formulas while they are typed (src/lint): hints under the cell editor and formula bar. */
+  formulaLint: boolean
+  /** Lint rules switched off (a rule not listed is on). */
+  lintRulesOff: readonly LintRuleId[]
 }
 
 export const UI_SETTINGS_KEY = 'spreadsheet.ui'
@@ -70,6 +75,8 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   accent: null,
   layout: 'auto',
   phoneZoom: 115,
+  formulaLint: true,
+  lintRulesOff: [],
 })
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -127,6 +134,8 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     // Settings saved before the phone layout existed have neither: Auto, and the default zoom.
     layout: isLayout(stored.layout) ? stored.layout : DEFAULT_UI_SETTINGS.layout,
     phoneZoom: isPhoneZoom(stored.phoneZoom) ? stored.phoneZoom : DEFAULT_UI_SETTINGS.phoneZoom,
+    formulaLint: bool('formulaLint'),
+    lintRulesOff: Array.isArray(stored.lintRulesOff) ? [...new Set(stored.lintRulesOff.filter(isLintRule))] : [],
   }
 }
 

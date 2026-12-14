@@ -5,6 +5,7 @@
  * Enter is Done (Shift+Enter a new line), Esc is Cancel.
  */
 import { useEffect, useId, useRef, useState } from 'react'
+import type { LintProblem } from '../../lint/engine'
 import { editorSeed, type EditorCell, type EditorInputMode, inputModeFor, MAX_CELL_CHARS, parseEditorInput, type EditorResult } from '../editor-value'
 
 export interface EditorSheetProps {
@@ -13,7 +14,11 @@ export interface EditorSheetProps {
   cell: EditorCell
   onDone: (result: EditorResult) => void
   onCancel: () => void
+  /** Formula checks as you type (src/lint), as in the desktop cell editor. */
+  lint?: { check(text: string, caret?: number): LintProblem[]; ignore(problem: LintProblem): void }
 }
+
+const LINT_DEBOUNCE_MS = 150
 
 /** Px of the layout viewport the on-screen keyboard covers (0 without one). */
 function keyboardInset(): number {
@@ -22,13 +27,24 @@ function keyboardInset(): number {
   return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop))
 }
 
-export function EditorSheet({ cellRef, sheetName, cell, onDone, onCancel }: EditorSheetProps) {
+export function EditorSheet({ cellRef, sheetName, cell, onDone, onCancel, lint }: EditorSheetProps) {
   const [seed] = useState(() => editorSeed(cell))
   const [text, setText] = useState(seed.text)
   const [keyboard, setKeyboard] = useState<EditorInputMode>(seed.inputMode)
   const [inset, setInset] = useState(keyboardInset)
   const input = useRef<HTMLTextAreaElement>(null)
   const id = useId()
+  const [problem, setProblem] = useState<LintProblem | null>(null)
+  const [lintVersion, setLintVersion] = useState(0)
+
+  useEffect(() => {
+    if (!lint || !text.startsWith('=')) {
+      setProblem(null)
+      return
+    }
+    const timer = setTimeout(() => setProblem(lint.check(text, input.current?.selectionEnd ?? text.length)[0] ?? null), LINT_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [lint, text, lintVersion])
 
   useEffect(() => {
     const field = input.current
@@ -95,6 +111,22 @@ export function EditorSheet({ cellRef, sheetName, cell, onDone, onCancel }: Edit
             }
           }}
         />
+        {problem && (
+          <div className={`ph-editor__lint ph-editor__lint--${problem.severity}`} role="region" aria-label="Formula check">
+            <span className="ph-editor__lint-text" role="status" aria-live="polite">{problem.message}</span>
+            {problem.fix && (
+              <button type="button" className="ph-button ph-button--quiet" onClick={() => {
+                setText(problem.fix!.text)
+                input.current?.focus()
+              }}>{problem.fix.label}</button>
+            )}
+            <button type="button" className="ph-button ph-button--quiet" onClick={() => {
+              lint?.ignore(problem)
+              setLintVersion((v) => v + 1)
+              input.current?.focus()
+            }}>Ignore</button>
+          </div>
+        )}
         <div className="ph-editor__bar">
           <button type="button" className="ph-button ph-button--quiet" onClick={() => {
             setText((current) => (current.startsWith('=') ? current : `=${current}`))

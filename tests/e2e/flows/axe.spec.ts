@@ -72,6 +72,18 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
     })
 
+    test('axe: formula check strip while editing a formula', async ({ app: page }) => {
+      await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
+      await page.locator('[data-u-comp=defined-name] input').first().fill('C10')
+      await page.locator('[data-u-comp=defined-name] input').first().press('Enter')
+      await page.evaluate(() => document.getElementById('__editor___INTERNAL_EDITOR__DOCS_NORMAL')?.focus())
+      await page.keyboard.type('=SUM(C2:C8)')
+      await expect(page.getByRole('region', { name: 'Formula check' })).toContainText('one row shorter')
+      const found = await scan(page)
+      await page.keyboard.press('Escape')
+      expect(found).toEqual([])
+    })
+
     test('axe: Plugins manager (consent, installed list) and a plugin panel', async ({ app: page }) => {
       await setValues(page, 'A1', [['some words here'], ['more']])
       await ribbon(page, 'Developer', 'plugins.open-manager')

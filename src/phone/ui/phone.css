@@ -686,6 +686,29 @@
   gap: 8px;
 }
 
+/* The formula check line (src/lint), under the field. */
+.ph-editor__lint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--sa-warn);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.ph-editor__lint--info {
+  border-left-color: var(--sa-accent);
+}
+
+.ph-editor__lint-text {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
 .ph-editor__spacer {
   flex: 1 1 auto;
 }
