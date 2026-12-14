@@ -167,3 +167,28 @@
   color: var(--dk-text-57606a, #57606a);
   font-size: 12px;
 }
+
+/* Export › Excel workbook with password… */
+.io-encrypt {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.io-encrypt__field {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.io-modal__box .io-encrypt__field input {
+  margin: 4px 0 0;
+}
+
+.io-encrypt__strength {
+  min-height: 1.3em;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--dk-text-57606a, #57606a);
+}
+
+.io-encrypt__strength--1 { color: var(--dk-text-b42318, #b42318); }
+.io-encrypt__strength--2 { color: var(--dk-text-9a6700, #9a6700); }

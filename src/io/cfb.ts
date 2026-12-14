@@ -53,7 +53,7 @@ export function compareCfbNames(a: string, b: string): number {
   return ua < ub ? -1 : ua > ub ? 1 : 0
 }
 
-function node(name: string, type: Node['type'], data = new Uint8Array()): Node {
+function node(name: string, type: Node['type'], data: Uint8Array = new Uint8Array()): Node {
   if (name.length > 31) throw new Error(`Compound file names are at most 31 characters: ${name}`)
   return { name, type, data, children: [], left: CFB.NOSTREAM, right: CFB.NOSTREAM, child: CFB.NOSTREAM, color: 1, start: CFB.ENDOFCHAIN, size: 0 }
 }
