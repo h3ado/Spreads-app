@@ -252,3 +252,27 @@ export function settingsProblem(kind: ConnectionKind, s: ConnectionSettings): st
   }
   return null
 }
+
+/** What a refresh writes back into a connection or query (not part of what it fetches or runs). */
+export const STATUS_KEYS = ['lastRefreshed', 'lastError', 'rowCount', 'truncated', 'area', 'tableId'] as const
+
+/**
+ * A connection's or query's definition (what it fetches or runs, where, how often) as
+ * a stable string: status fields left out, keys sorted. Two values with the same key
+ * do the same thing; a collaborator changing only the status (their refresh) is not
+ * a change that needs the owner's approval again.
+ */
+export function definitionKey(value: unknown, omit: readonly string[] = STATUS_KEYS): string {
+  const walk = (v: unknown, top: boolean): unknown => {
+    if (Array.isArray(v)) return v.map((x) => walk(x, false))
+    if (!v || typeof v !== 'object') return v
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(v).sort()) {
+      if (top && omit.includes(key)) continue
+      const item = (v as Record<string, unknown>)[key]
+      if (item !== undefined) out[key] = walk(item, false)
+    }
+    return out
+  }
+  return JSON.stringify(walk(value, true) ?? null)
+}

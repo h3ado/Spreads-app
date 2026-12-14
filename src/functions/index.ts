@@ -1,4 +1,5 @@
 import type { BaseFunction, IFunctionInfo, IFunctionNames } from '@univerjs/preset-sheets-core'
+import { SafeImage } from './image'
 import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
@@ -63,6 +64,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [IsOmitted, 'ISOMITTED'],
   [Phonetic, 'PHONETIC'],
   [WebService, 'WEBSERVICE'],
+  // IMAGE() loads only pictures the app already has (data:, blob:, its own origin), never other sites.
+  [SafeImage, 'IMAGE'],
   // Excel functions Univer does not know at all.
   // ANCHORARRAY is what the spill operator (A1#) is rewritten to; see rewrite.ts.
   [AnchorArray, 'ANCHORARRAY'],

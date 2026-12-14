@@ -98,6 +98,50 @@ export function relsPathOf(partPath: string): string {
   return `${folder}_rels/${partPath.slice(folder.length)}.rels`
 }
 
+/** Limits on what a zip package (.xlsx, .xlsm, .ods, backup .zip) may unpack to: a small file must not become gigabytes. */
+export interface ZipLimits {
+  /** All entries together, uncompressed. */
+  totalBytes: number
+  /** One entry, uncompressed. */
+  entryBytes: number
+  entries: number
+}
+
+export const ZIP_LIMITS: ZipLimits = { totalBytes: 1024 * 1024 * 1024, entryBytes: 512 * 1024 * 1024, entries: 100_000 }
+
+export class ZipTooLargeError extends Error {
+  constructor(what: string) {
+    super(`This file was not opened: ${what}. It may be damaged, or built to exhaust memory.`)
+    this.name = 'ZipTooLargeError'
+  }
+}
+
+const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024)).toLocaleString('en-US')} MB`
+
+/**
+ * Checks a loaded zip's directory against the limits before anything is unpacked: the
+ * sizes each entry declares. (An entry that lies about its size is caught when it is read,
+ * see `checkEntrySize`.)
+ */
+export function checkZipSizes(zip: JSZipType, limits: ZipLimits = ZIP_LIMITS): void {
+  const files = Object.values(zip.files).filter((file) => !file.dir)
+  if (files.length > limits.entries) throw new ZipTooLargeError(`it holds ${files.length.toLocaleString('en-US')} parts (the limit is ${limits.entries.toLocaleString('en-US')})`)
+  let total = 0
+  for (const file of files) {
+    // JSZip keeps each entry's declared size on its (internal) compressed data object.
+    const declared = Number((file as unknown as { _data?: { uncompressedSize?: unknown } })._data?.uncompressedSize ?? 0)
+    const size = Number.isFinite(declared) && declared > 0 ? declared : 0
+    if (size > limits.entryBytes) throw new ZipTooLargeError(`the part "${file.name}" unpacks to ${mb(size)} (the limit is ${mb(limits.entryBytes)})`)
+    total += size
+    if (total > limits.totalBytes) throw new ZipTooLargeError(`it unpacks to more than ${mb(limits.totalBytes)}`)
+  }
+}
+
+/** An entry as read must not exceed the per-entry limit, whatever its header said. */
+export function checkEntrySize(name: string, length: number, limits: ZipLimits = ZIP_LIMITS): void {
+  if (length > limits.entryBytes) throw new ZipTooLargeError(`the part "${name}" unpacks to more than ${mb(limits.entryBytes)}`)
+}
+
 export class XlsxPackage {
   private readonly docs = new Map<string, Document>()
   private readonly relsCache = new Map<string, Relationship[]>()
@@ -105,9 +149,11 @@ export class XlsxPackage {
 
   private constructor(readonly zip: JSZipType) {}
 
-  static async load(bytes: Uint8Array | ArrayBuffer): Promise<XlsxPackage> {
+  static async load(bytes: Uint8Array | ArrayBuffer, limits: ZipLimits = ZIP_LIMITS): Promise<XlsxPackage> {
     const { default: JSZip } = await import('jszip')
-    return new XlsxPackage(await JSZip.loadAsync(bytes))
+    const zip = await JSZip.loadAsync(bytes)
+    checkZipSizes(zip, limits)
+    return new XlsxPackage(zip)
   }
 
   has(path: string): boolean {
@@ -121,12 +167,18 @@ export class XlsxPackage {
 
   async text(path: string): Promise<string | null> {
     const file = this.zip.file(path)
-    return file ? file.async('string') : null
+    if (!file) return null
+    const text = await file.async('string')
+    checkEntrySize(path, text.length)
+    return text
   }
 
   async bytes(path: string): Promise<Uint8Array | null> {
     const file = this.zip.file(path)
-    return file ? file.async('uint8array') : null
+    if (!file) return null
+    const data = await file.async('uint8array')
+    checkEntrySize(path, data.length)
+    return data
   }
 
   /** Parsed part, cached; later edits to it are written back by generate(). */

@@ -4,6 +4,7 @@
  * the sync client, sends this user's selection, blocks edits for viewers, and
  * holds the state the UI shows (src/collab/ui).
  */
+import { pageTokenQuery, readPageToken } from '../app/page-token'
 import type { FUniver, Injector, IWorkbookData, Univer } from '@univerjs/presets'
 import { CanceledError, CommandType, ICommandService, UserManagerService } from '@univerjs/presets'
 import { appActions, onDocumentEvent } from '../app/documents'
@@ -349,7 +350,11 @@ export class CollabController {
   private connect(): void {
     if (this.closing || !this.client) return
     const client = this.client
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/collab`
+    // The page token proves this is the app's page (server/page-token.mjs). The REST calls made before
+    // connecting have set the cookie; if not, ask for one, and the reconnect after a refusal carries it.
+    const token = readPageToken(document.cookie)
+    if (!token) void pageTokenQuery()
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/collab${token ? `?page=${encodeURIComponent(token)}` : ''}`
     const socket = new WebSocket(url)
     this.socket = socket
     socket.onopen = () => {

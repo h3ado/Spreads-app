@@ -27,6 +27,7 @@ export function ScriptsPanel({ controller }: { controller: ScriptsController }) 
   const scripts = controller.scripts()
   const state = controller.state()
   const unitId = controller.unitId()
+  const network = controller.networkAllowed()
   const scheme = useScheme()
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 680)
   const [vba, setVba] = useState<{ project: VbaProject | null; error: string | null }>({ project: null, error: null })
@@ -186,10 +187,16 @@ export function ScriptsPanel({ controller }: { controller: ScriptsController }) 
           )}
           <div className="sc-side__title">Settings</div>
           <label className="sc-check">
-            <input type="checkbox" checked={state.allowNetwork === true} onChange={(e) => toggleNetwork(e.target.checked)} disabled={!unitId} />
-            Allow network for this workbook's scripts
+            <input type="checkbox" checked={network} onChange={(e) => toggleNetwork(e.target.checked)} disabled={!unitId} />
+            Allow network for this workbook's scripts (this session)
           </label>
-          {state.allowNetwork && <div className="sc-warning" role="note">Network is ON: scripts and custom functions in this workbook can send its contents to any web site. Turn it off unless you trust them.</div>}
+          {network && <div className="sc-warning" role="note">Network is ON until you close the app or the scripts change: scripts and custom functions in this workbook can send its contents to any web site. Turn it off unless you trust them.</div>}
+          {unitId && !controller.scriptsEnabled(unitId) && (
+            <div className="sc-warning" role="note">
+              Custom functions and script buttons of this workbook are off until you enable them.{' '}
+              <button type="button" onClick={() => controller.enableScripts(unitId)}>Enable scripts</button>
+            </div>
+          )}
           <label className="sc-field">
             Time limit (seconds)
             <input type="number" min={1} max={3600} value={state.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS} onChange={(e) => controller.setTimeoutSeconds(Number(e.target.value))} disabled={!unitId} />

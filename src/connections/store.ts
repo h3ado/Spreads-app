@@ -5,9 +5,9 @@
  * `unitId`, which marks the document unsaved and lets undo replay it (same
  * pattern as src/print/store.ts).
  */
-import type { IDisposable, IMutationInfo, Injector } from '@univerjs/presets'
+import type { IDisposable, IExecutionOptions, IMutationInfo, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
-import { type Connection, CONNECTIONS_RESOURCE, type ConnectionsResource, emptyResource, readResource } from './model'
+import { type Connection, CONNECTIONS_RESOURCE, type ConnectionsResource, definitionKey, emptyResource, readResource } from './model'
 
 export const SET_CONNECTION_MUTATION = 'connections.mutation.set'
 
@@ -21,7 +21,11 @@ export interface SetConnectionParams {
 }
 
 export type ConnectionStoreEvent =
-  | { type: 'changed'; unitId: string; id: string }
+  /**
+   * `remote`: applied from another collaborator. `definitionChanged`: what it fetches or
+   * runs changed (not only its refresh status), see `definitionKey`.
+   */
+  | { type: 'changed'; unitId: string; id: string; remote?: boolean; definitionChanged?: boolean }
   | { type: 'loaded' | 'unloaded'; unitId: string }
 
 export class ConnectionStore {
@@ -38,18 +42,20 @@ export class ConnectionStore {
       this.commands.registerCommand({
         id: SET_CONNECTION_MUTATION,
         type: CommandType.MUTATION,
-        handler: (_accessor, params?: SetConnectionParams) => {
+        handler: (_accessor, params?: SetConnectionParams, options?: IExecutionOptions) => {
           if (!params?.unitId || !params.id) return false
           const state = this.get(params.unitId)
           const connections = [...state.connections]
           const at = connections.findIndex((c) => c.id === params.id)
+          const before = at >= 0 ? definitionKey(connections[at]) : null
           if (params.connection) {
             const next = { ...params.connection, id: params.id }
             if (at >= 0) connections[at] = next
             else connections.splice(Math.min(params.index ?? connections.length, connections.length), 0, next)
           } else if (at >= 0) connections.splice(at, 1)
           this.states.set(params.unitId, { version: 1, connections })
-          this.emit({ type: 'changed', unitId: params.unitId, id: params.id })
+          const after = params.connection ? definitionKey({ ...params.connection, id: params.id }) : null
+          this.emit({ type: 'changed', unitId: params.unitId, id: params.id, ...(options?.fromCollab ? { remote: true } : {}), definitionChanged: before !== after })
           return true
         },
       }),

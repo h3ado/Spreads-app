@@ -24,8 +24,12 @@ export interface ScriptEntry {
 export interface ScriptsState {
   version: 1
   scripts: ScriptEntry[]
-  /** Scripts of this workbook may use fetch (off by default; see the sandbox). */
-  allowNetwork?: boolean
+  /*
+   * No permissions here. Whether scripts may use the network, and whether a
+   * workbook's custom functions run at all, is the user's decision for this
+   * session (src/scripts/trust.ts), never something a file, backup or
+   * collaborator can set. An old `allowNetwork` flag in stored data is dropped.
+   */
   /** Run timeout in seconds (default 30). */
   timeoutSeconds?: number
 }
@@ -36,7 +40,10 @@ export function emptyScripts(): ScriptsState {
   return { version: 1, scripts: [] }
 }
 
-/** Reads a stored value defensively: anything malformed is dropped, never thrown. */
+/**
+ * Reads a stored value defensively: anything malformed is dropped, never thrown.
+ * Capability flags (`allowNetwork` in older files) are never read.
+ */
 export function readScripts(value: unknown): ScriptsState {
   const state = emptyScripts()
   if (!value || typeof value !== 'object') return state
@@ -59,7 +66,6 @@ export function readScripts(value: unknown): ScriptsState {
       })
     }
   }
-  if (raw.allowNetwork === true) state.allowNetwork = true
   if (typeof raw.timeoutSeconds === 'number' && raw.timeoutSeconds > 0 && raw.timeoutSeconds <= 3600) state.timeoutSeconds = raw.timeoutSeconds
   return state
 }

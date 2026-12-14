@@ -36,6 +36,8 @@ export interface ConnectionsLike {
   store: { list(unitId: string): Array<{ id: string; name: string; destination: { kind: string }; area?: { sheetId: string; row: number; column: number; rows: number; columns: number } | null; tableId?: string | null }> }
   refresh(id: string, options?: { interactive?: boolean; dependents?: boolean }): Promise<boolean>
   onRefreshed(hook: (event: RefreshedEvent) => Promise<{ refreshed: number; failed: number }>): () => void
+  /** A collaborator changed a query: automatic refresh waits for the user again (src/connections/controller.ts). */
+  remoteChange?(unitId: string, what: 'connection' | 'query', id: string): void
 }
 
 export interface QueryControllerOptions {
@@ -104,7 +106,11 @@ export class QueryController {
   private hooked: ConnectionsLike | null = null
 
   constructor(private readonly engine: Engine, readonly store: QueryStore, private readonly options: QueryControllerOptions) {
-    this.stops.push(store.subscribe(() => this.bump()))
+    this.stops.push(store.subscribe((event) => {
+      // A collaborator's new or changed query must not run here before the user allows refresh again.
+      if (event.type === 'changed' && event.remote && event.definitionChanged) this.options.connections?.()?.remoteChange?.(event.unitId, 'query', event.id)
+      this.bump()
+    }))
     this.hookConnections()
   }
 

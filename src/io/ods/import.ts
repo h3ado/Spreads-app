@@ -14,6 +14,7 @@
  * content are skipped rather than expanded; repeated content is expanded up to a
  * limit, with the rest reported.
  */
+import { checkZipSizes } from '../xlsx/package'
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/presets'
 import type { FileReport } from '../xlsx/report'
 import { attrNS, children, ensureDom, parseXml, text } from '../xlsx/xml'
@@ -97,6 +98,8 @@ export async function odsToWorkbook(bytes: Uint8Array, name: string, report: Fil
   } catch {
     throw new Error('This OpenDocument file could not be read: it is not a valid zip package.')
   }
+  // The same unpacked-size limits as .xlsx (src/io/xlsx/package.ts).
+  checkZipSizes(zip)
   await ensureDom()
   const read = async (path: string) => {
     const file = zip.file(path)

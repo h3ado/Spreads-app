@@ -14,6 +14,10 @@ import type { ScriptError, UdfInfo } from './protocol'
 import { MacroRecorder } from './recorder'
 import { type RunOutcome, ScriptRunner, type WorkerFactory } from './runner'
 import { ScriptsStore } from './store'
+import { ScriptTrust, scriptsFingerprint } from './trust'
+import { authoredHere, describeProvenance, provenanceOf } from '../security/provenance'
+import { hideNotice, showNotice } from '../security/notice'
+import { parseCustomFunctions } from './udf-parse'
 import { attachScriptFunctionWorker, defineScriptFunctions, setScriptFunctionCaller } from './udf-engine'
 import { UdfHost } from './udf-host'
 import type { VbaProject } from './vba/project'
@@ -31,12 +35,15 @@ export interface FunctionsState {
 }
 
 const MAX_OUTPUT = 2000
+const NOTICE = 'scripts'
 
 export class ScriptsController {
   readonly store: ScriptsStore
   readonly runner: ScriptRunner
   readonly udfs: UdfHost
   readonly recorder: MacroRecorder
+  /** What the user allowed each workbook's scripts to do this session (never saved). */
+  readonly trust = new ScriptTrust((unitId) => authoredHere(unitId))
   output: OutputLine[] = []
   selectedId: string | null = null
   panelOpen = false
@@ -76,8 +83,11 @@ export class ScriptsController {
     if (typeof Worker !== 'undefined' && worker instanceof Worker) this.bridge = attachScriptFunctionWorker(worker, (name, args) => this.udfs.call(name, args))
 
     this.disposables.push(
-      { dispose: this.store.subscribe((event) => this.onStoreEvent(event.unitId, event.type)) },
-      univerAPI.addEvent(univerAPI.Event.WorkbookCreated, () => this.scheduleFunctions(0)),
+      { dispose: this.store.subscribe((event) => this.onStoreEvent(event.unitId, event.type, event.remote)) },
+      univerAPI.addEvent(univerAPI.Event.WorkbookCreated, () => {
+        hideNotice(NOTICE)
+        this.scheduleFunctions(0)
+      }),
       { dispose: this.recorder.subscribe(() => this.bump()) },
       { dispose: onObjectsController((controller) => this.attachObjects(controller)) },
     )
@@ -90,6 +100,7 @@ export class ScriptsController {
     this.udfs.dispose()
     this.bridge?.dispose()
     setScriptFunctionCaller(null)
+    hideNotice(NOTICE)
     defineScriptFunctions(this.univerAPI, [])
     this.actionDisposables.forEach((d) => d.dispose())
     this.disposables.forEach((d) => d.dispose())
@@ -168,8 +179,62 @@ export class ScriptsController {
     this.change((state) => ({ ...state, scripts: state.scripts.map((s) => (s.id === id && s.source !== source ? { ...s, source, modified: Date.now() } : s)) }))
   }
 
+  // ------------------------------------------------------------------ permissions (this session only)
+
+  /** Whether the active workbook's scripts may use the network (the user's choice this session, off by default). */
+  networkAllowed(unitId = this.unitId()): boolean {
+    return !!unitId && this.trust.networkAllowed(unitId, scriptsFingerprint(this.store.get(unitId)))
+  }
+
   setAllowNetwork(allow: boolean): void {
-    this.change((state) => ({ ...state, allowNetwork: allow || undefined }))
+    const unitId = this.unitId()
+    if (!unitId) return
+    this.trust.setNetwork(unitId, scriptsFingerprint(this.store.get(unitId)), allow)
+    this.scheduleFunctions(0)
+    this.bump()
+  }
+
+  /** Whether the workbook's custom functions and script buttons may run (started here, or enabled by the user). */
+  scriptsEnabled(unitId = this.unitId()): boolean {
+    return !!unitId && this.trust.scriptsEnabled(unitId, scriptsFingerprint(this.store.get(unitId)))
+  }
+
+  /** "Enable scripts": runs this workbook's custom functions from now on, for its current scripts. */
+  enableScripts(unitId = this.unitId()): void {
+    if (!unitId) return
+    this.trust.enableScripts(unitId, scriptsFingerprint(this.store.get(unitId)))
+    hideNotice(NOTICE)
+    this.print('system', 'Scripts enabled for this workbook (until the app is closed or its scripts change).')
+    void this.loadFunctions(true)
+    this.bump()
+  }
+
+  /** The number of custom functions the workbook's scripts declare. */
+  private countFunctions(state: ScriptsState): number {
+    let count = 0
+    for (const script of state.scripts) {
+      if (script.language === 'javascript' && script.source.includes('@customfunction')) count += parseCustomFunctions(script.source, script.name).functions.length
+    }
+    return count
+  }
+
+  /** Asks (once per set of scripts) before a workbook not started here runs its scripts. */
+  private askToEnable(unitId: string, force = false): void {
+    if (unitId !== this.unitId() || typeof document === 'undefined') return
+    const state = this.store.get(unitId)
+    const fingerprint = scriptsFingerprint(state)
+    if (this.trust.scriptsEnabled(unitId, fingerprint)) return
+    if (!force && this.trust.wasDismissed(unitId, fingerprint)) return
+    const count = this.countFunctions(state)
+    if (!count && !force) return
+    const what = count ? `scripts with ${count} custom function${count === 1 ? '' : 's'}` : 'scripts'
+    showNotice({
+      key: NOTICE,
+      message: `This workbook (${describeProvenance(provenanceOf(unitId))}) contains ${what}. They stay off (formulas using them show #NAME?) until you enable them. Enable only if you trust where it came from.`,
+      enableLabel: 'Enable scripts',
+      onEnable: () => this.enableScripts(unitId),
+      onLater: () => this.trust.dismiss(unitId, fingerprint),
+    })
   }
 
   setTimeoutSeconds(seconds: number): void {
@@ -218,7 +283,7 @@ export class ScriptsController {
       unitId,
       name: script.name,
       source: script.source,
-      allowNetwork: state.allowNetwork === true,
+      allowNetwork: this.networkAllowed(unitId),
       timeoutMs: (state.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000,
       onConsole: (level, text) => this.print(level, text),
     })
@@ -305,7 +370,8 @@ export class ScriptsController {
 
   // ------------------------------------------------------------------ store events, functions, buttons
 
-  private onStoreEvent(unitId: string, type: 'changed' | 'loaded' | 'unloaded'): void {
+  private onStoreEvent(unitId: string, type: 'changed' | 'loaded' | 'unloaded', remote = false): void {
+    if (type !== 'unloaded') this.trust.observe(unitId, scriptsFingerprint(this.store.get(unitId)), type === 'changed' && !remote)
     if (unitId !== this.unitId() && type !== 'unloaded') return
     if (this.selectedId && !this.find(this.selectedId)) this.selectedId = this.scripts()[0]?.id ?? null
     this.syncActions()
@@ -327,6 +393,13 @@ export class ScriptsController {
     for (const script of this.scripts()) {
       const name = script.name
       this.actionDisposables.push(objects.registerAction(name, () => {
+        // A button in a workbook the user did not start here waits for "Enable scripts", like Excel's macros.
+        const unitId = this.unitId()
+        if (unitId && !this.scriptsEnabled(unitId)) {
+          this.askToEnable(unitId, true)
+          this.univerAPI.showMessage({ content: `${name} did not run: this workbook's scripts are not enabled.`, type: 'warning' as never, duration: 5000 })
+          return
+        }
         if (this.runner.running) {
           this.univerAPI.showMessage({ content: `A script is already running; ${name} did not start.`, type: 'warning' as never, duration: 4000 })
           return
@@ -347,11 +420,16 @@ export class ScriptsController {
   async loadFunctions(force = false): Promise<FunctionsState> {
     const unitId = this.unitId()
     const state = unitId ? this.store.get(unitId) : null
-    const scripts = (state?.scripts ?? []).filter((s) => s.language === 'javascript' && s.source.includes('@customfunction')).map((s) => ({ name: s.name, source: s.source }))
-    const key = JSON.stringify([scripts, state?.allowNetwork === true])
+    const declared = (state?.scripts ?? []).filter((s) => s.language === 'javascript' && s.source.includes('@customfunction')).map((s) => ({ name: s.name, source: s.source }))
+    // Custom functions run by themselves on recalculation: only for workbooks started here or enabled by the user.
+    const enabled = !!unitId && this.scriptsEnabled(unitId)
+    const scripts = enabled ? declared : []
+    const network = !!unitId && enabled && this.networkAllowed(unitId)
+    if (unitId && !enabled && declared.length) this.askToEnable(unitId)
+    const key = JSON.stringify([unitId, scripts, network])
     if (!force && key === this.udfKey) return this.functionsState
     this.udfKey = key
-    const loaded = await this.udfs.load(scripts, state?.allowNetwork === true)
+    const loaded = await this.udfs.load(scripts, network)
     if (key !== this.udfKey) return this.functionsState
     const descriptions = this.injector.get(IDescriptionService)
     const local = defineScriptFunctions(this.univerAPI, loaded.functions, (info) => descriptions.registerDescriptions([describeUdf(info)]))

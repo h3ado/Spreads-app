@@ -1,3 +1,6 @@
+// First, before any other module runs: the app's /api/* calls carry the page token, which workers on
+// this origin (the script sandbox) never see (src/app/page-token.ts, server/page-token.mjs).
+import './app/page-token-install'
 import { createRoot } from 'react-dom/client'
 import { exposeDevHooks, installCapture } from './diagnostics'
 import { crashShellForTest, reportRenderError, ShellErrorBoundary } from './diagnostics/boundary'

@@ -19,6 +19,7 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -76,6 +77,8 @@ function fileFor(pathname) {
 
 /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res */
 const app = (req, res) => {
+  // /api/* only from the app's own page, not from a worker on its origin (server/page-token.mjs).
+  if (guardPageToken(req, res)) return
   // LAN mode: requests from other devices need an allowed host and a pass first (server/collab/lan.mjs).
   if (collab && !new URL(req.url ?? '/', 'http://localhost').pathname.startsWith('/api/collab') && collab.gate(req, res)) return
   proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {

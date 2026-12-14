@@ -4,6 +4,7 @@
  * as <text> elements) so the result needs no HTML inside SVG, which canvases
  * refuse to export. Pure: text width comes from the `measure` passed in.
  */
+import { safeCssColor } from '../security/css-color'
 import { arrowHeadPath, dashArray, PX_PER_PT, shapeGeometry } from './geometry'
 import { type ControlSpec, LINE_KINDS, type ShapeSpec, type ShapeText } from './model'
 
@@ -82,7 +83,7 @@ export function textSvg(t: ShapeText, box: { x: number; y: number; width: number
   const attrs = [
     `font-family="${escapeXml(`${t.font}, Calibri, Arial, sans-serif`)}"`,
     `font-size="${f(sizePx)}"`,
-    `fill="${escapeXml(t.color)}"`,
+    `fill="${escapeXml(safeCssColor(t.color, '#000000'))}"`,
     `text-anchor="${anchor}"`,
     t.bold ? 'font-weight="bold"' : '',
     t.italic ? 'font-style="italic"' : '',
@@ -96,9 +97,10 @@ export function textSvg(t: ShapeText, box: { x: number; y: number; width: number
 export function shapeBody(spec: ShapeSpec, w: number, h: number, measure: Measure = roughMeasure): string {
   const g = shapeGeometry(spec, w, h)
   const lineWidth = spec.lineWidth * PX_PER_PT
-  const stroke = spec.line && lineWidth > 0 ? spec.line : null
+  // Colours from the drawing's data: plain colour syntax only (src/security/css-color.ts).
+  const stroke = spec.line && lineWidth > 0 ? safeCssColor(spec.line, '#000000') : null
   const dash = stroke ? dashArray(spec.dash, lineWidth) : null
-  const fill = g.open || LINE_KINDS.has(spec.kind) ? null : spec.fill
+  const fill = g.open || LINE_KINDS.has(spec.kind) ? null : safeCssColor(spec.fill, null)
   const opacity = fill && spec.fillTransparency ? ` fill-opacity="${f(1 - spec.fillTransparency)}"` : ''
   const strokeAttrs = stroke ? ` stroke="${escapeXml(stroke)}" stroke-width="${f(lineWidth)}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}` : ''
   const parts: string[] = []

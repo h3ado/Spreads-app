@@ -100,7 +100,9 @@ function validateSaveAsRequest(request) {
 }
 
 /**
- * file:save: `{ path, data }`, only for a path this window opened or saved through a dialog.
+ * file:save: `{ path, data }`, only for a path this window opened or saved through a dialog,
+ * and only a native `.sheet` file: imported files (.xlsx, .xlsm, .csv, .ods, …) are never
+ * written back to (Save As makes a .sheet instead), even if the page asks.
  * @param {unknown} request
  * @param {ReadonlySet<string>} writable
  * @returns {{ path: string, data: Uint8Array } | null}
@@ -109,7 +111,7 @@ function validateSaveRequest(request, writable) {
   if (!isObject(request)) return null
   const file = validPath(request.path)
   const data = bytesOf(request.data)
-  if (!file || !data || !writable.has(file)) return null
+  if (!file || !data || !writable.has(file) || fileTypeOf(file)?.native !== true) return null
   return { path: file, data }
 }
 
@@ -351,12 +353,14 @@ function buildCommandMenus(commands) {
  * Content-Security-Policy the shell adds to every page response: the app's own
  * origin and the local server only (no remote scripts, frames or connections).
  * @param {string} origin e.g. http://127.0.0.1:53111
+ * @param {{ dev?: boolean }} [options] `dev`: the page comes from Vite (`--dev`)
  */
-function contentSecurityPolicy(origin) {
+function contentSecurityPolicy(origin, options = {}) {
   const ws = origin.replace(/^http/, 'ws')
   return [
     "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval'",
+    // --dev loads the page from Vite, whose React Refresh preamble is one inline script.
+    options.dev ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" : "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

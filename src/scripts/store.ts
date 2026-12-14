@@ -5,6 +5,7 @@
  * undo/redo replay it (the same pattern as src/print/store.ts).
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
+import type { IExecutionOptions } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
 import { emptyScripts, readScripts, SCRIPTS_RESOURCE, type ScriptsState } from './model'
 
@@ -15,7 +16,11 @@ export interface SetScriptsParams {
   state: ScriptsState
 }
 
-export type ScriptsStoreEvent = { type: 'changed' | 'loaded' | 'unloaded'; unitId: string }
+/**
+ * `remote`: the change came from another collaborator (applied with `fromCollab`),
+ * not from this user, so permissions given for the old scripts no longer hold.
+ */
+export type ScriptsStoreEvent = { type: 'changed' | 'loaded' | 'unloaded'; unitId: string; remote?: boolean }
 
 export class ScriptsStore {
   private readonly states = new Map<string, ScriptsState>()
@@ -31,10 +36,10 @@ export class ScriptsStore {
       this.commands.registerCommand({
         id: SET_SCRIPTS_MUTATION,
         type: CommandType.MUTATION,
-        handler: (_accessor, params?: SetScriptsParams) => {
+        handler: (_accessor, params?: SetScriptsParams, options?: IExecutionOptions) => {
           if (!params?.unitId || !params.state) return false
           this.states.set(params.unitId, readScripts(params.state))
-          this.emit({ type: 'changed', unitId: params.unitId })
+          this.emit({ type: 'changed', unitId: params.unitId, ...(options?.fromCollab ? { remote: true } : {}) })
           return true
         },
       }),
@@ -43,7 +48,7 @@ export class ScriptsStore {
         businesses: [UniverInstanceType.UNIVER_SHEET],
         toJson: (unitId) => {
           const state = this.states.get(unitId)
-          return state && (state.scripts.length || state.allowNetwork || state.timeoutSeconds) ? JSON.stringify(state) : ''
+          return state && (state.scripts.length || state.timeoutSeconds) ? JSON.stringify(state) : ''
         },
         parseJson: (json) => {
           try {

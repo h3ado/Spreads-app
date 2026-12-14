@@ -8,6 +8,9 @@ import WebSocket from 'ws'
 import { hashPassword, readSessionCookie, sessionCookie, UserStore, verifyPassword } from '../../server/collab/auth.mjs'
 import { CollabHub, unitIdFor } from '../../server/collab/hub.mjs'
 import { createCollabServer } from '../../server/collab/index.mjs'
+
+/** The page token both halves of which a browser page would send (server/page-token.mjs). */
+const PAGE = 'p'.repeat(43)
 import { DocStore, roleFor } from '../../server/collab/store.mjs'
 import { createEngine, Sim } from './sim'
 
@@ -213,7 +216,7 @@ describe('HTTP and WebSocket server', () => {
     expect((await call(`/api/collab/docs/${doc.body.id}/links`, { cookie: guestCookie })).status).toBe(403)
 
     // The view-only guest's socket: changes are refused by the server.
-    const ws = new WebSocket(`${base.replace('http', 'ws')}/api/collab`, { headers: { origin: base, cookie: guestCookie } })
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/api/collab?page=${PAGE}`, { headers: { origin: base, cookie: `${guestCookie}; sa_page=${PAGE}` } })
     const inbox: Message[] = []
     ws.on('message', (data) => inbox.push(JSON.parse(data.toString())))
     await new Promise((resolve) => ws.on('open', resolve))
@@ -232,15 +235,22 @@ describe('HTTP and WebSocket server', () => {
     ws.close()
   })
 
-  it('refuses sockets without a session or from another origin', async () => {
-    const status = (headers: Record<string, string>) => new Promise<number>((resolve) => {
-      const ws = new WebSocket(`${base.replace('http', 'ws')}/api/collab`, { headers })
+  it('refuses sockets without a session, from another origin, or without the page token', async () => {
+    const status = (headers: Record<string, string>, query = `?page=${PAGE}`) => new Promise<number>((resolve) => {
+      const ws = new WebSocket(`${base.replace('http', 'ws')}/api/collab${query}`, { headers: { cookie: `sa_page=${PAGE}`, ...headers } })
       ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
       ws.on('open', () => resolve(101))
       ws.on('error', () => {})
     })
     expect(await status({ origin: base })).toBe(401)
     expect(await status({ origin: 'http://evil.example' })).toBe(403)
+    // The script sandbox shares the origin and cookies but cannot read the page token (server/page-token.mjs).
+    const owner = await call('/api/collab/auth/register', { method: 'POST', body: { name: 'TokenCheck', password: 'correct horse battery' } })
+    const session = owner.cookie!.split(';')[0]
+    expect(await status({ origin: base, cookie: `${session}; sa_page=${PAGE}` })).toBe(101)
+    expect(await status({ origin: base, cookie: `${session}; sa_page=${PAGE}` }, '')).toBe(403)
+    expect(await status({ origin: base, cookie: session })).toBe(403)
+    expect(await status({ origin: base, cookie: `${session}; sa_page=${PAGE}` }, `?page=${PAGE.replace(/^./, 'z')}`)).toBe(403)
   })
 })
 

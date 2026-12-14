@@ -8,6 +8,8 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { DEV_CSP, isDocumentRequest } from './csp.mjs'
+import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
@@ -45,15 +47,21 @@ export function aiProxyPlugin() {
     if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
     if (collab && lan.enabled && server.httpServer) listenOnLan(/** @type {import('node:http').Server} */ (server.httpServer), lan, collab)
     else for (const line of lanBanner(lan, 0)) console.log(line)
+    // /api/* only from the app's own page, not from a worker on its origin such as the script sandbox (server/page-token.mjs).
+    server.middlewares.use((req, res, next) => {
+      if (!guardPageToken(req, res)) next()
+    })
     // LAN mode: requests from other devices need an allowed host and a pass before anything else (server/collab/lan.mjs).
     server.middlewares.use((req, res, next) => {
       if (collab && !String(req.url ?? '').startsWith('/api/collab') && collab.gate(req, res)) return
       next()
     })
-    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs).
+    // The script sandbox worker gets its own Content-Security-Policy (server/sandbox-csp.mjs); the dev
+    // server's pages get the production policy plus what hot reload needs (server/csp.mjs).
     server.middlewares.use((req, res, next) => {
       const csp = sandboxCsp(req.url, { local: isLoopbackRequest(req) })
       if (csp) res.setHeader('Content-Security-Policy', csp)
+      else if (dev && isDocumentRequest(req)) res.setHeader('Content-Security-Policy', DEV_CSP)
       next()
     })
     server.middlewares.use((req, res, next) => {
@@ -71,16 +79,33 @@ export function aiProxyPlugin() {
     config: (_config, env) => {
       loadServerEnv(process.cwd())
       lan = lanSettings({ env: process.env, run: env.mode === 'lan', root: process.cwd() })
-      if (!lan.enabled) return {}
+      // The dev server serves any file under the project; never the collaboration store or local settings.
+      const fs = { deny: devServerDeny(process.cwd(), collabOptionsFromEnv(process.cwd()).dataDir) }
+      if (!lan.enabled) return { server: { fs }, preview: {} }
       // Vite refuses Host names it does not know (IP addresses are always allowed).
       const https = lan.tls ? readTls(lan.tls) : undefined
       // COLLAB_BIND=0.0.0.0 (asked for explicitly): Vite itself listens everywhere; otherwise it stays on localhost.
       const host = lan.bind === '0.0.0.0' ? '0.0.0.0' : undefined
-      return { server: { allowedHosts: lan.allowedHosts, https, host }, preview: { allowedHosts: lan.allowedHosts, https, host } }
+      return { server: { allowedHosts: lan.allowedHosts, https, host, fs }, preview: { allowedHosts: lan.allowedHosts, https, host } }
     },
     configureServer: (server) => mount(server, true),
     configurePreviewServer: (server) => mount(server, false),
   }
+}
+
+/** Vite's own list of files it never serves (server.fs.deny replaces it, so it is repeated here). */
+const VITE_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**']
+
+/**
+ * Files the dev server must never serve, even to a device invited in LAN mode: the
+ * collaboration store (accounts, password and session hashes, every shared workbook),
+ * wherever COLLAB_DATA_DIR puts it, and the project's local Claude settings.
+ * Patterns with a slash are matched against absolute paths.
+ * @param {string} root @param {string} dataDir
+ */
+export function devServerDeny(root, dataDir) {
+  const abs = (/** @type {string} */ path) => path.replace(/\\/g, '/').replace(/\/+$/, '')
+  return [...new Set([...VITE_DENY, '**/.collab-data/**', `${abs(dataDir)}/**`, `${abs(root)}/.claude/**`])]
 }
 
 /**

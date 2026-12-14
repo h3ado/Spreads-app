@@ -1,4 +1,6 @@
 import type { IWorkbookData } from '@univerjs/presets'
+import { sanitizeWorkbookStyles } from '../security/css-color'
+import { sanitizeDrawingSources } from '../security/urls'
 import { csvToWorkbook, sheetToCsv } from './csv'
 import { FileReport } from './xlsx/report'
 import type { XlsxExportOptions } from './xlsx'
@@ -97,7 +99,10 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
     if ((parsed.formatVersion ?? 0) > NATIVE_FORMAT_VERSION) {
       throw new Error('This file was saved by a newer version of the app.')
     }
-    return parsed.workbook
+    // Colours in a file are untrusted text that later reaches HTML and CSS: plain colours only (src/security/css-color.ts).
+    // So are picture addresses: only embedded pictures and the app's own files load (src/security/urls.ts).
+    sanitizeDrawingSources(parsed.workbook)
+    return sanitizeWorkbookStyles(parsed.workbook)
   }
   throw new Error(`Unsupported file type: ${fileName}`)
 }

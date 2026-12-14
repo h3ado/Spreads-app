@@ -8,11 +8,18 @@
  * until the user allows it in the panel: a workbook from elsewhere should not
  * start fetching addresses or querying databases by itself. Connections the
  * user creates or edits in this session are allowed straight away.
+ *
+ * In a shared workbook, a collaborator who adds or changes a connection or a
+ * query (src/collab) would otherwise have it run on this machine, with this
+ * user's data sources and secrets. Such a change pauses the workbook's
+ * automatic refresh again until the user allows it, and a changed connection
+ * does not run at all (not even from Refresh All) until the user approves it.
  */
 import type { FUniver, Injector, Univer } from '@univerjs/presets'
 import { ConnectionFetchError, type FetchedTable, fetchConnectionTable, fetchSources, type SourcesInfo } from './client'
 import { tableToCsv, withColumnTypes } from './convert'
 import { type Connection, type ConnectionKind, fetchRequestOf, newConnectionId, settingsProblem, suggestName } from './model'
+import { hideNotice, showNotice } from '../security/notice'
 import { browserSchedulerHost, RefreshScheduler, type SchedulerHost } from './scheduler'
 import { loadIntoSheetChecked } from './sheet'
 import type { ConnectionStore } from './store'
@@ -68,6 +75,8 @@ export class ConnectionsController {
   private readonly allowed = new Set<string>()
   /** Workbooks loaded with automatic refresh that is waiting to be allowed. */
   private readonly pending = new Set<string>()
+  /** Per workbook: connections a collaborator added or changed that the user has not approved yet. */
+  private readonly unapproved = new Map<string, Set<string>>()
   private scheduler: RefreshScheduler
   private schedulerUnit: string | null = null
   private sourcesInfo: SourcesInfo | null = null
@@ -83,7 +92,9 @@ export class ConnectionsController {
       if (event.type === 'unloaded') {
         this.allowed.delete(event.unitId)
         this.pending.delete(event.unitId)
+        this.unapproved.delete(event.unitId)
       }
+      if (event.type === 'changed' && event.remote && event.definitionChanged) this.remoteChange(event.unitId, 'connection', event.id)
       this.syncSchedule()
       this.bump()
     }))
@@ -210,7 +221,8 @@ export class ConnectionsController {
       : { ...connection, name }
     for (const key of Object.keys(next) as Array<keyof Connection>) if (next[key] === undefined) delete next[key]
     this.store.set(unitId, connection.id, next)
-    // Made or changed here by the user: automatic refresh may run.
+    // Made or changed here by the user (who saw its settings in the editor): it may run.
+    this.unapproved.get(unitId)?.delete(connection.id)
     if (next.refresh.mode !== 'manual') this.allow(unitId)
     this.syncSchedule()
     return null
@@ -243,6 +255,7 @@ export class ConnectionsController {
     const running = this.running.get(id)
     if (running) return running
     const unitId = this.activeUnitId()
+    if (unitId && !this.approve(unitId, id, !!options.interactive)) return Promise.resolve(false)
     const promise = this.doRefresh(id, options).then(async (ok) => {
       if (ok && unitId && options.dependents !== false) await this.runHooks({ unitId, connectionIds: [id], all: false, interactive: !!options.interactive })
       return ok
@@ -382,11 +395,65 @@ export class ConnectionsController {
     this.pending.delete(unitId)
   }
 
+  /** Whether a connection changed by a collaborator still waits for the user's approval. */
+  needsApproval(id: string, unitId = this.activeUnitId()): boolean {
+    return !!unitId && !!this.unapproved.get(unitId)?.has(id)
+  }
+
+  /**
+   * A connection a collaborator changed runs only once the user approves it: asked when
+   * the user refreshes it, never for an automatic refresh. Returns whether it may run.
+   */
+  private approve(unitId: string, id: string, interactive: boolean): boolean {
+    const waiting = this.unapproved.get(unitId)
+    if (!waiting?.has(id)) return true
+    const connection = this.store.connection(unitId, id)
+    if (!interactive || !connection) return false
+    const target = connection.kind === 'postgres' ? 'a database query' : 'a web address'
+    if (!this.confirm(`"${connection.name}" was added or changed by someone else in this shared workbook. Refreshing it runs ${target} on this computer, with your data sources and their keys.\n\nCheck it in Data > Connections first. Refresh it now?`)) return false
+    waiting.delete(id)
+    return true
+  }
+
+  /**
+   * A collaborator added or changed a connection or query of `unitId`: automatic refresh
+   * waits for the user's go-ahead again, and a changed connection for their approval.
+   * Called by the store events here and by src/query for queries.
+   */
+  remoteChange(unitId: string, what: 'connection' | 'query', id: string): void {
+    if (what === 'connection') {
+      if (!this.store.connection(unitId, id)) {
+        this.unapproved.get(unitId)?.delete(id)
+        return
+      }
+      const waiting = this.unapproved.get(unitId) ?? new Set<string>()
+      waiting.add(id)
+      this.unapproved.set(unitId, waiting)
+    }
+    const hadConsent = this.allowed.delete(unitId)
+    const automatic = this.store.list(unitId).some((c) => c.refresh.mode !== 'manual')
+    if (automatic || this.unapproved.get(unitId)?.size) this.pending.add(unitId)
+    this.syncSchedule()
+    this.bump()
+    if (this.activeUnitId() !== unitId || typeof document === 'undefined') return
+    const name = what === 'connection' ? this.store.connection(unitId, id)?.name : null
+    showNotice({
+      key: `connections:${unitId}`,
+      message: `Someone else in this shared workbook ${name ? `changed the data connection "${name}"` : 'changed a query'}. Automatic refresh${hadConsent ? ' is paused' : ' stays off'} until you allow it: it would run on this computer with your data sources.`,
+      enableLabel: 'Allow refresh',
+      onEnable: () => this.allowAutomatic(),
+      onLater: () => this.openPanel({ mode: 'list' }),
+      laterLabel: 'Review',
+    })
+  }
+
   /** The user allowed automatic refresh for the active workbook: run the on-open ones now. */
   allowAutomatic(): void {
     const unitId = this.activeUnitId()
     if (!unitId) return
     this.allow(unitId)
+    this.unapproved.delete(unitId)
+    hideNotice(`connections:${unitId}`)
     this.syncSchedule()
     this.bump()
     for (const connection of this.store.list(unitId)) if (connection.refresh.mode === 'open') void this.refresh(connection.id)
@@ -430,5 +497,6 @@ export class ConnectionsController {
     this.hooks.clear()
     this.stops.forEach((stop) => stop())
     this.listeners.clear()
+    for (const unitId of this.unapproved.keys()) hideNotice(`connections:${unitId}`)
   }
 }

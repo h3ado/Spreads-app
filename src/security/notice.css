@@ -1,11 +1,21 @@
-/* The notice shown when an opened workbook contains =AI() formulas. Loaded with src/ai/index.ts. */
-.ai-consent {
+/* Permission notices ("Enable scripts", "Enable AI formulas", data refresh): src/security/notice.ts. */
+.trust-notices {
   position: fixed;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.trust-notice {
+  pointer-events: auto;
   background: var(--dk-surface-fff, #fff);
+  color: inherit;
   border: 1px solid #d97706;
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
@@ -14,20 +24,21 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  max-width: 640px;
+  max-width: 680px;
 }
 
-.ai-consent button {
+.trust-notice button {
   font: inherit;
   border: 1px solid var(--dk-surface-d0d7de, #d0d7de);
   background: var(--dk-surface-fff, #fff);
+  color: inherit;
   border-radius: 6px;
   padding: 3px 9px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.ai-consent .ai-consent__enable {
+.trust-notice .trust-notice__enable {
   background: #1f6feb;
   border-color: #1f6feb;
   color: #fff;
