@@ -23,6 +23,7 @@
 import { and, ident, int, join, or, type Sql, type SqlValue, sql } from '../data/db/sql'
 import { type Column, kindOfType } from '../data/model'
 import { asNumber, asText, cleanSql, compileExpression, type ExprType, exprTypeOfKind, findColumn, properSql, sqlTypeOf } from './expr'
+import { duckFormat, patternProblem } from './date-pattern'
 import {
   type Aggregate, DEFAULT_LOCALE, type FilterCondition, type FilterGroup, type ParseLocale, type Query, type Scalar, type Step, stepName, type TargetType,
 } from './model'
@@ -461,15 +462,19 @@ class Builder {
         const merged = step.columns.map((name) => need(columns, name))
         const names = new Set(merged.map((c) => c.name))
         const value = sql`concat_ws(CAST(${step.separator} AS VARCHAR), ${join(merged.map((c) => asText({ sql: ident(c.name), type: exprTypeOfKind(c.kind) })))})`
-        const at = columns.findIndex((c) => names.has(c.name))
+        const at = step.keep ? columns.reduce((last, c, i) => (names.has(c.name) ? i : last), -1) : columns.findIndex((c) => names.has(c.name))
         const out: Column[] = []
         const select: Sql[] = []
         columns.forEach((c, i) => {
+          if (step.keep) {
+            out.push(c)
+            select.push(ident(c.name))
+          }
           if (i === at) {
             out.push(col(step.name))
             select.push(sql`${value} AS ${ident(step.name)}`)
           }
-          if (!names.has(c.name)) {
+          if (!step.keep && !names.has(c.name)) {
             out.push(c)
             select.push(ident(c.name))
           }
@@ -553,10 +558,11 @@ class Builder {
           if (c.kind !== 'text') throw new StepError(`"${c.name}" is not a text column; change its type to Text first.`)
           const x = ident(c.name)
           const value = step.op === 'trim' ? sql`regexp_replace(${x}, '^\\s+|\\s+$', '', 'g')`
-            : step.op === 'clean' ? cleanSql(x)
-              : step.op === 'upper' ? sql`upper(${x})`
-                : step.op === 'lower' ? sql`lower(${x})`
-                  : properSql(x)
+            : step.op === 'collapse' ? sql`regexp_replace(regexp_replace(${x}, '\\s+', ' ', 'g'), '^ | $', '', 'g')`
+              : step.op === 'clean' ? cleanSql(x)
+                : step.op === 'upper' ? sql`upper(${x})`
+                  : step.op === 'lower' ? sql`lower(${x})`
+                    : properSql(x)
           return sql`${value} AS ${x}`
         })
         return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns }
@@ -609,6 +615,19 @@ class Builder {
           body: sql`SELECT ${join(select)}, row_number() OVER (ORDER BY "l".${ORD_ID} NULLS LAST, "r".${ORD_ID}) AS ${ORD_ID} FROM ${left} ${kind} ${right} ON ${cond}`,
           columns: out,
         }
+      }
+
+      case 'extract':
+      case 'affix':
+      case 'formatNumber':
+      case 'formatDate':
+      case 'mapValues':
+      case 'mask': {
+        const target = need(columns, step.column)
+        const value = valueStepSql(step, target)
+        const out = columns.map((c) => (c.name === target.name ? col(c.name) : c))
+        const select = columns.map((c) => (c.name === target.name ? sql`${value} AS ${ident(c.name)}` : ident(c.name)))
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
       }
 
       case 'append': {
@@ -711,6 +730,124 @@ class Builder {
     })
     return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
   }
+}
+
+// ------------------------------------------------------------------ text steps (one column in place, result text)
+
+/** A number read from text: spaces, currency signs and thousands commas dropped; "12%" is 0.12. Anything else is null. */
+const NUMBER_TEXT = '[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?'
+/** Largest magnitude formatted (beyond it, fixed notation is not meaningful). */
+export const FORMAT_NUMBER_MAX = 1e15
+
+type ValueStep = Extract<Step, { type: 'extract' | 'affix' | 'formatNumber' | 'formatDate' | 'mapValues' | 'mask' }>
+
+function valueStepSql(step: ValueStep, column: Column): Sql {
+  const t = asText({ sql: ident(column.name), type: exprTypeOfKind(column.kind) })
+  const nonEmpty = (s: Sql) => sql`nullif(${s}, '')`
+  switch (step.type) {
+    case 'extract': {
+      const count = () => {
+        if (!Number.isSafeInteger(step.count) || (step.count ?? 0) < 1) throw new StepError('Enter the number of characters (1 or more).')
+        return int(step.count!)
+      }
+      const delimiter = (value = step.delimiter) => {
+        if (!value) throw new StepError('Enter a delimiter.')
+        return regexLiteral(value)
+      }
+      switch (step.mode) {
+        case 'first': return nonEmpty(sql`left(${t}, ${count()})`)
+        case 'last': return nonEmpty(sql`right(${t}, ${count()})`)
+        case 'range': {
+          const start = step.start ?? 1
+          if (!Number.isSafeInteger(start) || start < 1) throw new StepError('The first character is 1 or more.')
+          return nonEmpty(sql`substr(${t}, ${int(start)}, ${count()})`)
+        }
+        case 'before': return nonEmpty(sql`regexp_extract(${t}, ${`(?s)^(.*${step.fromEnd ? '' : '?'})${delimiter()}`}, 1)`)
+        case 'after': return nonEmpty(sql`regexp_extract(${t}, ${`(?s)^.*${step.fromEnd ? '' : '?'}${delimiter()}(.*)$`}, 1)`)
+        case 'between': {
+          if (!step.endDelimiter) throw new StepError('Enter the closing delimiter.')
+          return nonEmpty(sql`regexp_extract(${t}, ${`(?s)^.*?${delimiter()}(.*?)${delimiter(step.endDelimiter)}`}, 1)`)
+        }
+        case 'token': {
+          delimiter()
+          const index = step.index ?? 1
+          if (!Number.isSafeInteger(index) || index === 0) throw new StepError('Choose which part: 1 is the first, -1 the last.')
+          const at = index > 0 ? int(index) : sql`-${int(-index)}`
+          return nonEmpty(sql`string_split(${t}, CAST(${step.delimiter!} AS VARCHAR))[${at}]`)
+        }
+        case 'digits': return nonEmpty(sql`regexp_replace(${t}, '[^0-9]', '', 'g')`)
+        case 'initials': return nonEmpty(sql`array_to_string(list_transform(list_filter(regexp_split_to_array(${t}, ${'[\\t\\n\\f\\r -]+'}), lambda w: w <> ''), lambda w: left(w, 1)), CAST(${step.delimiter ?? ''} AS VARCHAR))`)
+      }
+      break
+    }
+    case 'affix': {
+      let value = t
+      if (step.padLength) {
+        if (!Number.isSafeInteger(step.padLength) || step.padLength < 0) throw new StepError('The padded length must be a whole number.')
+        const ch = step.padChar || '0'
+        value = sql`(CASE WHEN length(${t}) < ${int(step.padLength)} THEN lpad(${t}, ${int(step.padLength)}, CAST(${ch} AS VARCHAR)) ELSE ${t} END)`
+      }
+      return sql`(CASE WHEN ${t} IS NOT NULL THEN concat(CAST(${step.prefix ?? ''} AS VARCHAR), ${value}, CAST(${step.suffix ?? ''} AS VARCHAR)) END)`
+    }
+    case 'formatNumber': {
+      if (!Number.isSafeInteger(step.decimals) || step.decimals < 0 || step.decimals > 10) throw new StepError('Decimals must be a whole number from 0 to 10.')
+      let n: Sql
+      if (column.kind === 'number') n = sql`CAST(${ident(column.name)} AS DOUBLE)`
+      else {
+        const bare = sql`regexp_replace(${t}, ${'[\\t\\n\\f\\r \\x{00A0}\\x{202F}$€£¥,]'}, '', 'g')`
+        n = sql`(CASE WHEN regexp_full_match(${bare}, ${NUMBER_TEXT}) THEN CAST(${bare} AS DOUBLE) WHEN regexp_full_match(${bare}, ${`${NUMBER_TEXT}%`}) THEN CAST(rtrim(${bare}, '%') AS DOUBLE) / 100 END)`
+      }
+      const format = `{:${step.thousands ? ',' : ''}.${step.decimals}f}`
+      return sql`(CASE WHEN abs(${n}) < ${FORMAT_NUMBER_MAX} THEN regexp_replace(format(CAST(${format} AS VARCHAR), ${n}), '^-(0([.]0*)?)$', '\\1') END)`
+    }
+    case 'formatDate': {
+      const outProblem = patternProblem(step.to, false)
+      if (outProblem) throw new StepError(outProblem)
+      let date: Sql
+      if (column.kind === 'date') date = ident(column.name)
+      else if (column.kind === 'datetime') date = sql`CAST(${ident(column.name)} AS DATE)`
+      else {
+        if (!step.from) throw new StepError('Enter the pattern of the dates to read, e.g. dd/mm/yyyy.')
+        const inProblem = patternProblem(step.from, true)
+        if (inProblem) throw new StepError(inProblem)
+        date = sql`CAST(try_strptime(trim(${t}), CAST(${duckFormat(step.from, true)} AS VARCHAR)) AS DATE)`
+      }
+      return sql`strftime(${date}, CAST(${duckFormat(step.to, false)} AS VARCHAR))`
+    }
+    case 'mapValues': {
+      const seen = new Set<string>()
+      const pairs = step.pairs.filter((p) => {
+        const key = p.from.trim().toLowerCase()
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      if (!pairs.length) throw new StepError('Add at least one value to replace.')
+      const key = sql`lower(trim(${t}))`
+      const whens = pairs.map((p) => sql`WHEN ${key} = CAST(${p.from.trim().toLowerCase()} AS VARCHAR) THEN CAST(${p.to} AS VARCHAR)`)
+      return sql`(CASE ${join(whens, sql` `)} ELSE ${step.otherwise === 'blank' ? sql`CAST(NULL AS VARCHAR)` : t} END)`
+    }
+    case 'mask': {
+      const slots = [...step.pattern].filter((ch) => ch === '#').length
+      if (!slots) throw new StepError('The pattern needs at least one # for a digit.')
+      const digits = sql`right(regexp_replace(${t}, '[^0-9]', '', 'g'), ${int(slots)})`
+      const pieces: Sql[] = []
+      let slot = 0
+      let literal = ''
+      for (const ch of step.pattern) {
+        if (ch !== '#') {
+          literal += ch
+          continue
+        }
+        if (literal) pieces.push(sql`CAST(${literal} AS VARCHAR)`)
+        literal = ''
+        pieces.push(sql`substr(${digits}, ${int(++slot)}, 1)`)
+      }
+      if (literal) pieces.push(sql`CAST(${literal} AS VARCHAR)`)
+      return sql`(CASE WHEN length(regexp_replace(${t}, '[^0-9]', '', 'g')) >= ${int(slots)} THEN concat(${join(pieces)}) END)`
+    }
+  }
+  throw new StepError('Unknown step.')
 }
 
 function castTypeOf(column: Column): Sql {

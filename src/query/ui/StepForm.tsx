@@ -7,7 +7,7 @@ import type { Column } from '../../data/model'
 import { compileExpression, FUNCTION_NAMES } from '../expr'
 import {
   AGGREGATE_LABELS, AGGREGATES, type Aggregate, DEFAULT_LOCALE, FILTER_OP_LABELS, FILTER_OPS, type FilterCondition, type FilterGroup, JOIN_KINDS, JOIN_LABELS,
-  type Query, type Scalar, STEP_LABELS, type StepBody, type StepType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS,
+  EXTRACT_MODE_LABELS, EXTRACT_MODES, type ExtractMode, type Query, type Scalar, STEP_LABELS, type StepBody, type StepType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS,
 } from '../model'
 
 export interface StepFormProps {
@@ -54,6 +54,12 @@ export function defaultBody(type: StepType, selected: string[], columns: Column[
     case 'keepRows': return { type, mode: 'top', count: 100 }
     case 'merge': return { type, queryId: '', join: 'left', keys: [{ left: first, right: '' }], expand: [] }
     case 'append': return { type, queryIds: [] }
+    case 'extract': return { type, column: first, mode: 'after', delimiter: '-' }
+    case 'affix': return { type, column: first, prefix: '', suffix: '' }
+    case 'formatNumber': return { type, column: first, decimals: 2, thousands: false }
+    case 'formatDate': return { type, column: first, from: 'dd/mm/yyyy', to: 'yyyy-mm-dd' }
+    case 'mapValues': return { type, column: first, pairs: [{ from: '', to: '' }], otherwise: 'keep' }
+    case 'mask': return { type, column: first, pattern: '(###) ###-####' }
   }
 }
 
@@ -325,6 +331,7 @@ export function StepForm(props: StepFormProps) {
               <Field label="Columns to merge, in order" wide><ColumnChecks columns={columns} value={body.columns} onChange={(v) => update({ columns: v })} /></Field>
               <Field label="Separator"><input value={body.separator} onChange={(e) => update({ separator: e.target.value })} /></Field>
               <Field label="New column name"><input value={body.name} onChange={(e) => update({ name: e.target.value })} /></Field>
+              <label className="qe-inline"><input type="checkbox" checked={!!body.keep} onChange={(e) => update({ keep: e.target.checked || undefined })} />Keep the merged columns</label>
             </>
           )}
 
@@ -414,6 +421,85 @@ export function StepForm(props: StepFormProps) {
                   {TEXT_TRANSFORMS.map((t) => <option key={t} value={t}>{TEXT_TRANSFORM_LABELS[t]}</option>)}
                 </select>
               </Field>
+            </>
+          )}
+
+          {(body.type === 'extract' || body.type === 'affix' || body.type === 'formatNumber' || body.type === 'formatDate' || body.type === 'mapValues' || body.type === 'mask') && (
+            <Field label="Column"><ColumnSelect columns={columns} value={body.column} onChange={(v) => update({ column: v })} /></Field>
+          )}
+
+          {body.type === 'extract' && (
+            <>
+              <Field label="Extract">
+                <select value={body.mode} onChange={(e) => update({ mode: e.target.value as ExtractMode })}>
+                  {EXTRACT_MODES.map((m) => <option key={m} value={m}>{EXTRACT_MODE_LABELS[m]}</option>)}
+                </select>
+              </Field>
+              {body.mode === 'range' && <Field label="Starting at character"><input type="number" min={1} value={body.start ?? 1} onChange={(e) => update({ start: Math.max(1, Number(e.target.value) || 1) })} /></Field>}
+              {(body.mode === 'first' || body.mode === 'last' || body.mode === 'range') && <Field label="Number of characters"><input type="number" min={1} value={body.count ?? 1} onChange={(e) => update({ count: Math.max(1, Number(e.target.value) || 1) })} /></Field>}
+              {(body.mode === 'before' || body.mode === 'after' || body.mode === 'between' || body.mode === 'token' || body.mode === 'initials') && (
+                <Field label={body.mode === 'initials' ? 'Join initials with' : body.mode === 'between' ? 'Start delimiter' : 'Delimiter'}><input value={body.delimiter ?? ''} onChange={(e) => update({ delimiter: e.target.value })} /></Field>
+              )}
+              {body.mode === 'between' && <Field label="End delimiter"><input value={body.endDelimiter ?? ''} onChange={(e) => update({ endDelimiter: e.target.value })} /></Field>}
+              {body.mode === 'token' && <Field label="Part (1 = first, -1 = last)"><input type="number" value={body.index ?? 1} onChange={(e) => update({ index: Math.trunc(Number(e.target.value)) || 1 })} /></Field>}
+              {(body.mode === 'before' || body.mode === 'after') && <label className="qe-inline"><input type="checkbox" checked={!!body.fromEnd} onChange={(e) => update({ fromEnd: e.target.checked || undefined })} />At the last occurrence</label>}
+              <div className="qe-hint">An empty result, or a row without the delimiter, becomes blank.</div>
+            </>
+          )}
+
+          {body.type === 'affix' && (
+            <>
+              <Field label="Prefix"><input value={body.prefix ?? ''} onChange={(e) => update({ prefix: e.target.value })} /></Field>
+              <Field label="Suffix"><input value={body.suffix ?? ''} onChange={(e) => update({ suffix: e.target.value })} /></Field>
+              <Field label="Pad on the left to length (0: no padding)"><input type="number" min={0} value={body.padLength ?? 0} onChange={(e) => update({ padLength: Math.max(0, Math.trunc(Number(e.target.value)) || 0) || undefined })} /></Field>
+              <Field label="Pad with"><input maxLength={1} value={body.padChar ?? '0'} onChange={(e) => update({ padChar: e.target.value || undefined })} /></Field>
+            </>
+          )}
+
+          {body.type === 'formatNumber' && (
+            <>
+              <Field label="Decimals"><input type="number" min={0} max={10} value={body.decimals} onChange={(e) => update({ decimals: Math.min(10, Math.max(0, Math.trunc(Number(e.target.value)) || 0)) })} /></Field>
+              <label className="qe-inline"><input type="checkbox" checked={body.thousands} onChange={(e) => update({ thousands: e.target.checked })} />Thousands separators</label>
+              <div className="qe-hint">Text is read as a number first ("1,234.5", "$12", "12%"); anything else becomes blank.</div>
+            </>
+          )}
+
+          {body.type === 'formatDate' && (
+            <>
+              <Field label="Read text dates as (ignored for date columns)"><input value={body.from ?? ''} onChange={(e) => update({ from: e.target.value || undefined })} placeholder="dd/mm/yyyy" /></Field>
+              <Field label="Write as"><input value={body.to} onChange={(e) => update({ to: e.target.value })} placeholder="yyyy-mm-dd" /></Field>
+              <div className="qe-hint">Patterns: d dd (day), m mm mmm mmmm (month), yy yyyy (year), ddd dddd (weekday); other characters are kept.</div>
+            </>
+          )}
+
+          {body.type === 'mapValues' && (
+            <>
+              <Field label="Replace (compared without case and outer spaces)" wide>
+                <div className="qe-list">
+                  {body.pairs.map((p, i) => (
+                    <div key={i} className="qe-row">
+                      <input aria-label={`Value ${i + 1}`} value={p.from} onChange={(e) => update({ pairs: body.pairs.map((x, k) => (k === i ? { ...x, from: e.target.value } : x)) })} />
+                      <span>→</span>
+                      <input aria-label={`Replacement ${i + 1}`} value={p.to} onChange={(e) => update({ pairs: body.pairs.map((x, k) => (k === i ? { ...x, to: e.target.value } : x)) })} />
+                      <button type="button" onClick={() => update({ pairs: body.pairs.filter((_, k) => k !== i) })} aria-label={`Remove value ${i + 1}`}>×</button>
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => update({ pairs: [...body.pairs, { from: '', to: '' }] })}>Add value</button>
+                </div>
+              </Field>
+              <Field label="Other values">
+                <select value={body.otherwise} onChange={(e) => update({ otherwise: e.target.value as 'keep' | 'blank' })}>
+                  <option value="keep">Keep them</option>
+                  <option value="blank">Make them blank</option>
+                </select>
+              </Field>
+            </>
+          )}
+
+          {body.type === 'mask' && (
+            <>
+              <Field label="Pattern (# = a digit)"><input value={body.pattern} onChange={(e) => update({ pattern: e.target.value })} /></Field>
+              <div className="qe-hint">The value's last digits fill the # places in order; a value with too few digits becomes blank.</div>
             </>
           )}
 

@@ -268,7 +268,7 @@ function subCost(start: Position, end: End, mode: Case): number {
  * from the input when possible. The price is mostly a fixed fee: were it per character, a typed constant such
  * as "corp.io" would be cheaper as "corp.i" plus a stray "o" copied from the input.
  */
-function constCost(text: string, inputs: string[]): number {
+export function constCost(text: string, inputs: string[]): number {
   const runs = text.match(/[\p{L}\p{N}]+/gu)
   if (!runs) return 0.6 + 0.1 * text.length
   let cost = 2.4 + 0.2 * text.length
