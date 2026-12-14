@@ -79,6 +79,10 @@ the Query Editor, history panel, compare, finance templates, connections UI, dat
 that contain charts, objects, data tables or pivots load the matching chunk when they open (each feature's
 eager part watches its resource).
 
+Notebooks (Wave 5a, `src/notebook/`): only the store, the commands, the ribbon button, the sheet-bar tab and an
+empty content-area host are eager; the page, the live evaluator, export and the AI draft call are the
+`runtime.tsx` chunk, loaded when a notebook first opens. Nothing is evaluated while no notebook is showing.
+
 Made lazy in this wave:
 
 | Moved out of start-up | Loaded when |

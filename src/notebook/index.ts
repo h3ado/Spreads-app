@@ -18,7 +18,7 @@
  * clicking any sheet tab goes back to the grid.
  *
  * `window.__notebook` (dev builds): `open()`, `close()`, `state()`, `store`,
- * `notebooks()`, `create(title)`, `live()` (the evaluator once loaded).
+ * `notebooks()`, `create(title)`, `live()` and `controller()` (once loaded).
  *
  * @returns a function that removes everything this installed.
  */
@@ -124,6 +124,7 @@ export function installNotebook(engine: { univer: Univer; univerAPI: FUniver }):
         return notebook.id
       },
       live: () => runtime?.currentLive() ?? null,
+      controller: () => runtime?.currentController() ?? null,
       ready: () => load(),
     }
   }

@@ -315,11 +315,8 @@ export class NotebookController {
   // ------------------------------------------------------------------ AI draft (a proposal; nothing changes until the user uses it)
 
   async draft(instruction: string, current: string): Promise<string> {
-    const { askClaude } = await import('../ai/formula-call')
-    const prompt = 'Draft text for a section of a report page (Markdown: short paragraphs, lists or a small table; no HTML). '
-      + 'You may write {{=formula}} where a live value from the workbook belongs. Answer with the text only. Request: '
-      + instruction
-    return askClaude(prompt, current.trim() ? [`Current text of the section:\n${current.slice(0, 4000)}`] : [])
+    const { draftText } = await import('./draft')
+    return draftText(instruction, current)
   }
 
   dispose(): void {

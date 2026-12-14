@@ -60,7 +60,7 @@ test('notebook: live text, range and chart blocks follow the sheet, reorder by k
   await page.locator('[data-notebook-tab]').click()
   await expect(text.locator('.nb-ref')).toHaveText('100')
   // The page stays live while it is open.
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('C3').setValue(999))
+  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('C3').setValues([[999]]))
   await expect(range.getByRole('cell', { name: '999' })).toBeVisible()
 
   // Reorder from the keyboard: the chart moves up twice and keeps the focus.

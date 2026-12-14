@@ -389,7 +389,10 @@ function BlockEditor({ controller, block }: { controller: NotebookController; bl
   const [draft, setDraft] = useState<Block>(block)
   const first = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    first.current?.querySelector<HTMLElement>('textarea, input, select')?.focus()
+    const field = first.current?.querySelector<HTMLElement>('textarea, input, select')
+    field?.focus()
+    // Continue writing at the end of the text.
+    if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length)
   }, [])
   const set = (patch: Partial<Block>) => setDraft((d) => ({ ...d, ...patch } as Block))
   const commit = () => {
