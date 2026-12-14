@@ -10,6 +10,7 @@ import './app/ribbon-tab-icons.css'
 import './univer/ribbon-excel.css'
 import './app/dark-palette.css'
 import { applyDocumentScheme } from './app/theme'
+import { startLayoutWatch } from './phone/layout'
 
 // The local error log's hooks (uncaught errors, rejections, console.error) go in first; they cost
 // nothing until something fails, and nothing is ever sent anywhere (src/diagnostics).
@@ -18,6 +19,8 @@ if (import.meta.env.DEV) exposeDevHooks({ crashShell: crashShellForTest })
 
 // Before the first paint, so a dark-mode user never sees a white flash.
 applyDocumentScheme()
+// Likewise the layout: on a phone the desktop chrome is hidden from the first paint (src/phone/layout.ts).
+startLayoutWatch()
 
 createRoot(document.getElementById('root')!, { onCaughtError: reportRenderError, onUncaughtError: reportRenderError }).render(
   <ShellErrorBoundary>

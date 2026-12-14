@@ -1,0 +1,835 @@
+/*
+ * Phone layout (src/phone/ui). Colours are the app's --sa-* variables only, so all six
+ * themes and the accent colour apply. Touch targets are at least 44 px; the bars keep
+ * clear of notches and home indicators with env(safe-area-inset-*).
+ */
+
+:root[data-layout='phone'] {
+  --ph-tap: 44px;
+  --ph-radius: 10px;
+}
+
+:root[data-layout='phone'] body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+:root[data-layout='phone'] .app {
+  /* The visual viewport, not the toolbar-less layout viewport of mobile browsers. */
+  height: 100dvh;
+  max-width: 100vw;
+  overflow: hidden;
+}
+
+:root[data-layout='phone'] .app-grid {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* ------------------------------------------------------------------ buttons */
+
+.ph-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--ph-tap);
+  min-height: var(--ph-tap);
+  padding: 0 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--ph-radius);
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ph-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ph-button--icon {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.ph-button--quiet {
+  border-color: transparent;
+  background: var(--sa-surface);
+}
+
+.ph-button--quiet[aria-pressed='true'] {
+  background: var(--sa-selected);
+}
+
+.ph-button--primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-accent);
+  color: var(--sa-accent-text);
+  font-weight: 600;
+}
+
+.ph-button:focus-visible,
+.ph-tool:focus-visible,
+.ph-list__item:focus-visible,
+.ph-tabs__tab:focus-visible,
+.ph-sheet__tab:focus-visible,
+.ph-sheet__handle:focus-visible,
+.ph-menu__item:focus-visible,
+.ph-slicer__item:focus-visible,
+.ph-swatch:focus-visible,
+.ph-chip:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.ph-icon {
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ top bar */
+
+.ph-top {
+  flex: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  border-bottom: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+}
+
+.ph-top__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 0 4px 0 12px;
+}
+
+.ph-top__doc {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ph-top__name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ph-top__dirty {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sa-dot);
+}
+
+.ph-menu {
+  position: relative;
+}
+
+.ph-menu__popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 1600;
+  display: flex;
+  flex-direction: column;
+  width: min(280px, calc(100vw - 16px));
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 12px;
+  background: var(--sa-bg);
+  box-shadow: 0 10px 30px var(--sa-shadow);
+}
+
+.ph-menu__item {
+  min-height: var(--ph-tap);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ph-menu__item:hover,
+.ph-menu__item:active {
+  background: var(--sa-hover);
+}
+
+.ph-menu__sub {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 4px 12px;
+  border-left: 2px solid var(--sa-border);
+}
+
+.ph-menu__item--sub {
+  font-size: 14px;
+}
+
+.ph-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 2px 8px 4px 12px;
+}
+
+.ph-cell__ref {
+  flex: none;
+  min-width: 36px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-cell__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sa-muted);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ph-chip {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sa-accent);
+  border-radius: 16px;
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ status, sheet strip */
+
+.ph-status {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 12px;
+  right: 12px;
+  z-index: 1300;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius);
+  background: var(--sa-text);
+  color: var(--sa-bg);
+  font-size: 14px;
+  box-shadow: 0 6px 20px var(--sa-shadow);
+  pointer-events: none;
+}
+
+.ph-status--error {
+  background: var(--sa-danger);
+  color: var(--sa-accent-text);
+}
+
+.ph-bottom-slot {
+  position: relative;
+  flex: none;
+  z-index: 1200;
+}
+
+.ph-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ph-tap);
+  padding: 0 env(safe-area-inset-right) 0 max(4px, env(safe-area-inset-left));
+  border-top: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+}
+
+.ph-tabs__strip {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.ph-tabs__strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ph-tabs__tab {
+  flex: none;
+  min-height: 36px;
+  max-width: 60vw;
+  margin: 4px 0;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ph-tabs__tab.is-on {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ bottom sheet */
+
+.ph-sheet-room {
+  /* The peek height stays in the page's flow under the grid; half and full grow over it. */
+  position: relative;
+  height: calc(112px + env(safe-area-inset-bottom));
+}
+
+.ph-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1250;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: calc(var(--ph-sheet-h, 112px) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden;
+  border-top: 1px solid var(--sa-border);
+  border-radius: 14px 14px 0 0;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  transition: height 180ms ease-out;
+}
+
+.ph-sheet:not(.ph-sheet--peek) {
+  box-shadow: 0 -6px 24px var(--sa-shadow);
+}
+
+.ph-sheet.is-dragging {
+  transition: none;
+}
+
+.ph-sheet__grip {
+  display: flex;
+  justify-content: center;
+  height: 22px;
+  touch-action: none;
+}
+
+.ph-sheet__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+}
+
+.ph-sheet__bar {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--sa-dot);
+}
+
+.ph-sheet__tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ph-sheet__tab {
+  flex: none;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--sa-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ph-sheet__tab.is-on {
+  border-bottom-color: var(--sa-accent);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.ph-sheet__panel {
+  padding: 2px max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+
+.ph-sheet:not(.ph-sheet--peek) .ph-sheet__panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ph-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.ph-tools::-webkit-scrollbar {
+  display: none;
+}
+
+.ph-sheet:not(.ph-sheet--peek) .ph-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  overflow: visible;
+  touch-action: auto;
+}
+
+.ph-tool {
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 52px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--ph-radius);
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ph-tool:active,
+.ph-tool:hover {
+  background: var(--sa-hover);
+}
+
+.ph-tool.is-on {
+  background: var(--sa-selected);
+}
+
+.ph-tool:disabled {
+  opacity: 0.45;
+}
+
+.ph-tool__label {
+  max-width: 76px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ph-tools__value {
+  flex: none;
+  min-width: 44px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ dialogs and sheets */
+
+.ph-scrim,
+.ph-editor-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--sa-overlay);
+}
+
+.ph-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 16px 16px 0 0;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 -8px 30px var(--sa-shadow);
+  animation: ph-rise 180ms ease-out;
+}
+
+.ph-dialog--full {
+  height: 100dvh;
+  max-height: none;
+  padding-top: env(safe-area-inset-top);
+  border-radius: 0;
+}
+
+.ph-dialog__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 0 4px 0 max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.ph-dialog__title {
+  flex: 1 1 auto;
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ph-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px max(8px, env(safe-area-inset-right)) 12px max(8px, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+
+@keyframes ph-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+}
+
+.ph-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ph-list__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ph-radius);
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ph-list__item:active,
+.ph-list__item:hover {
+  background: var(--sa-hover);
+}
+
+.ph-list__item.is-on {
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.ph-list__hint {
+  margin-left: auto;
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+
+.ph-note {
+  margin: 12px;
+  color: var(--sa-muted);
+}
+
+.ph-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ph-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 72px;
+  padding: 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--ph-radius);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ph-swatch__chip {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sa-border);
+  border-radius: 50%;
+}
+
+.ph-swatch__chip--none {
+  background: linear-gradient(135deg, transparent 46%, var(--sa-danger) 46%, var(--sa-danger) 54%, transparent 54%), var(--sa-bg);
+}
+
+.ph-swatch__name {
+  font-size: 13px;
+}
+
+/* The cell editor sits on the keyboard (its bottom follows the visual viewport). */
+.ph-editor-scrim {
+  background: transparent;
+  pointer-events: none;
+}
+
+.ph-editor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  border-top: 1px solid var(--sa-border);
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 -8px 30px var(--sa-shadow);
+  pointer-events: auto;
+}
+
+.ph-editor__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ph-editor__title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ph-editor__sheet {
+  color: var(--sa-muted);
+  font-weight: 400;
+}
+
+.ph-editor__kind {
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+
+.ph-editor__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  max-height: 30dvh;
+  padding: 10px 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--ph-radius);
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  /* 16 px stops iOS Safari zooming the page when the field takes focus. */
+  font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: none;
+}
+
+.ph-editor__input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 0;
+}
+
+.ph-editor__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ph-editor__spacer {
+  flex: 1 1 auto;
+}
+
+/* ------------------------------------------------------------------ slicer panel */
+
+.ph-slicers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ph-slicer__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ph-slicer__title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 16px;
+}
+
+.ph-slicer__state {
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+
+.ph-slicer__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+
+.ph-slicer__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--ph-tap);
+  padding: 0 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--ph-radius);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ph-slicer__item.is-on {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.ph-slicer__item.is-empty {
+  color: var(--sa-muted);
+}
+
+.ph-slicer__count {
+  color: var(--sa-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-sheet,
+  .ph-dialog {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ the rest of the app at phone width */
+
+/*
+ * Side panels (Univer's sidebar: AI assistant, Data panel, query editor, plugin panels, …)
+ * fill the screen; Univer's sidebar has its own close button.
+ */
+:root[data-layout='phone'] section[data-u-comp='sidebar'][aria-expanded='true'],
+:root[data-layout='phone'] aside[data-u-comp='right-sidebar']:has(> section[aria-expanded='true']) {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1900 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--sa-bg);
+}
+
+:root[data-layout='phone'] section[data-u-comp='sidebar'][aria-expanded='true'] > * {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/*
+ * The app's own panels and dialogs (Customise, Spreadsheet Tests, Check Accessibility,
+ * Version History, templates, report a problem, file reports, …) open full screen.
+ * The phone layout's own sheets are left alone.
+ */
+:root[data-layout='phone'] [role='dialog']:not(.ph-dialog):not(.ph-editor):not([data-u-comp]) {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1950 !important;
+  box-sizing: border-box !important;
+  width: 100vw !important;
+  min-width: 0 !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding-top: max(env(safe-area-inset-top), var(--ph-dialog-pad, 0px));
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: auto !important;
+  border-radius: 0 !important;
+  transform: none !important;
+}
+
+/* Univer's own dialogs (find, number format, …) fit the width. */
+:root[data-layout='phone'] .univer-dialog,
+:root[data-layout='phone'] [role='dialog'][data-u-comp] {
+  max-width: calc(100vw - 16px) !important;
+}
+
+/* Popups and menus never run off the side. */
+:root[data-layout='phone'] .univer-popup,
+:root[data-layout='phone'] [data-radix-popper-content-wrapper] {
+  max-width: calc(100vw - 8px);
+}
+
+/* Slicers and form controls on dashboards: finger-sized items. */
+:root[data-layout='phone'] .dsl__item,
+:root[data-layout='phone'] .dsl__period {
+  min-height: var(--ph-tap);
+}
+
+:root[data-layout='phone'] .dsl__icon {
+  min-width: 36px;
+  min-height: 36px;
+}

@@ -1,0 +1,211 @@
+import type { Page } from '@playwright/test'
+import { activeRange, activeSheetName, cellPoint, cellValue, cellValues, expect, expectCell, horizontalOverflow, openPhoneApp, RIBBON_TOOLBAR, setValues, tapCell, test } from '../fixtures'
+
+/**
+ * The phone layout (src/phone), in the phone-iphone and phone-pixel projects: Playwright's
+ * iPhone 13 and Pixel 7 descriptors (390×664 and 412×839 CSS px, touch, mobile user agent)
+ * on Chromium. Auto picks the phone layout there: narrow viewport and a coarse pointer.
+ */
+test.beforeEach(async ({ page, problems }) => {
+  void problems
+  await openPhoneApp(page)
+})
+
+const tools = (page: Page) => page.getByRole('region', { name: 'Tools' })
+
+async function toolGroup(page: Page, name: 'Edit' | 'Data' | 'Insert' | 'View' | 'Dashboard'): Promise<void> {
+  await tools(page).getByRole('tab', { name }).tap()
+  await expect(tools(page).getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+}
+
+async function noSidewaysScroll(page: Page, where: string): Promise<void> {
+  expect(await horizontalOverflow(page), `${where}: page wider than the window`).toBeLessThanOrEqual(0)
+}
+
+test('phone layout: no ribbon or file bar, tap selects, the editor sheet writes the cell', async ({ page }) => {
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
+  await expect(page.locator('.app-bar')).toBeHidden()
+  await expect(page.locator('[data-phone-shell]')).toContainText('Untitled')
+  await noSidewaysScroll(page, 'main screen')
+  // Sheets start at the phone zoom (Customise › Phone zoom, 115 % by default).
+  await expect.poll(() => page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { getZoom(): number }).getZoom())).toBeCloseTo(1.15)
+
+  await tapCell(page, 'B2')
+  await expect.poll(() => activeRange(page)).toBe('B2')
+  await expect(page.getByLabel('Active cell')).toHaveText('B2')
+
+  await page.locator('[data-phone-shell]').getByRole('button', { name: 'Edit' }).tap()
+  const editor = page.getByRole('dialog', { name: /Edit B2/ })
+  await expect(editor).toBeVisible()
+  const field = editor.getByRole('textbox', { name: /Value or formula for B2/ })
+  await expect(field).toBeFocused()
+  await field.fill('42')
+  await editor.getByRole('button', { name: 'Done' }).tap()
+  await expect(editor).toBeHidden()
+  await expectCell(page, 'B2', 42)
+
+  // A formula, through a double tap on the cell below.
+  await tapCell(page, 'B3')
+  await expect.poll(() => activeRange(page)).toBe('B3')
+  await tapCell(page, 'B3')
+  const second = page.getByRole('dialog', { name: /Edit B3/ })
+  await expect(second).toBeVisible()
+  await second.getByRole('textbox').fill('=B2*2')
+  await second.getByRole('button', { name: 'Done' }).tap()
+  await expectCell(page, 'B3', 84)
+
+  // A number cell opens with the number keyboard; Cancel leaves it alone.
+  await tapCell(page, 'B2')
+  await expect.poll(() => activeRange(page)).toBe('B2')
+  await page.locator('[data-phone-shell]').getByRole('button', { name: 'Edit' }).tap()
+  const again = page.getByRole('dialog', { name: /Edit B2/ })
+  await expect(again.getByRole('textbox')).toHaveAttribute('inputmode', 'decimal')
+  await expect(again.getByRole('textbox')).toHaveValue('42')
+  await again.getByRole('textbox').fill('7')
+  await again.getByRole('button', { name: 'Cancel' }).tap()
+  await expectCell(page, 'B2', 42)
+})
+
+test('sort a column from the bottom sheet, with a range picked in select-range mode', async ({ page }) => {
+  await setValues(page, 'A1', [[3], [1], [4], [2]])
+  await tapCell(page, 'A1')
+  await expect.poll(() => activeRange(page)).toBe('A1')
+  await toolGroup(page, 'Edit')
+  await tools(page).getByRole('button', { name: 'Select range' }).tap()
+  await expect(tools(page).getByRole('button', { name: 'Select range' })).toHaveAttribute('aria-pressed', 'true')
+  await tapCell(page, 'A4')
+  await expect.poll(() => activeRange(page)).toBe('A1:A4')
+  await tools(page).getByRole('button', { name: 'Select range' }).tap()
+
+  await toolGroup(page, 'Data')
+  await tools(page).getByRole('button', { name: 'Sort A→Z' }).tap()
+  await expect.poll(() => cellValues(page, 'A1:A4')).toEqual([[1], [2], [3], [4]])
+  await tools(page).getByRole('button', { name: 'Sort Z→A' }).tap()
+  await expect.poll(() => cellValues(page, 'A1:A4')).toEqual([[4], [3], [2], [1]])
+  // Undo from the top bar.
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await expect.poll(() => cellValues(page, 'A1:A4')).toEqual([[1], [2], [3], [4]])
+
+  // The sheet opens to half and full by its handle (and back), and never makes the page scroll sideways.
+  const handle = tools(page).getByRole('button', { name: 'Show more tools' })
+  await handle.tap()
+  await expect(tools(page)).toHaveAttribute('data-snap', 'half')
+  await noSidewaysScroll(page, 'tools sheet half open')
+  await tools(page).getByRole('button', { name: 'Show fewer tools' }).press('ArrowUp')
+  await expect(tools(page)).toHaveAttribute('data-snap', 'full')
+  await page.keyboard.press('Escape')
+  await expect(tools(page)).toHaveAttribute('data-snap', 'peek')
+})
+
+test('switch sheets from the strip and the sheet list', async ({ page }) => {
+  await page.evaluate(() => (window.__sheet!.getActiveWorkbook() as unknown as { insertSheet(name: string): unknown }).insertSheet('Second'))
+  await expect.poll(() => activeSheetName(page)).toBe('Second')
+  const strip = page.getByRole('navigation', { name: 'Sheets' })
+  await strip.getByRole('button', { name: 'Sheet1' }).tap()
+  await expect.poll(() => activeSheetName(page)).toBe('Sheet1')
+  await expect(strip.getByRole('button', { name: 'Sheet1' })).toHaveAttribute('aria-current', 'page')
+
+  await strip.getByRole('button', { name: 'All sheets' }).tap()
+  const list = page.getByRole('dialog', { name: 'Sheets' })
+  await expect(list).toBeVisible()
+  await list.getByRole('button', { name: 'Second' }).tap()
+  await expect(list).toBeHidden()
+  await expect.poll(() => activeSheetName(page)).toBe('Second')
+})
+
+test('the ⋯ menu opens Customise full screen; Layout switches live', async ({ page }) => {
+  await page.getByRole('button', { name: 'More', exact: true }).tap()
+  const menu = page.getByRole('menu', { name: 'File' })
+  await expect(menu).toBeVisible()
+  for (const item of ['Open…', 'Save', 'Save As…', 'Share…', 'Version History', 'Export', 'Customise', 'Report a problem']) {
+    await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible()
+  }
+  await noSidewaysScroll(page, 'menu open')
+  await menu.getByRole('menuitem', { name: 'Customise' }).tap()
+  const panel = page.getByRole('dialog', { name: 'Customise' })
+  await expect(panel).toBeVisible()
+  const box = await panel.boundingBox()
+  const size = page.viewportSize()!
+  expect(box!.width).toBeGreaterThanOrEqual(size.width - 1)
+  expect(box!.x).toBeLessThanOrEqual(0.5)
+  await noSidewaysScroll(page, 'Customise')
+
+  // Desktop layout, live: the ribbon comes back without a reload; Auto brings the phone layout back.
+  const layout = panel.getByRole('radiogroup', { name: 'Layout', exact: true })
+  await layout.getByRole('radio', { name: 'Desktop' }).tap()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeVisible()
+  await expect(page.locator('[data-phone-shell]')).toHaveCount(0)
+  await layout.getByRole('radio', { name: 'Auto' }).tap()
+  await expect(page.locator('[data-phone-shell]')).toBeVisible()
+  await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
+
+  await page.getByRole('dialog', { name: 'Customise' }).getByRole('button', { name: 'Close' }).tap()
+  await expect(page.getByRole('dialog', { name: 'Customise' })).toBeHidden()
+})
+
+test('dashboard with a slicer: a tap on a slicer item filters, dashboard mode fits the width', async ({ page }) => {
+  await page.getByRole('button', { name: 'More', exact: true }).tap()
+  await page.getByRole('menuitem', { name: 'New from Template…' }).tap()
+  const gallery = page.getByRole('dialog', { name: 'New from Template' })
+  await expect(gallery).toBeVisible()
+  await noSidewaysScroll(page, 'template gallery')
+  await gallery.getByRole('button', { name: /Sales dashboard/ }).tap()
+  await expect(gallery).toBeHidden()
+  await expect.poll(() => activeSheetName(page)).toBe('Dashboard')
+  await expectCell(page, 'A5', 99710)
+
+  await toolGroup(page, 'Data')
+  await tools(page).getByRole('button', { name: 'Slicers' }).tap()
+  const slicers = page.getByRole('dialog', { name: 'Slicers' })
+  await expect(slicers).toBeVisible()
+  const region = slicers.getByRole('group', { name: 'Region' })
+  const east = region.getByRole('button', { name: /^East/ })
+  await expect(east).toBeVisible()
+  const target = await east.boundingBox()
+  expect(target!.height).toBeGreaterThanOrEqual(44)
+  await east.tap()
+  await expect(east).toHaveAttribute('aria-pressed', 'true')
+  await expectCell(page, 'A5', 24525)
+  await slicers.getByRole('region', { name: 'Region' }).getByRole('button', { name: 'Clear' }).tap()
+  await expectCell(page, 'A5', 99710)
+  await slicers.getByRole('button', { name: 'Close' }).tap()
+
+  // Dashboard mode: only the dashboard, zoomed to the width, the slicer frames tappable.
+  await toolGroup(page, 'View')
+  await tools(page).getByRole('button', { name: 'Dashboard mode' }).tap()
+  await expect(tools(page).getByRole('tab', { name: 'Dashboard' })).toBeVisible()
+  await noSidewaysScroll(page, 'dashboard mode')
+  const frame = page.locator('.dsl').filter({ hasText: 'Region' }).first()
+  await expect(frame).toBeVisible()
+  await frame.getByRole('option', { name: 'West', exact: true }).tap()
+  await expect.poll(() => cellValue(page, 'A5')).not.toBe(99710)
+  await frame.getByRole('button', { name: 'Clear filter' }).tap()
+  await expectCell(page, 'A5', 99710)
+  await page.locator('[data-phone-shell]').getByRole('button', { name: 'Exit' }).tap()
+  await expect(tools(page).getByRole('tab', { name: 'Edit' })).toBeVisible()
+})
+
+test('long press opens the cell actions; panels open full screen with a close button', async ({ page }) => {
+  await setValues(page, 'C3', [['hello']])
+  const point = await cellPoint(page, 'C3')
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: point.x, y: point.y }] })
+  await page.waitForTimeout(700)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  const actions = page.getByRole('dialog', { name: /Cell C3/ })
+  await expect(actions).toBeVisible()
+  await actions.getByRole('button', { name: 'Clear contents' }).tap()
+  await expect(actions).toBeHidden()
+  await expectCell(page, 'C3', null)
+
+  // Version History from the menu: full width, closes with its own button or Esc.
+  await page.getByRole('button', { name: 'More', exact: true }).tap()
+  await page.getByRole('menuitem', { name: 'Version History' }).tap()
+  const history = page.getByRole('dialog', { name: /Version History/ })
+  await expect(history).toBeVisible()
+  const box = await history.boundingBox()
+  expect(box!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1)
+  await noSidewaysScroll(page, 'Version History')
+  await page.keyboard.press('Escape')
+  await expect(history).toBeHidden()
+})

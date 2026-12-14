@@ -118,6 +118,39 @@ export async function openApp(page: Page, path = '/'): Promise<void> {
   await page.addStyleTag({ content: '[data-sonner-toaster], [data-sonner-toast] { pointer-events: none !important; }' })
 }
 
+/** Waits until the grid and the phone layout's top bar are up (src/phone). */
+export async function waitForPhone(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!(window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet?.getActiveWorkbook() && document.documentElement.dataset.layout === 'phone', null, { timeout: 60_000 })
+  await expect(page.locator('[data-phone-shell]')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Tools' })).toBeVisible()
+  // The sheet has its phone zoom (taps are aimed at cells after that).
+  await expect(page.locator('[data-phone-shell]')).toHaveAttribute('data-ready', 'true')
+}
+
+/** Opens the app in the phone layout (a phone-sized, touch project; see playwright.config.ts). */
+export async function openPhoneApp(page: Page, path = '/'): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>
+    delete w.showOpenFilePicker
+    delete w.showSaveFilePicker
+    delete w.showDirectoryPicker
+  })
+  await page.goto(path)
+  await waitForPhone(page)
+  await page.addStyleTag({ content: '[data-sonner-toaster], [data-sonner-toast] { pointer-events: none !important; }' })
+}
+
+/** Taps a cell on the grid canvas with a finger (the cell must be in view). */
+export async function tapCell(page: Page, ref: string): Promise<void> {
+  const point = await cellPoint(page, ref)
+  await page.touchscreen.tap(point.x, point.y)
+}
+
+/** Whether the page scrolls sideways (anything wider than the window). */
+export async function horizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth)
+}
+
 /**
  * Waits until the app's extra Excel shortcuts are bound. They are registered with Univer once the
  * grid is "steady" (about 3 s after it first renders); a key pressed earlier reaches only Univer's
@@ -245,8 +278,11 @@ export async function setValues(page: Page, start: string, rows: Array<Array<str
 /** The page coordinates of the centre of a cell on the active sheet (the cell must be in view). */
 export async function cellPoint(page: Page, ref: string, at: 'center' | 'right' = 'center'): Promise<{ x: number; y: number }> {
   const rect = await page.evaluate((ref) => {
-    const r = (window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange(ref) as unknown as { getCellRect(): DOMRect }).getCellRect()
-    return { x: r.x, y: r.y, width: r.width, height: r.height }
+    const sheet = window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { getRange(ref: string): { getCellRect(): DOMRect }; getZoom?(): number }
+    const r = sheet.getRange(ref).getCellRect()
+    // The rectangle is at 100 %; the canvas draws the sheet (headers included) at the sheet's zoom.
+    const zoom = sheet.getZoom?.() ?? 1
+    return { x: r.x * zoom, y: r.y * zoom, width: r.width * zoom, height: r.height * zoom }
   }, ref)
   const canvas = await page.locator('canvas[id^=univer-sheet-main-canvas]').first().boundingBox()
   if (!canvas) throw new Error('grid canvas not found')
