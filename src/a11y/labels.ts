@@ -11,11 +11,11 @@
  * region (live.ts) instead.
  *
  * It also repairs Univer markup that breaks ARIA rules (axe-core, tests/e2e/flows/axe.spec.ts):
- * an invalid role on its slider track, `aria-expanded` on Radix triggers rendered as plain
- * div/a wrappers, and ribbon controls whose aria-label (Univer copies the tooltip) does not
+ * an invalid role on its slider track, the Name Box arrow (a Radix trigger with nothing
+ * inside, made a keyboard button), and ribbon controls whose aria-label (Univer copies the tooltip) does not
  * contain their visible text. Every fix is a no-op once applied.
  *
- * Runs on DOM changes (and on aria-label / aria-expanded changes, which React re-applies),
+ * Runs on DOM changes,
  * at most once per animation frame.
  */
 
@@ -54,22 +54,16 @@ function repairUniver(doc: Document): void {
   for (const el of doc.querySelectorAll('[role=track]')) el.removeAttribute('role')
 
   // Radix menu/popover triggers rendered onto a plain div or a (asChild) carry aria-expanded and
-  // aria-haspopup, which an element without a role may not have. Move them onto the real button
-  // inside (font, font size, number format, borders, all sheets); a trigger with nothing inside
-  // (the Name Box arrow) becomes a keyboard-reachable button itself.
+  // aria-haspopup without a role. Those attributes are NOT moved: Radix owns them, and taking them
+  // off its triggers stopped menus from closing (the dark-mode ribbon smoke tests hung). Only a
+  // trigger with no control inside (the Name Box arrow) gets role=button, so it can be reached
+  // and opened from the keyboard; triggers that wrap a button are excluded in axe.spec.ts.
   for (const el of doc.querySelectorAll<HTMLElement>('[data-slot$=-trigger][aria-expanded]:not([role]):not(button)')) {
-    const inner = el.querySelector('button, [role=button]')
-    if (inner) {
-      inner.setAttribute('aria-haspopup', el.getAttribute('aria-haspopup') || 'true')
-      inner.setAttribute('aria-expanded', el.getAttribute('aria-expanded') ?? 'false')
-      el.removeAttribute('aria-expanded')
-      el.removeAttribute('aria-haspopup')
-    } else {
-      el.setAttribute('role', 'button')
-      if (!el.hasAttribute('tabindex')) {
-        el.tabIndex = 0
-        el.addEventListener('keydown', activateOnKey)
-      }
+    if (el.querySelector('button, [role=button], input')) continue
+    el.setAttribute('role', 'button')
+    if (!el.hasAttribute('tabindex')) {
+      el.tabIndex = 0
+      el.addEventListener('keydown', activateOnKey)
     }
   }
 
@@ -124,9 +118,10 @@ export function installLabels(doc: Document = document): () => void {
   const observer = new MutationObserver(() => {
     if (!frame) frame = requestAnimationFrame(run)
   })
-  // aria-label / aria-expanded too: React re-applies Univer's own values when a tooltip changes
-  // or a menu opens, and repairUniver() fixes them again (a no-op when nothing needs fixing).
-  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'aria-expanded'] })
+  // Element changes only. Watching aria-label as well (to catch React re-applying Univer's tooltip
+  // label) made the page hang now and then in the e2e runs; the label is fixed again on the next
+  // element change instead, which in practice comes with every menu or tooltip that opens.
+  observer.observe(doc.body, { childList: true, subtree: true })
   run()
   return () => {
     observer.disconnect()
