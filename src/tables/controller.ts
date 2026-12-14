@@ -26,6 +26,7 @@ import { type ISetRangeValuesMutationParams, SetRangeValuesMutation, SetRangeVal
 import { TableManager } from '@univerjs/sheets-table'
 import { type CellLike, planCalculatedColumn, planNewRows } from './calculated'
 import { postTableLayout } from './engine'
+import { headerRenames } from './header-renames'
 import { layoutFromStored, setTableLayout, tableLayout, type TableLayout } from './layout'
 import {
   renameColumnInFormula,
@@ -278,32 +279,18 @@ export class TablesController {
     for (const [r, row] of Object.entries(cellValue)) for (const [c, cell] of Object.entries(row ?? {})) entries.push([Number(r), Number(c), cell as ICellData | null])
 
     // Column renames.
-    for (const table of onSheet) {
-      if (!table.hasHeader) continue
-      const columns = [...table.columns]
-      for (const [row, column, cell] of entries) {
-        if (row !== table.range.startRow || column < table.range.startColumn || column > table.range.endColumn || !cell || cell.f) continue
-        const text = cell.p ? String((cell.p as { body?: { dataStream?: string } }).body?.dataStream ?? '').replace(/\r?\n$/, '') : cell.v === undefined || cell.v === null ? '' : String(cell.v)
-        const index = column - table.range.startColumn
-        const old = columns[index]
-        let name = text.trim()
-        if (!name || name === old) continue
-        // Names are unique in a table, as in Excel ("Sales2").
-        const taken = new Set(columns.filter((_, i) => i !== index).map((item) => item.toLowerCase()))
-        const base = name
-        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base}${n}`
-        columns[index] = name
-        const ids = { unitId, subUnitId, tableId: table.id, columnIndex: index }
-        redos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: name } })
-        undos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: old } })
-        if (name !== text) {
-          const fix: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: { [row]: { [column]: { v: name, p: null } } } }
-          redos.push({ id: SetRangeValuesMutation.id, params: fix })
-        }
-        const renames = this.rewriteFormulas(unitId, (formula, ctx) => renameColumnInFormula(formula, ctx, table.name, old, name))
-        redos.push(...renames.redos)
-        undos.push(...renames.undos)
+    for (const rename of headerRenames(onSheet, entries.map(([row, column, cell]) => ({ row, column, cell })))) {
+      const { table, index, row, column, old, name } = rename
+      const ids = { unitId, subUnitId, tableId: table.id, columnIndex: index }
+      redos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: name } })
+      undos.push({ id: SET_COLUMN_MUTATION, params: { ...ids, displayName: old } })
+      if (name !== rename.typed) {
+        const fix: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: { [row]: { [column]: { v: name, p: null } } } }
+        redos.push({ id: SetRangeValuesMutation.id, params: fix })
       }
+      const renames = this.rewriteFormulas(unitId, (formula, ctx) => renameColumnInFormula(formula, ctx, table.name, old, name))
+      redos.push(...renames.redos)
+      undos.push(...renames.undos)
     }
 
     // One formula typed into a data cell: maybe a calculated column, filled after this command.

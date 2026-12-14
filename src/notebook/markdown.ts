@@ -55,7 +55,7 @@ const TOKEN = /\uE000(\d+)\uE001|\uE002(\d+)\uE001/g
 const BARE = /^(?:'[^']+'|[A-Za-z_\\][\w.]*)!?\$?[A-Za-z_\\]?[\w.$:]*$/
 
 /** Splits `formula | format` at the last bar outside quotes. */
-function splitFormat(text: string): [string, string] {
+export function splitFormat(text: string): [string, string] {
   let quoted = false
   let bar = -1
   for (let i = 0; i < text.length; i++) {

@@ -5,11 +5,14 @@
  * undo can replay it and collaboration sends it) and writes ONE notebook as a
  * whole (`key` is the notebook id, so concurrent edits of different notebooks
  * merge and edits of the same one are last-writer-wins; src/collab/ot/keyed.ts).
- * Same pattern as src/checks/store.ts.
+ * Same pattern as src/checks/store.ts. Stored references follow structure changes
+ * (src/notebook/refs.ts through src/refs/follow.ts).
  */
 import type { IDisposable, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
+import { followReferences } from '../refs/follow'
 import { emptyNotebooks, LIMITS, type Notebook, NOTEBOOK_RESOURCE, type NotebooksState, readNotebook, readNotebooks } from './model'
+import { moveNotebookRefs } from './refs'
 
 export const SET_NOTEBOOK_MUTATION = 'notebook.mutation.set-notebook'
 
@@ -68,6 +71,22 @@ export class NotebookStore {
           this.states.delete(unitId)
           this.emit({ type: 'unloaded', unitId })
         },
+      }),
+      // References follow inserted/deleted/moved rows, columns and cells, renamed and deleted
+      // sheets and renamed tables and columns, in the same undo step as the change (refs.ts).
+      followReferences(injector, (event) => {
+        const state = this.states.get(event.unitId)
+        if (!state?.notebooks.length) return null
+        const ctx = event.context(event.workbook.getSheets()[0]?.getSheetId() ?? null)
+        const redos: Array<{ id: string; params: SetNotebookParams }> = []
+        const undos: Array<{ id: string; params: SetNotebookParams }> = []
+        for (const notebook of state.notebooks) {
+          const next = moveNotebookRefs(notebook, event.changes, ctx)
+          if (next === notebook) continue
+          redos.push({ id: SET_NOTEBOOK_MUTATION, params: { unitId: event.unitId, key: notebook.id, notebook: next } })
+          undos.push({ id: SET_NOTEBOOK_MUTATION, params: { unitId: event.unitId, key: notebook.id, notebook } })
+        }
+        return redos.length ? { redos, undos } : null
       }),
     )
   }
