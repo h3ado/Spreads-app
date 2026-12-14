@@ -558,7 +558,48 @@ function parseBackupConfig(stored) {
   return { folder }
 }
 
+// ---------------------------------------------------------------------------
+// Alerts (src/alerts): native notifications and background timers.
+// ---------------------------------------------------------------------------
+
+const ALERT_TITLE_MAX = 120
+const ALERT_BODY_MAX = 300
+const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Plain one-line text, at most `max` characters: control characters and bidi overrides become spaces. @param {string} text @param {number} max */
+function oneLine(text, max) {
+  const flat = text.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const chars = [...flat]
+  return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : flat
+}
+
+/**
+ * alerts:notify: `{ title, body, id }`, all strings. Oversized input is refused outright (the
+ * page caps its own text far below these limits), the rest is flattened to one line.
+ * @param {unknown} request
+ * @returns {{ title: string, body: string, id: string } | null}
+ */
+function validateAlertNotification(request) {
+  if (!isObject(request)) return null
+  const { title, body, id } = request
+  if (typeof title !== 'string' || typeof body !== 'string' || typeof id !== 'string') return null
+  if (title.length > ALERT_TITLE_MAX * 2 || body.length > ALERT_BODY_MAX * 2 || !ALERT_ID.test(id)) return null
+  const cleanTitle = oneLine(title, ALERT_TITLE_MAX)
+  const cleanBody = oneLine(body, ALERT_BODY_MAX)
+  if (!cleanTitle) return null
+  return { title: cleanTitle, body: cleanBody, id }
+}
+
+/** background:work: a plain boolean. @param {unknown} value @returns {boolean | null} */
+function validateBackgroundWork(value) {
+  return typeof value === 'boolean' ? value : null
+}
+
 module.exports = {
+  ALERT_TITLE_MAX,
+  ALERT_BODY_MAX,
+  validateAlertNotification,
+  validateBackgroundWork,
   MAX_MAIN_ERRORS,
   mainErrorEntry,
   parseServerEnv,

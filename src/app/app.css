@@ -526,3 +526,20 @@ body {
   /* The phone layout's gestures (src/phone/gestures.ts) scroll and zoom the grid, not the browser. */
   touch-action: none;
 }
+
+/* "2 alerts": alerts fired since the Alerts log was last looked at (src/alerts). */
+.app-bar__alerts {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-warn);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.app-bar__alerts:hover {
+  background: var(--sa-hover);
+}

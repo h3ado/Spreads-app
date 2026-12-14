@@ -92,6 +92,32 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await scan(page)).toEqual([])
     })
 
+    test('axe: Schedules and Alerts dialogs (rules, log, a scheduled connection)', async ({ app: page }) => {
+      await page.evaluate(() => {
+        const w = window as unknown as {
+          __connections: { draft(kind: string): Record<string, unknown>; save(c: unknown): string | null }
+          __alerts: { add(rule: unknown): string | null }
+        }
+        const draft = w.__connections.draft('url-csv')
+        w.__connections.save({ ...draft, name: 'Prices', settings: { url: 'http://127.0.0.1:9/prices.csv', csv: { header: true } }, refresh: { mode: 'interval', minutes: 5 } })
+        w.__alerts.add({ name: 'Big order', message: 'Call the warehouse', target: { kind: 'cell', sheetId: 'sheet-1', row: 0, column: 0 }, condition: { kind: 'above', threshold: 100 } })
+      })
+      await setValues(page, 'A1', [[150]])
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __alerts: { entries(): unknown[] } }).__alerts.entries().length)).toBe(1)
+      await ribbon(page, 'Data', 'alerts.open')
+      const alerts = page.getByRole('dialog', { name: 'Alerts' })
+      await expect(alerts.getByRole('table', { name: 'Alert rules' })).toBeVisible()
+      const rules = await scan(page)
+      await alerts.getByRole('tab', { name: /Log/ }).click()
+      await expect(alerts.getByRole('table', { name: 'Alerts fired' })).toBeVisible()
+      const log = await scan(page)
+      await page.keyboard.press('Escape')
+      await ribbon(page, 'Data', 'schedules.open')
+      await expect(page.getByRole('dialog', { name: 'Schedules' }).getByRole('table', { name: 'Scheduled items' })).toBeVisible()
+      const schedules = await scan(page)
+      expect({ rules, log, schedules }).toEqual({ rules: [], log: [], schedules: [] })
+    })
+
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
       await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
       await page.locator('[data-u-comp=defined-name] input').first().fill('C10')

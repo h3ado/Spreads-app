@@ -251,14 +251,15 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('sheet.menu.data-validation', 'Data Validation'), S('sheet.operation.open.conditional.formatting.panel', 'Conditional')],
       ] },
       { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, columns: [
-        L('sheet-whatif.menu', 'What-If Analysis'),
         L('sheet-data.pivot', 'PivotTable'),
-        [S('sheet-whatif.forecast-sheet', 'Forecast Sheet'), S('sheet-data.open-panel', 'Data Tables'), S('sheet-data.import', 'Import File')],
+        // What-If Analysis is small so the Automate group fits the Data tab at 2200 px.
+        [S('sheet-whatif.menu', 'What-If Analysis'), S('sheet-whatif.forecast-sheet', 'Forecast Sheet'), S('sheet-data.open-panel', 'Data Tables')],
         [S('sheet-data.relationships', 'Relationships'), S('sheet-data.refresh-all', 'Refresh Pivots'), S('bigsheet.export-parquet', 'Export Parquet')],
-        [S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet')],
+        [S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet'), S('sheet-data.import', 'Import File')],
       ] },
       { key: 'ribbon.data.outline', caption: 'Outline', order: 6, columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
       { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
+      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
       { key: 'ribbon.data.others', caption: 'Find', order: 8, columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
     ],
   },

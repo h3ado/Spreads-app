@@ -1,0 +1,228 @@
+/* Schedules and Alerts dialogs (Data › Automate). Only --sa-* variables, so dark themes need no extra palette. */
+
+.amt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8vh;
+  background: var(--sa-overlay);
+}
+
+.amt-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 900px);
+  max-height: 84vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.amt-dialog button,
+.amt-dialog select,
+.amt-dialog input {
+  font: inherit;
+  color: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.amt-dialog button {
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.amt-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.amt-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.amt-dialog button:focus-visible,
+.amt-dialog select:focus-visible,
+.amt-dialog input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.amt-dialog button.amt-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.amt-dialog button.amt-danger {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+}
+
+.amt-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.amt-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.amt-head .amt-close {
+  margin-left: auto;
+}
+
+.amt-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.amt-tabs button[aria-selected='true'] {
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.amt-body {
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.amt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.amt-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.amt-table th,
+.amt-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.amt-table th {
+  font-weight: 600;
+}
+
+.amt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.amt-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--sa-warn);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.amt-banner p {
+  margin: 0;
+  flex: 1;
+}
+
+.amt-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.amt-form fieldset {
+  display: contents;
+}
+
+.amt-form legend {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.amt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.amt-field--wide {
+  flex: 1 1 220px;
+}
+
+.amt-field--wide input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.amt-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.amt-muted {
+  color: var(--sa-muted);
+}
+
+.amt-error {
+  color: var(--sa-danger);
+}
+
+.amt-ok {
+  color: var(--sa-good);
+}
+
+.amt-empty {
+  margin: 8px 0;
+}
+
+.amt-message {
+  margin-top: 10px;
+}
+
+/* Phone layout: app dialogs fill the screen. */
+:root[data-layout='phone'] .amt-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .amt-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .amt-dialog button,
+:root[data-layout='phone'] .amt-dialog select,
+:root[data-layout='phone'] .amt-dialog input {
+  min-height: 40px;
+}
