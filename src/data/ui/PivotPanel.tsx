@@ -178,7 +178,7 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
           <button type="button" className="sd-shelfchip__label" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)} title="Settings">
             {shelf === 'values' && def.values[index]?.calculated
               ? <span className="sd-type sd-type--fx" title="Calculated field">fx</span>
-              : <span className="sd-type">{shelf === 'values' && def.values[index]?.measure ? 'ƒ' : kindGlyph(column(columnName))}</span>}
+              : shelf === 'values' && def.values[index]?.measure ? <span className="sd-type sd-type--measure" aria-hidden="true">Σ</span> : <span className="sd-type">{kindGlyph(column(columnName))}</span>}
             {label}<span aria-hidden> ▾</span>
           </button>
           {shelf !== 'values' && shelf !== 'filters' && (
@@ -315,9 +315,10 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
                   draggable
                   onDragStart={(event) => dragStart(event, { column: measure.name, from: 'fields', index: i, measure: measure.id })}
                   onClick={() => update((current) => addMeasure(current, measure))}
-                  title={`${measure.name} = ${measure.expression}. Click to add to Values.`}
+                  title={`${measure.name} := ${measure.expression}. Click to add to Values.`}
+                  aria-label={`Measure ${measure.name}: add to Values`}
                 >
-                  <span className="sd-type">ƒ</span>{measure.name}
+                  <span className="sd-type sd-type--measure" aria-hidden="true">Σ</span>{measure.name}
                 </button>
               </li>
             ))}

@@ -7,27 +7,26 @@
  *   change or delete that relationship. Lines end in * (many) and 1 (one); inactive
  *   ones are dashed.
  * - Relationships: the same as a list, a form to add one, and detected suggestions.
- * - Measures & columns: named measures (aggregates) and calculated columns (row-level).
+ * - Measures: DAX measures per table, with an editor (MeasureEditor.tsx).
+ * - Calculated columns (row-level) and Date tables (mark / create; MeasureEditor.tsx).
  */
-import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { FUNCTION_NAMES } from '../../query/expr'
 import { useEscapeToClose } from '../../app/use-escape'
 import type { DataController } from '../controller'
 import type { ModelResult } from '../model/manager'
-import { MEASURE_FUNCTIONS } from '../model/measures'
 import type { Suggestion } from '../model/relationships'
-import type { CrossFilter, DiagramPosition, Measure, ModelTable, Relationship } from '../model/types'
+import type { ModelView } from '../model/manager'
+import type { CrossFilter, DiagramPosition, ModelTable, Relationship } from '../model/types'
+import { DateTablesView, MeasuresView } from './MeasureEditor'
 import './data.css'
 import './model.css'
 
 const BOX_WIDTH = 190
 const HEADER = 28
 const ROW = 22
-const FORMATS: Array<[string, string]> = [
-  ['', 'General'], ['#,##0', '1,235'], ['#,##0.00', '1,234.57'], ['0.0%', '12.3%'], ['0.00%', '12.35%'], ['$#,##0.00', '$1,234.57'],
-]
 
-type View = 'diagram' | 'list' | 'measures'
+type View = ModelView
 
 function useVersion(controller: DataController): void {
   useSyncExternalStore(controller.subscribe, controller.getVersion)
@@ -50,7 +49,7 @@ export function RelationshipsHost({ controller }: { controller: DataController }
   useEscapeToClose(() => model.closeDialog(), model.isDialogOpen())
   if (!model.isDialogOpen()) return null
   const view = model.dialogView()
-  const tabs: Array<[View, string]> = [['diagram', 'Diagram'], ['list', 'Relationships'], ['measures', 'Measures & columns']]
+  const tabs: Array<[View, string]> = [['diagram', 'Diagram'], ['list', 'Relationships'], ['measures', 'Measures'], ['columns', 'Calculated columns'], ['dates', 'Date tables']]
   // Keys stay in the dialog; Escape closes it.
   const onKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation()
@@ -79,7 +78,11 @@ export function RelationshipsHost({ controller }: { controller: DataController }
         </div>
         {model.tables().length === 0
           ? <p className="sd-note sd-model__empty">This workbook has no data tables yet. Import a file, load a query into a data table, or use "Add range as table" in the Data panel.</p>
-          : view === 'diagram' ? <Diagram controller={controller} /> : view === 'list' ? <RelationshipList controller={controller} /> : <MeasuresView controller={controller} />}
+          : view === 'diagram' ? <Diagram controller={controller} />
+            : view === 'list' ? <RelationshipList controller={controller} />
+              : view === 'measures' ? <MeasuresView controller={controller} />
+                : view === 'columns' ? <ColumnsView controller={controller} />
+                  : <DateTablesView controller={controller} />}
       </div>
     </div>
   )
@@ -374,48 +377,7 @@ function RelationshipList({ controller }: { controller: DataController }) {
   )
 }
 
-// --------------------------------------------------------------- measures
-
-const AGGREGATE_HELP = Object.keys(MEASURE_FUNCTIONS).join(', ')
-
-function MeasureForm({ controller, measure, onDone }: { controller: DataController; measure?: Measure; onDone(): void }) {
-  const { model } = controller
-  const tables = model.tables()
-  const [draft, setDraft] = useState<Omit<Measure, 'id'>>(measure ?? { tableId: tables[0]?.id ?? '', name: '', expression: '', format: '' })
-  const [touched, setTouched] = useState(false)
-  const problem = useMemo(() => (draft.name || draft.expression ? model.measureProblem(draft, measure?.id) : null), [model, draft, measure?.id])
-  const save = () => {
-    setTouched(true)
-    const outcome = measure ? model.updateMeasure(measure.id, draft) : model.addMeasure(draft)
-    if (outcome.ok) onDone()
-  }
-  return (
-    <div className="sd-model__form sd-model__form--stack" data-testid="measure-form">
-      <div className="sd-model__form">
-        <label>Table
-          <select className="sd-input" value={draft.tableId} onChange={(event) => setDraft({ ...draft, tableId: event.target.value })}>
-            {tables.map((table) => <option key={table.id} value={table.id}>{table.name}</option>)}
-          </select>
-        </label>
-        <label>Name<input className="sd-input" aria-label="Measure name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Margin" /></label>
-        <label>Format
-          <select className="sd-input" value={draft.format ?? ''} onChange={(event) => setDraft({ ...draft, format: event.target.value || undefined })}>
-            {FORMATS.map(([pattern, sample]) => <option key={pattern} value={pattern}>{sample}</option>)}
-            {draft.format && !FORMATS.some(([pattern]) => pattern === draft.format) && <option value={draft.format}>{draft.format}</option>}
-          </select>
-        </label>
-      </div>
-      <label>Expression
-        <textarea className="sd-input sd-model__expr" aria-label="Measure expression" rows={2} value={draft.expression} placeholder="SUM([Profit]) / SUM([Revenue])" onChange={(event) => setDraft({ ...draft, expression: event.target.value })} />
-      </label>
-      {problem && (touched || draft.expression) ? <p className="sd-note sd-note--error" role="alert">{problem}</p> : null}
-      <div className="sd-row">
-        <button type="button" className="sd-button sd-button--primary" disabled={!!problem || !draft.name.trim()} onClick={save}>{measure ? 'Save' : 'Add measure'}</button>
-        {measure && <button type="button" className="sd-button" onClick={onDone}>Cancel</button>}
-      </div>
-    </div>
-  )
-}
+// ------------------------------------------------------- calculated columns
 
 function CalculatedColumnForm({ controller }: { controller: DataController }) {
   const { model } = controller
@@ -452,46 +414,15 @@ function CalculatedColumnForm({ controller }: { controller: DataController }) {
   )
 }
 
-function MeasuresView({ controller }: { controller: DataController }) {
+function ColumnsView({ controller }: { controller: DataController }) {
   const { model } = controller
   const tables = model.tables()
-  const measures = model.measures()
   const calculated = model.calculatedColumns()
-  const [editing, setEditing] = useState<string | null>(null)
   const unitId = controller.activeUnitId()
   const nameOf = (tableId: string) => tables.find((table) => table.id === tableId)?.name ?? '(deleted)'
-  useEffect(() => setEditing(null), [unitId])
 
   return (
     <div className="sd-model__body">
-      <h3>Measures</h3>
-      <p className="sd-note">
-        A measure is calculated from aggregates for each cell of a pivot, e.g. <code>SUM([Profit]) / SUM([Revenue])</code> or <code>DISTINCTCOUNT(Customers[Region])</code>.
-        Aggregates: {AGGREGATE_HELP}. Inside an aggregate, <code>[Column]</code> is a column of the measure's table and <code>Table[Column]</code> one of a related table;
-        outside, <code>[Name]</code> is another measure. Also: DIVIDE(a, b, [if zero]), IF, ROUND, ABS and the other functions of custom columns.
-      </p>
-      {measures.length === 0 ? <p className="sd-note">No measures yet.</p> : (
-        <ul className="sd-list">
-          {measures.map((measure) => (
-            <li key={measure.id} className="sd-measure" data-measure={measure.name}>
-              {editing === measure.id
-                ? <MeasureForm controller={controller} measure={measure} onDone={() => setEditing(null)} />
-                : (
-                  <>
-                    <div className="sd-row"><strong>{measure.name}</strong><span className="sd-note">{nameOf(measure.tableId)}{measure.format ? ` · ${measure.format}` : ''}</span></div>
-                    <code className="sd-measure__expr">{measure.expression}</code>
-                    <div className="sd-row">
-                      <button type="button" className="sd-link" onClick={() => setEditing(measure.id)}>Edit</button>
-                      <button type="button" className="sd-link" onClick={() => model.removeMeasure(measure.id)}>Delete</button>
-                    </div>
-                  </>
-                )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <MeasureForm key={measures.length} controller={controller} onDone={() => {}} />
-
       <h3>Calculated columns</h3>
       <p className="sd-note">A calculated column adds a value to every row of a table, like a custom column in a query. Functions: {FUNCTION_NAMES.join(', ')}.</p>
       {calculated.length === 0 ? <p className="sd-note">No calculated columns yet.</p> : (
