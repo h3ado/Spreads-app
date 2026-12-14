@@ -173,6 +173,20 @@ export class SparklineService {
     return values
   }
 
+  /** Dates of the group's date axis (read like a source range), cached; null without one. */
+  datesOf(unitId: string, group: SparklineGroup): Array<number | null> | null {
+    if (!group.dateAxis) return null
+    let cache = this.values.get(unitId)
+    if (!cache) this.values.set(unitId, cache = new Map())
+    const key = `${group.id}:dates`
+    let dates = cache.get(key)
+    if (!dates) {
+      dates = this.readSource(unitId, { row: 0, column: 0, source: group.dateAxis }, group.displayHidden)
+      cache.set(key, dates)
+    }
+    return dates
+  }
+
   /** Vertical range of one sparkline, applying the group's same-for-all or fixed axis settings. */
   boundsOf(unitId: string, group: SparklineGroup, index: number): Bounds | null {
     const own = extent(this.valuesOf(unitId, group, index))

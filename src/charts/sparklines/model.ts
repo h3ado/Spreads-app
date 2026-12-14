@@ -62,6 +62,11 @@ export interface SparklineGroup {
   manualMin: number | null
   manualMax: number | null
   rightToLeft: boolean
+  /**
+   * Excel's date axis: points are spaced by these dates (a range as long as each
+   * sparkline's data, on any sheet) instead of evenly; `null` spaces them evenly.
+   */
+  dateAxis: SparklineSource | null
 }
 
 export interface SparklineState {
@@ -105,6 +110,7 @@ export function createGroup(init: Pick<SparklineGroup, 'id' | 'sparklines'> & Pa
     manualMin: null,
     manualMax: null,
     rightToLeft: false,
+    dateAxis: null,
     ...init,
   }
 }
@@ -177,7 +183,14 @@ export function readGroup(raw: unknown): SparklineGroup | null {
     manualMin: finite(raw.manualMin) ? raw.manualMin : null,
     manualMax: finite(raw.manualMax) ? raw.manualMax : null,
     rightToLeft: flag('rightToLeft', false),
+    dateAxis: readSource(raw.dateAxis),
   }
+}
+
+function readSource(raw: unknown): SparklineSource | null {
+  if (!isObject(raw) || typeof raw.sheetId !== 'string' || !raw.sheetId) return null
+  const range = readRange(raw.range)
+  return range ? { sheetId: raw.sheetId, range } : null
 }
 
 /** Reads the stored resource; anything damaged is dropped rather than failing the workbook. */

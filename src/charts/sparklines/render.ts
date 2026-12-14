@@ -69,7 +69,7 @@ export class SparklineExtension extends SheetExtension {
           if (width < 4 || height < 4) continue
           const values = current.valuesOf(unitId, item.group, item.index)
           const bounds = current.boundsOf(unitId, item.group, item.index)
-          const shapes = layoutSparkline(values, item.group, { x: box.startX, y: box.startY, width, height }, bounds)
+          const shapes = layoutSparkline(values, item.group, { x: box.startX, y: box.startY, width, height }, bounds, current.datesOf(unitId, item.group))
           ctx.save()
           ctx.beginPath()
           ctx.rect(box.startX, box.startY, width, height)

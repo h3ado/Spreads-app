@@ -95,8 +95,22 @@ describe('sparklines in Excel files', () => {
     expect(group.colors.series).toMatch(/^#[0-9a-f]{6}$/)
     expect(group.colors.high).toBe('#d00000')
     const lines = book.report.items.map((i) => `${i.part}: ${i.message}`)
-    expect(lines.some((l) => l.includes('date axis'))).toBe(true)
+    // The date axis is kept (it used to be spaced evenly with a report line).
+    expect(group.dateAxis).toEqual({ sheetId: book.sheet('Data').id, range: r(0, 0, 1, 4) })
+    expect(lines.some((l) => l.includes('date axis'))).toBe(false)
     expect(lines.some((l) => l.includes('G3 reads from [2]Other!A1:A3'))).toBe(true)
+  })
+
+  it('writes a date axis as dateAxis="1" and the group\'s own xm:f, and reads it back', async () => {
+    const dated = createGroup({ ...lineGroup, id: 'd', dateAxis: { sheetId: 's2', range: r(0, 0, 1, 4) } })
+    const bytes = await exportWorkbook(workbook({ version: 1, sheets: { s1: [dated] } }))
+    const sheet1 = await (await readParts(bytes)).text('xl/worksheets/sheet1.xml')
+    expect(sheet1).toMatch(/<x14:sparklineGroup [^>]*dateAxis="1"/)
+    expect(sheet1).toContain('<x14:colorLow rgb="FFEC4647"/><xm:f>\'Q 1 summary\'!B1:E1</xm:f><x14:sparklines>')
+    const book = await importBytes('dated.xlsx', bytes)
+    const [group] = book.resource<SparklineState>(RESOURCE)!.sheets[book.sheet('Data').id as string]
+    expect(group.dateAxis).toEqual({ sheetId: book.sheet('Q 1 summary').id, range: r(0, 0, 1, 4) })
+    expect(group.sparklines).toHaveLength(3)
   })
 
   it.runIf(hasOpenpyxl)('produces a file openpyxl opens', async () => {

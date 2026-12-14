@@ -109,8 +109,33 @@ export function emphasis(values: ReadonlyArray<number | null>, group: Pick<Spark
   return out
 }
 
+/**
+ * Where each point sits along a date axis, from 0 (earliest date) to 1 (latest); `null` for a
+ * point without a date (Excel leaves it out). Returns null when the dates cannot space the
+ * points (missing, too short, or all the same), so they are spaced evenly.
+ */
+export function dateFractions(dates: ReadonlyArray<number | null> | null | undefined, n: number): Array<number | null> | null {
+  if (!dates || dates.length < n || n < 2) return null
+  let min = Infinity
+  let max = -Infinity
+  for (let i = 0; i < n; i++) {
+    const d = dates[i]
+    if (d === null || !Number.isFinite(d)) continue
+    min = Math.min(min, d)
+    max = Math.max(max, d)
+  }
+  if (!(max > min)) return null
+  return Array.from({ length: n }, (_, i) => (dates[i] === null || !Number.isFinite(dates[i]) ? null : ((dates[i] as number) - min) / (max - min)))
+}
+
 /** X centre of point `i` of `n` across the inner box; line points run edge to edge, columns sit in slots. */
-function slotX(type: SparklineType, inner: Box, i: number, n: number, rtl: boolean): { center: number; slot: number } {
+function slotX(type: SparklineType, inner: Box, i: number, n: number, rtl: boolean, fraction?: number | null): { center: number; slot: number } {
+  if (fraction !== undefined && fraction !== null) {
+    const f = rtl ? 1 - fraction : fraction
+    if (type === 'line') return { center: inner.x + f * inner.width, slot: n > 1 ? inner.width / (n - 1) : 0 }
+    const slot = inner.width / n
+    return { center: inner.x + slot / 2 + f * (inner.width - slot), slot }
+  }
   const position = rtl ? n - 1 - i : i
   if (type === 'line') {
     const step = n > 1 ? inner.width / (n - 1) : 0
@@ -129,6 +154,8 @@ export function layoutSparkline(
   group: SparklineGroup,
   box: Box,
   bounds: Bounds | null,
+  /** Dates of the group's date axis, one per value (see {@link dateFractions}). */
+  dates?: ReadonlyArray<number | null> | null,
 ): SparklineShapes {
   const lineWidth = Math.max(0.5, ptToPx(group.lineWeight))
   const markerRadius = Math.max(1.5, Math.min(3, lineWidth + 0.75))
@@ -149,13 +176,17 @@ export function layoutSparkline(
   const inner: Box = { x: box.x + pad, y: box.y + pad, width: box.width - 2 * pad, height: box.height - 2 * pad }
   if (inner.width <= 0 || inner.height <= 0) return shapes
   const colors = emphasis(values, group, group.colors)
+  const fractions = group.dateAxis ? dateFractions(dates, n) : null
+  // On a date axis a point without a date is not drawn.
+  const skip = (i: number) => fractions !== null && fractions[i] === null
+  const at = (i: number) => fractions?.[i]
 
   if (group.type === 'winloss') {
     const mid = inner.y + inner.height / 2
     const gap = Math.max(1, Math.min(2, inner.width / n * 0.2))
     values.forEach((v, i) => {
-      if (v === null || v === 0) return
-      const { center, slot } = slotX('column', inner, i, n, group.rightToLeft)
+      if (v === null || v === 0 || skip(i)) return
+      const { center, slot } = slotX('column', inner, i, n, group.rightToLeft, at(i))
       const width = Math.max(1, slot - gap)
       const height = inner.height / 2
       shapes.bars.push({
@@ -184,8 +215,8 @@ export function layoutSparkline(
     const base = zeroInside ? toY(0) : min > 0 ? inner.y + inner.height : inner.y
     const gap = Math.max(1, Math.min(2, inner.width / n * 0.2))
     values.forEach((v, i) => {
-      if (v === null) return
-      const { center, slot } = slotX('column', inner, i, n, group.rightToLeft)
+      if (v === null || skip(i)) return
+      const { center, slot } = slotX('column', inner, i, n, group.rightToLeft, at(i))
       const width = Math.max(1, slot - gap)
       const top = clampY(toY(v))
       // The smallest bar keeps one pixel so it still reads as a value, not a gap.
@@ -200,6 +231,7 @@ export function layoutSparkline(
   } else {
     let current: Array<[number, number]> = []
     values.forEach((v, i) => {
+      if (skip(i)) return
       if (v === null) {
         // `span` joins across empty cells; `gap` breaks the line there.
         if (group.emptyCells === 'gap' && current.length) {
@@ -208,7 +240,7 @@ export function layoutSparkline(
         }
         return
       }
-      const { center } = slotX('line', inner, i, n, group.rightToLeft)
+      const { center } = slotX('line', inner, i, n, group.rightToLeft, at(i))
       const point: [number, number] = [center, clampY(toY(v))]
       current.push(point)
       if (colors[i]) shapes.markers.push({ x: point[0], y: point[1], color: colors[i] as string })
