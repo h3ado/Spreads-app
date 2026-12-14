@@ -39,6 +39,10 @@ import { AUTO_REFRESH_DELAY_MS } from './model/auto-refresh'
 import { onTableLayoutChange, type TableLayout, tableLayout } from '../tables/layout'
 import { type FieldGroup, ModelError } from './model/joins'
 import { type CompiledMeasure, compileMeasure } from './model/measures'
+import { DaxCompiler } from './model/dax/compile'
+import { DaxError } from './model/dax/parser'
+import { daxPivotSql } from './model/dax/pivot'
+import type { Measure } from './model/types'
 import {
   migrateSlicer, periodsBetween, SLICER_COMPONENT_KEY, slicerFilters, type SlicerSpec, type TimelineUnit,
 } from './pivot/slicers'
@@ -58,6 +62,13 @@ export interface SlicerItem {
   key: CellScalar
   label: string
   count: number
+}
+
+/** What a pivot with DAX measures needs to build its query (see model/dax/pivot.ts). */
+interface DaxSource {
+  compiler: DaxCompiler
+  daxMeasure(value: ValueField): Measure | null
+  locate(field: string): { tableId: string; column: string } | null
 }
 
 /** A problem the user can do something about; shown as a message, never thrown past the manager. */
@@ -425,7 +436,7 @@ export class PivotManager {
    * The relation a pivot reads, loading a range source into a temporary table first.
    * For a data table, it joins the related tables whose fields the pivot (or `also`) uses.
    */
-  private async source(unitId: string, def: PivotDef, also: readonly string[] = []): Promise<{ relation: Sql; columns: Column[]; totalRows: number; measures?: MeasureCompiler }> {
+  private async source(unitId: string, def: PivotDef, also: readonly string[] = []): Promise<{ relation: Sql; columns: Column[]; totalRows: number; measures?: MeasureCompiler; dax?: DaxSource }> {
     const unit = await this.controller.attach(unitId)
     if (!unit) throw new PivotError('The workbook was closed.')
     const engine = await this.controller.db()
@@ -451,9 +462,15 @@ export class PivotManager {
         }
       }
       const used = new Set<string>([...def.rows, ...def.columns, ...def.filters].map((field) => field.column))
+      const daxOf = (value: ValueField): Measure | null => {
+        const measure = value.measure ? allMeasures.find((candidate) => candidate.id === value.measure) : null
+        return measure?.language === 'dax' ? measure : null
+      }
       for (const value of def.values) {
-        if (value.measure) measures(value).fields.forEach((field) => used.add(field))
-        else if (!value.calculated) used.add(value.column)
+        if (value.measure) {
+          // DAX measures read the model themselves; the older ones need their fields joined in.
+          if (!daxOf(value)) measures(value).fields.forEach((field) => used.add(field))
+        } else if (!value.calculated) used.add(value.column)
       }
       // Calculated fields read the fields their formulas name (other calculated fields are not columns).
       if (def.values.some((value) => value.calculated)) {
@@ -481,7 +498,22 @@ export class PivotManager {
           throw new PivotError(`The data of "${located.table.name}" is not available. Re-link its file in the Data panel.`)
         }
       }
-      return { relation: joined.relation, columns: joined.columns, totalRows: table.rowCount, measures }
+      let dax: DaxSource | undefined
+      if (def.values.some((value) => daxOf(value))) {
+        // Every table a DAX measure may read must have its rows here.
+        for (const other of this.store.tables(unitId)) {
+          if (unit.status.get(other.id)?.state !== 'ready') throw new PivotError(`The data of "${other.name}" is not available. Re-link its file in the Data panel.`)
+        }
+        dax = {
+          compiler: new DaxCompiler(this.controller.model.daxModel(unitId)),
+          daxMeasure: daxOf,
+          locate: (field) => {
+            const located = model.locate(field)
+            return located ? { tableId: located.table.id, column: located.column.name } : null
+          },
+        }
+      }
+      return { relation: joined.relation, columns: joined.columns, totalRows: table.rowCount, measures, dax }
     }
     const { rows, isDate } = this.readRange(unitId, def.source)
     const table = rangeTable(rows, isDate)
@@ -500,7 +532,7 @@ export class PivotManager {
 
   /** Runs the pivot's query and lays the result out. Writes nothing. */
   async compute(unitId: string, def: PivotDef): Promise<PivotGrid> {
-    const { relation, columns, measures } = await this.source(unitId, def)
+    const { relation, columns, measures, dax } = await this.source(unitId, def)
     const unit = this.controller.runtime(unitId)
     if (!unit) throw new PivotError('The workbook was closed.')
     const engine = await this.controller.db()
@@ -508,8 +540,11 @@ export class PivotManager {
     const usable = { ...def, filters: validFilters(def.filters, columns) }
     let query: Sql
     try {
-      query = pivotSql(usable, columns, relation, extra, measures).query
+      query = dax
+        ? daxPivotSql({ def: usable, columns, relation, extraFilters: extra, legacy: measures, ...dax }).query
+        : pivotSql(usable, columns, relation, extra, measures).query
     } catch (error) {
+      if (error instanceof DaxError) throw new PivotError(error.message)
       throw new PivotError(error instanceof Error ? error.message : String(error))
     }
     const result = await engine.query(query, unit.connection)

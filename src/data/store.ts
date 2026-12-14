@@ -9,7 +9,7 @@ import { decodeState, emptyState, encodeState, type PersistedState, STATE_VERSIO
 import type { DataTable, PersistedTable, StorageMode } from './model'
 import type { PivotDef } from './pivot/model'
 import type { DataSheetDef } from '../bigsheet/model'
-import { type CalculatedColumn, type DiagramPosition, emptyModel, type Measure, type ModelState, type Relationship } from './model/types'
+import { type CalculatedColumn, type DateTableMark, type DiagramPosition, emptyModel, type Measure, type ModelState, type Relationship } from './model/types'
 
 /** Saved form of a table's rows. Not part of undo: it always describes the rows as they are now. */
 export interface Payload {
@@ -28,12 +28,14 @@ export interface UnitState {
   calculatedColumns: Map<string, CalculatedColumn>
   /** Diagram box positions, by table id. */
   diagram: Map<string, DiagramPosition>
+  /** Tables marked as date tables, by table id. */
+  dateTables: Map<string, DateTableMark>
   /** Data sheets (src/bigsheet), by sheet id. */
   dataSheets: Map<string, DataSheetDef>
 }
 
 /** The data model's parts, each changed by its own mutation. */
-export type ModelPart = 'relationship' | 'measure' | 'calculatedColumn' | 'diagram'
+export type ModelPart = 'relationship' | 'measure' | 'calculatedColumn' | 'diagram' | 'dateTable'
 
 export type StoreEvent =
   | { type: 'load'; unitId: string }
@@ -49,12 +51,14 @@ export const SET_RELATIONSHIP_MUTATION = 'data.mutation.set-relationship'
 export const SET_MEASURE_MUTATION = 'data.mutation.set-measure'
 export const SET_CALCULATED_COLUMN_MUTATION = 'data.mutation.set-calculated-column'
 export const SET_DIAGRAM_POSITION_MUTATION = 'data.mutation.set-diagram-position'
+/** Marks (or unmarks, `value: null`) a table as a date table; keyed by table id. */
+export const SET_DATE_TABLE_MUTATION = 'data.mutation.set-date-table'
 /** A data sheet's definition and view (sort, filters, widths), keyed by sheet id. */
 export const SET_DATA_SHEET_MUTATION = 'data.mutation.set-data-sheet'
 
 /**
- * Params of the four model mutations: one item by id (a relationship, measure or
- * calculated column id; a table id for a diagram position), `value: null` removes it.
+ * Params of the model mutations: one item by id (a relationship, measure or
+ * calculated column id; a table id for a diagram position or a date-table mark), `value: null` removes it.
  * Collaboration keys `data.*` mutations by `id` (src/collab/ot/keyed.ts).
  */
 export interface SetModelParams<T> {
@@ -69,6 +73,7 @@ export const MODEL_MUTATIONS: Record<string, ModelPart> = {
   [SET_MEASURE_MUTATION]: 'measure',
   [SET_CALCULATED_COLUMN_MUTATION]: 'calculatedColumn',
   [SET_DIAGRAM_POSITION_MUTATION]: 'diagram',
+  [SET_DATE_TABLE_MUTATION]: 'dateTable',
 }
 
 export interface SetTableParams {
@@ -115,7 +120,7 @@ export class DataStore {
   unit(unitId: string): UnitState {
     let unit = this.units.get(unitId)
     if (!unit) {
-      unit = { tables: new Map(), pivots: new Map(), payloads: new Map(), relationships: new Map(), measures: new Map(), calculatedColumns: new Map(), diagram: new Map(), dataSheets: new Map() }
+      unit = { tables: new Map(), pivots: new Map(), payloads: new Map(), relationships: new Map(), measures: new Map(), calculatedColumns: new Map(), diagram: new Map(), dateTables: new Map(), dataSheets: new Map() }
       this.units.set(unitId, unit)
     }
     return unit
@@ -123,7 +128,7 @@ export class DataStore {
 
   isEmpty(unitId: string): boolean {
     const unit = this.units.get(unitId)
-    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0 && unit.relationships.size === 0 && unit.measures.size === 0 && unit.calculatedColumns.size === 0 && unit.dataSheets.size === 0)
+    return !unit || (unit.tables.size === 0 && unit.pivots.size === 0 && unit.relationships.size === 0 && unit.measures.size === 0 && unit.calculatedColumns.size === 0 && unit.dateTables.size === 0 && unit.dataSheets.size === 0)
   }
 
   tables(unitId: string): DataTable[] {
@@ -167,6 +172,11 @@ export class DataStore {
     return new Map(this.units.get(unitId)?.diagram ?? [])
   }
 
+  /** Date-table marks: table id → its date column. */
+  dateTables(unitId: string): Map<string, string> {
+    return new Map([...(this.units.get(unitId)?.dateTables.values() ?? [])].map((mark) => [mark.tableId, mark.column]))
+  }
+
   model(unitId: string): ModelState {
     const unit = this.units.get(unitId)
     if (!unit) return emptyModel()
@@ -175,6 +185,7 @@ export class DataStore {
       measures: [...unit.measures.values()],
       calculatedColumns: [...unit.calculatedColumns.values()],
       diagram: Object.fromEntries(unit.diagram),
+      dateTables: [...unit.dateTables.values()],
     }
   }
 
@@ -193,12 +204,14 @@ export class DataStore {
     unit.measures.clear()
     unit.calculatedColumns.clear()
     unit.diagram.clear()
+    unit.dateTables.clear()
     unit.dataSheets.clear()
     for (const sheet of state.dataSheets ?? []) unit.dataSheets.set(sheet.id, sheet)
     for (const rel of state.model.relationships) unit.relationships.set(rel.id, rel)
     for (const measure of state.model.measures) unit.measures.set(measure.id, measure)
     for (const column of state.model.calculatedColumns) unit.calculatedColumns.set(column.id, column)
     for (const [tableId, position] of Object.entries(state.model.diagram)) unit.diagram.set(tableId, position)
+    for (const mark of state.model.dateTables ?? []) unit.dateTables.set(mark.tableId, mark)
     for (const table of state.tables) {
       unit.tables.set(table.id, tableOf(table))
       unit.payloads.set(table.id, { storage: table.storage, data: table.data, bytes: table.bytes })
@@ -257,10 +270,18 @@ export class DataStore {
     return true
   }
 
-  /** Handler of the four model mutations (see `MODEL_MUTATIONS`). */
-  setModel(part: ModelPart, { unitId, id, value }: SetModelParams<unknown>): boolean {
+  /** The map that holds one model part. */
+  modelMap(unitId: string, part: ModelPart): Map<string, unknown> {
     const unit = this.unit(unitId)
-    const map = (part === 'relationship' ? unit.relationships : part === 'measure' ? unit.measures : part === 'calculatedColumn' ? unit.calculatedColumns : unit.diagram) as Map<string, unknown>
+    const maps: Record<ModelPart, Map<string, unknown>> = {
+      relationship: unit.relationships, measure: unit.measures, calculatedColumn: unit.calculatedColumns, diagram: unit.diagram, dateTable: unit.dateTables,
+    }
+    return maps[part]
+  }
+
+  /** Handler of the model mutations (see `MODEL_MUTATIONS`). */
+  setModel(part: ModelPart, { unitId, id, value }: SetModelParams<unknown>): boolean {
+    const map = this.modelMap(unitId, part)
     const before = map.get(id) ?? null
     if (value) map.set(id, value)
     else map.delete(id)

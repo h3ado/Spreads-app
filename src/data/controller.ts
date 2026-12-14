@@ -762,6 +762,48 @@ export class DataController {
     }
   }
 
+  /**
+   * Makes a new data table from a SELECT the app built (never typed text), e.g. a date
+   * table. Its rows are saved with the workbook like an imported file's; one undo step.
+   */
+  async createTableFromQuery(select: Sql, options: { name: string; label: string }): Promise<DataTable> {
+    const unitId = this.activeUnitId()
+    if (!unitId) throw new Error('No workbook is open.')
+    const unit = await this.attach(unitId)
+    if (!unit) throw new Error('The workbook was closed.')
+    await unit.ready
+    const engine = await this.db()
+    const staging = ident(unit.dataSchema, `import_${newId('gen')}`)
+    try {
+      await engine.exec(sql`CREATE TABLE ${staging} AS ${select}`, unit.connection)
+      const columns = await engine.describe(staging)
+      const rowCount = await engine.count(staging)
+      const id = newId('tbl')
+      const taken = this.store.tables(unitId).map((other) => other.name)
+      const table: DataTable = {
+        id,
+        name: uniqueName(options.name, taken),
+        source: { fileName: options.label, format: 'csv', size: 0, hash: '' },
+        columns,
+        rowCount,
+      }
+      await this.swapIn(unit, staging, table, true)
+      return table
+    } catch (error) {
+      await engine.exec(sql`DROP TABLE IF EXISTS ${staging}`).catch(() => {})
+      throw error
+    }
+  }
+
+  /** Runs a SELECT the app built against a workbook's database. */
+  async queryModel(unitId: string, statement: Sql): Promise<{ columns: Column[]; rows: CellScalar[][] }> {
+    const unit = await this.attach(unitId)
+    if (!unit) throw new Error('The workbook is not open.')
+    await unit.ready
+    const engine = await this.db()
+    return engine.query(statement, unit.connection)
+  }
+
   /** The "Add range as table" button: the selected cells (or the block around the active cell) become a data table. */
   async importSelection(): Promise<DataTable | null> {
     const selection = this.pivots.selectionSource()

@@ -59,16 +59,29 @@ export interface DiagramPosition {
   y: number
 }
 
+/** A table marked as a date table (for time intelligence), and its date column. */
+export interface DateTableMark {
+  tableId: string
+  column: string
+}
+
 export interface ModelState {
   relationships: Relationship[]
   measures: Measure[]
   calculatedColumns: CalculatedColumn[]
   /** Box position of each table in the diagram view, by table id. */
   diagram: Record<string, DiagramPosition>
+  dateTables: DateTableMark[]
 }
 
 export function emptyModel(): ModelState {
-  return { relationships: [], measures: [], calculatedColumns: [], diagram: {} }
+  return { relationships: [], measures: [], calculatedColumns: [], diagram: {}, dateTables: [] }
+}
+
+export function migrateDateTable(raw: unknown): DateTableMark | null {
+  const d = raw as Partial<DateTableMark> | null
+  if (!d || typeof d !== 'object' || !isText(d.tableId) || !isText(d.column)) return null
+  return { tableId: d.tableId, column: d.column }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
@@ -122,6 +135,7 @@ export function migrateModel(raw: Partial<Record<keyof ModelState, unknown>> | n
     measures: list(raw?.measures, migrateMeasure),
     calculatedColumns: list(raw?.calculatedColumns, migrateCalculatedColumn),
     diagram,
+    dateTables: list(raw?.dateTables, migrateDateTable),
   }
 }
 

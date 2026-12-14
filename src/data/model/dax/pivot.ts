@@ -16,6 +16,7 @@ import type { AxisField, PivotDef, ValueField } from '../../pivot/model'
 import { type MeasureCompiler, type PivotQuery, pivotSql } from '../../pivot/sql'
 import type { Measure } from '../types'
 import { type DaxCompiler, filterPred, keyPred, type Pred } from './compile'
+import { DaxError } from './parser'
 
 export interface DaxPivotInput {
   def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'filters' | 'calculatedFields' | 'calculatedItems'>
@@ -100,7 +101,14 @@ export function daxPivotSql(input: DaxPivotInput): PivotQuery {
       const values = def.values.map((_, i) => {
         const measure = dax[i]
         if (!measure) return sql`${cells}.${ident(`a${remap.get(i)}`)} AS ${ident(`a${i}`)}`
-        return sql`${compiler.measureSql(measure, preds)} AS ${ident(`a${i}`)}`
+        let value: Sql
+        try {
+          value = compiler.measureSql(measure, preds)
+        } catch (error) {
+          if (error instanceof DaxError) throw new DaxError(`Measure "${measure.name}": ${error.message}`, error.at, error.end)
+          throw error
+        }
+        return sql`${value} AS ${ident(`a${i}`)}`
       })
       const g = groupingOf(r, c, def.rows.length, def.columns.length)
       const columns = [...keys.map((key) => sql`${cells}.${key}`), sql`${cells}.g`, ...values]
