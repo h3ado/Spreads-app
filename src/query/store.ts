@@ -5,8 +5,9 @@
  * `unitId`, which marks the document unsaved and lets undo replay it (same
  * pattern as src/print/store.ts).
  */
-import type { IDisposable, IMutationInfo, Injector } from '@univerjs/presets'
+import type { IDisposable, IExecutionOptions, IMutationInfo, Injector } from '@univerjs/presets'
 import { CommandType, ICommandService, IResourceManagerService, IUndoRedoService, UniverInstanceType } from '@univerjs/presets'
+import { definitionKey } from '../connections/model'
 import { type Query, QUERIES_RESOURCE, type QueriesResource, emptyResource, readResource } from './model'
 
 export const SET_QUERY_MUTATION = 'query.mutation.set'
@@ -21,7 +22,11 @@ export interface SetQueryParams {
 }
 
 export type QueryStoreEvent =
-  | { type: 'changed'; unitId: string; id: string }
+  /**
+   * `remote`: applied from another collaborator. `definitionChanged`: what it fetches or
+   * runs changed (not only its refresh status), see `definitionKey`.
+   */
+  | { type: 'changed'; unitId: string; id: string; remote?: boolean; definitionChanged?: boolean }
   | { type: 'loaded' | 'unloaded'; unitId: string }
 
 export class QueryStore {
@@ -38,18 +43,20 @@ export class QueryStore {
       this.commands.registerCommand({
         id: SET_QUERY_MUTATION,
         type: CommandType.MUTATION,
-        handler: (_accessor, params?: SetQueryParams) => {
+        handler: (_accessor, params?: SetQueryParams, options?: IExecutionOptions) => {
           if (!params?.unitId || !params.id) return false
           const state = this.get(params.unitId)
           const queries = [...state.queries]
           const at = queries.findIndex((c) => c.id === params.id)
+          const before = at >= 0 ? definitionKey(queries[at]) : null
           if (params.query) {
             const next = { ...params.query, id: params.id }
             if (at >= 0) queries[at] = next
             else queries.splice(Math.min(params.index ?? queries.length, queries.length), 0, next)
           } else if (at >= 0) queries.splice(at, 1)
           this.states.set(params.unitId, { version: 1, queries })
-          this.emit({ type: 'changed', unitId: params.unitId, id: params.id })
+          const after = params.query ? definitionKey({ ...params.query, id: params.id }) : null
+          this.emit({ type: 'changed', unitId: params.unitId, id: params.id, ...(options?.fromCollab ? { remote: true } : {}), definitionChanged: before !== after })
           return true
         },
       }),

@@ -1,5 +1,5 @@
 import type { FUniver, Injector, IWorkbookData, Univer } from '@univerjs/presets'
-import { IUniverInstanceService } from '@univerjs/presets'
+import { ICommandService, IUniverInstanceService } from '@univerjs/presets'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RefreshedEvent } from '../../src/connections/controller'
 import { createRangeTableSql, rangeTable } from '../../src/data/db/range-table'
@@ -8,7 +8,7 @@ import type { QueryBackend } from '../../src/query/backend'
 import { tableRows } from '../../src/query/compile'
 import { type ConnectionsLike, QueryController } from '../../src/query/controller'
 import type { Query } from '../../src/query/model'
-import { QueryStore } from '../../src/query/store'
+import { QueryStore, SET_QUERY_MUTATION } from '../../src/query/store'
 import { openTestDb, type TestDb } from '../data/helpers'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 import { describeTable, PEOPLE_FIXTURE, step } from './helpers'
@@ -80,6 +80,7 @@ describe('query controller', () => {
   let confirmAnswer: boolean
   let hook: ((event: RefreshedEvent) => Promise<{ refreshed: number; failed: number }>) | null
   let connectionRefreshes: string[]
+  let remoteChanges: string[]
 
   const cell = (sheet: string, address: string) => engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(sheet)!.getRange(address).getValue()
   const setCell = (sheet: string, address: string, value: string | number) => engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(sheet)!.getRange(address).setValue(value)
@@ -100,7 +101,9 @@ describe('query controller', () => {
     confirmAnswer = true
     hook = null
     connectionRefreshes = []
+    remoteChanges = []
     const connections: ConnectionsLike = {
+      remoteChange: (unitId, what, id) => remoteChanges.push(`${unitId}/${what}/${id}`),
       store: { list: () => [{ id: 'conn1', name: 'Feed', destination: { kind: 'duckdb' }, tableId: 'people', area: null }] },
       refresh: async (id) => {
         connectionRefreshes.push(id)
@@ -143,6 +146,16 @@ describe('query controller', () => {
     expect(JSON.parse(saved.resources!.find((r) => r.name === 'SHEET_QUERIES_PLUGIN')!.data).queries[0]).toMatchObject({ id: 'q1', name: 'Clean' })
     expect(controller.save({ ...rangeQuery({ id: 'q2' }) })).toMatch(/already a query named "Clean"/)
     expect(controller.save({ ...rangeQuery({ id: 'q2', name: 'X', destination: { kind: 'duckdb', table: 'bad name' } }) })).toMatch(/letters, digits/)
+  })
+
+  it('tells the connections feature when a collaborator changes what a query runs (not its status)', () => {
+    const commands = injector.get(ICommandService)
+    controller.save(rangeQuery())
+    expect(remoteChanges).toEqual([])
+    commands.syncExecuteCommand(SET_QUERY_MUTATION, { unitId: 'book', id: 'q1', query: { ...store.query('book', 'q1')!, rowCount: 3, lastRefreshed: 'x' } }, { fromCollab: true })
+    expect(remoteChanges).toEqual([])
+    commands.syncExecuteCommand(SET_QUERY_MUTATION, { unitId: 'book', id: 'q1', query: { ...rangeQuery(), steps: [] } }, { fromCollab: true })
+    expect(remoteChanges).toEqual(['book/query/q1'])
   })
 
   it('previews the rows at any step from cells', async () => {

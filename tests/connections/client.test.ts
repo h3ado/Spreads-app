@@ -1,12 +1,12 @@
 import type { FUniver, Injector, IWorkbookData, Univer } from '@univerjs/presets'
-import { CommandType, IUniverInstanceService } from '@univerjs/presets'
+import { CommandType, ICommandService, IUniverInstanceService } from '@univerjs/presets'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FetchedTable } from '../../src/connections/client'
 import { ConnectionsController } from '../../src/connections/controller'
 import { cellOf, serialFromIso, tableToCsv, withColumnTypes } from '../../src/connections/convert'
 import { type Connection, fetchRequestOf, readResource, settingsProblem, suggestName } from '../../src/connections/model'
 import { backoffDelay, RefreshScheduler, type SchedulerHost } from '../../src/connections/scheduler'
-import { ConnectionStore } from '../../src/connections/store'
+import { ConnectionStore, SET_CONNECTION_MUTATION } from '../../src/connections/store'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 
 const workbookData = (): Partial<IWorkbookData> => ({
@@ -292,6 +292,48 @@ describe('connection store and refresh into cells', () => {
     expect(store.connection('book', 'c1')).toMatchObject({ tableId: 'tbl-1', rowCount: 1 })
     expect(cell('s1', 'B2')).toBeNull()
     duckController.dispose()
+  })
+
+  it('a collaborator\'s new or changed connection resets refresh consent and never runs before the owner approves it', async () => {
+    const remote = (connection: Connection) => injector.get(ICommandService).syncExecuteCommand(SET_CONNECTION_MUTATION, { unitId: 'book', id: connection.id, connection }, { fromCollab: true })
+    // The owner's own timed connection: allowed, scheduled.
+    controller.save(csvConnection({ refresh: { mode: 'interval', minutes: 5 } }))
+    expect(controller.awaitingConsent()).toBe(false)
+    expect(Object.keys(controller.schedule())).toEqual(['c1'])
+
+    // A refresh status written by a collaborator's copy is not a change that needs approval.
+    remote({ ...store.connection('book', 'c1')!, lastRefreshed: '2026-12-10T11:00:00Z', rowCount: 3 })
+    expect(controller.awaitingConsent()).toBe(false)
+
+    // A collaborator points it somewhere else: paused, and it waits for approval.
+    remote(csvConnection({ refresh: { mode: 'interval', minutes: 5 }, settings: { url: 'https://example.com/elsewhere.csv' } }))
+    expect(controller.awaitingConsent()).toBe(true)
+    expect(controller.schedule()).toEqual({})
+    expect(controller.needsApproval('c1')).toBe(true)
+    expect(await controller.refresh('c1')).toBe(false)
+    expect(requests).toEqual([])
+
+    // Refreshing it by hand asks first; declining runs nothing.
+    confirmAnswer = false
+    expect(await controller.refresh('c1', { interactive: true })).toBe(false)
+    expect(confirms.at(-1)).toMatch(/changed by someone else/)
+    expect(requests).toEqual([])
+    confirmAnswer = true
+    answers.push({ columns: [{ name: 'a', type: 'number' }], rows: [[1]], truncated: false })
+    expect(await controller.refresh('c1', { interactive: true })).toBe(true)
+    expect(controller.needsApproval('c1')).toBe(false)
+
+    // A new connection from a collaborator, then Allow refresh: everything runs again.
+    remote(csvConnection({ id: 'c2', name: 'Theirs', refresh: { mode: 'interval', minutes: 5 }, destination: { kind: 'sheet', sheetId: 's2', row: 0, column: 0, table: false } }))
+    expect(controller.needsApproval('c2')).toBe(true)
+    controller.allowAutomatic()
+    expect(controller.needsApproval('c2')).toBe(false)
+    expect(Object.keys(controller.schedule()).sort()).toEqual(['c1', 'c2'])
+
+    // A collaborator's query change (src/query calls this) pauses automatic refresh too.
+    controller.remoteChange('book', 'query', 'q1')
+    expect(controller.awaitingConsent()).toBe(true)
+    expect(controller.schedule()).toEqual({})
   })
 })
 
