@@ -12,8 +12,11 @@ import {
   SHOW_AS, SHOW_AS_LABELS, type ShowAs, type ValueField, valueLabel,
 } from '../pivot/model'
 import type { Measure } from '../model/types'
+import { CALCULATED_ITEM_TOTALS_WARNING } from '../pivot/model'
+import { CalcDialog } from './CalcDialogs'
 import { FilterEditor } from './FilterEditor'
 import './model.css'
+import './calc.css'
 
 type Shelf = 'filters' | 'columns' | 'rows' | 'values'
 
@@ -98,7 +101,11 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
   const fields = pivots.fields(def)
   const column = (columnName: string) => fields.find((field) => field.name === columnName)
   const problem = pivots.problem(pivotId)
-  const used = new Set([...def.rows, ...def.columns, ...def.values.filter((value) => !value.measure), ...def.filters].map((field) => field.column))
+  const used = new Set([...def.rows, ...def.columns, ...def.values.filter((value) => !value.measure && !value.calculated), ...def.filters].map((field) => field.column))
+  const usedCalculated = new Set(def.values.filter((value) => value.calculated).map((value) => value.column))
+  const calculatedFields = def.calculatedFields ?? []
+  const calculatedItems = def.calculatedItems ?? []
+  const dialog = pivots.dialogState()
   // With related tables the field list is grouped by table; measures can be used as values.
   const groups = pivots.fieldGroups(def)
   const measures = def.source.kind === 'table' ? controller.model.measures() : []
@@ -169,7 +176,10 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
       <li key={id} className={`sd-shelfchip${expanded ? ' is-open' : ''}`} draggable onDragStart={(event) => dragStart(event, { column: columnName, from: shelf, index })}>
         <div className="sd-shelfchip__head">
           <button type="button" className="sd-shelfchip__label" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)} title="Settings">
-            <span className="sd-type">{shelf === 'values' && def.values[index]?.measure ? 'ƒ' : kindGlyph(column(columnName))}</span>{label}<span aria-hidden> ▾</span>
+            {shelf === 'values' && def.values[index]?.calculated
+              ? <span className="sd-type sd-type--fx" title="Calculated field">fx</span>
+              : <span className="sd-type">{shelf === 'values' && def.values[index]?.measure ? 'ƒ' : kindGlyph(column(columnName))}</span>}
+            {label}<span aria-hidden> ▾</span>
           </button>
           {shelf !== 'values' && shelf !== 'filters' && (
             <>
@@ -202,19 +212,22 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
         />
       </div>
       <p className="sd-note">Source: {pivots.sourceLabel(def)}{pivots.isBusy(pivotId) ? ' · working…' : ''}</p>
-      <div className="sd-panel__actions">
+      <section className="sd-analyze" aria-label="PivotTable Analyze" data-testid="pivot-analyze">
+        <button type="button" className="sd-button" onClick={() => pivots.openDialog({ kind: 'field', pivotId })}>Calculated Field…</button>
+        <button type="button" className="sd-button" onClick={() => pivots.openDialog({ kind: 'item', pivotId })}>Calculated Item…</button>
         <button type="button" className="sd-button" onClick={() => void pivots.refresh(pivotId, { announce: true })}>Refresh</button>
-        {def.source.kind === 'table' && (
-          <label className="sd-check" title="Redraw this pivot by itself when its data tables get new rows (a query or connection refresh, a re-import)">
-            <input type="checkbox" checked={def.refreshOnChange !== false} onChange={(event) => update((current) => ({ ...current, refreshOnChange: event.target.checked ? undefined : false }))} />
-            Refresh on change
-          </label>
-        )}
+        <button type="button" className="sd-button" onClick={() => void pivots.refreshAll()}>Refresh All</button>
+        <label className="sd-check" title="Redraw this pivot by itself, half a second after its source cells or data tables change">
+          <input type="checkbox" checked={def.refreshOnChange !== false} onChange={(event) => void pivots.setRefreshOnChange(pivotId, event.target.checked)} />
+          Refresh when data changes
+        </label>
+      </section>
+      <div className="sd-panel__actions">
         <button type="button" className="sd-button" onClick={() => void pivots.insertChart(pivotId)}>Insert chart</button>
         <button type="button" className="sd-button sd-button--danger" onClick={() => void pivots.remove(pivotId)}>Delete</button>
       </div>
       {problem && <p className="sd-note sd-note--error" role="alert" data-testid="pivot-problem">{problem}</p>}
-      {pivots.isStale(pivotId) && <p className="sd-note sd-note--warn">The source table has new data. Refresh to update this pivot.</p>}
+      {pivots.isStale(pivotId) && <p className="sd-note sd-note--warn">The source data has changed. Refresh to update this pivot.</p>}
       {pivots.notesOf(pivotId).map((note) => <p key={note} className="sd-note sd-note--warn">{note}</p>)}
 
       <h3>Fields</h3>
@@ -251,6 +264,45 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
           </div>
         )
       })}
+      {calculatedFields.length > 0 && (
+        <div className="sd-fieldgroup" data-testid="pivot-calculated-fields">
+          <h4 className="sd-fieldgroup__title">Calculated fields</h4>
+          <ul className="sd-fields">
+            {calculatedFields.map((field) => (
+              <li key={field.name}>
+                <button
+                  type="button"
+                  className={`sd-field${usedCalculated.has(field.name) ? ' is-used' : ''}`}
+                  onClick={() => update((current) => (current.values.some((value) => value.calculated && value.column === field.name) ? current : { ...current, values: [...current.values, { column: field.name, aggregate: 'sum', showAs: 'none', calculated: true }] }))}
+                  title={`${field.name} ${field.formula}. Click to add to Values.`}
+                >
+                  <span className="sd-type sd-type--fx" aria-label="Calculated field">fx</span>{field.name}
+                </button>
+                <span className="sd-field__add">
+                  <button type="button" className="sd-icon" aria-label={`Edit calculated field ${field.name}`} title="Edit" onClick={() => pivots.openDialog({ kind: 'field', pivotId, edit: field.name })}>✎</button>
+                  <button type="button" className="sd-icon" aria-label={`Delete calculated field ${field.name}`} title="Delete" onClick={() => void pivots.removeCalculatedField(pivotId, field.name)}>×</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {calculatedItems.length > 0 && (
+        <div className="sd-fieldgroup" data-testid="pivot-calculated-items">
+          <h4 className="sd-fieldgroup__title">Calculated items</h4>
+          <ul className="sd-calcitems">
+            {calculatedItems.map((item) => (
+              <li key={JSON.stringify([item.field, item.name])}>
+                <span className="sd-type sd-type--fx" aria-hidden>fx</span>
+                <code title={`${item.field}: ${item.name} ${item.formula}`}>{item.field}: {item.name} {item.formula}</code>
+                <button type="button" className="sd-icon" aria-label={`Edit calculated item ${item.name}`} title="Edit" onClick={() => pivots.openDialog({ kind: 'item', pivotId, edit: item.name, field: item.field })}>✎</button>
+                <button type="button" className="sd-icon" aria-label={`Delete calculated item ${item.name}`} title="Delete" onClick={() => void pivots.removeCalculatedItem(pivotId, item.field, item.name)}>×</button>
+              </li>
+            ))}
+          </ul>
+          <p className="sd-note sd-note--warn">{CALCULATED_ITEM_TOTALS_WARNING}</p>
+        </div>
+      )}
       {measures.length > 0 && (
         <div className="sd-fieldgroup" data-testid="pivot-measures">
           <h4 className="sd-fieldgroup__title">Measures</h4>
@@ -313,6 +365,7 @@ export function PivotPanel({ controller, pivotId }: { controller: DataController
           <DeferredInput value={def.options.emptyText} placeholder="(blank)" onCommit={(text) => setOption('emptyText', text)} />
         </label>
       </div>
+      {dialog?.pivotId === pivotId && <CalcDialog key={`${dialog.kind}:${dialog.edit ?? ''}`} controller={controller} def={def} dialog={dialog} />}
     </div>
   )
 }
@@ -348,7 +401,7 @@ function ValueSettings({ def, index, column, update }: SettingsProps) {
   const custom = !FORMATS.some(([pattern]) => pattern === (value.format ?? ''))
   return (
     <div className="sd-settings">
-      {value.measure ? <p className="sd-note">A measure; edit its formula in Data › Relationships › Measures.</p> : (
+      {value.calculated ? <p className="sd-note">Calculated field {def.calculatedFields?.find((field) => field.name === value.column)?.formula ?? ''}; computed on the sums of the fields it names.</p> : value.measure ? <p className="sd-note">A measure; edit its formula in Data › Relationships › Measures.</p> : (
         <label>Summarise by
           <select className="sd-input" value={value.aggregate} onChange={(event) => set({ aggregate: event.target.value as Aggregate })}>
             {aggregatesFor(column).map((aggregate) => <option key={aggregate} value={aggregate}>{AGGREGATE_LABELS[aggregate]}</option>)}

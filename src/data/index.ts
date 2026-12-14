@@ -4,6 +4,8 @@ import { CommandType, ICommandService, IConfigService, IResourceManagerService, 
 import { type ComponentType, createElement, lazy, Suspense } from 'react'
 import { attachSqlWorker, setSqlHost } from '../functions/sql'
 import { DATA_RESOURCE, type PersistedState } from './db/persist'
+import { followStructure } from '../util/follow-structure'
+import { followPivots } from './pivot/follow'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
 import { DataStore, MODEL_MUTATIONS, SET_DATA_SHEET_MUTATION, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
 
@@ -13,6 +15,8 @@ type Controller = import('./runtime').DataController
 const ICON_KEY = 'sheet-data-icon'
 const PIVOT_ICON_KEY = 'sheet-data-pivot-icon'
 const MODEL_ICON_KEY = 'sheet-data-model-icon'
+/** The "Fields, Items & Sets" dropdown of PivotTable Analyze. */
+const PIVOT_CALC_MENU = 'sheet-data.menu.pivot-calc'
 /** Same key as in `controller.ts`; repeated here so the menus do not import the runtime. */
 const SIDEBAR_COMPONENT_KEY = 'sheet-data-sidebar'
 
@@ -130,6 +134,8 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
       if (event.type === 'load' && !store.isEmpty(event.unitId)) void load()
     }),
   })
+  // Pivots follow inserted/deleted rows and columns and deleted sheets in the same undo step.
+  disposables.push(followStructure(injector, (event) => followPivots(store, event)))
 
   // ---- =SQL(): this thread hosts the database; the formula worker gets a private port to it
   setSqlHost(async (request) => (await withController()).runFormula(request))
@@ -159,6 +165,34 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
     { id: 'sheet-data.pivot', title: 'Pivot table', tooltip: 'Summarise the selected cells or a data table', icon: PIVOT_ICON_KEY, run: (c) => c.createPivotFromContext() },
     { id: 'sheet-data.refresh-all', title: 'Refresh all pivots', tooltip: 'Recalculate every pivot table from its source', icon: 'sheet-data-pivot-refresh-icon', run: (c) => c.pivots.refreshAll() },
     { id: 'sheet-data.relationships', title: 'Relationships', tooltip: 'Relate data tables, and define measures and calculated columns (the data model)', icon: MODEL_ICON_KEY, run: (c) => c.model.openDialog() },
+    // PivotTable Analyze: act on the pivot whose builder is open, or the one at the selected cell.
+    { id: 'sheet-data.pivot-calc-field', title: 'Calculated Field…', tooltip: 'Add a field to the PivotTable calculated from the sums of other fields, such as = Revenue - Cost', icon: 'sheet-data-calc-field-icon', run: (c) => c.pivots.openDialog({ kind: 'field' }) },
+    { id: 'sheet-data.pivot-calc-item', title: 'Calculated Item…', tooltip: 'Add an item to a row or column field calculated from its other items, such as = North + South', icon: 'sheet-data-calc-item-icon', run: (c) => c.pivots.openDialog({ kind: 'item' }) },
+    {
+      id: 'sheet-data.pivot-refresh',
+      title: 'Refresh PivotTable',
+      tooltip: 'Recalculate the selected PivotTable from its source',
+      icon: 'sheet-data-pivot-refresh-icon',
+      run: (c) => {
+        const id = c.pivots.currentPivotId()
+        if (id) return c.pivots.refresh(id, { announce: true })
+        c.notify('Select a cell in a PivotTable first.', 'info')
+      },
+    },
+    {
+      id: 'sheet-data.pivot-auto-refresh',
+      title: 'Refresh When Data Changes',
+      tooltip: 'Turn on or off redrawing the selected PivotTable by itself when its source changes',
+      icon: 'sheet-data-auto-refresh-icon',
+      run: async (c) => {
+        const id = c.pivots.currentPivotId()
+        const def = id ? c.pivots.get(id) : null
+        if (!id || !def) return c.notify('Select a cell in a PivotTable first.', 'info')
+        const on = def.refreshOnChange === false
+        await c.pivots.setRefreshOnChange(id, on)
+        c.notify(`${def.name}: refresh when data changes is ${on ? 'on' : 'off'}.`, 'info')
+      },
+    },
   ]
   for (const action of actions) {
     disposables.push(commands.registerCommand({
@@ -176,6 +210,24 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'ribbon.data': { 'ribbon.data.analysis': { ...button(actions[0], 30), ...button(actions[1], 31), ...button(actions[2], 32), ...button(actions[3], 33), ...button(actions[4], 34) } } })
   menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.tables': { order: 0, title: 'Tables', ...button(actions[2], 21) } } })
+  const byId = (id: string) => actions.find((action) => action.id === id)!
+  menus.mergeMenu({
+    'ribbon.insert': {
+      'ribbon.insert.pivot-analyze': {
+        order: 0.1,
+        title: 'PivotTable Analyze',
+        [PIVOT_CALC_MENU]: {
+          order: 0,
+          menuItemFactory: () => ({ id: PIVOT_CALC_MENU, type: MenuItemType.SUBITEMS, icon: 'sheet-data-calc-field-icon', title: 'Fields, Items & Sets', tooltip: 'Calculated fields and calculated items of the selected PivotTable' }),
+          ...button(byId('sheet-data.pivot-calc-field'), 0),
+          ...button(byId('sheet-data.pivot-calc-item'), 1),
+        },
+        ...button(byId('sheet-data.pivot-refresh'), 1),
+        ...button(byId('sheet-data.refresh-all'), 2, 'sheet-data.refresh-all'),
+        ...button(byId('sheet-data.pivot-auto-refresh'), 3),
+      },
+    },
+  })
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': button(actions[2], 21) } })
 
   // In development, a way for tests and the console to start the feature without clicking a menu.

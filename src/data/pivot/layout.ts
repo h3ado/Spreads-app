@@ -9,7 +9,7 @@
 import { keyLabel } from '../db/filters'
 import type { CellScalar } from '../model'
 import {
-  type AxisField, type CellRange, MAX_PIVOT_COLUMNS, MAX_PIVOT_GROUPS, type PivotDef, type ShowAs, valueLabel,
+  type AxisField, type CalculatedItem, type CellRange, MAX_PIVOT_COLUMNS, MAX_PIVOT_GROUPS, type PivotDef, type ShowAs, valueLabel,
 } from './model'
 import { levelsOf } from './sql'
 
@@ -87,11 +87,19 @@ function buildTree(paths: CellScalar[][], depth: number): Node {
   return root
 }
 
-function sortTree(node: Node, fields: readonly AxisField[], level: number, measure: (path: CellScalar[], value: number) => number | null): void {
+function sortTree(node: Node, fields: readonly AxisField[], level: number, measure: (path: CellScalar[], value: number) => number | null, calculated: readonly CalculatedItem[] = []): void {
   const field = fields[level]
   if (!field) return
   const direction = field.descending ? -1 : 1
+  // Calculated items come after the field's own items, in the order they were made (as in Excel).
+  const names = calculated.filter((item) => item.field === field.column).map((item) => item.name.toLowerCase())
+  const rank = (key: CellScalar) => (typeof key === 'string' ? names.indexOf(key.toLowerCase()) : -1)
   node.children.sort((a, b) => {
+    if (names.length && !field.sortBy) {
+      const x = rank(a.key)
+      const y = rank(b.key)
+      if (x !== y) return x === -1 ? -1 : y === -1 ? 1 : x - y
+    }
     if (field.sortBy) {
       const x = measure(a.path, field.sortBy.value)
       const y = measure(b.path, field.sortBy.value)
@@ -108,7 +116,7 @@ function sortTree(node: Node, fields: readonly AxisField[], level: number, measu
   })
   node.children.forEach((child, i) => {
     child.index = i
-    sortTree(child, fields, level + 1, measure)
+    sortTree(child, fields, level + 1, measure, calculated)
   })
 }
 
@@ -129,12 +137,14 @@ interface Entry {
 }
 
 const PERCENT_FORMAT = '0.00%'
+/** What a value cell shows when its calculation failed (Excel's error for a division by zero). */
+export const DIV0 = '#DIV/0!'
 
 /**
  * Lays out a pivot.
  * @param rows result rows of `pivotSql`: row keys, column keys, g, then one number per value field.
  */
-export function layoutPivot(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'options'>, rows: readonly CellScalar[][]): PivotGrid {
+export function layoutPivot(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 'options' | 'calculatedItems'>, rows: readonly CellScalar[][]): PivotGrid {
   const R = def.rows.length
   const C = def.columns.length
   const V = def.values.length
@@ -167,8 +177,14 @@ export function layoutPivot(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 
 
   const rowTree = buildTree(rowLeaves, R)
   const columnTree = buildTree(columnLeaves, C)
-  sortTree(rowTree, def.rows, 0, (path, value) => raw(path, [], value))
-  sortTree(columnTree, def.columns, 0, (path, value) => raw([], path, value))
+  /** A value that is an error (a division by zero in a calculated field or item). */
+  const failed = (rowPath: readonly CellScalar[], columnPath: readonly CellScalar[], value: number): boolean => {
+    const found = cube.get(pathKey(rowPath, columnPath))?.[value]
+    return typeof found === 'number' && !Number.isFinite(found)
+  }
+
+  sortTree(rowTree, def.rows, 0, (path, value) => raw(path, [], value), def.calculatedItems)
+  sortTree(columnTree, def.columns, 0, (path, value) => raw([], path, value), def.calculatedItems)
 
   // ---- column slots
   let slots: Slot[] = []
@@ -370,11 +386,15 @@ export function layoutPivot(def: Pick<PivotDef, 'rows' | 'columns' | 'values' | 
             continue
           }
           const field = def.values[v]
-          const number = shown(entry, slot, v, field.showAs ?? 'none')
+          const showAs = field.showAs ?? 'none'
+          const ownFailed = failed(entry.path, slot.path, v)
+          const number = ownFailed ? null : shown(entry, slot, v, showAs)
           const role: CellRole = entry.kind === 'total' || slot.kind === 'total' && C > 0
             ? 'total'
             : entry.kind === 'subtotal' || entry.kind === 'group' || slot.kind === 'subtotal' ? 'subtotal' : 'value'
-          line[at] = number === null
+          line[at] = ownFailed
+            ? { v: DIV0, role, ref: { rowPath: entry.path, columnPath: slot.path, value: v } }
+            : number === null
             ? { v: emptyText || null, role, ref: { rowPath: entry.path, columnPath: slot.path, value: v } }
             : { v: number, role, format: formatOf(v), ref: { rowPath: entry.path, columnPath: slot.path, value: v } }
         }

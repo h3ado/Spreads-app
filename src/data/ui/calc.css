@@ -1,0 +1,133 @@
+/* Calculated Field / Calculated Item dialogs of the pivot builder (CalcDialogs.tsx). Prefix: sd-calc */
+
+.sd-calc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+  background: var(--sa-overlay);
+}
+
+.sd-calc {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--dk-surface-b9c0cc, #b9c0cc);
+  border-radius: 9px;
+  background: var(--dk-surface-fff, #fff);
+  box-shadow: 0 18px 60px rgba(15, 23, 42, 0.28);
+  font-size: 13px;
+  color: var(--dk-text-1f2430, #1f2430);
+}
+
+.sd-calc .sd-calc__title {
+  margin: 0;
+  padding: 12px 16px 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dk-text-1f2430, #1f2430);
+}
+
+.sd-calc__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 16px 8px;
+  overflow: auto;
+}
+
+.sd-calc__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dk-text-3b4352, #3b4352);
+}
+
+.sd-calc__formula {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.sd-calc__pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sd-calc__pick select {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-calc .sd-note {
+  margin-top: 6px;
+}
+
+.sd-calc__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--dk-surface-e0e4ea, #e0e4ea);
+}
+
+.sd-calc__spacer {
+  flex: 1;
+}
+
+.sd-type--fx {
+  font-style: italic;
+  font-weight: 600;
+}
+
+.sd-analyze {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sd-calcitems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-calcitems li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.sd-calcitems code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phone layout: the dialogs fill the screen, with finger-sized controls. */
+:root[data-layout='phone'] .sd-calc-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .sd-calc {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .sd-calc button,
+:root[data-layout='phone'] .sd-calc select,
+:root[data-layout='phone'] .sd-calc input {
+  min-height: 44px;
+}

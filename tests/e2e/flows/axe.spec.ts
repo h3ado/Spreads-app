@@ -92,6 +92,29 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await scan(page)).toEqual([])
     })
 
+    test('axe: pivot Calculated Field and Calculated Item dialogs', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Region', 'Revenue', 'Cost'], ['North', 100, 60], ['South', 120, 70]])
+      await select(page, 'A1:C3')
+      await ribbon(page, 'Insert', 'sheet-data.pivot')
+      const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+      await panel.getByTitle(/^Region \(/).hover()
+      await panel.getByRole('button', { name: 'Add Region to Rows' }).click()
+      await panel.getByRole('button', { name: 'Calculated Field…' }).click()
+      const field = page.getByRole('dialog', { name: 'Insert Calculated Field' })
+      await field.getByLabel('Formula').fill('= Revenue - Nope')
+      await field.getByRole('button', { name: 'Add' }).click()
+      await expect(field.getByText(/is not a field/)).toBeVisible()
+      const fieldScan = await scan(page)
+      await page.keyboard.press('Escape')
+      await expect(field).toBeHidden()
+      await panel.getByRole('button', { name: 'Calculated Item…' }).click()
+      const item = page.getByRole('dialog', { name: /Insert Calculated Item/ })
+      await expect(item.getByRole('option', { name: 'North' })).toBeAttached()
+      const itemScan = await scan(page)
+      await page.keyboard.press('Escape')
+      expect({ fieldScan, itemScan }).toEqual({ fieldScan: [], itemScan: [] })
+    })
+
     test('axe: Schedules and Alerts dialogs (rules, log, a scheduled connection)', async ({ app: page }) => {
       await page.evaluate(() => {
         const w = window as unknown as {

@@ -858,6 +858,64 @@ await write('24-print-edited.xlsx', {
   ])
 }
 
+// 36-37: pivot tables (src/io/xlsx/pivots.ts) with a calculated field and a calculated item. The cache is
+// refreshOnLoad, so Excel builds the table from the Data sheet when the file opens.
+{
+  const dataRows = [['Region', 'Product', 'Units', 'Revenue', 'Cost'], ['North', 'A', 2, 100, 60], ['North', 'B', 1, 50, 20], ['South', 'A', 3, 120, 70], ['East', 'A', 1, 40, 45]]
+  const dataCells = {}
+  dataRows.forEach((line, r) => { dataCells[r] = Object.fromEntries(line.map((v, c) => [c, { v, t: typeof v === 'number' ? 2 : 1 }])) })
+  const pivotBook = (pivot) => ({
+    sheetOrder: ['data', 'report'],
+    sheets: {
+      data: { id: 'data', name: 'Data', cellData: dataCells },
+      report: { id: 'report', name: 'Report', cellData: { 0: { 0: { v: 'Pivot table below (Excel fills it when the file opens)', t: 1 } } } },
+    },
+    resources: [{ name: 'SHEET_DATA_PLUGIN', data: JSON.stringify({ version: 3, tables: [], model: { relationships: [], measures: [], calculatedColumns: [], diagram: [] }, dataSheets: [], pivots: [pivot] }) }],
+  })
+  const base = {
+    source: { kind: 'range', sheetId: 'data', range: { startRow: 0, endRow: 4, startColumn: 0, endColumn: 4 } },
+    columns: [],
+    filters: [],
+    options: { layout: 'compact', repeatLabels: false, totalRow: true, totalColumn: true, emptyText: '' },
+    anchor: { sheetId: 'report', row: 2, column: 0 },
+    chartArea: null,
+    chartIds: [],
+  }
+  await write('36-pivot-calculated-field.xlsx', pivotBook({
+    ...base,
+    id: 'pivot-margin',
+    name: 'Margins',
+    rows: [{ column: 'Region', subtotal: true }],
+    values: [
+      { column: 'Revenue', aggregate: 'sum', showAs: 'none' },
+      { column: 'Margin', aggregate: 'sum', showAs: 'none', calculated: true },
+      { column: 'Per unit', aggregate: 'sum', showAs: 'none', calculated: true },
+    ],
+    footprint: { rows: 5, columns: 4 },
+    calculatedFields: [{ name: 'Margin', formula: '=Revenue - Cost' }, { name: 'Per unit', formula: '=IF(Units>0, Revenue/Units, 0)' }],
+  }), [
+    'Opens without a repair prompt. The Report sheet shows the PivotTable "Margins" from A3 (Excel refreshes it on open; if it asks to replace cell contents, say OK).',
+    'Rows East, North, South, Grand Total. Sum of Revenue 40, 150, 120, 310. Sum of Margin -5, 70, 50, 115. Sum of Per unit 40, 50, 40, 44.29 (310 / 7 units, computed on the sums, not the sum of the rows).',
+    'PivotTable Analyze > Fields, Items & Sets > Calculated Field: the Name list has Margin (= Revenue - Cost) and Per unit (= IF(Units>0, Revenue/Units, 0)).',
+    'The PivotTable Fields pane lists Margin and Per unit under the source fields; Refresh keeps the same numbers.',
+  ])
+  await write('37-pivot-calculated-item.xlsx', pivotBook({
+    ...base,
+    id: 'pivot-items',
+    name: 'Regions',
+    rows: [{ column: 'Region', subtotal: true }],
+    columns: [{ column: 'Product', subtotal: true }],
+    values: [{ column: 'Revenue', aggregate: 'sum', showAs: 'none' }],
+    footprint: { rows: 7, columns: 4 },
+    calculatedItems: [{ field: 'Region', name: 'N+S', formula: '=North + South' }],
+  }), [
+    'Opens without a repair prompt. The Report sheet shows the PivotTable "Regions" from A3: Region down, Product (A, B) across, Sum of Revenue.',
+    'Rows East, North, South, then the calculated item N+S: A = 40, 100, 120, 220; B = (blank), 50, (blank), 50.',
+    'The Grand Total row counts N+S too (as Excel always does): A 480, B 100, total 580.',
+    'Click a Region label, then PivotTable Analyze > Fields, Items & Sets > Calculated Item: the Name list has N+S with formula = North + South.',
+  ])
+}
+
 writeFileSync(join(out, 'CHECKLIST.txt'), `What each file should show in Excel.\n\n${checklist.join('\n')}`)
 console.log(`Wrote ${checklist.length} files and CHECKLIST.txt to ${out}`)
 await server.close()
