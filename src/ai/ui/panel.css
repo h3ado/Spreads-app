@@ -473,3 +473,11 @@
   outline: 2px solid var(--sa-focus);
   outline-offset: 1px;
 }
+
+/* The change summary in a proposal card: plain text colour, underlined (the link blue on the
+   dark theme's green "applied" surface fell below 4.5:1). */
+.ai-panel .ai-proposal .ai-link {
+  color: var(--sa-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

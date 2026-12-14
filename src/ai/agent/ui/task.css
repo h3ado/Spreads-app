@@ -62,7 +62,8 @@
 
 .ai-panel .ai-actions .ai-actions__task {
   border-color: var(--sa-accent);
-  color: var(--sa-accent);
+  /* Accent-coloured 12px text on the pill background fell below 4.5:1 (axe); the border carries the accent. */
+  color: var(--sa-text);
 }
 
 .ai-task {

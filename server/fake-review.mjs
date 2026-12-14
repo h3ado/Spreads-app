@@ -122,6 +122,11 @@ function topThree(findings) {
     out.push(finding)
     if (out.length === 3) break
   }
+  // Fewer than three rules: fill up with other cells.
+  for (const finding of findings) {
+    if (out.length === 3) break
+    if (!out.some((f) => f.cell === finding.cell)) out.push(finding)
+  }
   return out
 }
 
