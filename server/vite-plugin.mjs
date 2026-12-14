@@ -8,6 +8,7 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
@@ -45,6 +46,10 @@ export function aiProxyPlugin() {
     if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
     if (collab && lan.enabled && server.httpServer) listenOnLan(/** @type {import('node:http').Server} */ (server.httpServer), lan, collab)
     else for (const line of lanBanner(lan, 0)) console.log(line)
+    // /api/* only from the app's own page, not from a worker on its origin such as the script sandbox (server/page-token.mjs).
+    server.middlewares.use((req, res, next) => {
+      if (!guardPageToken(req, res)) next()
+    })
     // LAN mode: requests from other devices need an allowed host and a pass before anything else (server/collab/lan.mjs).
     server.middlewares.use((req, res, next) => {
       if (collab && !String(req.url ?? '').startsWith('/api/collab') && collab.gate(req, res)) return

@@ -21,7 +21,9 @@ describe('scripts store', () => {
     const store = new ScriptsStore(injector)
     // The store was created after the workbook: it starts empty.
     expect(store.get('wb').scripts).toEqual([])
-    expect(store.set('wb', { version: 1, scripts: [{ id: 'a', name: 'First', language: 'javascript', source: '1' }], allowNetwork: true })).toBe(true)
+    // A capability flag in the data (as an old or hostile file would carry it) is never kept.
+    expect(store.set('wb', { version: 1, scripts: [{ id: 'a', name: 'First', language: 'javascript', source: '1' }], allowNetwork: true } as never)).toBe(true)
+    expect(store.get('wb')).not.toHaveProperty('allowNetwork')
     expect(store.set('wb', store.get('wb'))).toBe(false)
     injector.get(IUniverInstanceService).focusUnit('wb')
     await api.undo()
@@ -35,7 +37,8 @@ describe('scripts store', () => {
     const reopened = await decodeFile('again.sheet', bytes)
     api.disposeUnit('wb')
     api.createWorkbook({ ...reopened, id: 'wb2' })
-    expect(store.get('wb2')).toMatchObject({ scripts: [{ name: 'First', source: '1' }], allowNetwork: true })
+    expect(store.get('wb2')).toMatchObject({ scripts: [{ name: 'First', source: '1' }] })
+    expect(store.get('wb2')).not.toHaveProperty('allowNetwork')
     store.dispose()
   })
 

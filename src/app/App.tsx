@@ -23,6 +23,7 @@ import { diagnostics, noteHandledError } from '../diagnostics'
 import { onOpenReportDialog, openReportDialog, type ReportTab } from '../diagnostics/open'
 import { onOpenBackupDialog, openBackupDialog, type BackupTab } from '../backup/open'
 import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../backup/settings'
+import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
@@ -70,7 +71,7 @@ export function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<SpreadsheetEngine | null>(null)
   // A workbook to show once the grid has started (asked for before it was ready: a file the OS opened with the app, New).
-  const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, string | undefined] | null>(null)
+  const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, Provenance, string | undefined] | null>(null)
   const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
   const [status, setStatus] = useState<Status>(null)
@@ -99,11 +100,15 @@ export function App() {
 
   const report = useCallback((kind: 'info' | 'error', text: string) => setStatus({ kind, text }), [])
 
-  /** Replaces the open workbook with new data. */
-  const loadWorkbook = useCallback(function loadWorkbook(data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>, unitId?: string): void {
+  /**
+   * Replaces the open workbook with new data. `provenance` says where it came from
+   * (src/security/provenance.ts): only workbooks started here run their scripts and
+   * =AI() formulas without asking first.
+   */
+  const loadWorkbook = useCallback(function loadWorkbook(data: Partial<IWorkbookData>, next: Omit<DocumentState, 'dirty'>, provenance: Provenance, unitId?: string): void {
     const engine = engineRef.current
     if (!engine) {
-      pendingLoadRef.current = [data, next, unitId]
+      pendingLoadRef.current = [data, next, provenance, unitId]
       return
     }
     const api = engine.univerAPI
@@ -111,7 +116,10 @@ export function App() {
     const current = api.getActiveWorkbook()
     if (current) api.disposeUnit(current.getId())
 
-    const workbook = api.createWorkbook({ ...data, locale: appLocale(data), id: unitId ?? `workbook-${Date.now()}`, name: next.name })
+    const id = unitId ?? `workbook-${Date.now()}`
+    // Before creating it: features decide on WorkbookCreated whether to trust it.
+    setProvenance(id, provenance)
+    const workbook = api.createWorkbook({ ...data, locale: appLocale(data), id, name: next.name })
     const workbookId = workbook.getId()
     dirtyListenerRef.current = api.addEvent(api.Event.CommandExecuted, ({ type, params, options }) => {
       // Mutations are the actual data changes; local-only ones are formula results, not user edits.
@@ -143,7 +151,7 @@ export function App() {
       const pending = pendingLoadRef.current
       pendingLoadRef.current = null
       if (pending) loadWorkbook(...pending)
-      else loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+      else loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null }, 'new')
       resolveEngine(engine)
       // Offline support starts after the grid, when the page is idle.
       registerServiceWorkerWhenIdle()
@@ -185,7 +193,8 @@ export function App() {
   useEffect(() => {
     setDocumentOpener((data, name, status) => {
       if (!confirmDiscard()) return false
-      loadWorkbook(data, { name, ref: null })
+      // Templates, versions, backups and recovered work: stored data, not started here.
+      loadWorkbook(data, { name, ref: null }, 'opened')
       setStatus({ kind: 'info', text: status ?? `New workbook from the ${name} template` })
       return true
     })
@@ -195,7 +204,7 @@ export function App() {
 
   const handleNew = useCallback(() => {
     if (!confirmDiscard()) return
-    loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null })
+    loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null }, 'new')
     setStatus(null)
   }, [confirmDiscard, loadWorkbook])
 
@@ -210,7 +219,7 @@ export function App() {
         const bigsheet = await import('../bigsheet/open')
         const candidate = await bigsheet.dataSheetCandidate(file.name, file.bytes)
         if (candidate.open) {
-          loadWorkbook(blankWorkbook(), { name: baseName(file.name), ref: null })
+          loadWorkbook(blankWorkbook(), { name: baseName(file.name), ref: null }, 'file')
           const sheetId = await bigsheet.openBytesAsDataSheet(file.name, file.bytes)
           if (sheetId) report('info', `Opened ${file.name} as a data sheet (${candidate.rows.toLocaleString()} rows, kept in the database)`)
           return
@@ -224,7 +233,7 @@ export function App() {
       try {
         const parquet = await import('../io/parquet')
         const opened = await parquet.openParquet(baseName(file.name), file.bytes)
-        loadWorkbook(opened.data, { name: baseName(file.name), ref: null })
+        loadWorkbook(opened.data, { name: baseName(file.name), ref: null }, 'file')
         report('info', `Imported ${file.name}`)
         if (opened.total > opened.shown) {
           const table = await parquet.importParquetAsTable(file.name, file.bytes)
@@ -243,7 +252,7 @@ export function App() {
       // Imported Excel and CSV files are never written back to: Save creates a native
       // file instead, so the original keeps anything this app cannot round-trip yet.
       const native = formatOf(file.name) === 'sheet'
-      loadWorkbook(data, { name: baseName(file.name), ref: native ? file.ref : null })
+      loadWorkbook(data, { name: baseName(file.name), ref: native ? file.ref : null }, 'file')
       report('info', native ? `Opened ${file.name}` : `Imported ${file.name}`)
       setFileReport(!native && !fileReport.isEmpty ? { title: `Imported ${file.name}`, items: fileReport.items } : null)
     } catch (error) {
@@ -344,11 +353,13 @@ export function App() {
           return false
         }
         const { name, ref } = docRef.current
-        loadWorkbook(data, { name, ref })
+        // An older version of the open document: it keeps the document's provenance.
+        const current = engineRef.current?.univerAPI.getActiveWorkbook()?.getId()
+        loadWorkbook(data, { name, ref }, provenanceOf(current) === 'new' ? 'new' : 'opened')
         setDoc((d) => ({ ...d, dirty: true }))
         return true
       },
-      openShared: (data, { name, unitId }) => loadWorkbook(data, { name, ref: null, shared: true }, unitId),
+      openShared: (data, { name, unitId }) => loadWorkbook(data, { name, ref: null, shared: true }, 'collab', unitId),
       confirmDiscard,
       info: () => ({ name: docRef.current.name, dirty: docRef.current.dirty, saved: docRef.current.ref !== null, shared: !!docRef.current.shared }),
     })

@@ -321,7 +321,8 @@ export const GATE_PAGE = `<!doctype html>
   var msg = document.getElementById('msg')
   var m = /[#&]share=([A-Za-z0-9_-]{10,100})/.exec(location.hash)
   if (!m) { msg.textContent = 'This spreadsheet is shared by invitation. Open the share link you were sent (it ends in #share=…).'; return }
-  fetch('/api/collab/lan/enter', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: m[1] }) })
+  var page = /(?:^|;\\s*)sa_page=([A-Za-z0-9_-]+)/.exec(document.cookie)
+  fetch('/api/collab/lan/enter', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-sa-page': page ? page[1] : '' }, body: JSON.stringify({ token: m[1] }) })
     .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body } }) })
     .then(function (r) { if (r.ok) location.reload(); else msg.textContent = (r.body && r.body.error) || 'That share link is not valid.' })
     .catch(function () { msg.textContent = 'The spreadsheet server cannot be reached.' })

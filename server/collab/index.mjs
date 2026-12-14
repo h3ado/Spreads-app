@@ -39,6 +39,7 @@
 import { resolve } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { isLoopbackAddress } from '../local-only.mjs'
+import { hasPageToken } from '../page-token.mjs'
 import { checkOrigin } from '../validate.mjs'
 import { AuthError, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, sha256, UserStore } from './auth.mjs'
 import { lanPassCookie, LanPasses, lanUrls, RateLimiter, readLanPassCookie, GATE_PAGE } from './lan.mjs'
@@ -63,6 +64,7 @@ const SOCKET_PATH = '/api/collab'
  *   owners?: string[],
  *   clientAddress?: (req: Request) => string | undefined,
  *   limits?: { signIn?: number, links?: number, windowMs?: number },
+ *   pageToken?: boolean,
  * }} CollabOptions
  */
 
@@ -485,6 +487,9 @@ export function createCollabServer(options = {}) {
       if (!req.headers.origin) return refuse(403, 'Forbidden')
       const verdict = checkOrigin({ method: 'POST', host: req.headers.host, origin: req.headers.origin, secFetchSite: undefined }, { port: req.socket.localPort ?? 0, extraHosts })
       if (!verdict.ok) return refuse(403, 'Forbidden')
+      // Only the app's own page, not a worker on its origin such as the script sandbox (server/page-token.mjs).
+      // REST calls are checked by the servers that mount this; the socket is checked here. `pageToken: false` only in tests.
+      if (options.pageToken !== false && !hasPageToken(req)) return refuse(403, 'Forbidden')
       const local = isLocal(req)
       const passToken = readLanPassCookie(req.headers.cookie)
       if (lan && !local && !lan.open && !passOf(req)) return refuse(403, 'Forbidden')

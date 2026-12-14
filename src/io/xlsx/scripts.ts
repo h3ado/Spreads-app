@@ -57,7 +57,10 @@ export async function importScripts(ctx: ImportContext): Promise<void> {
     const root = doc?.documentElement
     if (!root || root.namespaceURI !== SCRIPTS_NAMESPACE || root.localName !== 'scripts') continue
     try {
-      ctx.resources[SCRIPTS_RESOURCE] = JSON.parse(text(root))
+      const parsed = JSON.parse(text(root)) as Record<string, unknown> | null
+      // Never a permission from a file: an `allowNetwork` flag (older files) is dropped (src/scripts/model.ts).
+      if (parsed && typeof parsed === 'object') delete parsed.allowNetwork
+      ctx.resources[SCRIPTS_RESOURCE] = parsed
     } catch {
       ctx.report.dropped(PART, 'The workbook\'s scripts could not be read (the part is damaged)')
     }
@@ -70,11 +73,11 @@ export interface ScriptsExportOptions {
 }
 
 export async function exportScripts(ctx: ExportContext, options: ScriptsExportOptions = {}): Promise<void> {
-  const scripts = ctx.resources[SCRIPTS_RESOURCE] as { scripts?: unknown[]; allowNetwork?: boolean } | undefined
-  if (scripts && (scripts.scripts?.length || scripts.allowNetwork)) {
+  const scripts = ctx.resources[SCRIPTS_RESOURCE] as { scripts?: unknown[] } | undefined
+  if (scripts && scripts.scripts?.length) {
     const item = ctx.pkg.freePath((n) => `customXml/item${n}.xml`)
     const props = item.replace(/item(\d+)\.xml$/, 'itemProps$1.xml')
-    ctx.pkg.setText(item, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sa:scripts xmlns:sa="${SCRIPTS_NAMESPACE}">${escapeXml(JSON.stringify(scripts))}</sa:scripts>`)
+    ctx.pkg.setText(item, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sa:scripts xmlns:sa="${SCRIPTS_NAMESPACE}">${escapeXml(JSON.stringify({ ...scripts, allowNetwork: undefined }))}</sa:scripts>`)
     ctx.pkg.setText(props, `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<ds:datastoreItem ds:itemID="${DATASTORE_ITEM_ID}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs><ds:schemaRef ds:uri="${SCRIPTS_NAMESPACE}"/></ds:schemaRefs></ds:datastoreItem>`)
     await ctx.pkg.addRel(item, CUSTOM_XML_PROPS_REL, props)
     await ctx.pkg.addOverride(props, CUSTOM_XML_PROPS)

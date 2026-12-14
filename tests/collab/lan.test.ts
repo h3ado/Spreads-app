@@ -297,9 +297,10 @@ describe('HTTP and WebSocket in LAN mode', () => {
   const socket = (cookie: string, opts: { peer?: string | null; host?: string; origin?: string } = {}) => {
     const peer = opts.peer === undefined ? PEER : opts.peer
     const host = opts.host ?? (peer ? `${LAN_IP}:${port}` : `localhost:${port}`)
-    const headers: Record<string, string> = { host, origin: opts.origin ?? `http://${host}`, cookie }
+    const page = 'p'.repeat(43)
+    const headers: Record<string, string> = { host, origin: opts.origin ?? `http://${host}`, cookie: cookie ? `${cookie}; sa_page=${page}` : `sa_page=${page}` }
     if (peer) headers['x-test-peer'] = peer
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/collab`, { headers })
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/collab?page=${page}`, { headers })
     const inbox: Json[] = []
     let closed = false
     ws.on('message', (data) => inbox.push(JSON.parse(data.toString())))

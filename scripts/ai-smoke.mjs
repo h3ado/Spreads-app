@@ -61,7 +61,9 @@ const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 }
 /** @param {any[]} messages */
 async function ask(messages) {
   const body = buildRequest(messages, 'low')
-  const response = await fetch(`${origin}/api/ai/messages`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(body) })
+  // A client outside the browser sends both halves of the page token itself (server/page-token.mjs).
+  const page = 'smoke'.repeat(8)
+  const response = await fetch(`${origin}/api/ai/messages`, { method: 'POST', headers: { 'content-type': 'application/json', origin, cookie: `sa_page=${page}`, 'x-sa-page': page }, body: JSON.stringify(body) })
   if (!response.ok || !response.body) throw new Error(`proxy answered ${response.status}: ${await response.text()}`)
   const message = await BetaMessageStream.fromReadableStream(sseToJsonLines(response.body)).finalMessage()
   const u = message.usage

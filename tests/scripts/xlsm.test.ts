@@ -16,7 +16,9 @@ function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64')
 }
 
-const scripts = { version: 1, scripts: [{ id: 'script-1', name: 'Hello', language: 'javascript', source: 'console.log("<hi> & \'bye\'")' }], allowNetwork: true }
+const scripts = { version: 1, scripts: [{ id: 'script-1', name: 'Hello', language: 'javascript', source: 'console.log("<hi> & \'bye\'")' }] }
+/** As an older or hostile file would carry it: the flag never survives export or import. */
+const withFlag = { ...scripts, allowNetwork: true }
 
 function workbook(): IWorkbookData {
   return {
@@ -25,7 +27,7 @@ function workbook(): IWorkbookData {
     sheets: { s1: { id: 's1', name: 'Sheet1', cellData: { 0: { 0: { v: 'x', t: 1 } } } } as never },
     resources: [
       { name: 'SHEET_XLSX_EXTRAS_PLUGIN', data: JSON.stringify({ version: 1, sheets: {}, workbook: { vbaProject: base64(vba), workbookPr: { codeName: 'ThisWorkbook' } } }) },
-      { name: SCRIPTS_RESOURCE, data: JSON.stringify(scripts) },
+      { name: SCRIPTS_RESOURCE, data: JSON.stringify(withFlag) },
     ],
   } as IWorkbookData
 }
