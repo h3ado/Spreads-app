@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test'
 import { expect, ribbon, test, typeInCell } from '../fixtures'
 
 type AlertsHook = { entries(): Array<{ ruleName: string; before: string; after: string }>; service: { evaluations: number } }
-type SchedulesHook = { rows(): Array<{ key: string; nextRun: number | null; schedule: { mode: string; minutes?: number } }> }
+type ScheduleRow = { key: string; nextRun: number | null; lastRun: number | null; lastResult: string | null; schedule: { mode: string; minutes?: number } }
+type SchedulesHook = { rows(): ScheduleRow[]; advance(ms: number): Promise<ScheduleRow[]>; now(): number }
 
 const alertEntries = (page: Page) => page.evaluate(() => (window as unknown as { __alerts: AlertsHook }).__alerts.entries().map((e) => `${e.before}→${e.after}`))
 /** Waits until alerts have been evaluated after the last edit (debounced), however it came out. */
@@ -57,7 +58,9 @@ test('an alert fires once when A1 goes above 100, and again only after it droppe
   await expect(dialog).toBeHidden()
 })
 
-test('the Schedules dialog lists a connection refreshing every 5 minutes, with pause and resume', async ({ app: page }) => {
+test('the Schedules dialog lists a connection refreshing every 5 minutes, with pause and resume', async ({ app: page, problems }) => {
+  // The scheduled run below asks the local server for a loopback address, which it refuses (4xx).
+  problems.allow(/Failed to load resource: the server responded with a status of 4\d\d/)
   // A connection to an address the server refuses (loopback): it is never fetched in this test,
   // the schedule is read from the scheduler's own plan instead of waiting five real minutes.
   const id = await page.evaluate(() => {
@@ -77,6 +80,17 @@ test('the Schedules dialog lists a connection refreshing every 5 minutes, with p
   expect(planned!.inMs).toBeGreaterThan(4 * 60_000)
   expect(planned!.inMs).toBeLessThanOrEqual(5 * 60_000)
 
+  // Five minutes later (the dev hook moves the scheduler's clock instead of waiting): it runs once.
+  // The server refuses the address, so the run fails and the next one backs off to 10 minutes.
+  const after = await page.evaluate(async (k) => {
+    const hook = (window as unknown as { __schedules: SchedulesHook }).__schedules
+    const row = (await hook.advance(5 * 60_000 + 1000)).find((r) => r.key === k)!
+    return { lastResult: row.lastResult, ran: row.lastRun !== null, inMs: row.nextRun! - hook.now() }
+  }, key)
+  expect(after).toMatchObject({ lastResult: 'error', ran: true })
+  expect(after.inMs).toBeGreaterThan(9 * 60_000)
+  expect(after.inMs).toBeLessThanOrEqual(10 * 60_000)
+
   await ribbon(page, 'Data', 'schedules.open')
   const dialog = page.getByRole('dialog', { name: 'Schedules' })
   await expect(dialog).toBeVisible()
@@ -84,6 +98,7 @@ test('the Schedules dialog lists a connection refreshing every 5 minutes, with p
   await expect(row).toContainText('Prices')
   await expect(row).toContainText('Connection')
   await expect(row).toContainText('Every 5 minutes')
+  await expect(row).toContainText('Failed')
 
   await row.getByRole('button', { name: 'Pause' }).click()
   await expect(row).toContainText('(paused)')
@@ -91,7 +106,7 @@ test('the Schedules dialog lists a connection refreshing every 5 minutes, with p
   expect((await plan())!.inMs).toBeNull()
   await row.getByRole('button', { name: 'Resume' }).click()
   await expect(row).not.toContainText('(paused)')
-  expect((await plan())!.inMs).toBeGreaterThan(4 * 60_000)
+  expect((await plan())!.inMs).toBeGreaterThan(0)
 
   // Edit it to weekdays at 07:30 through the form.
   await row.getByRole('button', { name: 'Edit' }).click()

@@ -105,7 +105,12 @@ export function installSchedules(engine: { univer: Univer; univerAPI: FUniver })
   }
   const open = () => void load().then((loaded) => loaded?.show())
 
+  // Development builds: `__schedules.advance(ms)` moves the scheduler's clock forward, so tests
+  // see a scheduled run without waiting for it.
+  let offset = 0
+  const devHost = import.meta.env.DEV ? { host: { now: () => Date.now() + offset } } : {}
   const service = new ScheduleService(univerAPI, store, {
+    ...devHost,
     connections: () => connectionsController() as unknown as ConnectionsPort | null,
     queries: queriesPort,
     pivots: pivotsPort,
@@ -160,6 +165,14 @@ export function installSchedules(engine: { univer: Univer; univerAPI: FUniver })
       items: () => service.items(),
       set: (key: string, schedule: Schedule | null) => service.setSchedule(key, schedule),
       runNow: (key: string) => service.runNow(key),
+      advance: async (ms: number) => {
+        offset += ms
+        service.engine.replan()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        await service.engine.idle()
+        return service.rows()
+      },
+      now: () => Date.now() + offset,
       open: async () => (await load())?.show(),
       service,
       store,

@@ -140,6 +140,11 @@ export class ScheduleEngine {
     return () => this.listeners.delete(listener)
   }
 
+  /** Looks at the clock again now (after the host's clock moved, e.g. the dev hook's `advance`). */
+  replan(): void {
+    this.plan()
+  }
+
   /** Resolves when no batch is running (tests). */
   async idle(): Promise<void> {
     while (this.batches.size) await Promise.allSettled([...this.batches])
