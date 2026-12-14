@@ -34,8 +34,8 @@ export function installBackup(): () => void {
   const offVersion = onVersionAdded((version) => {
     const settings = getBackupSettings()
     if (!settings.target || !settings.auto) return
-    const { docKey, name, savedAt, kind, data } = version
-    void loadBackupService().then((service) => service.enqueue({ docKey, name, savedAt, kind, data }))
+    const { docKey, name, savedAt, kind, data, branch, branchName } = version
+    void loadBackupService().then((service) => service.enqueue({ docKey, name, savedAt, kind, data, ...(branch ? { branch, branchName } : {}) }))
   })
   // A folder from an earlier session: check (without asking) that the browser still lets us write there.
   if (getBackupSettings().target) whenIdle(() => void loadBackupService())
