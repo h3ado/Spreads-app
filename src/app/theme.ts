@@ -9,6 +9,7 @@
  * the workbook feature (src/workbook/darkmode.ts), and the chart chunk reads the resolved
  * scheme when it loads.
  */
+import { ACCENT_VARS, accentCssVars } from './accent'
 import { type ColorSchemeSetting, getUiSettings, onUiSettings, setUiSettings } from './ui-settings'
 
 export type { ColorSchemeSetting } from './ui-settings'
@@ -49,19 +50,23 @@ export function applyDocumentScheme(): 'light' | 'dark' {
     if (variant) root.dataset.variant = variant
     else delete root.dataset.variant
     root.style.colorScheme = scheme
+    // The accent picked in Customise overrides the theme's own accent variables.
+    const accent = getUiSettings().accent
+    for (const name of ACCENT_VARS) root.style.removeProperty(name)
+    if (accent) for (const [name, value] of Object.entries(accentCssVars(accent, scheme))) root.style.setProperty(name, value)
   }
   return scheme
 }
 
 // The page follows a changed setting even before the grid (and src/workbook/darkmode.ts) has loaded.
 onUiSettings((next, previous) => {
-  if (next.theme !== previous.theme) applyDocumentScheme()
+  if (next.theme !== previous.theme || next.accent !== previous.accent) applyDocumentScheme()
 })
 
-/** Called when the setting or (for "system") the OS preference changes. */
+/** Called when the setting, the accent colour or (for "system") the OS preference changes. */
 export function onColorSchemeChange(listener: () => void): () => void {
   const offSettings = onUiSettings((next, previous) => {
-    if (next.theme !== previous.theme) listener()
+    if (next.theme !== previous.theme || next.accent !== previous.accent) listener()
   })
   const media = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
   const onMedia = () => {

@@ -9,6 +9,8 @@
  * is still read when the new key holds no scheme, so existing users keep their choice.
  * (The Suggestions switch keeps its own key, src/suggest/settings.ts.)
  */
+import { normaliseAccent } from './accent'
+
 export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper'
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
 export type BarLabels = 'auto' | 'always' | 'never'
@@ -27,6 +29,8 @@ export interface UiSettings {
   aiButton: boolean
   /** No slides or fades in the app, whatever the system setting. */
   reduceMotion: boolean
+  /** Accent colour (#rrggbb) for buttons, links, selection and focus; null keeps the theme's own. */
+  accent: string | null
 }
 
 export const UI_SETTINGS_KEY = 'spreadsheet.ui'
@@ -44,6 +48,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   compactRibbon: false,
   aiButton: true,
   reduceMotion: false,
+  accent: null,
 })
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -87,6 +92,7 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     compactRibbon: bool('compactRibbon'),
     aiButton: bool('aiButton'),
     reduceMotion: bool('reduceMotion'),
+    accent: normaliseAccent(stored.accent),
   }
 }
 

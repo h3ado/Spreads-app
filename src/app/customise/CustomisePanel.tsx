@@ -8,6 +8,7 @@
  */
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
+import { ACCENT_PRESETS } from '../accent'
 import { PrefIcon } from '../bar-icons'
 import { setColorSchemeSetting } from '../theme'
 import { type BarLabels, type ColorSchemeSetting, getUiSettings, resetUiSettings, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
@@ -100,6 +101,28 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
               <span className="cz-swatch__name">{theme.name}</span>
             </button>
           ))}
+        </div>
+        <div className="cz-accent">
+          <span className="cz-accent__label" id="cz-accent">Accent colour</span>
+          <div className="cz-accent__choices" role="radiogroup" aria-labelledby="cz-accent">
+            <button type="button" role="radio" aria-checked={settings.accent === null} className={`cz-accent__default${settings.accent === null ? ' cz-accent--on' : ''}`} title="The theme's own accent colour" onClick={() => setUiSettings({ accent: null })}>Default</button>
+            {ACCENT_PRESETS.map((preset) => (
+              <button
+                key={preset.hex}
+                type="button"
+                role="radio"
+                aria-checked={settings.accent === preset.hex}
+                aria-label={preset.name}
+                title={preset.name}
+                className={`cz-accent__dot${settings.accent === preset.hex ? ' cz-accent--on' : ''}`}
+                style={{ background: preset.hex }}
+                onClick={() => setUiSettings({ accent: preset.hex })}
+              />
+            ))}
+            <label className={`cz-accent__custom${settings.accent && !ACCENT_PRESETS.some((p) => p.hex === settings.accent) ? ' cz-accent--on' : ''}`} title="Any colour">
+              <input type="color" aria-label="Custom accent colour" value={settings.accent ?? '#3370ff'} onChange={(event) => setUiSettings({ accent: event.target.value })} />
+            </label>
+          </div>
         </div>
       </section>
 
