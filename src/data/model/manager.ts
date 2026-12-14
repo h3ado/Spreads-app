@@ -308,15 +308,19 @@ export class ModelManager {
     if (!table) return { message: 'Choose the table the measure belongs to.', at: -1, end: -1 }
     const others = this.store.measures(unitId).filter((measure) => measure.id !== editing)
     const nameProblem = modelNameProblem(input.name, [...others.map((measure) => measure.name), ...this.tableColumns(unitId, table).map((column) => column.name)], 'measure')
-    if (nameProblem) return { message: nameProblem, at: -1, end: -1 }
     const id = editing ?? '__new__'
-    const measure: Measure = { ...input, id, name: input.name.trim() }
+    // Without a name yet the formula is still checked (as an unnamed measure), so its mistakes show first.
+    const measure: Measure = { ...input, id, name: nameProblem ? '\u0000unnamed' : input.name.trim() }
+    let formula: MeasureDiagnostic | null
     if (measure.language !== 'dax') {
       const model = this.pivotModel(unitId, input.tableId)
       const message = measureProblem(measure, { measures: [...others, measure], resolve: (home, ref) => model.resolve(home, ref) })
-      return message ? { message, at: 0, end: input.expression.length } : null
+      formula = message ? { message, at: 0, end: input.expression.length } : null
+    } else {
+      formula = daxProblem(this.daxModel(unitId, [...others, measure]), measure)
     }
-    return daxProblem(this.daxModel(unitId, [...others, measure]), measure)
+    if (formula && input.expression.trim()) return formula
+    return nameProblem ? { message: nameProblem, at: -1, end: -1 } : formula
   }
 
   /** Why a measure cannot be saved, or null. */

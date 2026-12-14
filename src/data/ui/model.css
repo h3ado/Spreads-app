@@ -55,7 +55,8 @@
 .sd-model__tab.is-active {
   border-color: var(--dk-surface-c9d3f9, #c9d3f9);
   background: var(--dk-surface-eef2ff, #eef2ff);
-  color: var(--dk-text-2c53f1, #2c53f1);
+  /* Darker than the accent so the label keeps 4.5:1 on the tinted tab in the dark scheme too. */
+  color: var(--dk-text-1a3e73, #1a3e73);
   font-weight: 600;
 }
 
