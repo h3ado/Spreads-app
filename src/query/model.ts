@@ -11,6 +11,8 @@
  * Pure: no engine imports.
  */
 
+import { type CategoryRule, MAX_RULES, readRule } from './bank-steps'
+
 export const QUERIES_RESOURCE = 'SHEET_QUERIES_PLUGIN' as const
 
 export type Scalar = string | number | boolean | null
@@ -182,6 +184,17 @@ export type StepBody =
   | { type: 'mapValues'; column: string; pairs: Array<{ from: string; to: string }>; otherwise: 'keep' | 'blank' }
   /** The digits of the value poured into a pattern ("(###) ###-####"; # = a digit, the last ones used). Too few digits: blank. */
   | { type: 'mask'; column: string; pattern: string }
+  /**
+   * Bank amounts (src/query/bank-steps.ts): text such as "(1,234.56)", "12.00 DR" or "1.234,56"
+   * read as a signed number, from one column or as |money in| − |money out|, optionally flipped.
+   * The result (a number column named `name`) takes the place of the columns read.
+   */
+  | { type: 'amount'; mode: 'single' | 'inOut'; column?: string; moneyIn?: string; moneyOut?: string; decimal: '.' | ','; flip?: boolean; name: string }
+  /**
+   * A category per row from rules (first match in priority order): inline `rules`, or the rows of
+   * the sheet table named `rulesTable` ("Category Rules"), read when the query runs.
+   */
+  | { type: 'categorise'; column: string; amountColumn?: string; name: string; rules?: CategoryRule[]; rulesTable?: string; otherwise?: string }
 
 export type StepType = StepBody['type']
 
@@ -199,7 +212,7 @@ export const STEP_LABELS: Record<StepType, string> = {
   fill: 'Filled', replace: 'Replaced value', transform: 'Transformed text', addColumn: 'Added custom column',
   sort: 'Sorted rows', keepRows: 'Kept rows', merge: 'Merged queries', append: 'Appended queries',
   extract: 'Extracted text', affix: 'Added prefix/suffix', formatNumber: 'Formatted number', formatDate: 'Formatted date',
-  mapValues: 'Mapped values', mask: 'Applied digit pattern',
+  mapValues: 'Mapped values', mask: 'Applied digit pattern', amount: 'Parsed amount', categorise: 'Categorised',
 }
 
 export const STEP_TYPES = Object.keys(STEP_LABELS) as StepType[]
@@ -431,6 +444,30 @@ export function readStepBody(raw: Record<string, unknown>): StepBody | null {
       const column = str(raw.column)
       return column ? { type: 'mask', column, pattern: str(raw.pattern, 200) ?? '' } : null
     }
+    case 'amount': {
+      const name = str(raw.name, 500) || 'Amount'
+      const out: Extract<StepBody, { type: 'amount' }> = { type: 'amount', mode: raw.mode === 'inOut' ? 'inOut' : 'single', decimal: raw.decimal === ',' ? ',' : '.', name }
+      for (const key of ['column', 'moneyIn', 'moneyOut'] as const) {
+        const value = str(raw[key])
+        if (value) out[key] = value
+      }
+      if (raw.flip === true) out.flip = true
+      if (out.mode === 'single' ? !out.column : !out.moneyIn && !out.moneyOut) return null
+      return out
+    }
+    case 'categorise': {
+      const column = str(raw.column)
+      if (!column) return null
+      const out: Extract<StepBody, { type: 'categorise' }> = { type: 'categorise', column, name: str(raw.name, 500) || 'Category' }
+      const amountColumn = str(raw.amountColumn)
+      if (amountColumn) out.amountColumn = amountColumn
+      if (Array.isArray(raw.rules)) out.rules = raw.rules.slice(0, MAX_RULES).map(readRule).filter((r): r is CategoryRule => !!r)
+      const table = str(raw.rulesTable, 200)
+      if (table) out.rulesTable = table
+      const otherwise = str(raw.otherwise, 200)
+      if (otherwise) out.otherwise = otherwise
+      return out
+    }
     default: return null
   }
 }
@@ -517,7 +554,7 @@ export function uniqueQueryName(wanted: string, taken: Iterable<string>): string
 
 export function stepName(step: Step): string {
   // Merge Columns' `name` is the new column's name, not the step's (the two share the field).
-  if (step.type === 'mergeColumns') return STEP_LABELS.mergeColumns
+  if (step.type === 'mergeColumns' || step.type === 'amount' || step.type === 'categorise') return step.type === 'mergeColumns' ? STEP_LABELS.mergeColumns : step.name?.trim() ? `${STEP_LABELS[step.type]} (${step.name.trim()})` : STEP_LABELS[step.type]
   return step.name?.trim() || STEP_LABELS[step.type]
 }
 

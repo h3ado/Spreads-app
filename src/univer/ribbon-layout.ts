@@ -302,6 +302,11 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('finance.scenarios.select', 'Scenario', { width: 132, minWidth: 110 }), S('finance.scenarios.manager', 'Scenarios…')],
         [S('finance.scenarios.compare', 'Compare'), S('finance.scenarios.tornado', 'Tornado…'), S('finance.scenarios.grid', 'Sensitivity Grid…')],
       ] },
+      { key: 'ribbon.finance.bank', caption: 'Bank', order: 2.5, columns: [
+        L('bank.import', 'Import Bank File'),
+        [S('bank.learn', 'Learn Categories'), S('bank.reconcile', 'Reconcile'), S('bank.duplicates', 'Duplicates')],
+        [S('bank.rules', 'Category Rules')],
+      ] },
       { key: 'ribbon.finance.templates', caption: 'Templates', order: 3, columns: [L('finance.menu.build', 'Build Model'), L('finance.menu.templates', 'Templates')] },
       { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, columns: [
         [S('finance.format.accounting', 'Accounting $'), S('finance.format.accounting-plain', 'Accounting'), S('finance.format.percent', 'Percent 0.0%')],

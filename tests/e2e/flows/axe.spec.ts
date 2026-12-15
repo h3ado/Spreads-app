@@ -197,6 +197,24 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ insertScan, editScan }).toEqual({ insertScan: [], editScan: [] })
     })
 
+    test('axe: bank import dialog (empty, then a file read) and the duplicates review', async ({ app: page }) => {
+      await ribbon(page, 'Finance', 'bank.import')
+      const dialog = page.getByRole('dialog', { name: 'Import Bank or Accounting File' })
+      const empty = await scan(page)
+      const chooser = page.waitForEvent('filechooser')
+      await dialog.getByLabel('Bank or accounting file').click()
+      await (await chooser).setFiles(fileURLToPath(new URL('../../fixtures/bank/generic-bank.csv', import.meta.url)))
+      await expect(dialog.getByLabel('Layout')).toHaveValue('generic')
+      const read = await scan(page)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toBeHidden()
+      await ribbon(page, 'Finance', 'bank.duplicates')
+      const dupes = page.getByRole('dialog', { name: 'Duplicate Transactions' })
+      await expect(dupes).toContainText('No likely duplicates found.')
+      const review = await scan(page)
+      expect({ empty, read, review }).toEqual({ empty: [], read: [], review: [] })
+    })
+
     test('axe: Model Check panel with the integrity sections and the Check Model chip', async ({ app: page }) => {
       await setValues(page, 'A1', [
         [null, '2024A', '2025A', '2026E', '2027E', '2028E'],

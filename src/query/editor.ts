@@ -168,14 +168,16 @@ export class QueryEditor {
   }
 
   updateStep(id: string, body: StepBody): void {
-    const steps = this.state.draft.steps.map((s) => (s.id === id ? ({ ...body, id, ...(s.name ? { name: s.name } : {}) } as Step) : s))
+    // Steps whose `name` is their new column's name take it from the form, not from the step's label.
+    const namedByColumn = (type: string) => type === 'mergeColumns' || type === 'amount' || type === 'categorise'
+    const steps = this.state.draft.steps.map((s) => (s.id === id ? ({ ...body, id, ...(s.name && !namedByColumn(body.type) ? { name: s.name } : {}) } as Step) : s))
     this.change({ ...this.state.draft, steps })
   }
 
   renameStep(id: string, name: string): void {
     const steps = this.state.draft.steps.map((s) => {
       // A Merge Columns step's `name` is its new column's name: renaming the step must not rename the column.
-      if (s.id !== id || s.type === 'mergeColumns') return s
+      if (s.id !== id || s.type === 'mergeColumns' || s.type === 'amount' || s.type === 'categorise') return s
       const next = { ...s }
       if (name.trim()) next.name = name.trim()
       else delete next.name

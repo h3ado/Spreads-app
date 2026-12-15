@@ -118,6 +118,8 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
     { label: 'Merge Columns', title: 'Join several columns into one text column', run: () => form('mergeColumns') },
     { label: 'Replace Values', title: 'Replace values in columns', run: () => form('replace') },
     { label: 'Add Column', title: 'Add a column from a formula', run: () => form('addColumn') },
+    { label: 'Parse Amount', title: 'Read bank amounts ("(1,234.56)", "12.00 DR", money in/out columns) as signed numbers', run: () => form('amount') },
+    { label: 'Categorise', title: 'Add a category column from rules (contains, starts with, equals, regex, amount range)', run: () => form('categorise') },
     'sep',
     { label: 'Clean by Example', title: 'Type what the selected column should look like for a few rows; the steps that do it are worked out for you', run: () => byExample('replace'), disabled: !preview || !!preview.error },
     { label: 'Column from Examples', title: 'Add a column from examples of what it should contain, computed from the selected columns', run: () => byExample('add'), disabled: !preview || !!preview.error },

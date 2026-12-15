@@ -18,6 +18,7 @@ import { loadIntoSheetChecked, tableManager } from '../connections/sheet'
 import type { QueryResult } from '../data/db/rows'
 import { type CellScalar, type Column, isoDate, tableNameProblem } from '../data/model'
 import type { QueryBackend } from './backend'
+import { type CategoryRule, rulesFromRows } from './bank-steps'
 import type { CompiledQuery, SourceRows } from './compile'
 import { connectionsOf, directDependents, queriesInCycles, refreshOrder } from './deps'
 import {
@@ -467,7 +468,7 @@ export class QueryController {
     for (const key of [...this.sources.keys()]) if (!unitId || key.startsWith(`${unitId}|`)) this.sources.delete(key)
   }
 
-  private readCells(unitId: string, sheetId: string, area: CellArea): { rows: CellScalar[][]; isDate: boolean[] } | string {
+  readCells(unitId: string, sheetId: string, area: CellArea): { rows: CellScalar[][]; isDate: boolean[] } | string {
     const workbook = this.workbook(unitId)
     const sheet = workbook?.getSheetBySheetId(sheetId)
     if (!workbook || !sheet) return 'The sheet it reads was deleted.'
@@ -566,7 +567,32 @@ export class QueryController {
     return compileQuery(query, {
       source: (q) => sources.get(sourceKey(q.source)) ?? 'The source could not be read.',
       query: (id) => (id === query.id ? query : all.find((q) => q.id === id) ?? null),
+      categoryRules: (name) => this.categoryRules(unitId, name),
     })
+  }
+
+  /** The rows of a sheet table (found by name, without case) as category rules, for Categorise steps. */
+  categoryRules(unitId: string, name: string): CategoryRule[] | string {
+    const found = this.findSheetTable(unitId, name)
+    if (!found) return `There is no table named "${name}" (the category rules table).`
+    const read = this.readCells(unitId, found.sheetId, found.area)
+    if (typeof read === 'string') return read
+    return rulesFromRows(read.rows).rules
+  }
+
+  /** A Univer table of the workbook by its name (compared without case). */
+  findSheetTable(unitId: string, name: string): { tableId: string; sheetId: string; area: CellArea } | null {
+    const manager = tableManager(this.injector)
+    const workbook = this.workbook(unitId)
+    if (!manager || !workbook) return null
+    for (const sheet of workbook.getSheets()) {
+      for (const table of manager.getTablesBySubunitId(unitId, sheet.getSheetId())) {
+        if (table.getDisplayName().toLowerCase() !== name.toLowerCase()) continue
+        const r = table.getRange()
+        return { tableId: table.getId(), sheetId: sheet.getSheetId(), area: { row: r.startRow, column: r.startColumn, rows: r.endRow - r.startRow + 1, columns: r.endColumn - r.startColumn + 1 } }
+      }
+    }
+    return null
   }
 
   // ------------------------------------------------------------ preview
