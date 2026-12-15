@@ -260,6 +260,25 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ editor, problem, dates }).toEqual({ editor: [], problem: [], dates: [] })
     })
 
+    test('axe: scenario dialogs (manager with a linked set, compare, tornado with a saved one, grid with progress)', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Growth rate', 0.05], ['Discount rate', 0.1], ['NPV', '=NPV(B2,100,105,110)']])
+      type Api = { createSet(i: string[]): Promise<unknown>; linkInputs(): Promise<unknown>; tornado(r: object): Promise<unknown>; open(kind: string): Promise<void>; close(): void; grid(r: object): Promise<unknown> }
+      const api = (fn: string, ...args: unknown[]) => page.evaluate(([fn, args]) => ((window as unknown as { __scenarios: Record<string, (...a: unknown[]) => Promise<unknown>> }).__scenarios[fn as keyof Api](...(args as unknown[]))), [fn, args] as const)
+      await api('createSet', ['B1', 'B2'])
+      await api('linkInputs')
+      await api('tornado', { output: 'Sheet1!B3' })
+      await api('grid', { output: 'Sheet1!B3', rows: { input: 'Growth_rate', generator: { kind: 'around', percent: 0.2, count: 3 } }, columns: { input: 'Discount_rate', generator: { kind: 'around', percent: 0.2, count: 3 } } })
+      const found: Record<string, string[]> = {}
+      for (const [kind, title] of [['manager', 'Scenarios'], ['compare', 'Compare Scenarios'], ['tornado', 'Tornado Chart'], ['grid', 'Sensitivity Grid']] as const) {
+        await api('open', kind)
+        await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+        found[kind] = await scan(page)
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog', { name: title })).toBeHidden()
+      }
+      expect(found).toEqual({ manager: [], compare: [], tornado: [], grid: [] })
+    })
+
     test('axe: notebook page (read and edit, with a block being edited)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Region', 'Sales'], ['East', 10], ['West', 20]])
       await page.locator('[data-notebook-tab]').click()

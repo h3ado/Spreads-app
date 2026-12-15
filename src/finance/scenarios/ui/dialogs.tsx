@@ -44,16 +44,16 @@ function Field({ label, children, hint }: { label: string; hint?: string; childr
   const id = useId()
   const hintId = `${id}-hint`
   return (
-    <div className="sc-field">
+    <div className="scn-field">
       <label htmlFor={id}>{label}</label>
       {children(id)}
-      {hint && <span id={hintId} className="wb-muted sc-hint">{hint}</span>}
+      {hint && <span id={hintId} className="wb-muted scn-hint">{hint}</span>}
     </div>
   )
 }
 
 function Problem({ text }: { text: string | null }) {
-  return <div className="wb-error sc-error" role="alert">{text ?? ''}</div>
+  return <div className="wb-error scn-error" role="alert">{text ?? ''}</div>
 }
 
 /** Runs an action, showing its error in the dialog. */
@@ -83,7 +83,7 @@ function ManagerDialog({ controller }: Props) {
   const unitId = controller.unitId()
   const set = svc.current(unitId)
   return (
-    <Dialog title="Scenarios" onClose={() => controller.close()} className="sc-dialog" footer={<button type="button" onClick={() => controller.close()}>Close</button>}>
+    <Dialog title="Scenarios" onClose={() => controller.close()} className="scn-dialog" footer={<button type="button" onClick={() => controller.close()}>Close</button>}>
       {set ? <SetEditor controller={controller} set={set} /> : <CreateSet controller={controller} />}
     </Dialog>
   )
@@ -95,7 +95,7 @@ function CreateSet({ controller }: Props) {
   const [error, busy, run] = useAction()
   const create = () => run(() => controller.svc!.createSet(list(inputs), { scenarios: list(names) }, controller.unitId()))
   return (
-    <div className="sc-stack">
+    <div className="scn-stack">
       <p className="wb-muted">A scenario set gives each input a value per scenario. Switching scenario is live: a selector cell drives the model through formulas, so nothing is overwritten.</p>
       <Field label="Input cells or names" hint="Typed-in values, e.g. C6, C7 or Growth, Margin. Cells get a defined name.">
         {(id) => <input id={id} type="text" data-autofocus value={inputs} onChange={(e) => setInputs(e.target.value)} spellCheck={false} autoComplete="off" />}
@@ -104,7 +104,7 @@ function CreateSet({ controller }: Props) {
         {(id) => <input id={id} type="text" value={names} onChange={(e) => setNames(e.target.value)} autoComplete="off" />}
       </Field>
       <Problem text={error} />
-      <div className="sc-actions"><button type="button" className="wb-primary" disabled={busy} onClick={() => void create()}>Create scenario set</button></div>
+      <div className="scn-actions"><button type="button" className="scn-primary" disabled={busy} onClick={() => void create()}>Create scenario set</button></div>
     </div>
   )
 }
@@ -135,8 +135,8 @@ function SetEditor({ controller, set }: Props & { set: ScenarioSet }) {
   })
 
   return (
-    <div className="sc-stack">
-      <div className="sc-row">
+    <div className="scn-stack">
+      <div className="scn-row">
         <Field label="Active scenario">
           {(id) => (
             <select id={id} value={active ?? ''} disabled={!block || busy} onChange={(e) => void run(() => svc.switchTo(e.target.value, unitId))}>
@@ -144,21 +144,21 @@ function SetEditor({ controller, set }: Props & { set: ScenarioSet }) {
             </select>
           )}
         </Field>
-        <p className="wb-muted sc-status" aria-live="polite">
+        <p className="wb-muted scn-status" aria-live="polite">
           {block
             ? `Inputs block on ${svc.access.sheetName(unitId, block.sheetId)}. ${Object.keys(set.linked).length} of ${set.inputs.length} inputs linked.`
             : 'No inputs block yet: insert one to switch scenarios live.'}
         </p>
       </div>
-      <div className="sc-table-wrap">
-        <table className="wb-table sc-table">
-          <caption className="sc-visually-hidden">Scenario values by input</caption>
+      <div className="scn-table-wrap">
+        <table className="wb-table scn-table">
+          <caption className="scn-visually-hidden">Scenario values by input</caption>
           <thead>
             <tr>
               <th scope="col">Input</th>
               {set.scenarios.map((s) => <th key={s.id} scope="col">{s.name}</th>)}
               <th scope="col">Linked</th>
-              <th scope="col"><span className="sc-visually-hidden">Actions</span></th>
+              <th scope="col"><span className="scn-visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -167,49 +167,49 @@ function SetEditor({ controller, set }: Props & { set: ScenarioSet }) {
                 <th scope="row">{input.name}</th>
                 {set.scenarios.map((s) => (
                   <td key={s.id}>
-                    <input type="text" className="sc-cell" aria-label={`${input.name}, ${s.name}`} value={cell(input.name, s.id)} onChange={(e) => edit(input.name, s.id, e.target.value)} />
+                    <input type="text" className="scn-cell" aria-label={`${input.name}, ${s.name}`} value={cell(input.name, s.id)} onChange={(e) => edit(input.name, s.id, e.target.value)} />
                   </td>
                 ))}
                 <td>{set.linked[input.name] ? 'Yes' : 'No'}</td>
                 <td>
                   {set.linked[input.name]
-                    ? <button type="button" className="wb-link" disabled={busy} onClick={() => void run(() => svc.unlinkInputs([input.name], unitId))} aria-label={`Unlink ${input.name}`}>Unlink</button>
-                    : <button type="button" className="wb-link" disabled={busy} onClick={() => void run(() => svc.linkInputs([input.name], unitId))} aria-label={`Link ${input.name}`}>Link</button>}
-                  <button type="button" className="wb-link" disabled={busy || set.inputs.length < 2} onClick={() => void run(() => svc.removeInput(input.name, unitId))} aria-label={`Remove ${input.name}`}>Remove</button>
+                    ? <button type="button" className="scn-link" disabled={busy} onClick={() => void run(() => svc.unlinkInputs([input.name], unitId))} aria-label={`Unlink ${input.name}`}>Unlink</button>
+                    : <button type="button" className="scn-link" disabled={busy} onClick={() => void run(() => svc.linkInputs([input.name], unitId))} aria-label={`Link ${input.name}`}>Link</button>}
+                  <button type="button" className="scn-link" disabled={busy || set.inputs.length < 2} onClick={() => void run(() => svc.removeInput(input.name, unitId))} aria-label={`Remove ${input.name}`}>Remove</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="sc-actions">
-        <button type="button" className="wb-primary" disabled={busy || !edited} onClick={() => void saveValues()}>Save values</button>
+      <div className="scn-actions">
+        <button type="button" className="scn-primary" disabled={busy || !edited} onClick={() => void saveValues()}>Save values</button>
         <button type="button" disabled={busy || !edited} onClick={() => setDraft({})}>Discard edits</button>
       </div>
 
-      <fieldset className="sc-fieldset">
+      <fieldset className="scn-fieldset">
         <legend>Inputs block and links</legend>
         {!block && (
           <Field label="Place block at (cell)" hint="Leave empty for a new sheet called Scenario Inputs.">
             {(id) => <input id={id} type="text" value={blockAt} onChange={(e) => setBlockAt(e.target.value)} placeholder="e.g. Inputs!A1" autoComplete="off" />}
           </Field>
         )}
-        <div className="sc-actions">
+        <div className="scn-actions">
           {!block && <button type="button" disabled={busy} onClick={() => void run(() => svc.insertBlock(blockAt, unitId))}>Insert inputs block</button>}
           <button type="button" disabled={busy || set.inputs.every((i) => set.linked[i.name])} onClick={() => void run(() => svc.linkInputs(undefined, unitId))}>Link inputs</button>
         </div>
         <p className="wb-muted">Link inputs replaces each input cell with a reference to its Live cell and keeps its value as the Base value. Unlink puts the Base value back.</p>
       </fieldset>
 
-      <fieldset className="sc-fieldset">
+      <fieldset className="scn-fieldset">
         <legend>Scenarios and inputs</legend>
-        <div className="sc-row">
+        <div className="scn-row">
           <Field label="New scenario">
             {(id) => <input id={id} type="text" value={newScenario} onChange={(e) => setNewScenario(e.target.value)} autoComplete="off" />}
           </Field>
           <button type="button" disabled={busy || !newScenario.trim()} onClick={() => void run(async () => { await svc.addScenario(newScenario, active ?? undefined, unitId); setNewScenario('') })}>Add scenario</button>
         </div>
-        <div className="sc-row">
+        <div className="scn-row">
           <Field label="Scenario to rename or delete">
             {(id) => (
               <select id={id} value={renameFrom} onChange={(e) => setRenameFrom(e.target.value)}>
@@ -223,7 +223,7 @@ function SetEditor({ controller, set }: Props & { set: ScenarioSet }) {
           <button type="button" disabled={busy || !renameTo.trim()} onClick={() => void run(async () => { await svc.renameScenario(renameFrom, renameTo, unitId); setRenameFrom(renameTo.trim()); setRenameTo('') })}>Rename</button>
           <button type="button" disabled={busy || set.scenarios.length < 2} onClick={() => void run(() => svc.deleteScenario(renameFrom, unitId))}>Delete scenario</button>
         </div>
-        <div className="sc-row">
+        <div className="scn-row">
           <Field label="Add input cells or names">
             {(id) => <input id={id} type="text" value={newInputs} onChange={(e) => setNewInputs(e.target.value)} placeholder={controller.selection || 'e.g. C8'} autoComplete="off" spellCheck={false} />}
           </Field>
@@ -231,7 +231,7 @@ function SetEditor({ controller, set }: Props & { set: ScenarioSet }) {
         </div>
       </fieldset>
       <Problem text={error} />
-      <div className="sc-actions sc-actions--end">
+      <div className="scn-actions scn-actions--end">
         <button type="button" disabled={busy} onClick={() => void run(() => svc.deleteSet(unitId))}>Delete scenario set</button>
       </div>
     </div>
@@ -255,18 +255,18 @@ function CompareDialog({ controller }: Props) {
     <Dialog
       title="Compare Scenarios"
       onClose={() => controller.close()}
-      className="sc-dialog"
-      footer={<><button type="button" onClick={() => controller.close()}>Cancel</button><button type="button" className="wb-primary" disabled={busy || !set || !chosen.length} onClick={() => void create()}>{busy ? 'Calculating…' : 'Create report'}</button></>}
+      className="scn-dialog"
+      footer={<><button type="button" onClick={() => controller.close()}>Cancel</button><button type="button" className="scn-primary" disabled={busy || !set || !chosen.length} onClick={() => void create()}>{busy ? 'Calculating…' : 'Create report'}</button></>}
     >
       {!set ? <p className="wb-muted">This workbook has no scenario set yet. Create one in Scenarios….</p> : (
-        <div className="sc-stack">
+        <div className="scn-stack">
           <p className="wb-muted">Each output under each scenario, calculated without switching the workbook, on a new sheet with the differences from {set.scenarios[0].name}.</p>
           <Field label="Output cells or names" hint="e.g. NPV, Model!C20">
             {(id) => <input id={id} type="text" data-autofocus value={outputs} onChange={(e) => setOutputs(e.target.value)} spellCheck={false} autoComplete="off" />}
           </Field>
-          <fieldset className="sc-fieldset">
+          <fieldset className="scn-fieldset">
             <legend>Scenarios</legend>
-            <div className="sc-checks">
+            <div className="scn-checks">
               {set.scenarios.map((s) => (
                 <label key={s.id} className="wb-row">
                   <input type="checkbox" checked={chosen.includes(s.name)} onChange={(e) => setChosen((c) => (e.target.checked ? set.scenarios.map((x) => x.name).filter((n) => n === s.name || c.includes(n)) : c.filter((n) => n !== s.name)))} />
@@ -307,10 +307,10 @@ function TornadoDialog({ controller }: Props) {
     <Dialog
       title="Tornado Chart"
       onClose={() => controller.close()}
-      className="sc-dialog"
-      footer={<><button type="button" onClick={() => controller.close()}>Cancel</button><button type="button" className="wb-primary" disabled={busy} onClick={() => void create()}>{busy ? 'Calculating…' : 'Create'}</button></>}
+      className="scn-dialog"
+      footer={<><button type="button" onClick={() => controller.close()}>Cancel</button><button type="button" className="scn-primary" disabled={busy} onClick={() => void create()}>{busy ? 'Calculating…' : 'Create'}</button></>}
     >
-      <div className="sc-stack">
+      <div className="scn-stack">
         <p className="wb-muted">Each input is moved to a low and a high value with the others where they are; the output's swings are sorted into a tornado chart with its table. Nothing is switched while it calculates.</p>
         <Field label="Output cell or name">
           {(id) => <input id={id} type="text" data-autofocus value={output} onChange={(e) => setOutput(e.target.value)} spellCheck={false} autoComplete="off" />}
@@ -318,27 +318,27 @@ function TornadoDialog({ controller }: Props) {
         <Field label="Input cells or names" hint={set ? 'Defaults to the scenario set\'s inputs.' : undefined}>
           {(id) => <input id={id} type="text" value={inputs} onChange={(e) => setInputs(e.target.value)} spellCheck={false} autoComplete="off" />}
         </Field>
-        <fieldset className="sc-fieldset">
+        <fieldset className="scn-fieldset">
           <legend>Low and high</legend>
-          <label className="wb-row"><input type="radio" name="sc-tornado-mode" checked={mode === 'percent'} onChange={() => setMode('percent')} /> ± a percentage of each input's value</label>
+          <label className="wb-row"><input type="radio" name="scn-tornado-mode" checked={mode === 'percent'} onChange={() => setMode('percent')} /> ± a percentage of each input's value</label>
           {mode === 'percent' && (
             <Field label="Change (±%)">
-              {(id) => <input id={id} type="number" min="0" step="any" className="sc-narrow" value={percent} onChange={(e) => setPercent(e.target.value)} />}
+              {(id) => <input id={id} type="number" min="0" step="any" className="scn-narrow" value={percent} onChange={(e) => setPercent(e.target.value)} />}
             </Field>
           )}
-          <label className="wb-row"><input type="radio" name="sc-tornado-mode" checked={mode === 'scenarios'} disabled={!set} onChange={() => setMode('scenarios')} /> Lowest and highest value across the scenarios</label>
+          <label className="wb-row"><input type="radio" name="scn-tornado-mode" checked={mode === 'scenarios'} disabled={!set} onChange={() => setMode('scenarios')} /> Lowest and highest value across the scenarios</label>
         </fieldset>
         <Field label="Place at (cell)" hint="Leave empty for a new sheet called Tornado.">
           {(id) => <input id={id} type="text" value={at} onChange={(e) => setAt(e.target.value)} autoComplete="off" />}
         </Field>
         {saved.length > 0 && (
-          <fieldset className="sc-fieldset">
+          <fieldset className="scn-fieldset">
             <legend>Tornados in this workbook</legend>
-            <ul className="sc-list">
+            <ul className="scn-list">
               {saved.map((t) => (
                 <li key={t.id}>
                   <span>{t.outputLabel} on {t.sheetName}</span>
-                  <span className={t.status === 'up to date' ? 'sc-ok' : 'sc-stale'}>{t.status === 'up to date' ? 'Up to date' : 'Out of date'}</span>
+                  <span className={t.status === 'up to date' ? 'scn-ok' : 'scn-stale'}>{t.status === 'up to date' ? 'Up to date' : 'Out of date'}</span>
                   <button type="button" disabled={busy} onClick={() => void run(() => svc.recomputeTornado(t.id, unitId))} aria-label={`Recompute tornado of ${t.outputLabel} on ${t.sheetName}`}>Recompute</button>
                 </li>
               ))}
@@ -358,7 +358,7 @@ type GenMode = 'steps' | 'around' | 'list'
 function AxisFields({ legend, value, onChange }: { legend: string; value: AxisDraft; onChange: (next: AxisDraft) => void }) {
   const set = (change: Partial<AxisDraft>) => onChange({ ...value, ...change })
   return (
-    <fieldset className="sc-fieldset">
+    <fieldset className="scn-fieldset">
       <legend>{legend}</legend>
       <Field label={`${legend}: input cell or name`}>
         {(id) => <input id={id} type="text" value={value.input} onChange={(e) => set({ input: e.target.value })} spellCheck={false} autoComplete="off" />}
@@ -373,16 +373,16 @@ function AxisFields({ legend, value, onChange }: { legend: string; value: AxisDr
         )}
       </Field>
       {value.mode === 'around' && (
-        <div className="sc-row">
-          <Field label={`${legend}: ±%`}>{(id) => <input id={id} type="number" step="any" min="0" className="sc-narrow" value={value.percent} onChange={(e) => set({ percent: e.target.value })} />}</Field>
-          <Field label={`${legend}: count`}>{(id) => <input id={id} type="number" min="2" max={MAX_GRID} className="sc-narrow" value={value.count} onChange={(e) => set({ count: e.target.value })} />}</Field>
+        <div className="scn-row">
+          <Field label={`${legend}: ±%`}>{(id) => <input id={id} type="number" step="any" min="0" className="scn-narrow" value={value.percent} onChange={(e) => set({ percent: e.target.value })} />}</Field>
+          <Field label={`${legend}: count`}>{(id) => <input id={id} type="number" min="2" max={MAX_GRID} className="scn-narrow" value={value.count} onChange={(e) => set({ count: e.target.value })} />}</Field>
         </div>
       )}
       {value.mode === 'steps' && (
-        <div className="sc-row">
-          <Field label={`${legend}: start`}>{(id) => <input id={id} type="number" step="any" className="sc-narrow" value={value.start} onChange={(e) => set({ start: e.target.value })} />}</Field>
-          <Field label={`${legend}: step`}>{(id) => <input id={id} type="number" step="any" className="sc-narrow" value={value.step} onChange={(e) => set({ step: e.target.value })} />}</Field>
-          <Field label={`${legend}: count`}>{(id) => <input id={id} type="number" min="1" max={MAX_GRID} className="sc-narrow" value={value.count} onChange={(e) => set({ count: e.target.value })} />}</Field>
+        <div className="scn-row">
+          <Field label={`${legend}: start`}>{(id) => <input id={id} type="number" step="any" className="scn-narrow" value={value.start} onChange={(e) => set({ start: e.target.value })} />}</Field>
+          <Field label={`${legend}: step`}>{(id) => <input id={id} type="number" step="any" className="scn-narrow" value={value.step} onChange={(e) => set({ step: e.target.value })} />}</Field>
+          <Field label={`${legend}: count`}>{(id) => <input id={id} type="number" min="1" max={MAX_GRID} className="scn-narrow" value={value.count} onChange={(e) => set({ count: e.target.value })} />}</Field>
         </div>
       )}
       {value.mode === 'list' && (
@@ -441,30 +441,30 @@ function GridDialog({ controller }: Props) {
     <Dialog
       title="Sensitivity Grid"
       onClose={() => controller.close()}
-      className="sc-dialog"
+      className="scn-dialog"
       footer={running
         ? <button type="button" onClick={() => controller.cancel()}>Cancel calculation</button>
-        : <><button type="button" onClick={() => controller.close()}>Close</button><button type="button" className="wb-primary" disabled={busy} onClick={() => void compute()}>Calculate</button></>}
+        : <><button type="button" onClick={() => controller.close()}>Close</button><button type="button" className="scn-primary" disabled={busy} onClick={() => void compute()}>Calculate</button></>}
     >
-      <div className="sc-stack">
+      <div className="scn-stack">
         <p className="wb-muted">The output for every pair of values of two inputs (up to {MAX_GRID} × {MAX_GRID}), calculated in the background without changing the workbook, then written with a colour scale.</p>
         <Field label="Output cell or name">
           {(id) => <input id={id} type="text" data-autofocus value={output} onChange={(e) => setOutput(e.target.value)} spellCheck={false} autoComplete="off" />}
         </Field>
         <AxisFields legend="Rows" value={rows} onChange={setRows} />
         <AxisFields legend="Columns" value={columns} onChange={setColumns} />
-        <fieldset className="sc-fieldset">
+        <fieldset className="scn-fieldset">
           <legend>Write as</legend>
-          <label className="wb-row"><input type="radio" name="sc-grid-mode" checked={mode === 'values'} onChange={() => setMode('values')} /> Values, with a "computed at" note</label>
-          <label className="wb-row"><input type="radio" name="sc-grid-mode" checked={mode === 'table'} onChange={() => setMode('table')} /> A live data table ({'{=TABLE()}'})</label>
+          <label className="wb-row"><input type="radio" name="scn-grid-mode" checked={mode === 'values'} onChange={() => setMode('values')} /> Values, with a "computed at" note</label>
+          <label className="wb-row"><input type="radio" name="scn-grid-mode" checked={mode === 'table'} onChange={() => setMode('table')} /> A live data table ({'{=TABLE()}'})</label>
         </fieldset>
         <Field label="Place at (cell)" hint="Leave empty for a new sheet called Sensitivity Grid.">
           {(id) => <input id={id} type="text" value={at} onChange={(e) => setAt(e.target.value)} autoComplete="off" />}
         </Field>
         {grid && (
-          <div className="sc-progress">
-            <div className="sc-progress__bar" role="progressbar" aria-label="Grid calculation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-              <div className="sc-progress__fill" style={{ width: `${percent}%` }} />
+          <div className="scn-progress">
+            <div className="scn-progress__bar" role="progressbar" aria-label="Grid calculation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <div className="scn-progress__fill" style={{ width: `${percent}%` }} />
             </div>
             <span aria-live="polite">{running ? `Calculating… ${grid.done} of ${grid.total || '…'}` : done ?? (grid.cancelled ? 'Cancelled: nothing was written.' : '')}</span>
           </div>

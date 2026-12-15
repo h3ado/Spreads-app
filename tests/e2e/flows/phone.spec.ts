@@ -273,3 +273,17 @@ test('a notebook page reads at phone width', async ({ page }) => {
   expect(pageBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   await noSidewaysScroll(page, 'notebook')
 })
+
+test('scenario dialogs open full screen', async ({ page }) => {
+  await setValues(page, 'A1', [['Growth rate', 0.05], ['NPV', '=B1*100']])
+  await page.evaluate(() => (window as unknown as { __scenarios: { open(kind: string): Promise<void> } }).__scenarios.open('manager'))
+  const dialog = page.getByRole('dialog', { name: 'Scenarios' })
+  await expect(dialog).toBeVisible()
+  const box = (await dialog.boundingBox())!
+  const size = page.viewportSize()!
+  expect(box.width).toBeGreaterThanOrEqual(size.width - 1)
+  expect(box.x).toBeLessThanOrEqual(0.5)
+  await noSidewaysScroll(page, 'Scenarios')
+  await dialog.getByRole('button', { name: 'Close' }).last().tap()
+  await expect(dialog).toBeHidden()
+})

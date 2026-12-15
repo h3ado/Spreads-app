@@ -81,6 +81,17 @@ export const scenarioFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = ([
 ] as Array<[unknown, string]>).map(([ctor, name]) => [ctor as Ctor<BaseFunction>, name as IFunctionNames])
 
 export const scenarioDescriptions: IFunctionInfo[] = [
+  describe('__SCENARIO', FunctionType.Financial, 'The active live scenario (what =SCENARIO() calculates through)', [
+    ['selector', 'The Scenario_Active cell', 'Scenario_Active'],
+  ]),
+  describe('__SCENARIO.VALUE', FunctionType.Financial, 'A scenario input\'s value (what =SCENARIO.VALUE() calculates through)', [
+    ['selector', 'The Scenario_Active cell', 'Scenario_Active'],
+    ['names', 'Scenario names (header row of the block)', 'Scenario_Names'],
+    ['inputs', 'Input names (first column of the block)', 'Scenario_Inputs'],
+    ['values', 'The block\'s values', 'Scenario_Values'],
+    ['input_name', 'The input', '"Growth"'],
+    ['scenario', 'Scenario name', '"Bull"', 'optional'],
+  ]),
   describe('SCENARIO', FunctionType.Financial, 'Name of the active live scenario (the Scenario_Active selector).', [],
     'The scenario chosen in the scenario set\'s selector cell (Finance › Scenarios). #N/A when the workbook has no scenario inputs block.'),
   describe('SCENARIO.VALUE', FunctionType.Financial, 'Value of a scenario input in the active scenario, or in a given one.', [

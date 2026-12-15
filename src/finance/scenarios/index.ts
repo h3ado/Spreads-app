@@ -78,7 +78,7 @@ export function installScenarios(engine: { univer: Univer; univerAPI: FUniver })
 
   // The drop-down's face: the active scenario's name before the title ("Bull Scenario").
   const LABEL = 'finance-scenario-label'
-  const Label = (props: { value?: unknown }) => (typeof props.value === 'string' && props.value ? createElement('span', { className: 'sc-ribbon-label' }, props.value) : null)
+  const Label = (props: { value?: unknown }) => (typeof props.value === 'string' && props.value ? createElement('span', { className: 'scn-ribbon-label' }, props.value) : null)
   disposables.push(univerAPI.registerComponent(LABEL, Label as never))
 
   // ---- icons

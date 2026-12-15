@@ -107,7 +107,7 @@ Implemented here because Univer lacks them (15): `CUBEVALUE`, `FIELDVALUE`, `FOR
 
 Registered over Univer's own implementation to correct its results (43): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `DB`, `DOLLAR`, `DURATION`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MDURATION`, `MINIFS`, `MIRR`, `POWER`, `PRICE`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`, `YIELD`.
 
-Not Excel functions, added for this app (31); listed under "App functions" below.
+Not Excel functions, added for this app (35); listed under "App functions" below.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -121,6 +121,8 @@ is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the fe
 | Function | Category | Summary |
 |---|---|---|
 | `__BIGSHEET` | Internal | A formula over a data sheet, run in the database (what =SUM(BigData!C:C) and similar formulas calculate through) |
+| `__SCENARIO` | Internal | The active live scenario (what =SCENARIO() calculates through) |
+| `__SCENARIO.VALUE` | Internal | A scenario input's value (what =SCENARIO.VALUE() calculates through) |
 | `__XLINK` | Internal | Value saved for a reference to another workbook (what [Book.xlsx]Sheet1!A1 calculates through) |
 | `AI` | Web | Asks Claude a short question about cell values and returns the answer. |
 | `BOND.CONVEXITY` | Financial | Convexity of a bond, consistent with DURATION and MDURATION. |
@@ -146,6 +148,8 @@ is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the fe
 | `RISK.PERT` | Statistical | An uncertain value with a PERT (beta) distribution. |
 | `RISK.TRIANGULAR` | Statistical | An uncertain value with a triangular distribution. |
 | `RISK.UNIFORM` | Statistical | An uncertain value equally likely anywhere between two bounds. |
+| `SCENARIO` | Financial | Name of the active live scenario (the Scenario_Active selector). |
+| `SCENARIO.VALUE` | Financial | Value of a scenario input in the active scenario, or in a given one. |
 | `SQL` | Web | Runs a SELECT query over the workbook's data tables and returns the result as a table. |
 | `STOCKQUOTE` | Financial | Returns the latest quote for a symbol (this app's own function; Excel uses the Stocks data type instead). |
 | `WACC` | Financial | Weighted average cost of capital. |

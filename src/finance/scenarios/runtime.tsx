@@ -100,7 +100,7 @@ export class ScenarioController {
     this.selection = range ? rangeText(range) : ''
     if (!this.root) {
       this.element = document.createElement('div')
-      this.element.className = 'sc-root'
+      this.element.className = 'scn-root'
       document.body.appendChild(this.element)
       this.root = createRoot(this.element)
       this.root.render(<DialogHost controller={this} />)

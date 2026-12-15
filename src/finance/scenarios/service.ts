@@ -28,7 +28,7 @@ import { resolveRange, type ResolvedInput, tornadoCases, tornadoRows, type Torna
 import type { DataTable } from '../../whatif/datatable'
 import type { Evaluator } from '../../whatif/evaluator'
 import {
-  cellKey, cellName, cellOfValue, type CellRef, type CellValue, parseCellRef, quoteSheetName, type SheetInfo, valueOfCell,
+  cellKey, cellName, cellOfValue, type CellRef, type CellValue, parseCellList, parseCellRef, quoteSheetName, type SheetInfo, valueOfCell,
 } from '../../whatif/refs'
 import {
   BLOCK_NAMES, blockLayout, type BlockLayout, DEFAULT_SCENARIOS, generate, type Generator, gridCases, MAX_GRID, MAX_INPUTS, MAX_SCENARIOS, newId,
@@ -319,18 +319,27 @@ export class ScenarioService {
     const functions = this.injector.has(IFunctionService) ? this.injector.get(IFunctionService) : null
     const isFunction = (name: string) => !!functions?.hasExecutor(name.toUpperCase() as never)
     const out: Array<{ name: string; cell: CellRef; create?: string }> = []
+    // Names stay as they are; references (cells or ranges) become one entry per cell.
+    const items: Array<{ named: { name: string; cell: CellRef } } | { cell: CellRef }> = []
     for (const ref of refs.map((r) => r.trim()).filter(Boolean)) {
       const byName = named.get(ref.replace(/^=/, '').toLowerCase())
+      if (byName) {
+        items.push({ named: byName })
+        continue
+      }
+      const cells = parseCellList(ref, this.sheets(unitId), sheetId, MAX_INPUTS)
+      if (!cells?.length) throw new ScenarioError(`"${ref}" is not a cell, a range or a defined name of one cell.`)
+      for (const cell of cells) items.push({ cell })
+    }
+    for (const item of items) {
       let cell: CellRef
       let name: string
       let create: string | undefined
-      if (byName) {
-        cell = byName.cell
-        name = byName.name
+      if ('named' in item) {
+        cell = item.named.cell
+        name = item.named.name
       } else {
-        const parsed = parseCellRef(ref, this.sheets(unitId), sheetId)
-        if (!parsed) throw new ScenarioError(`"${ref}" is not a cell or a defined name of one cell.`)
-        cell = parsed
+        cell = item.cell
         const already = [...named.values()].find((n) => cellKey(n.cell) === cellKey(cell))
         if (already) name = already.name
         else {
