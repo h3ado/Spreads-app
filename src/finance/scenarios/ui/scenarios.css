@@ -1,0 +1,165 @@
+/* Scenario dialogs (src/finance/scenarios/ui). Colours come from the app's variables, so every theme applies. */
+
+.sc-dialog {
+  width: min(760px, 94vw);
+}
+
+.sc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-stack p {
+  margin: 0;
+}
+
+.sc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sc-field label {
+  font-weight: 500;
+}
+
+.sc-hint {
+  font-size: 12px;
+}
+
+.sc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sc-actions--end {
+  justify-content: flex-end;
+}
+
+.sc-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.sc-fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.sc-table-wrap {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.sc-table th[scope='row'] {
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sc-table td {
+  padding: 2px 4px;
+}
+
+.wb-dialog input.sc-cell {
+  width: 84px;
+  min-width: 0;
+}
+
+.wb-dialog input.sc-narrow {
+  width: 88px;
+}
+
+.sc-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.sc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sc-list li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-ok {
+  color: var(--sa-good);
+}
+
+.sc-stale {
+  color: var(--sa-warn);
+  font-weight: 600;
+}
+
+.sc-status {
+  flex: 1;
+}
+
+.sc-error:empty {
+  display: none;
+}
+
+.sc-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sc-progress__bar {
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-surface);
+}
+
+.sc-progress__fill {
+  height: 100%;
+  background: var(--sa-accent);
+  transition: width 120ms linear;
+}
+
+.sc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:root[data-reduce-motion] .sc-progress__fill {
+  transition: none;
+}

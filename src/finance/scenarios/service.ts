@@ -227,6 +227,19 @@ export class ScenarioService {
     return ''
   }
 
+  /**
+   * Waits for pending calculation, and then (briefly) until formula cells among `cells` have a
+   * value: an input linked a moment ago is a formula whose first result may still be on its way.
+   */
+  private async calculated(unitId: string, cells: CellRef[]): Promise<void> {
+    await this.host.settled()
+    for (let tries = 0; tries < 20; tries++) {
+      if (!cells.some((cell) => this.access.hasFormula(unitId, cell) && this.access.value(unitId, cell) === null)) return
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      await this.host.settled()
+    }
+  }
+
   // ------------------------------------------------------------------ the set
 
   /** The workbook's scenario set, its values refreshed from the block when there is one. */
@@ -862,7 +875,7 @@ export class ScenarioService {
   }
 
   private async computeTornado(unitId: string, output: CellRef, specs: TornadoInputSpec[], set: ScenarioSet | null) {
-    await this.host.settled()
+    await this.calculated(unitId, specs.map((spec) => spec.cell))
     const resolved = this.resolveTornado(unitId, specs, set)
     // Inputs left alone get their value spelled out: a linked input is a formula, and the scratch
     // evaluator only holds a formula cell at a trial value when every case gives it one.
@@ -934,7 +947,8 @@ export class ScenarioService {
       subtype: 'clustered',
       title: `Tornado: ${outputLabel}`,
       range: { startRow: at.row + 3, endRow: at.row + 3 + rows.length, startColumn: at.column, endColumn: at.column + 2 },
-      anchor: { row: at.row, column: at.column + 9 },
+      // Under the table, so it is in view with it.
+      anchor: { row: at.row + 5 + rows.length, column: at.column },
       width: 560,
       height: Math.max(240, 90 + rows.length * 34),
       yTitle: `Change in ${outputLabel} from the base${typeof base === 'number' ? ` (${Number(base.toPrecision(6))})` : ''}`,
@@ -994,6 +1008,8 @@ export class ScenarioService {
     if (!this.access.hasFormula(unitId, output.cell)) throw new ScenarioError('The output cell must contain a formula.')
     if (cellKey(rowInput.cell) === cellKey(columnInput.cell)) throw new ScenarioError('Pick two different input cells.')
     if (cellKey(output.cell) === cellKey(rowInput.cell) || cellKey(output.cell) === cellKey(columnInput.cell)) throw new ScenarioError('The output cell cannot also be an input.')
+    // Linked inputs are formulas: their values must be calculated before they are read.
+    await this.calculated(unitId, [rowInput.cell, columnInput.cell])
     const baseRow = this.access.value(unitId, rowInput.cell)
     const baseColumn = this.access.value(unitId, columnInput.cell)
     let rowValues: number[]
@@ -1005,7 +1021,6 @@ export class ScenarioService {
       throw new ScenarioError((error as Error).message)
     }
     if (rowValues.length > MAX_GRID || columnValues.length > MAX_GRID) throw new ScenarioError(`At most ${MAX_GRID} × ${MAX_GRID} values.`)
-    await this.host.settled()
     const run = await this.host.evaluator(unitId).evaluateBatch([rowInput.cell, columnInput.cell], gridCases(rowValues, columnValues), [output.cell], options)
     const values: CellValue[][] = []
     for (let r = 0; r * columnValues.length < run.values.length; r++) {
@@ -1083,15 +1098,16 @@ export class ScenarioService {
 
   private colourScale(unitId: string, sheetId: string, range: BlockLayout['range']): void {
     const fSheet = this.fWorkbook(unitId).getSheetBySheetId(sheetId) as unknown as {
-      newConditionalFormattingRule?: () => { setRanges(r: unknown[]): { setColorScale(points: unknown[]): { build(): unknown } } }
+      newConditionalFormattingRule?: () => { setColorScale(points: unknown[]): { setRanges(r: unknown[]): { build(): unknown } } }
       addConditionalFormattingRule?: (rule: unknown) => unknown
     } | null
     if (!fSheet?.newConditionalFormattingRule || !fSheet.addConditionalFormattingRule) return
-    const rule = fSheet.newConditionalFormattingRule().setRanges([range]).setColorScale([
+    // The colour-scale builder (not the generic one) is the one with setRanges.
+    const rule = fSheet.newConditionalFormattingRule().setColorScale([
       { index: 0, color: COLOR_SCALE[0], value: { type: 'min' } },
       { index: 1, color: COLOR_SCALE[1], value: { type: 'percentile', value: 50 } },
       { index: 2, color: COLOR_SCALE[2], value: { type: 'max' } },
-    ]).build()
+    ]).setRanges([range]).build()
     fSheet.addConditionalFormattingRule(rule)
   }
 }

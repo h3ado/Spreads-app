@@ -4,6 +4,7 @@ import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { RiskStore } from '../risk/store'
 import { WhatIfStore } from './store'
+import { setWhatIfLoader } from './current'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').WhatIfController
@@ -66,6 +67,7 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
     })
     return loading.then(() => controller)
   }
+  setWhatIfLoader(load)
 
   // A workbook with data tables needs them recalculated as soon as it opens.
   disposables.push({ dispose: store.subscribe((event) => {
@@ -151,6 +153,7 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
 
   return () => {
     disposed = true
+    setWhatIfLoader(null)
     controller?.dispose()
     controller = null
     disposables.forEach((d) => d.dispose())

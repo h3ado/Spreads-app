@@ -8,7 +8,7 @@ import { createRig as createWhatIfRig, type Rig as WhatIfRig } from '../whatif/h
 
 interface Rig extends WhatIfRig {
   scenarios: ScenarioService
-  store: ScenarioStore
+  scenarioStore: ScenarioStore
   unitId: string
   formula(cells: Record<string, string | number>, sheetId?: string): Promise<void>
   undoDepth(): number
@@ -27,8 +27,7 @@ function createRig(): Rig {
   const undoRedo = base.injector.get(IUndoRedoService) as unknown as { _undoStacks: Map<string, unknown[]> }
   return {
     ...base,
-    // The rig's what-if store keeps its name; this one is the scenario store.
-    store: store as unknown as Rig['store'],
+    scenarioStore: store,
     scenarios,
     unitId,
     async formula(cells, sheetId = 's1') {
@@ -158,9 +157,9 @@ describe('live scenario set', () => {
     await rig.undo() // the link
     expect(rig.get('B1')).toBe(0.05)
     expect(rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!.getRange('B1').getFormula()).toBe('')
-    expect(Object.keys(rig.store.primary(unitId)!.linked)).toEqual([])
+    expect(Object.keys(rig.scenarioStore.primary(unitId)!.linked)).toEqual([])
     await rig.redo()
-    expect(Object.keys(rig.store.primary(unitId)!.linked)).toEqual(['Growth_input', 'Discount_rate'])
+    expect(Object.keys(rig.scenarioStore.primary(unitId)!.linked)).toEqual(['Growth_input', 'Discount_rate'])
   })
 })
 
