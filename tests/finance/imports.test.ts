@@ -11,6 +11,7 @@ import { readBankFile, sniffDelimiter } from '../../src/finance/imports/parse'
 import { choicesProblem, defaultChoices, importSteps, rawRows } from '../../src/finance/imports/plan'
 import type { PresetId } from '../../src/finance/imports/presets'
 import { itemKeys, itemsFromRows, type ReconItem, reconcile } from '../../src/finance/imports/reconcile'
+import { readBankItem } from '../../src/finance/imports/store'
 import { openTestDb, type TestDb } from '../data/helpers'
 import { describeTable } from '../query/helpers'
 import * as F from './bank-fixtures'
@@ -448,5 +449,21 @@ describe('duplicate transactions across imports', () => {
     expect(groups.map((g) => [g.confidence, g.rows.map((r) => `${r.source}${r.row}`).join(',')])).toEqual([
       ['certain', 'Jan1,Feb1'], ['likely', 'Jan0,Feb0'], ['possible', 'Jan2,Jan3'],
     ])
+  })
+})
+
+describe('bank resource: stored items are re-validated', () => {
+  it('keeps valid imports and reconciliations, drops the rest', () => {
+    expect(readBankItem({ kind: 'import', queryId: 'q1', preset: 'monzo', account: 'Main', fileName: 'a.csv', importedAt: '2024-01-01' })).toMatchObject({ kind: 'import', preset: 'monzo' })
+    expect(readBankItem({ kind: 'import', queryId: 'q1', preset: 'evil' })).toMatchObject({ preset: 'generic' })
+    expect(readBankItem({ kind: 'import' })).toBeNull()
+    expect(readBankItem({ kind: 'nope' })).toBeNull()
+    const recon = readBankItem({
+      kind: 'recon', bank: { kind: 'query', queryId: 'q1' }, ledger: { kind: 'range', sheetId: 's', row: 0, column: 0, rows: 9, columns: 4 },
+      ledgerColumns: { date: 0, amount: 3, text: 2, reference: 'x' }, options: { windowDays: 1e9, ledgerSign: -1 },
+      matched: [['a', 'b'], ['c'], [1, 2], 'x'], separated: 'no', output: { sheetId: 'r', rows: 10, columns: 9 },
+    })
+    expect(recon).toMatchObject({ options: { windowDays: 366, useText: true, ledgerSign: -1 }, matched: [['a', 'b']], separated: [], ledgerColumns: { reference: null }, output: { sheetId: 'r' } })
+    expect(readBankItem({ kind: 'recon', bank: { kind: 'range', sheetId: 's', row: -1, column: 0, rows: 1, columns: 1 }, ledger: { kind: 'table', tableId: 't' }, ledgerColumns: { date: 0, amount: 1 } })).toBeNull()
   })
 })
