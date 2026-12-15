@@ -58,6 +58,8 @@ Full plan: ~/.claude/plans/how-can-we-recreate-jiggly-possum-of-6aa7bdd7-4753-44
 - F3: live market data provider adapters (needs the user's provider choice + key in .env.local); bank/QuickBooks/Xero import presets with learned categories.
 - F4: SEC EDGAR XBRL statement import (needs `SEC_USER_AGENT` in .env.local); variance analysis + bridge chart; sign-off audit trail; presentation output (format presets, pptx/docx, board pack).
 
+- Phase 6 F1 finance functions — merged 2026-12-14. `src/functions/coupons.ts` fixes the coupon schedule behind COUP*, PRICE, YIELD, DURATION, MDURATION (EDATE(maturity, −k·12/f), month ends kept; Univer 1.6.3 drifted to the 28th after February and misplaced Feb-29 maturities). XIRR takes negative guesses; MIRR at −100% → #DIV/0!; YEARFRAC basis 1 within a year uses 365/366 by whether 29 Feb is in the period. App functions in `src/functions/finance/` (Financial; `names.ts` makes .xlsx export write them as values): DAYCOUNT, YEARFRAC.CONV (8 ISDA/ICMA/BUS conventions), BS.PRICE/DELTA/GAMMA/VEGA (per vol pt)/THETA/RHO (per 1%)/IMPLIEDVOL, BOND.CONVEXITY, CAGR, CAGR.RANGE, XIRR.ROBUST, PAYBACK, DISCOUNTED.PAYBACK, WACC, CAPM ("App functions" in docs/function-coverage.md). Parity: `tests/parity/cases/finance-detail.ts` (1,039 cases, known differences `[]`). Not checked in Excel and left as Univer computes: COUPDAYSNC basis 0/4, PRICE DSC basis 2/3, DURATION offset, TBILLEQ > 182 days.
+
 ### Phase 5 roadmap (approved 2026-12-14, done 2026-12-14)
 Full plan: ~/.claude/plans/how-can-we-recreate-jiggly-possum-of-6aa7bdd7-4753-44ff-9eca-d95e8abb305c.md. One builder at a time; ask the user before each wave.
 - Wave A: fix the axe-ribbon and desktop-revert flakes; undo history panel.
