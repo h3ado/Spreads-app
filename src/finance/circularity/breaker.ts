@@ -11,6 +11,7 @@ import { IUndoRedoService } from '@univerjs/presets'
 import { rangeOfRefersTo } from '../../audit/names/logic'
 import { nameUndoEntry } from '../../history/undo/recorder'
 import { BREAKER_NAME } from './hook'
+import type { IntegrityFix } from '../integrity/types'
 import type { BreakerInfo } from './model'
 
 export const DEFAULT_BREAKER = 'CircBreaker'
@@ -49,4 +50,23 @@ export function setBreaker(injector: Injector, api: FUniver, value: 0 | 1): bool
   workbook.getSheetBySheetId(breaker.sheetId)!.getRange(breaker.row, breaker.column).setValue(value)
   nameUndoEntry(injector.get(IUndoRedoService).pitchTopUndoElement() as object | null, value === 0 ? `Break the circularity (${breaker.name} = 0)` : `Reconnect the circularity (${breaker.name} = 1)`)
   return true
+}
+
+/** Merges the integrity rule's fixes for several loops into one: one switch, every interest row wrapped. */
+export function mergeBreakerFixes(fixes: IntegrityFix[]): IntegrityFix | null {
+  if (!fixes.length) return null
+  const [first, ...rest] = fixes
+  const seen = new Set(first.edits.map((e) => `${e.sheetId}|${e.row}|${e.column}`))
+  const edits = [...first.edits]
+  for (const fix of rest) {
+    for (const edit of fix.edits) {
+      // Only the wrapped formulas: the switch cell and its label come from the first fix.
+      if (typeof edit.value !== 'string' || !edit.value.startsWith('=')) continue
+      const key = `${edit.sheetId}|${edit.row}|${edit.column}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      edits.push(edit)
+    }
+  }
+  return { label: first.label, edits, names: first.names ?? [] }
 }

@@ -27,6 +27,7 @@ import { getBackupStatus, reconnectBackup, subscribeBackupStatus } from '../back
 import { openAlertsDialog, subscribeUnseenAlerts, unseenAlerts } from '../alerts/status'
 import { type Provenance, provenanceOf, setProvenance } from '../security/provenance'
 import { getBranchChip, openBranchesFromChip, subscribeBranchChip } from '../branches/current'
+import { getCircularityChip, openCircularityFromChip, subscribeCircularityChip } from '../finance/circularity/current'
 import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
 import { getLayout, subscribeLayout } from '../phone/layout'
@@ -118,6 +119,8 @@ export function App() {
   const branchChip = useSyncExternalStore(subscribeBranchChip, getBranchChip)
   // Alerts that fired since the user last looked at the Alerts log (src/alerts).
   const alertsUnseen = useSyncExternalStore(subscribeUnseenAlerts, unseenAlerts)
+  // Circular references: how the last calculation of the loops went (src/finance/circularity).
+  const circularity = useSyncExternalStore(subscribeCircularityChip, getCircularityChip)
   const headerRef = useRef<HTMLElement>(null)
   const [barVisible, setBarVisible] = useState(true)
   const autoHideRef = useRef<AutoHideBar | null>(null)
@@ -671,6 +674,17 @@ export function App() {
         {alertsUnseen > 0 && (
           <button type="button" className="app-bar__alerts" title="Alerts fired since you last looked. Open the Alerts log." onClick={() => openAlertsDialog('log')}>
             {alertsUnseen === 1 ? '1 alert' : `${alertsUnseen} alerts`}
+          </button>
+        )}
+        {circularity.text && (
+          <button
+            type="button"
+            className={`app-bar__circ app-bar__circ--${circularity.tone}`}
+            data-testid="circularity-chip"
+            title={circularity.suggestBreak ? 'The model is diverging. Open Circularity to break the loop with the circuit breaker.' : 'Circular references and iterative calculation. Open Circularity.'}
+            onClick={openCircularityFromChip}
+          >
+            {circularity.text}{circularity.suggestBreak ? ' — break?' : ''}
           </button>
         )}
         {backupStatus.state === 'paused' && (

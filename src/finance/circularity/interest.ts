@@ -117,3 +117,22 @@ export function closedFormInterest(rate: number, open: number, flows: number, fr
   const k = rate * fraction
   return (k * (2 * open + flows)) / (2 + k)
 }
+
+export interface RowGuess {
+  closeRow: number | null
+  openRow: number | null
+  interestRow: number | null
+  rateRow: number | null
+}
+
+/** Rows of a debt schedule found by their labels ("Closing debt", "Opening balance", "Interest", "Interest rate"). */
+export function guessRows(labels: ReadonlyArray<{ row: number; text: string }>): RowGuess {
+  const find = (test: (text: string) => boolean) => labels.find((l) => test(l.text))?.row ?? null
+  const rateRow = find((t) => /\brate\b/i.test(t))
+  return {
+    closeRow: find((t) => /\b(closing|ending|end of (the )?(period|year))\b/i.test(t)),
+    openRow: find((t) => /\b(opening|beginning|start of (the )?(period|year))\b/i.test(t)),
+    interestRow: labels.find((l) => /\binterest\b/i.test(l.text) && !/\brate\b|%|\bincome\b/i.test(l.text) && l.row !== rateRow)?.row ?? null,
+    rateRow,
+  }
+}

@@ -9,9 +9,9 @@ import { ICommandService, IUniverInstanceService } from '@univerjs/presets'
 import { IDefinedNamesService } from '@univerjs/engine-formula'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyInterestPlan } from '../../src/finance/circularity/apply'
-import { findBreaker, setBreaker } from '../../src/finance/circularity/breaker'
+import { findBreaker, mergeBreakerFixes, setBreaker } from '../../src/finance/circularity/breaker'
 import { changeOf, readsBreaker } from '../../src/finance/circularity/hook'
-import { closedFormInterest, type InterestPlan, interestFormula, planProblem, planWrites, rateReference } from '../../src/finance/circularity/interest'
+import { closedFormInterest, guessRows, type InterestPlan, interestFormula, planProblem, planWrites, rateReference } from '../../src/finance/circularity/interest'
 import { type CircularRecord, circularityState, describeStatus, showChange, trendOf } from '../../src/finance/circularity/model'
 import { readCircularity } from '../../src/finance/circularity/read'
 import { applyIntegrityFix } from '../../src/finance/integrity/apply'
@@ -237,6 +237,21 @@ describe('circuit breaker', () => {
     expect(circularCells(rig.injector, 'book').length).toBe(4)
   })
 
+  it('fixes for several loops merge into one: one switch, every interest row wrapped', () => {
+    const fix = (row: number, withSwitch: boolean) => ({
+      label: 'Add CircBreaker',
+      edits: [
+        ...(withSwitch ? [{ sheetId: 's1', row: 20, column: 0, value: 'Circularity breaker (1 = on, 0 = off)' }, { sheetId: 's1', row: 20, column: 1, value: 1 }] : []),
+        { sheetId: 's1', row, column: 2, value: '=IF(CircBreaker=1,1,0)' },
+      ],
+      names: [{ name: 'CircBreaker', ref: 'Model!$B$21' }],
+    })
+    const merged = mergeBreakerFixes([fix(4, true), fix(9, true), fix(4, true)])!
+    expect(merged.edits.map((e) => [e.row, e.column])).toEqual([[20, 0], [20, 1], [4, 2], [9, 2]])
+    expect(merged.names).toEqual([{ name: 'CircBreaker', ref: 'Model!$B$21' }])
+    expect(mergeBreakerFixes([])).toBeNull()
+  })
+
   it('the integrity quick fix adds CircBreaker and wraps the interest; the panel reuses it', async () => {
     rig = setup()
     await rig.set(LOOP)
@@ -332,6 +347,14 @@ describe('interest on average balance helper', () => {
     expect(writes.edits[0]).toEqual({ row: 11, column: 0, value: 'Interest (on average balance)' })
     expect(writes.createBreaker).toEqual({ name: 'CircBreaker', labelRow: 15, labelColumn: 0, ref: 'Model!$B$16' })
     expect(writes.edits.slice(-2)).toEqual([{ row: 15, column: 0, value: 'Circularity breaker (1 = on, 0 = off)' }, { row: 15, column: 1, value: 1 }])
+  })
+
+  it('finds the rows of a schedule by their labels', () => {
+    expect(guessRows([
+      { row: 8, text: 'Interest rate' }, { row: 9, text: 'Opening debt' }, { row: 10, text: 'Repayment' },
+      { row: 11, text: 'Interest expense' }, { row: 12, text: 'Closing debt' },
+    ])).toEqual({ closeRow: 12, openRow: 9, interestRow: 11, rateRow: 8 })
+    expect(guessRows([{ row: 3, text: 'Ending balance' }, { row: 4, text: 'Interest income' }])).toEqual({ closeRow: 3, openRow: null, interestRow: null, rateRow: null })
   })
 
   it('on a debt schedule under a quarterly timeline: one undo step, iteration on, matches the closed form per period', async () => {

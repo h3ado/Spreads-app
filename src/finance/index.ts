@@ -8,6 +8,7 @@ import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
 import { TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
 import { installScenarios } from './scenarios'
+import { installCircularityTools } from './circularity'
 import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
 import { IntegrityStatus, setIntegrityStatus } from './integrity/status'
 import { IntegrityStore } from './integrity/store'
@@ -185,6 +186,9 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   // Live scenarios and sensitivity analysis: the "Scenarios" group (src/finance/scenarios).
   const removeScenarios = installScenarios(engine)
   disposables.push({ dispose: removeScenarios })
+  // Circularity: the file-bar chip, the Circularity panel and Interest on Average Balance… (src/finance/circularity).
+  const removeCircularity = installCircularityTools(engine)
+  disposables.push({ dispose: removeCircularity })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
   if (import.meta.env.DEV) {
