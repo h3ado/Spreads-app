@@ -12,6 +12,14 @@
  *   fx(from, to, date)                    -> Promise<FxRate>   (FXRATE, FXCONVERT)
  *   profile(symbol)                       -> Promise<Profile>  (Stocks linked data type; optional)
  *   search(query)                         -> Promise<SearchHit[]> (Data > Stocks: text to tickers; optional)
+ *   fundamentals(symbol, field, period, fiscalYear) -> Promise<Fundamental> (=FUNDAMENTAL; optional)
+ *   test()                                -> Promise<void>     (Market Data… › Test connection: one cheap call; optional,
+ *                                                                 the proxy asks for a quote otherwise)
+ *
+ * A provider that needs a key and has none sets `configured: false` (every call then fails with
+ * `not-configured`). Providers that call a web service do it through ./http.mjs: a fixed host
+ * allow-list, the SSRF-guarded fetch of the data connections, time and size caps, status codes
+ * mapped to the codes below, and the key scrubbed from every message.
  *
  * Arguments arrive validated: `symbol` is upper case (`MSFT` or `XNAS:MSFT`),
  * `start`/`end` are `YYYY-MM-DD` with start <= end (for weekly and monthly data
@@ -32,6 +40,10 @@
  * does not have are null. For `search`, `query` is what a user typed in a cell (a company
  * name or a ticker, 1-60 characters); the answer lists up to 10 instruments, best first.
  *
+ * For `fundamentals`, `field` is one of FUNDAMENTAL_FIELDS, `period` one of FUNDAMENTAL_PERIODS and
+ * `fiscalYear` a year (the year the fiscal year ends in) or null for the latest. A field the
+ * service does not have is a `no-data` error (the cell shows #N/A).
+ *
  * Failures are thrown as MarketError with one of the codes below; anything else
  * thrown is reported to the browser as `upstream` with a generic message, so a
  * provider never leaks its key or raw error text into a cell.
@@ -48,16 +60,34 @@
  *   high52: number | null, low52: number | null, pe: number | null, open: number | null, high: number | null,
  *   low: number | null, previousClose: number | null, lastTradeTime: string | null }} Profile
  * @typedef {{ symbol: string, name: string, exchange: string }} SearchHit
+ * @typedef {typeof FUNDAMENTAL_FIELDS[number]} FundamentalField
+ * @typedef {typeof FUNDAMENTAL_PERIODS[number]} FundamentalPeriod
+ * @typedef {{ symbol: string, field: FundamentalField, period: FundamentalPeriod, fiscalYear: number | null,
+ *   periodEnd: string | null, value: number, currency: string | null }} Fundamental
  * @typedef {{
  *   name: string,
+ *   configured?: boolean,
  *   history(symbol: string, start: string, end: string, interval: 0 | 1 | 2): Promise<History>,
  *   quote(symbol: string): Promise<Quote>,
  *   fx?(from: string, to: string, date: string | null): Promise<FxRate>,
  *   profile?(symbol: string): Promise<Profile>,
  *   search?(query: string): Promise<SearchHit[]>,
+ *   fundamentals?(symbol: string, field: FundamentalField, period: FundamentalPeriod, fiscalYear: number | null): Promise<Fundamental>,
+ *   test?(): Promise<void>,
+ *   fxName?: string,
+ *   fxConfigured?: boolean,
+ *   testFx?(): Promise<void>,
  * }} MarketProvider
- * @typedef {{ apiKey?: string, env: Record<string, string | undefined>, fetch?: typeof fetch }} ProviderOptions
+ * @typedef {(url: string, init: { method: 'GET', headers: Record<string, string>, signal: AbortSignal }) => Promise<{ status: number, headers?: { get(name: string): string | null }, text(): Promise<string> }>} ProviderFetch
+ * @typedef {{ apiKey?: string, env: Record<string, string | undefined>, fetch?: ProviderFetch, timeoutMs?: number, maxBytes?: number, now?: () => number }} ProviderOptions
  */
+
+/** What =FUNDAMENTAL can ask for. */
+export const FUNDAMENTAL_FIELDS = /** @type {const} */ ([
+  'revenue', 'gross_profit', 'ebitda', 'operating_income', 'net_income', 'eps', 'shares_out', 'total_assets', 'total_debt', 'cash',
+  'free_cash_flow', 'market_cap', 'pe', 'ev', 'ev_ebitda',
+])
+export const FUNDAMENTAL_PERIODS = /** @type {const} */ (['annual', 'quarter', 'ttm'])
 
 /** HTTP status for each error code the proxy reports. */
 export const ERROR_STATUS = {
@@ -128,4 +158,18 @@ export function aggregate(daily, interval) {
     }
   }
   return out
+}
+
+/**
+ * Removes secrets (the API key, raw and URL-encoded) and anything that looks like a key in a
+ * query string from text that may reach a log line or the browser.
+ * @param {unknown} text @param {Array<string | undefined | null>} secrets
+ */
+export function scrubSecrets(text, secrets) {
+  let out = String(text ?? '')
+  for (const secret of secrets) {
+    if (typeof secret !== 'string' || secret.length < 4) continue
+    for (const form of new Set([secret, encodeURIComponent(secret)])) out = out.split(form).join('[redacted]')
+  }
+  return out.replace(/(\b(?:api_?key|access_?key|token|key)=)[^&\s"']+/gi, '$1[redacted]')
 }

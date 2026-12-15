@@ -163,6 +163,8 @@ describe('menu accelerators and menu model', () => {
 describe('local server environment and policy', () => {
   it('reads only the server variables from the config file', () => {
     expect(core.parseServerEnv('ANTHROPIC_API_KEY="k"\nexport MARKET_PROVIDER=fake\nPATH=/x\nAI_ALLOWED_HOSTS=evil\n# c')).toEqual({ ANTHROPIC_API_KEY: 'k', MARKET_PROVIDER: 'fake' })
+    // The keyless exchange-rate provider's switch, and nothing else starting with FX_.
+    expect(core.parseServerEnv('FX_PROVIDER=frankfurter\nFX_OTHER=x\nMARKET_API_KEY=abc')).toEqual({ FX_PROVIDER: 'frankfurter', MARKET_API_KEY: 'abc' })
   })
   it('pins the bind address and port; the shell environment wins', () => {
     const env = core.serverEnvironment({ HOST: '0.0.0.0', AI_ALLOWED_HOSTS: 'x', MARKET_PROVIDER: 'shell', PATH: '/bin' }, { MARKET_PROVIDER: 'file', ANTHROPIC_API_KEY: 'k' }, { port: 5555, dataDir: '/d' })

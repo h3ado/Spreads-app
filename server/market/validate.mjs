@@ -8,12 +8,14 @@
  *   fx:      { from, to, date? }   three-letter currency codes (different), date YYYY-MM-DD
  *   profile: ?symbols=MSFT,XNAS:AAPL   1-20 symbols, comma-separated (GET)
  *   search:  ?q=Microsoft               1-60 characters of letters, digits, spaces and . , & ' - (GET)
+ *   fundamental: { symbol, field, period?, fiscalYear? }   a FUNDAMENTAL_FIELDS name, annual | quarter | ttm
+ *            (default annual), a year 1900-2200 or null (not with ttm)
  *
  * A symbol is a ticker of letters, digits and . - = ^ (at most 20), optionally behind a
  * four-letter ISO market identifier and a colon (`XNAS:MSFT`), as STOCKHISTORY takes it.
  * Ranges are capped so one cell cannot ask a provider for decades of daily bars.
  */
-import { dayNumber } from './provider.mjs'
+import { dayNumber, FUNDAMENTAL_FIELDS, FUNDAMENTAL_PERIODS } from './provider.mjs'
 
 export const MAX_MARKET_BODY_BYTES = 4096
 const SYMBOL = /^(?:[A-Z]{4}:)?[A-Z0-9^][A-Z0-9.\-=^]{0,19}$/
@@ -130,4 +132,32 @@ export function validateSearchQuery(query) {
   const q = (query.get('q') ?? '').trim().replace(/\s+/g, ' ')
   if (!SEARCH_TEXT.test(q)) return { ok: false, message: 'Search text must be 1-60 letters, digits, spaces or . , & \' -' }
   return { ok: true, params: { q } }
+}
+
+/**
+ * @param {unknown} body
+ * @returns {{ ok: true, params: { symbol: string, field: import('./provider.mjs').FundamentalField, period: import('./provider.mjs').FundamentalPeriod, fiscalYear: number | null } } | { ok: false, message: string }}
+ */
+export function validateFundamentalRequest(body) {
+  if (!isObject(body)) return { ok: false, message: 'The request body must be a JSON object.' }
+  for (const key of Object.keys(body)) if (!['symbol', 'field', 'period', 'fiscalYear'].includes(key)) return { ok: false, message: `Field "${key}" is not accepted.` }
+  const symbol = checkSymbol(body.symbol)
+  if (!symbol.ok) return symbol
+  const field = typeof body.field === 'string' ? body.field.trim().toLowerCase() : ''
+  const fields = /** @type {readonly string[]} */ (FUNDAMENTAL_FIELDS)
+  if (!fields.includes(field)) return { ok: false, message: `field must be one of ${fields.join(', ')}.` }
+  const period = body.period === undefined || body.period === null ? 'annual' : typeof body.period === 'string' ? body.period.trim().toLowerCase() : ''
+  if (!(/** @type {readonly string[]} */ (FUNDAMENTAL_PERIODS)).includes(period)) return { ok: false, message: 'period must be annual, quarter or ttm.' }
+  const year = body.fiscalYear ?? null
+  if (year !== null && (typeof year !== 'number' || !Number.isInteger(year) || year < 1900 || year > 2200)) return { ok: false, message: 'fiscalYear must be a year between 1900 and 2200.' }
+  if (year !== null && period === 'ttm') return { ok: false, message: 'A fiscal year cannot be given with period "ttm".' }
+  return {
+    ok: true,
+    params: {
+      symbol: symbol.value,
+      field: /** @type {import('./provider.mjs').FundamentalField} */ (field),
+      period: /** @type {import('./provider.mjs').FundamentalPeriod} */ (period),
+      fiscalYear: year,
+    },
+  }
 }
