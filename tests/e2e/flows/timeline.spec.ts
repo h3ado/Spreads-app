@@ -4,7 +4,7 @@ import { cellValues, expect, expectCell, ribbon, select, test, typeInCell, undo 
 /** Fill right (Ctrl/Cmd+R): the formula in the first column of the selection copied across. */
 async function fillRight(page: Page, range: string): Promise<void> {
   await select(page, range)
-  await page.evaluate(() => window.__sheet!.executeCommand('sheet.command.copy-right'))
+  await page.evaluate(() => (window.__sheet as unknown as { executeCommand(id: string): Promise<boolean> }).executeCommand('sheet.command.copy-right'))
 }
 
 const row = async (page: Page, range: string) => (await cellValues(page, range))[0]
