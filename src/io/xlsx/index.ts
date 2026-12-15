@@ -40,6 +40,7 @@ import { exportChecks, importChecks } from './checks'
 import { exportNotebooks, importNotebooks } from './notebook'
 import { exportPivots, importPivots } from './pivots'
 import { exportAppData, importAppData } from './app-data'
+import { exportLiveScenarios, importLiveScenarios } from './scenarios'
 import { exportLinkedData, importLinkedData, linkedFormulaOut } from './linked'
 import { attr, attrNS, children, descendants, ensureDom, NS, path } from './xml'
 
@@ -126,6 +127,8 @@ const importSteps: ImportStep[] = [
   importNotebooks,
   // After pivots (pivot schedules find their pivot by its cell): plugins, schedules, alerts, branches.
   importAppData,
+  // After what-if (its Excel scenarios for the live set are dropped again): live scenario sets and tornados.
+  importLiveScenarios,
   // After cells: Excel's _FV(A2,"Price") back to the dot syntax A2.Price.
   importLinkedData,
 ]
@@ -147,6 +150,8 @@ const exportSteps: ExportStep[] = [
   exportProtection,
   exportPrint,
   exportWhatIf,
+  // After what-if: adds the live set's scenarios to the same <scenarios> element.
+  exportLiveScenarios,
   exportSparklines,
   exportSolver,
   exportCustomViews,

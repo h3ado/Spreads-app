@@ -163,3 +163,184 @@ describe('live scenario set', () => {
     expect(Object.keys(rig.store.primary(unitId)!.linked)).toEqual(['Growth_input', 'Discount_rate'])
   })
 })
+
+/** The NPV model with a linked Base/Bull/Bear set over growth and discount, the block on Inputs. */
+async function linkedModel(): Promise<Rig> {
+  const r = createRig()
+  await npvModel(r)
+  await r.scenarios.createSet(['B1', 'B2'], {}, r.unitId)
+  await r.scenarios.setValues({ Growth_input: { Bull: 0.08, Bear: 0.02 }, Discount_rate: { Bull: 0.09, Bear: 0.12 } }, r.unitId)
+  await r.scenarios.insertBlock('Inputs!A1', r.unitId)
+  await r.scenarios.linkInputs(undefined, r.unitId)
+  await r.engine.set({})
+  return r
+}
+
+/** Every cell value of both sheets, to show a calculation changed nothing. */
+function snapshot(r: Rig): string {
+  const workbook = r.engine.univerAPI.getActiveWorkbook()!
+  return JSON.stringify(['s1', 's2'].map((id) => workbook.getSheetBySheetId(id)!.getRange('A1:H12').getValues()))
+}
+
+describe('compare', () => {
+  it('values every scenario with the scratch evaluator: no workbook change, no undo entry', async () => {
+    rig = await linkedModel()
+    const before = snapshot(rig)
+    const depth = rig.undoDepth()
+    const result = await rig.scenarios.compare(['B10', 'Growth_input'], rig.unitId)
+    expect(result.scenarios).toEqual(['Base', 'Bull', 'Bear'])
+    expect(result.outputs.map((o) => o.label)).toEqual(['NPV (Sheet1!B10)', 'Growth_input'])
+    const expected = [[0.05, 0.1], [0.08, 0.09], [0.02, 0.12]].map(([g, d]) => npv(g, d))
+    result.values[0].forEach((value, s) => expect(value as number).toBeCloseTo(expected[s], 9))
+    expect(result.values[1]).toEqual([0.05, 0.08, 0.02])
+    expect(snapshot(rig)).toBe(before)
+    expect(rig.undoDepth()).toBe(depth)
+    expect(rig.scenarios.activeScenario(rig.unitId)).toBe('Base')
+  })
+
+  it('matches switching for real, and writes a report with deltas as one undo step', async () => {
+    rig = await linkedModel()
+    const { result, sheetId } = await rig.scenarios.compareReport(['B10'], rig.unitId)
+    const sheet = rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(sheetId)!
+    const grid = sheet.getRange('A4:F5').getValues()
+    expect(grid[0]).toEqual(['Output', 'Base', 'Bull', 'Bear', 'Bull vs Base', 'Bear vs Base'])
+    expect(grid[1][4] as number).toBeCloseTo((result.values[0][1] as number) - (result.values[0][0] as number), 9)
+    for (const [i, name] of ['Bull', 'Bear'].entries()) {
+      await rig.scenarios.switchTo(name, rig.unitId)
+      await rig.engine.set({})
+      expect(rig.get('B10') as number).toBeCloseTo(result.values[0][i + 1] as number, 9)
+    }
+  })
+})
+
+describe('tornado', () => {
+  it('orders inputs by swing with hand-checked numbers, draws its table, and goes out of date', async () => {
+    rig = await linkedModel()
+    const depth = rig.undoDepth()
+    const result = await rig.scenarios.tornado({ output: 'B10', inputs: ['Growth_input', 'Discount_rate', 'B3'], percent: 0.1 }, rig.unitId)
+    expect(rig.undoDepth()).toBe(depth + 1)
+    // NPV of 100 growing 5%, discounted at 10%, over 5 years: 415.059127.
+    expect(result.base as number).toBeCloseTo(415.059127, 5)
+    expect(result.rows.map((row) => row.label)).toEqual(['Cash flow (Sheet1!B3)', 'Discount_rate', 'Growth_input'])
+    const [flow, discount, growth] = result.rows
+    expect(flow.swing).toBeCloseTo(83.011825, 5)
+    expect(discount.outputLow as number).toBeCloseTo(426.261387, 5) // discount 9%
+    expect(discount.outputHigh as number).toBeCloseTo(404.315020, 5) // discount 11%
+    expect(discount.swing).toBeCloseTo(21.946367, 5)
+    expect(growth.outputLow as number).toBeCloseTo(411.307386, 5) // growth 4.5%
+    expect(growth.outputHigh as number).toBeCloseTo(418.845919, 5) // growth 5.5%
+    // The table on its own sheet: changes from the base first (the chart's source), sorted.
+    await rig.engine.set({})
+    const sheet = rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(result.sheetId)!
+    const table = sheet.getRange('A4:H7').getValues()
+    expect(table[0]).toEqual(['Input', 'Change at low', 'Change at high', 'Low', 'High', 'Output at low', 'Output at high', 'Swing'])
+    expect(table[2][1] as number).toBeCloseTo(11.202260, 5)
+    expect(table[3][2] as number).toBeCloseTo(3.786792, 5)
+    expect(rig.scenarios.tornadoStatus(result.id, rig.unitId)).toBe('up to date')
+    // Changing an input (switching scenario) puts it out of date; Recompute brings it back.
+    await rig.scenarios.switchTo('Bull', rig.unitId)
+    await rig.engine.set({})
+    expect(rig.scenarios.tornadoStatus(result.id, rig.unitId)).toBe('out of date')
+    const again = await rig.scenarios.recomputeTornado(result.id, rig.unitId)
+    await rig.engine.set({})
+    expect(again.base as number).toBeCloseTo(npv(0.08, 0.09), 9)
+    expect(rig.scenarios.tornadoStatus(result.id, rig.unitId)).toBe('up to date')
+  })
+
+  it('takes low and high from the scenarios when asked', async () => {
+    rig = await linkedModel()
+    const result = await rig.scenarios.tornado({ output: 'B10', inputs: [{ ref: 'Growth_input', mode: 'scenarios' }] }, rig.unitId)
+    expect([result.rows[0].low, result.rows[0].high]).toEqual([0.02, 0.08])
+    expect(result.rows[0].outputHigh as number).toBeCloseTo(npv(0.08, 0.1), 9)
+  })
+})
+
+describe('two-way grid', () => {
+  it('matches direct computation, changes nothing until written, and writes values with a colour-free headless fallback', async () => {
+    rig = await linkedModel()
+    const before = snapshot(rig)
+    const depth = rig.undoDepth()
+    const progress: number[] = []
+    const result = await rig.scenarios.computeGrid({
+      output: 'B10',
+      rows: { input: 'Growth_input', generator: { kind: 'steps', start: 0.02, step: 0.02, count: 5 } },
+      columns: { input: 'Discount_rate', generator: { kind: 'around', percent: 0.2, count: 5 } },
+    }, { onProgress: (done) => progress.push(done) }, rig.unitId)
+    expect(snapshot(rig)).toBe(before)
+    expect(rig.undoDepth()).toBe(depth)
+    expect(result.cancelled).toBe(false)
+    expect(progress.at(-1)).toBe(25)
+    expect(result.columnValues).toEqual([0.08, 0.09, 0.1, 0.11, 0.12])
+    result.rowValues.forEach((g, r) => result.columnValues.forEach((d, c) => expect(result.values[r][c] as number).toBeCloseTo(npv(g, d), 9)))
+
+    const written = await rig.scenarios.writeGrid(result, 'values', undefined, rig.unitId)
+    expect(rig.undoDepth()).toBe(depth + 1)
+    await rig.engine.set({})
+    const sheet = rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(written.sheetId)!
+    expect(sheet.getRange('B4:F4').getValues()[0]).toEqual([0.08, 0.09, 0.1, 0.11, 0.12])
+    expect(sheet.getRange('A5:A9').getValues().map((row) => row[0])).toEqual([0.02, 0.04, 0.06, 0.08, 0.1])
+    expect(sheet.getRange('D7').getValue() as number).toBeCloseTo(npv(0.06, 0.1), 9)
+    expect(String(sheet.getRange('A2').getValue())).toMatch(/^Up to date \(computed /)
+  })
+
+  it('stops part-way when cancelled and writes nothing', async () => {
+    rig = await linkedModel()
+    let calls = 0
+    const result = await rig.scenarios.computeGrid({
+      output: 'B10',
+      rows: { input: 'Growth_input', generator: { kind: 'steps', start: 0, step: 0.001, count: 50 } },
+      columns: { input: 'Discount_rate', generator: { kind: 'steps', start: 0.05, step: 0.001, count: 50 } },
+    }, { isCancelled: () => ++calls > 2 }, rig.unitId)
+    expect(result.cancelled).toBe(true)
+    expect(result.values.length).toBeLessThan(50)
+    await expect(rig.scenarios.writeGrid(result, 'values', undefined, rig.unitId)).rejects.toThrow(/cancelled/)
+  })
+
+  it('writes a live data table that the what-if service keeps calculated', async () => {
+    rig = await linkedModel()
+    const result = await rig.scenarios.computeGrid({
+      output: 'B10',
+      rows: { input: 'Growth_input', generator: { kind: 'list', values: [0.03, 0.06] } },
+      columns: { input: 'Discount_rate', generator: { kind: 'list', values: [0.08, 0.1] } },
+    }, {}, rig.unitId)
+    const written = await rig.scenarios.writeGrid(result, 'table', 'Sheet1!J1', rig.unitId)
+    expect(rig.service.dataTables('s1', rig.unitId)).toHaveLength(1)
+    await rig.service.tablesSettled(rig.unitId)
+    await rig.engine.set({})
+    expect(written.range).toEqual({ startRow: 0, endRow: 5, startColumn: 9, endColumn: 11 })
+    expect(rig.get('K6') as number).toBeCloseTo(npv(0.06, 0.08), 9)
+    expect(rig.get('L5') as number).toBeCloseTo(npv(0.03, 0.1), 9)
+  })
+})
+
+describe('files', () => {
+  it('saves the set in the .sheet resources and exports Excel <scenarios> on the selector, functions as values', async () => {
+    rig = await linkedModel()
+    rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!.getRange('D1').setValue('=SCENARIO.VALUE("Growth_input","Bull")')
+    await rig.engine.set({})
+    const data = rig.engine.univerAPI.getActiveWorkbook()!.save()
+    const saved = JSON.parse(data.resources!.find((r) => r.name === 'SHEET_FIN_SCENARIOS_PLUGIN')!.data)
+    expect(Object.values(saved.items as Record<string, { kind: string }>)[0].kind).toBe('set')
+
+    const { exportWorkbook, importBytes, readParts } = await import('../io/helpers')
+    const { FileReport } = await import('../../src/io/index')
+    const report = new FileReport()
+    const bytes = await exportWorkbook(data, report)
+    const parts = await readParts(bytes)
+    const inputs = await parts.text('xl/worksheets/sheet2.xml')
+    expect(inputs).toMatch(/<scenarios[^>]*sqref="B1"/)
+    expect(inputs).toContain('<scenario name="Bull" count="1"')
+    expect(inputs).toContain('<inputCells r="B1" val="Bull"/>')
+    const model = await parts.text('xl/worksheets/sheet1.xml')
+    // INDEX/MATCH links stay formulas; SCENARIO.VALUE is written as its value.
+    expect(model).toMatch(/<c r="B1"[^>]*><f>Inputs!\$E\$4<\/f>/)
+    expect(model).toMatch(/<c r="D1"[^>]*><v>0.08<\/v>/)
+    expect(report.items.some((item) => item.part === 'Scenarios')).toBe(true)
+
+    const back = await importBytes('book.xlsx', bytes)
+    const set = Object.values(back.resource<{ items: Record<string, { kind: string; inputs: unknown[] }> }>('SHEET_FIN_SCENARIOS_PLUGIN')!.items)[0]
+    expect(set.inputs).toHaveLength(2)
+    // The Excel scenarios written for the live set do not come back as Scenario Manager scenarios.
+    expect(back.resource<{ scenarios: Record<string, unknown[]> }>('SHEET_WHATIF_PLUGIN')?.scenarios ?? {}).toEqual({})
+  })
+})

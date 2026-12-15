@@ -864,7 +864,10 @@ export class ScenarioService {
   private async computeTornado(unitId: string, output: CellRef, specs: TornadoInputSpec[], set: ScenarioSet | null) {
     await this.host.settled()
     const resolved = this.resolveTornado(unitId, specs, set)
-    const run = await this.host.evaluator(unitId).evaluateBatch(specs.map((s) => s.cell), tornadoCases(resolved), [output])
+    // Inputs left alone get their value spelled out: a linked input is a formula, and the scratch
+    // evaluator only holds a formula cell at a trial value when every case gives it one.
+    const cases = tornadoCases(resolved).map((row) => row.map((value, j) => value ?? resolved[j].base))
+    const run = await this.host.evaluator(unitId).evaluateBatch(specs.map((s) => s.cell), cases, [output])
     if (run.cancelled) throw new ScenarioError('The calculation was stopped.')
     const { base, rows } = tornadoRows(resolved, run.values)
     // Labels are unique per input; keep the cell of each row for the status formula.
