@@ -3,6 +3,7 @@ import { arrays } from './cases/arrays'
 import { dates } from './cases/dates'
 import { errors } from './cases/errors'
 import { finance } from './cases/finance'
+import { financeDetail } from './cases/finance-detail'
 import { lookup } from './cases/lookup'
 import { rounding } from './cases/rounding'
 import { statistics } from './cases/statistics'
@@ -12,7 +13,7 @@ import { createHeadlessEngine, type CellValue } from './engine'
 
 /** The parity suite as data plus the code that runs it, shared by the test and scripts/parity-diff.mjs. */
 
-export const GROUPS: Record<string, ParityCase[]> = { finance, lookup, arrays, aggregates, statistics, dates, text, rounding, errors }
+export const GROUPS: Record<string, ParityCase[]> = { finance, financeDetail, lookup, arrays, aggregates, statistics, dates, text, rounding, errors }
 
 export type Result = CellValue | CellValue[][]
 

@@ -1,4 +1,5 @@
 import { columnName, parseCell, rangeName } from '../a1'
+import { FINANCE_CALL } from '../../functions/finance/names'
 import type { ExportContext, ImportContext } from './context'
 import { REL } from './package'
 import { parseArea } from './ranges'
@@ -182,7 +183,8 @@ export function hasExternalReference(formula: string): boolean {
 
 /**
  * Formulas Excel could not take as they are, written as their current values instead:
- * =SQL(), =STOCKQUOTE() and RISK.* distributions (this app's own functions). References to other workbooks are
+ * =SQL(), =STOCKQUOTE(), RISK.* distributions and the finance functions of src/functions/finance
+ * (BS.PRICE, DAYCOUNT, XIRR.ROBUST…), all this app's own. References to other workbooks are
  * rewritten to Excel's numbered form by `links` (links.ts), which then writes the link parts;
  * without it they are written as values (a formula pointing at a missing link makes Excel
  * repair the file).
@@ -203,6 +205,10 @@ export function formulaFilter(report: ExportContext['report'], links?: { formula
     }
     if (/(^|[^A-Za-z0-9_.])RISK\.(NORMAL|LOGNORMAL|TRIANGULAR|UNIFORM|PERT|DISCRETE)\s*\(/i.test(formula)) {
       report.approximated('Formulas', 'Formulas with RISK.* distribution functions show their mean values in Excel (Excel has no such functions); the formulas are kept in the file for this app and come back when it is opened here')
+      return null
+    }
+    if (FINANCE_CALL.test(formula.replace(/"(?:[^"]|"")*"/g, '""'))) {
+      report.approximated('Formulas', 'Formulas with this app\'s finance functions (BS.PRICE, DAYCOUNT, CAGR, XIRR.ROBUST and others Excel lacks) were exported as their current values')
       return null
     }
     if (hasExternalReference(formula)) {

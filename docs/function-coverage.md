@@ -22,7 +22,7 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
 | Excel functions added by this repo | 15 |
-| Univer functions replaced by this repo (corrected behaviour) | 32 |
+| Univer functions replaced by this repo (corrected behaviour) | 43 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
 Of those, 1 are implemented here.
@@ -105,12 +105,52 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 Implemented here because Univer lacks them (15): `CUBEVALUE`, `FIELDVALUE`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
-Registered over Univer's own implementation to correct its results (32): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MINIFS`, `POWER`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`.
+Registered over Univer's own implementation to correct its results (43): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `DB`, `DOLLAR`, `DURATION`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MDURATION`, `MINIFS`, `MIRR`, `POWER`, `PRICE`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`, `YIELD`.
 
-Not Excel functions, added for this app (14): `__BIGSHEET`, `__XLINK`, `AI`, `FXCONVERT`, `FXRATE`, `MEASURE`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
+Not Excel functions, added for this app (31); listed under "App functions" below.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
+
+## App functions
+
+Functions this app adds that Excel does not have. They are not counted against Microsoft's list above. Names starting
+with `__` are internal (formulas are rewritten to them) and never typed. Excel does not know any of them; how each
+is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the feature's own part writer.
+
+| Function | Category | Summary |
+|---|---|---|
+| `__BIGSHEET` | Internal | A formula over a data sheet, run in the database (what =SUM(BigData!C:C) and similar formulas calculate through) |
+| `__XLINK` | Internal | Value saved for a reference to another workbook (what [Book.xlsx]Sheet1!A1 calculates through) |
+| `AI` | Web | Asks Claude a short question about cell values and returns the answer. |
+| `BOND.CONVEXITY` | Financial | Convexity of a bond, consistent with DURATION and MDURATION. |
+| `BS.DELTA` | Financial | Black-Scholes delta: change in option price per unit change in spot. |
+| `BS.GAMMA` | Financial | Black-Scholes gamma: change in delta per unit change in spot. |
+| `BS.IMPLIEDVOL` | Financial | Volatility at which the Black-Scholes price equals a given price. |
+| `BS.PRICE` | Financial | Black-Scholes-Merton price of a European call or put. |
+| `BS.RHO` | Financial | Black-Scholes rho per 1% change in the interest rate. |
+| `BS.THETA` | Financial | Black-Scholes theta: price change per year of time passing (per day with days_per_year). |
+| `BS.VEGA` | Financial | Black-Scholes vega per 1 volatility point (1%). |
+| `CAGR` | Financial | Compound annual growth rate between two values. |
+| `CAGR.RANGE` | Financial | Compound annual growth rate from the first to the last value of a range. |
+| `CAPM` | Financial | Expected return under the capital asset pricing model. |
+| `DAYCOUNT` | Financial | Days between two dates under a market day-count convention. |
+| `DISCOUNTED.PAYBACK` | Financial | Periods until cumulative discounted cash flow turns positive. |
+| `FXCONVERT` | Financial | Converts an amount from one currency to another at the exchange rate of a day (this app's own function). |
+| `FXRATE` | Financial | Returns the exchange rate between two currencies: how many units of the second one unit of the first buys (this app's own function). |
+| `MEASURE` | Web | Returns the value of a data-model measure, optionally filtered by columns. |
+| `PAYBACK` | Financial | Periods until cumulative cash flow turns positive, interpolated. |
+| `RISK.DISCRETE` | Statistical | An uncertain value taken from a list with given probabilities. |
+| `RISK.LOGNORMAL` | Statistical | A lognormally distributed uncertain value. |
+| `RISK.NORMAL` | Statistical | A normally distributed uncertain value. |
+| `RISK.PERT` | Statistical | An uncertain value with a PERT (beta) distribution. |
+| `RISK.TRIANGULAR` | Statistical | An uncertain value with a triangular distribution. |
+| `RISK.UNIFORM` | Statistical | An uncertain value equally likely anywhere between two bounds. |
+| `SQL` | Web | Runs a SELECT query over the workbook's data tables and returns the result as a table. |
+| `STOCKQUOTE` | Financial | Returns the latest quote for a symbol (this app's own function; Excel uses the Stocks data type instead). |
+| `WACC` | Financial | Weighted average cost of capital. |
+| `XIRR.ROBUST` | Financial | XIRR that falls back to a bracketing search when Newton's method fails. |
+| `YEARFRAC.CONV` | Financial | Year fraction between two dates under a market day-count convention. |
 
 ## Not supported, on purpose
 
@@ -152,8 +192,8 @@ Kept as they are; they do not collide with Excel names. 17 of 17 are implemented
 
 None recorded yet.
 
-The parity suite has 911 cases with Excel's documented or closed-form results; 911 match
-(relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows
+The parity suite has 1039 cases with Excel's documented or closed-form results; 1039 match
+(relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE, YIELD, ODDFYIELD and ODDLYIELD). `node scripts/parity-diff.mjs --stock` shows
 what stock Univer gets wrong without the corrections in `src/functions`.
 
 ## Implemented, with caveats
