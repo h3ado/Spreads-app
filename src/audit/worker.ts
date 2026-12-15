@@ -26,6 +26,7 @@ export function installAuditWorker(univerAPI: unknown): void {
     stats: (request) => get().stats(request),
     evaluate: (request) => get().evaluate(request),
     modelCheck: (request) => get().modelCheck(request),
+    integrityCheck: (request) => get().integrityCheck(request),
     modelMap: (request) => get().modelMap(request),
     traceTree: (request) => get().traceTree(request),
   }

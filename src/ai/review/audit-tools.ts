@@ -4,7 +4,9 @@
  *
  *  - audit_model_check: the finance model check (src/audit/model-check.ts) — circularity,
  *    inconsistent formulas in rows/columns, omitted cells, hard-coded numbers, numbers as
- *    text, empty references;
+ *    text, empty references — plus the model integrity checks (src/finance/integrity):
+ *    forecast hard-codes, mixed units, sign conventions, totals and balance checks that
+ *    don't tie, circularity without a breaker, period mix-ups in totals;
  *  - audit_error_checks: the error-checking rules the model check leaves to the corner
  *    triangles (error values, two-digit years, inconsistent calculated columns);
  *  - audit_lint: the formula linter (src/lint/engine.ts) per formula cell with its
@@ -28,6 +30,9 @@ import { lintContextFor } from '../../lint/context'
 import { lintFormula } from '../../lint/engine'
 import { LINT_RULE_INFO, type LintRuleId } from '../../lint/rules'
 import { tableLayout } from '../../tables/layout'
+import { checkIntegrity } from '../../finance/integrity/check'
+import { integrityStatus } from '../../finance/integrity/status'
+import { emptyIntegritySettings, INTEGRITY_RULE_INFO, type IntegritySeverity } from '../../finance/integrity/types'
 import { formulasOn, injectorOf, precedentEdges, runModelCheck } from '../tools/engine'
 import { rowLabel } from '../tools/model'
 import type { ToolContext } from '../tools/read'
@@ -88,6 +93,8 @@ const LINT_SEVERITY: Record<LintRuleId, AuditSeverity> = {
   'approx-lookup': 'medium',
   'empty-ref': 'low',
   'forecast-break': 'medium',
+  'unit-mix': 'medium',
+  'double-negative': 'medium',
 }
 
 const ERROR_RULES: Partial<Record<RuleId, AuditSeverity>> = { errorValue: 'high', inconsistentColumn: 'high', twoDigitYear: 'low' }
@@ -155,11 +162,28 @@ async function allFormulas(ctx: ToolContext, b: Book): Promise<GraphCell[]> {
 
 // ------------------------------------------------------------------ the tools
 
+const INTEGRITY_SEVERITY: Record<IntegritySeverity, AuditSeverity> = { error: 'high', warning: 'medium', info: 'low' }
+
 export async function auditModelCheck(ctx: ToolContext): Promise<AuditToolOutput> {
   const b = book(ctx)
   const { findings: raw, truncated } = await runModelCheck(ctx)
   const findings = raw.slice(0, MAX_KEPT).map((f) => b.finding('model_check', f.rule, MODEL_RULE_INFO[f.rule].label, f.severity, f, f.reason, f.formula))
-  return { findings, result: summarise('model_check', findings, truncated ? { truncated: true } : {}) }
+  // The integrity checks, with this workbook's settings (rules off, severities, ignored cells).
+  let integrity: Record<string, unknown> = {}
+  try {
+    const settings = integrityStatus()?.settings(b.unitId) ?? emptyIntegritySettings()
+    const result = await checkIntegrity(injectorOf(ctx), ctx.univerAPI, b.unitId, settings, { includeIgnored: false })
+    const sheets = new Map(b.sheets.map((s) => [s.getSheetId(), s]))
+    for (const f of result.findings.slice(0, MAX_KEPT)) {
+      const sheet = sheets.get(f.sheetId)
+      const formula = sheet ? readCell(sheet, f.row, f.column).formula : null
+      findings.push(b.finding('model_check', f.rule, INTEGRITY_RULE_INFO[f.rule].label, INTEGRITY_SEVERITY[f.severity], f, `${f.message}${f.fix ? ` Suggested fix: ${f.fix.label}.` : ''}`, formula))
+    }
+    integrity = { integrity: { total: result.findings.length, counts: result.counts, ignored_by_user: result.ignored, formulas_checked: result.formulas, ...(result.truncated ? { truncated: true } : {}) } }
+  } catch (error) {
+    integrity = { integrity: { error: error instanceof Error ? error.message : String(error) } }
+  }
+  return { findings, result: summarise('model_check', findings, { ...(truncated ? { truncated: true } : {}), ...integrity }) }
 }
 
 export async function auditErrorChecks(ctx: ToolContext): Promise<AuditToolOutput> {

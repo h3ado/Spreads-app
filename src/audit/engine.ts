@@ -47,6 +47,9 @@ import {
 } from '@univerjs/engine-formula'
 import { type FormulaEntry, type GraphCell, type GraphRange, ReferenceGraph, type SpillEntry, type TraceResult } from './graph'
 import { circularCells, type ModelCheckRequest, type ModelCheckResult, readModelSheets, runModelCheck } from './model-check'
+import { runIntegrity } from '../finance/integrity/engine'
+import type { IntegrityCheckRequest, IntegrityResult } from '../finance/integrity/types'
+import { readIntegrityView } from '../finance/integrity/view'
 import { buildModelMap, type ModelMap, type ModelMapOptions } from './map/model'
 import { readMapSheets, traceSource } from './map/read'
 import { buildTraceTree, type TraceOptions, type TraceTree } from './map/trace-tree'
@@ -107,6 +110,8 @@ export interface AuditEngine {
   evaluate(request: EvaluateRequest): Promise<EvalValue[]>
   /** The finance model check over every formula in the graph (model-check.ts). */
   modelCheck(request: ModelCheckRequest): Promise<ModelCheckResult>
+  /** The finance model integrity checks (src/finance/integrity) over the workbook as the worker holds it. */
+  integrityCheck(request: IntegrityCheckRequest): Promise<IntegrityResult>
   /** Blocks of inputs, calculations and outputs and the dependencies between them (map/model.ts). */
   modelMap(request: { unitId: string } & ModelMapOptions): Promise<ModelMap>
   /** Everything that feeds a cell, as a tree (map/trace-tree.ts). Values are filled in by the caller. */
@@ -381,6 +386,14 @@ export function createAuditEngine(injector: Injector): AuditEngine {
       const sheets = readModelSheets(injector, request.unitId, graph.entries, request.sheetIds)
       const { findings, truncated } = runModelCheck(sheets, request.circular ?? circularCells(injector, request.unitId), request)
       return { findings, truncated, formulas: sheets.reduce((n, sheet) => n + sheet.formulas.length, 0), ms: performance.now() - started }
+    },
+    async integrityCheck(request) {
+      const started = performance.now()
+      const view = readIntegrityView(injector, request.unitId, { maxFormulas: request.maxFormulas, sheetIds: request.sheetIds })
+      if (!view) return { findings: [], ignored: 0, counts: { error: 0, warning: 0, info: 0 }, formulas: 0, truncated: false, ms: 0 }
+      const workbook = { ...view, circular: request.circular ?? view.circular, iterative: request.iterative ?? view.iterative }
+      const result = runIntegrity(workbook, request.settings, { includeIgnored: request.includeIgnored, rules: request.rules })
+      return { ...result, ms: performance.now() - started }
     },
     async modelMap({ unitId, ...options }) {
       const started = performance.now()

@@ -431,7 +431,7 @@ const DEFINITIONS: Definition[] = [
   // ------------------------------------------------------------------ model audit (answered by the app)
   {
     name: 'audit_model_check',
-    description: 'Model audit only. Runs the finance model check over every sheet: circular references, formulas inconsistent with their row or column, totals that omit adjacent cells, hard-coded numbers inside formulas, numbers stored as text, references to empty cells. Returns counts by rule and severity and a capped list of cells.',
+    description: 'Model audit only. Runs the finance model check over every sheet: circular references, formulas inconsistent with their row or column, totals that omit adjacent cells, hard-coded numbers inside formulas, numbers stored as text, references to empty cells; plus the model integrity checks: typed numbers in forecast columns, thousands/millions mixed, cost sign conventions and double negatives, totals and balance-sheet/cash checks that do not tie, circularity without a breaker, period mix-ups in totals (with suggested fixes). Returns counts by rule and severity (integrity counts under `integrity`) and a capped list of cells.',
     schema: obj({}),
     strict: false,
   },

@@ -197,6 +197,23 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ insertScan, editScan }).toEqual({ insertScan: [], editScan: [] })
     })
 
+    test('axe: Model Check panel with the integrity sections and the Check Model chip', async ({ app: page }) => {
+      await setValues(page, 'A1', [
+        [null, '2024A', '2025A', '2026E', '2027E', '2028E'],
+        ['Revenue', 100, 110, '=C2*1.1', '=D2*1.1', 150],
+        ['Costs', -40, -44, '=-D2*0.4', '=-E2*0.4', '=-F2*0.4'],
+        ['Total', '=SUM(B2:B2)', '=SUM(C2:C3)', '=SUM(D2:D3)', '=SUM(E2:E3)', '=SUM(F2:F3)'],
+      ])
+      await ribbonTab(page, 'Finance')
+      await expect(page.locator('[data-u-command="finance.integrity-status"]').getByTestId('integrity-chip')).toHaveAttribute('data-errors', '1', { timeout: 20_000 })
+      await ribbon(page, 'Finance', 'finance.model-check')
+      const integrity = page.getByRole('region', { name: 'Model integrity' })
+      await expect(integrity.getByRole('region', { name: /Totals and checks/ }).getByRole('listitem')).toHaveCount(1, { timeout: 20_000 })
+      await integrity.getByText('Integrity rules for this workbook').click()
+      await expect(integrity.getByRole('table')).toBeVisible()
+      expect(await scan(page)).toEqual([])
+    })
+
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
       await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
       await page.locator('[data-u-comp=defined-name] input').first().fill('C10')

@@ -5,6 +5,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { MODEL_RULE_INFO, MODEL_RULES } from '../audit/model-check'
 import type { FinanceController, FindingView } from './runtime'
+import { IntegritySection } from './integrity/ui/IntegritySection'
 
 /** Rows drawn at most; the summary still counts everything. */
 const MAX_ROWS = 500
@@ -18,7 +19,7 @@ export function ModelCheckPanel({ controller }: { controller: FinanceController 
   const sorted = [...visible].sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
   const counts = { high: 0, medium: 0, low: 0 }
   for (const finding of visible) counts[finding.severity]++
-  const ignoredCount = view.findings.filter((finding) => finding.ignored).length
+  const ignoredCount = view.findings.filter((finding) => finding.ignored).length + view.integrityFindings.filter((finding) => finding.ignored).length
 
   const saveAllow = () => {
     if (allowText === null) return
@@ -69,8 +70,20 @@ export function ModelCheckPanel({ controller }: { controller: FinanceController 
         {sorted.slice(0, MAX_ROWS).map(row)}
       </ul>
       {sorted.length > MAX_ROWS && <div className="fin-panel__meta">Showing the first {MAX_ROWS} of {sorted.length.toLocaleString()}.</div>}
+      {view.integrity && (
+        <IntegritySection
+          state={view.integrity}
+          findings={view.integrityFindings}
+          settings={view.integritySettings}
+          showIgnored={view.showIgnored}
+          select={(finding) => controller.select(finding)}
+          fix={(finding) => void controller.guard(() => controller.applyIntegrityFix(finding))}
+          ignore={(finding, ignore) => controller.setIntegrityIgnored(finding, ignore)}
+          setRule={(rule, change) => controller.setIntegrityRule(rule, change)}
+        />
+      )}
       <details className="fin-panel__options">
-        <summary>Rules and allowed numbers</summary>
+        <summary>Formula rules and allowed numbers</summary>
         <div className="fin-panel__rules">
           {MODEL_RULES.map((rule) => (
             <label key={rule}>

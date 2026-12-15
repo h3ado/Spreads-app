@@ -18,6 +18,8 @@
  */
 import { MAX_COLUMN, MAX_ROW, type Node, parseFormula, type ParsedRef, parseRef, quoteSheet, tokenize, type Token, walk, columnLabel } from '../audit/formula/parse'
 import { LINT_RULE_INFO, type LintRuleId, type LintSeverity } from './rules'
+import { rowLabel, scaleAt } from '../finance/integrity/light'
+import { isExpenseLabel, isProfitLabel, scaleName } from '../finance/integrity/text'
 
 export type LintScalar = string | number | boolean | null
 
@@ -52,7 +54,7 @@ export interface LintContext {
    * when there is one and the cell is below its header: the `forecast-break` rule compares the
    * formula with the same row in those columns.
    */
-  forecast?: { timeline: string; columns: readonly number[] }
+  forecast?: { timeline: string; columns: readonly number[]; source?: string }
   /** Sheet size, to clip whole-column references; defaults to Excel's. */
   rowCount?: number
   columnCount?: number
@@ -254,6 +256,8 @@ function run(text: string, ctx: LintContext, switches: LintRuleSwitches): LintPr
     sumIncludesTotal(tree, full, ctx, add)
     approximateLookups(tree, full, ctx, add)
     emptyReferences(tree, full, ctx, add)
+    unitMix(tree, full, ctx, add)
+    doubleNegative(tree, full, ctx, add)
   }
   if (!openString) {
     const before = problems.length
@@ -525,9 +529,10 @@ function forecastBreak(full: string, ctx: LintContext, add: Add): void {
   const nearest = [...best].sort((a, b) => Math.abs(a.column - ctx.column) - Math.abs(b.column - ctx.column))[0]
   const fix = translateColumns(nearest.formula, nearest.units, ctx.column - nearest.column)
   const share = `${best.length} of the ${considered} other forecast periods`
+  const of = forecast.source ?? `timeline ${forecast.timeline}`
   const message = isConstant(own)
-    ? `A typed number among the forecast formulas of timeline ${forecast.timeline}: ${share} in this row calculate it (${plain(nearest.formula)}).`
-    : `This formula breaks the forecast pattern of timeline ${forecast.timeline}: ${share} in this row use the same formula filled right (${plain(nearest.formula)}).`
+    ? `A typed number among the forecast formulas of ${of}: ${share} in this row calculate it (${plain(nearest.formula)}).`
+    : `This formula breaks the forecast pattern of ${of}: ${share} in this row use the same formula filled right (${plain(nearest.formula)}).`
   add('forecast-break', 1, full.length, message, fix ? { label: `Use ${fix}`, text: fix } : undefined)
 }
 
@@ -742,6 +747,91 @@ function emptyReferences(tree: Node, full: string, ctx: LintContext, add: Add): 
   const first = found[0]
   const others = found.length - 1
   add('empty-ref', first.node.start, first.node.end, `${first.label} is empty${others ? ` (and ${others} more cell${others > 1 ? 's' : ''} this formula reads)` : ''}.`)
+}
+
+// ----------------------------------------------- units and signs (finance)
+
+/** Reader of the sheet a reference points at, as `light.ts` wants it. */
+const lightReader = (ref: ParsedRef, ctx: LintContext) => {
+  const read = readerFor(ref, ctx)
+  return read ? (r: number, c: number) => read(r, c) ?? null : null
+}
+
+/** The operands of a formula that only adds and subtracts (SUM included); null when it does more. */
+type RefNode = { kind: string; text: string; start: number; end: number }
+
+function additiveRefs(node: Node): RefNode[] | null {
+  const out: RefNode[] = []
+  const visit = (n: Node): boolean => {
+    switch (n.kind) {
+      case 'ref': out.push(n); return true
+      case 'number': return true
+      case 'paren': return visit(n.inner)
+      case 'unary': return (n.op === '-' || n.op === '+') && visit(n.operand)
+      case 'binary': return (n.op === '+' || n.op === '-') && visit(n.left) && visit(n.right)
+      case 'call': return fnName(n.name) === 'SUM' && n.args.every((a) => !a || visit(a))
+      default: return false
+    }
+  }
+  return visit(node) && out.length ? out : null
+}
+
+/**
+ * `unit-mix`: a formula that only adds/subtracts cells whose rows state different units
+ * (their label, their block's heading or the sheet's title: "($000)", "$m"). Any * or /
+ * counts as a conversion.
+ */
+function unitMix(tree: Node, full: string, ctx: LintContext, add: Add): void {
+  const refs = additiveRefs(tree)
+  if (!refs || refs.length < 2) return
+  const seen: Array<{ node: RefNode; scale: number; text: string }> = []
+  for (const node of refs.slice(0, 20)) {
+    const ref = parseRef(node.text)
+    const read = ref ? lightReader(ref, ctx) : null
+    if (!ref || !read || ref.wholeRows || ref.wholeColumns) continue
+    const stated = scaleAt(read, ref.startRow)
+    if (!stated) continue
+    const other = seen.find((s) => s.scale !== stated.scale)
+    if (other) {
+      add('unit-mix', node.start, node.end,
+        `${plain(node.text)} is in ${scaleName(stated.scale as 1)} ("${stated.text}") but ${plain(other.node.text)} is in ${scaleName(other.scale as 1)} ("${other.text}"): convert one before adding.`)
+      return
+    }
+    seen.push({ node, scale: stated.scale, text: stated.text })
+  }
+}
+
+/** `double-negative`: a profit line subtracting a cost line (label) whose cells are negative. Fix: + instead. */
+function doubleNegative(tree: Node, full: string, ctx: LintContext, add: Add): void {
+  const own = rowLabel((r, c) => ctx.cell(r, c), ctx.row)
+  if (!own || !isProfitLabel(own)) return
+  let done = false
+  walk(tree, (node) => {
+    if (done || node.kind !== 'binary' || node.op !== '-') return
+    let right: Node = node.right
+    while (right.kind === 'paren') right = right.inner
+    if (right.kind === 'call' && fnName(right.name) === 'SUM' && right.args.length === 1 && right.args[0]?.kind === 'ref') right = right.args[0]
+    if (right.kind !== 'ref') return
+    const ref = parseRef(right.text)
+    const read = ref ? lightReader(ref, ctx) : null
+    if (!ref || !read || ref.wholeRows || ref.wholeColumns || ref.endRow - ref.startRow > 50 || ref.endColumn - ref.startColumn > 50) return
+    const label = rowLabel(read, ref.startRow)
+    if (!label || !isExpenseLabel(label)) return
+    const values: number[] = []
+    for (let r = ref.startRow; r <= ref.endRow; r++) {
+      for (let c = ref.startColumn; c <= ref.endColumn; c++) {
+        const v = read(r, c)?.value
+        if (typeof v === 'number' && v !== 0) values.push(v)
+      }
+    }
+    if (!values.length || values.some((v) => v > 0)) return
+    const minus = full.lastIndexOf('-', node.right.start)
+    if (minus < 0) return
+    done = true
+    add('double-negative', minus, minus + 1,
+      `${plain(right.text)} ("${label}") is already negative, so subtracting it adds the cost back.`,
+      { label: 'Use + instead', text: `${full.slice(0, minus)}+${full.slice(minus + 1)}` })
+  })
 }
 
 // ------------------------------------------------------------------ helpers

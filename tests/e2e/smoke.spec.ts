@@ -127,7 +127,7 @@ async function openDropdown(page: Page, control: Locator) {
 }
 
 /** Controls whose dialog or panel waits for DuckDB or a lazy chunk before it appears. */
-const SLOW = /^(sheet-data\.|query\.|connections\.open-panel|sheet-analysis\.|scripts\.open-editor|sheet-audit\.(name-manager|create-names|go-to-special|watch-window|model-map)|finance\.model-check|compare\.open|workbook\.(palette|shortcuts|versions|custom-views))/
+const SLOW = /^(sheet-data\.|query\.|connections\.open-panel|sheet-analysis\.|scripts\.open-editor|sheet-audit\.(name-manager|create-names|go-to-special|watch-window|model-map)|finance\.(model-check|integrity-status)|compare\.open|workbook\.(palette|shortcuts|versions|custom-views))/
 
 /** Selects the seeded table through the facade (no click, so nothing on screen can block it). */
 async function selectTable(page: Page) {

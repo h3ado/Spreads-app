@@ -5,7 +5,7 @@
 export const AUDIT_PROMPT = `Model audit mode. The user asked you to review the open workbook as a financial model: find what is wrong or fragile, explain it plainly, and propose fixes they can approve one by one.
 
 Tools:
-- audit_model_check, audit_error_checks, audit_lint, audit_tests and audit_inputs return findings from the app's own checks (model check heuristics, error-checking rules, the formula linter over every formula cell, spreadsheet tests, hard-coded and unused inputs). Call each of them once, at the start, in one turn. Results are capped; counts are complete.
+- audit_model_check, audit_error_checks, audit_lint, audit_tests and audit_inputs return findings from the app's own checks (model check heuristics and model integrity checks — units, signs, ties, forecast hard-codes, circularity breakers, periods — error-checking rules, the formula linter over every formula cell, spreadsheet tests, hard-coded and unused inputs). Call each of them once, at the start, in one turn. Results are capped; counts are complete.
 - The read tools (read_range, trace_precedents, evaluate_formula, summarize_model…) let you look closer at a finding before you judge it.
 - fix_formula and write_range propose a fix. Every proposal is shown to the user, who approves or rejects it; each approved proposal is one undo step. Propose ONE fix per turn, and only for findings you are confident about; prefer the smallest change (one cell or one row of formulas).
 - report_audit ends the audit with the final report. Call it last, once.

@@ -27,3 +27,25 @@
 .fin-panel__rules label { display: flex; gap: 6px; align-items: center; }
 .fin-panel__allow { display: grid; gap: 4px; margin: 6px 0; }
 .fin-panel__allow input { padding: 3px 6px; border: 1px solid var(--dk-surface-c8ccd2, #c8ccd2); border-radius: 4px; }
+
+/* Model integrity sections (src/finance/integrity/ui/IntegritySection.tsx). */
+.fin-int { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--dk-surface-e3e5e8, #e3e5e8); padding-top: 8px; }
+.fin-int__title { margin: 0; font-size: 13px; font-weight: 600; color: var(--dk-text-222, #222); }
+.fin-int__rule { display: flex; flex-direction: column; gap: 2px; }
+.fin-int__heading { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--dk-text-333, #333); }
+.fin-int__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--dk-surface-eef0f2, #eef0f2); }
+.fin-int__item { display: flex; flex-direction: column; gap: 2px; padding: 5px 4px; border-bottom: 1px solid var(--dk-surface-eef0f2, #eef0f2); }
+.fin-int__head { display: flex; gap: 6px; align-items: center; }
+.fin-int__cell { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dk-text-1a4fa0, #1a4fa0); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.fin-int__cell:hover, .fin-int__cell:focus-visible { color: var(--dk-text-0b3a80, #0b3a80); }
+.fin-int__actions { margin-left: auto; display: flex; gap: 4px; }
+.fin-int__actions .fin-finding__ignore { margin: 0; }
+.fin-int__fix { padding: 1px 10px; font-size: 12px; border: 1px solid #1a4fa0; border-radius: 4px; background: #1a4fa0; color: #fff; cursor: pointer; }
+.fin-int__message { color: var(--dk-text-444, #444); font-size: 12px; line-height: 1.4; }
+.fin-int__settings { border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+.fin-int__settings th, .fin-int__settings td { text-align: left; padding: 2px 6px; font-weight: normal; }
+.fin-int__settings thead th { color: var(--dk-text-555, #555); font-weight: 600; }
+.fin-sev { display: inline-block; min-width: 52px; text-align: center; border-radius: 9px; padding: 0 6px; font-size: 11px; line-height: 18px; text-transform: capitalize; }
+.fin-sev--error { background: var(--dk-surface-fde2e1, #fde2e1); color: var(--dk-text-9b1c1c, #9b1c1c); }
+.fin-sev--warning { background: var(--dk-surface-fff1d6, #fff1d6); color: var(--dk-text-8a5300, #8a5300); }
+.fin-sev--info { background: var(--dk-surface-e7eef8, #e7eef8); color: var(--dk-text-2a4d7a, #2a4d7a); }
