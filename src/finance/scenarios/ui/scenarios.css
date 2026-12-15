@@ -1,0 +1,186 @@
+/* Scenario dialogs (src/finance/scenarios/ui). Colours come from the app's variables, so every theme applies. */
+
+.scn-dialog {
+  width: min(760px, 94vw);
+}
+
+.scn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scn-stack p {
+  margin: 0;
+}
+
+.scn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.scn-field label {
+  font-weight: 500;
+}
+
+.scn-hint {
+  font-size: 12px;
+}
+
+.scn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.scn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scn-actions--end {
+  justify-content: flex-end;
+}
+
+.scn-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.scn-fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.scn-table-wrap {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.scn-table th[scope='row'] {
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.scn-table td {
+  padding: 2px 4px;
+}
+
+.wb-dialog input.scn-cell {
+  width: 84px;
+  min-width: 0;
+}
+
+.wb-dialog input.scn-narrow {
+  width: 88px;
+}
+
+.scn-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.scn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scn-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scn-list li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scn-ok {
+  color: var(--sa-good);
+}
+
+.scn-stale {
+  color: var(--sa-warn);
+  font-weight: 600;
+}
+
+.scn-status {
+  flex: 1;
+}
+
+.scn-error:empty {
+  display: none;
+}
+
+.scn-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scn-progress__bar {
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-surface);
+}
+
+.scn-progress__fill {
+  height: 100%;
+  background: var(--sa-accent);
+  transition: width 120ms linear;
+}
+
+.scn-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:root[data-reduce-motion] .scn-progress__fill {
+  transition: none;
+}
+
+/* The shared accent on white is just under 4.5:1; the focus colour reads in every theme. */
+.wb-dialog button.scn-primary {
+  border-color: var(--sa-focus);
+  background: var(--sa-focus);
+  color: var(--sa-bg);
+  font-weight: 600;
+}
+
+.wb-dialog button.scn-primary:hover {
+  background: var(--sa-focus);
+  filter: brightness(1.08);
+}
+
+.wb-dialog button.scn-link {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sa-focus);
+  text-decoration: underline;
+}

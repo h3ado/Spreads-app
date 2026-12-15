@@ -208,7 +208,7 @@ export function formulaFilter(report: ExportContext['report'], links?: { formula
       return null
     }
     if (FINANCE_CALL.test(formula.replace(/"(?:[^"]|"")*"/g, '""'))) {
-      report.approximated('Formulas', 'Formulas with this app\'s finance functions (BS.PRICE, DAYCOUNT, CAGR, XIRR.ROBUST and others Excel lacks) were exported as their current values')
+      report.approximated('Formulas', 'Formulas with this app\'s finance functions (BS.PRICE, DAYCOUNT, CAGR, XIRR.ROBUST, SCENARIO.VALUE and others Excel lacks) were exported as their current values')
       return null
     }
     if (hasExternalReference(formula)) {

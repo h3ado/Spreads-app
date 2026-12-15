@@ -7,6 +7,7 @@ import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from '.
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
 import { TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+import { installScenarios } from './scenarios'
 
 type Controller = import('./runtime').FinanceController
 
@@ -164,6 +165,10 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
       },
     },
   })
+
+  // Live scenarios and sensitivity analysis: the "Scenarios" group (src/finance/scenarios).
+  const removeScenarios = installScenarios(engine)
+  disposables.push({ dispose: removeScenarios })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
   if (import.meta.env.DEV) {

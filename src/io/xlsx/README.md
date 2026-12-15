@@ -119,6 +119,15 @@ App feature resources (read through their own modules' types):
   items: { [key]: item } }`; in .xlsx alert cell targets carry `sheet` (a name) instead of
   `sheetId`, and `pivot:<id>` schedules carry `pivot: { sheet, row, column }` (the pivot's
   anchor), mapped back to the re-imported pivot's new id.
+- `SHEET_FIN_SCENARIOS_PLUGIN` (src/finance/scenarios/model.ts, keyed like schedules): `{ version: 1,
+  items: { [id]: set | tornado } }`; a set is `{ kind: 'set', name, inputs: [{ name }], scenarios:
+  [{ id, name }], values: { [input]: { [scenarioId]: value } }, active, block, linked: { [input]:
+  { original: { v, f } } }, outputs }`, a tornado `{ kind: 'tornado', output, outputLabel, inputs,
+  at, rows, chartId, computedAt }` (cells by `sheetId`). In .xlsx (scenarios.ts): the part
+  `urn:spreadsheet-app:scenarios` (tornado cells carry the sheet's name), plus one Excel
+  `<scenario>` per scenario on the block's sheet whose changing cell is the `Scenario_Active`
+  selector (comment marks them; not re-imported into Scenario Manager). The block itself is
+  plain cells, INDEX/MATCH formulas, a list validation and defined names.
 - `SHEET_BRANCHES_PLUGIN` (src/branches/model.ts): the branch list only; snapshots stay in
   .sheet files and Version History.
 - `SHEET_WHATIF_PLUGIN` (src/whatif/state.ts): `{ version: 1, tables: { [sheetId]: [{

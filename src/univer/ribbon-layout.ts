@@ -297,8 +297,12 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.finance.market', caption: 'Market Data', order: 0, columns: [L('finance.menu.refresh', 'Refresh Data')] },
       { key: 'ribbon.finance.audit', caption: 'Model', order: 1, columns: [L('finance.model-check', 'Model Check'), L('finance.colour-by-type', 'Colour by Type')] },
       { key: 'ribbon.finance.timeline', caption: 'Timeline', order: 1.5, columns: [L('finance.timeline.insert', 'Insert Timeline'), L('finance.timeline.edit', 'Edit Timeline')] },
-      { key: 'ribbon.finance.templates', caption: 'Templates', order: 2, columns: [L('finance.menu.templates', 'Templates')] },
-      { key: 'ribbon.finance.number', caption: 'Number Format', order: 3, columns: [
+      { key: 'ribbon.finance.scenarios', caption: 'Scenarios', order: 2, columns: [
+        [S('finance.scenarios.select', 'Scenario', { width: 132, minWidth: 110 }), S('finance.scenarios.manager', 'Scenarios…')],
+        [S('finance.scenarios.compare', 'Compare'), S('finance.scenarios.tornado', 'Tornado…'), S('finance.scenarios.grid', 'Sensitivity Grid…')],
+      ] },
+      { key: 'ribbon.finance.templates', caption: 'Templates', order: 3, columns: [L('finance.menu.templates', 'Templates')] },
+      { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, columns: [
         [S('finance.format.accounting', 'Accounting $'), S('finance.format.accounting-plain', 'Accounting'), S('finance.format.percent', 'Percent 0.0%')],
         [S('finance.format.thousands', 'Thousands (K)'), S('finance.format.millions', 'Millions (M)'), S('finance.format.multiple', 'Multiple (x)')],
         [S('finance.format.negative-parens', 'Negatives (1,234)')],
