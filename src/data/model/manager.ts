@@ -15,24 +15,42 @@ import { cleanDbMessage } from '../controller'
 import { ident, join, sql } from '../db/sql'
 import { type Column, type DataTable, newId } from '../model'
 import {
-  type ModelPart, SET_CALCULATED_COLUMN_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_MEASURE_MUTATION, SET_RELATIONSHIP_MUTATION,
+  type ModelPart, SET_CALCULATED_COLUMN_MUTATION, SET_DATE_TABLE_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_MEASURE_MUTATION, SET_RELATIONSHIP_MUTATION,
   type SetModelParams, type StoreEvent,
 } from '../store'
+import { columnFilterPreds, DaxCompiler, type DaxModel, daxProblem, measureDependencies } from './dax/compile'
+import { continuityProblem, dateContinuitySql, dateTableSelect, readContinuity } from './dax/date-table'
+import { renameTableInDax } from './dax/rename'
+import type { MeasureFilter } from './dax/compile'
 import { dependentPivots, RefreshScheduler } from './auto-refresh'
 import { PivotModel, type SourceTable } from './joins'
 import { measureProblem } from './measures'
 import { checkRelationship, pickSuggestions, type Suggestion, suggestionCandidates, uniquenessWarning } from './relationships'
 import {
-  type CalculatedColumn, type DiagramPosition, type Measure, modelNameProblem, type ModelTable, qualifiedName, type Relationship,
+  type CalculatedColumn, type DateTableMark, type DiagramPosition, type Measure, modelNameProblem, type ModelTable, qualifiedName, type Relationship,
   splitQualified,
 } from './types'
+
+/** The tabs of the data model window. */
+export type ModelView = 'diagram' | 'list' | 'measures' | 'columns' | 'dates'
 
 const MUTATION_OF: Record<ModelPart, string> = {
   relationship: SET_RELATIONSHIP_MUTATION,
   measure: SET_MEASURE_MUTATION,
   calculatedColumn: SET_CALCULATED_COLUMN_MUTATION,
   diagram: SET_DIAGRAM_POSITION_MUTATION,
+  dateTable: SET_DATE_TABLE_MUTATION,
 }
+
+/** Where a measure's formula is wrong: a message and the characters it is about. */
+export interface MeasureDiagnostic {
+  message: string
+  /** Offsets into the expression; -1 when the problem is not in the expression (e.g. the name). */
+  at: number
+  end: number
+}
+
+export type { MeasureFilter } from './dax/compile'
 
 export interface ModelResult {
   ok: boolean
@@ -45,7 +63,8 @@ export interface ModelResult {
 export interface ModelDescription {
   tables: Array<{ name: string; rows: number; columns: Array<{ name: string; type: string; calculated?: string }> }>
   relationships: Array<{ from: string; to: string; cardinality: string; active: boolean; crossFilter: string }>
-  measures: Array<{ table: string; name: string; expression: string; format: string | null }>
+  measures: Array<{ table: string; name: string; expression: string; format: string | null; language: 'dax' | 'legacy' }>
+  dateTables: Array<{ table: string; column: string }>
 }
 
 /** A range table is re-read this long after its cells stop changing. */
@@ -59,7 +78,7 @@ export class ModelManager {
   private dialogRoot: Root | null = null
   private dialogHost: HTMLElement | null = null
   private dialogOpen = false
-  private dialogTab: 'diagram' | 'list' | 'measures' = 'diagram'
+  private dialogTab: ModelView = 'diagram'
 
   constructor(private readonly controller: DataController) {
     this.scheduler = new RefreshScheduler((pivotId) => {
@@ -122,21 +141,34 @@ export class ModelManager {
     return this.store.tables(unitId).map((table) => ({ id: table.id, name: table.name, columns: this.tableColumns(unitId, table) }))
   }
 
-  /** The model as seen from one base table (relations filled in when the workbook's database is running). */
-  pivotModel(unitId: string, baseId: string): PivotModel {
+  /** Every table with the relation that holds its rows (filled in when the workbook's database is running). */
+  sourceTables(unitId: string): SourceTable[] {
     const unit = this.controller.runtime(unitId)
-    const tables: SourceTable[] = this.store.tables(unitId).map((table) => ({
+    return this.store.tables(unitId).map((table) => ({
       id: table.id,
       name: table.name,
       columns: this.tableColumns(unitId, table),
       relation: unit ? this.controller.relationOf(unit, table.id) : ident(`t_${table.id}`),
     }))
-    return new PivotModel(baseId, tables, this.store.relationships(unitId))
+  }
+
+  /** The model as seen from one base table (relations filled in when the workbook's database is running). */
+  pivotModel(unitId: string, baseId: string): PivotModel {
+    return new PivotModel(baseId, this.sourceTables(unitId), this.store.relationships(unitId))
+  }
+
+  /** What DAX measures compile against. */
+  daxModel(unitId: string, measures: readonly Measure[] = this.store.measures(unitId)): DaxModel {
+    return { tables: this.sourceTables(unitId), relationships: this.store.relationships(unitId), measures, dateTables: this.store.dateTables(unitId) }
+  }
+
+  dateTables(unitId = this.unitId()): Map<string, string> {
+    return unitId ? this.store.dateTables(unitId) : new Map()
   }
 
   /** Read-only summary for scripts and the AI assistant. */
   describe(unitId = this.unitId()): ModelDescription {
-    if (!unitId) return { tables: [], relationships: [], measures: [] }
+    if (!unitId) return { tables: [], relationships: [], measures: [], dateTables: [] }
     const nameOf = (id: string) => this.store.table(unitId, id)?.name ?? '(deleted table)'
     return {
       tables: this.store.tables(unitId).map((table) => {
@@ -157,25 +189,20 @@ export class ModelManager {
         active: rel.active,
         crossFilter: rel.crossFilter,
       })),
-      measures: this.store.measures(unitId).map((measure) => ({ table: nameOf(measure.tableId), name: measure.name, expression: measure.expression, format: measure.format ?? null })),
+      measures: this.store.measures(unitId).map((measure) => ({ table: nameOf(measure.tableId), name: measure.name, expression: measure.expression, format: measure.format ?? null, language: measure.language === 'dax' ? 'dax' as const : 'legacy' as const })),
+      dateTables: [...this.store.dateTables(unitId)].map(([tableId, column]) => ({ table: nameOf(tableId), column })),
     }
   }
 
   // ---------------------------------------------------------------- writing
 
-  /** One model change as one undo step (or none). */
-  private apply<T>(unitId: string, part: ModelPart, id: string, value: T | null, undoable = true): void {
-    const before = this.currentOf(unitId, part, id)
+  /** One model change as one undo step (or none), named `label` in the undo history. */
+  private apply<T>(unitId: string, part: ModelPart, id: string, value: T | null, label?: string, undoable = true): void {
+    const before = this.store.modelMap(unitId, part).get(id) ?? null
     const id_ = MUTATION_OF[part]
     const redo: IMutationInfo<SetModelParams<T>> = { id: id_, params: { unitId, id, value } }
     const undo: IMutationInfo<SetModelParams<unknown>> = { id: id_, params: { unitId, id, value: before } }
-    this.controller.execute(unitId, [redo], [undo], undoable)
-  }
-
-  private currentOf(unitId: string, part: ModelPart, id: string): unknown {
-    const unit = this.store.unit(unitId)
-    const map = (part === 'relationship' ? unit.relationships : part === 'measure' ? unit.measures : part === 'calculatedColumn' ? unit.calculatedColumns : unit.diagram) as Map<string, unknown>
-    return map.get(id) ?? null
+    this.controller.execute(unitId, [redo], [undo], undoable, label)
   }
 
   // ---------------------------------------------------------- relationships
@@ -225,7 +252,7 @@ export class ModelManager {
     const result = await this.check(rel)
     if (!result.ok) return result
     const id = newId('rel')
-    this.apply<Relationship>(unitId, 'relationship', id, { ...rel, id, active: rel.active && !result.inactive })
+    this.apply<Relationship>(unitId, 'relationship', id, { ...rel, id, active: rel.active && !result.inactive }, 'New relationship')
     return { ...result, id }
   }
 
@@ -240,13 +267,13 @@ export class ModelManager {
     if (next.active && result.inactive) {
       return { ok: false, errors: ['Another active relationship already joins these tables. Make that one inactive first.'], warnings: result.warnings }
     }
-    this.apply(unitId, 'relationship', id, next)
+    this.apply(unitId, 'relationship', id, next, 'Edit relationship')
     return result
   }
 
   removeRelationship(id: string): void {
     const unitId = this.unitId()
-    if (unitId && this.store.unit(unitId).relationships.has(id)) this.apply<Relationship>(unitId, 'relationship', id, null)
+    if (unitId && this.store.unit(unitId).relationships.has(id)) this.apply<Relationship>(unitId, 'relationship', id, null, 'Delete relationship')
   }
 
   /** Same-name columns whose lookup side is unique and that are not related yet. */
@@ -273,27 +300,43 @@ export class ModelManager {
 
   // ---------------------------------------------------------------- measures
 
-  /** Why a measure cannot be saved, or null. */
-  measureProblem(input: Omit<Measure, 'id'>, editing?: string): string | null {
+  /** Why a measure cannot be saved, with where in its formula; null when it can. */
+  measureDiagnostic(input: Omit<Measure, 'id'>, editing?: string): MeasureDiagnostic | null {
     const unitId = this.unitId()
-    if (!unitId) return 'No workbook is open.'
+    if (!unitId) return { message: 'No workbook is open.', at: -1, end: -1 }
     const table = this.store.table(unitId, input.tableId)
-    if (!table) return 'Choose the table the measure belongs to.'
+    if (!table) return { message: 'Choose the table the measure belongs to.', at: -1, end: -1 }
     const others = this.store.measures(unitId).filter((measure) => measure.id !== editing)
     const nameProblem = modelNameProblem(input.name, [...others.map((measure) => measure.name), ...this.tableColumns(unitId, table).map((column) => column.name)], 'measure')
-    if (nameProblem) return nameProblem
-    const model = this.pivotModel(unitId, input.tableId)
     const id = editing ?? '__new__'
-    return measureProblem({ ...input, id, name: input.name.trim() }, { measures: [...others, { ...input, id }], resolve: (home, ref) => model.resolve(home, ref) })
+    // Without a name yet the formula is still checked (as an unnamed measure), so its mistakes show first.
+    const measure: Measure = { ...input, id, name: nameProblem ? '\u0000unnamed' : input.name.trim() }
+    let formula: MeasureDiagnostic | null
+    if (measure.language !== 'dax') {
+      const model = this.pivotModel(unitId, input.tableId)
+      const message = measureProblem(measure, { measures: [...others, measure], resolve: (home, ref) => model.resolve(home, ref) })
+      formula = message ? { message, at: 0, end: input.expression.length } : null
+    } else {
+      formula = daxProblem(this.daxModel(unitId, [...others, measure]), measure)
+    }
+    if (formula && input.expression.trim()) return formula
+    return nameProblem ? { message: nameProblem, at: -1, end: -1 } : formula
+  }
+
+  /** Why a measure cannot be saved, or null. */
+  measureProblem(input: Omit<Measure, 'id'>, editing?: string): string | null {
+    return this.measureDiagnostic({ ...input, language: input.language ?? 'dax' }, editing)?.message ?? null
   }
 
   addMeasure(input: Omit<Measure, 'id'>): ModelResult {
     const unitId = this.unitId()
-    const problem = this.measureProblem(input)
+    const draft: Omit<Measure, 'id'> = { ...input, language: input.language ?? 'dax' }
+    const problem = this.measureProblem(draft)
     if (!unitId || problem) return { ok: false, errors: [problem ?? 'No workbook is open.'], warnings: [] }
     const id = newId('measure')
-    const { format, ...rest } = input
-    this.apply<Measure>(unitId, 'measure', id, { ...rest, id, name: input.name.trim(), ...(format ? { format } : {}) })
+    const { format, ...rest } = draft
+    const name = input.name.trim()
+    this.apply<Measure>(unitId, 'measure', id, { ...rest, id, name, ...(format ? { format } : {}) }, `New measure "${name}"`)
     return { ok: true, errors: [], warnings: [], id }
   }
 
@@ -303,15 +346,123 @@ export class ModelManager {
     if (!unitId || !current) return { ok: false, errors: ['The measure no longer exists.'], warnings: [] }
     const next: Measure = { ...current, ...change, id }
     if (!next.format) delete next.format
-    const problem = this.measureProblem(next, id)
+    if (!next.language) delete next.language
+    const problem = this.measureDiagnostic(next, id)?.message ?? null
     if (problem) return { ok: false, errors: [problem], warnings: [] }
-    this.apply(unitId, 'measure', id, { ...next, name: next.name.trim() })
+    this.apply(unitId, 'measure', id, { ...next, name: next.name.trim() }, `Edit measure "${next.name.trim()}"`)
     return { ok: true, errors: [], warnings: [] }
   }
 
   removeMeasure(id: string): void {
     const unitId = this.unitId()
-    if (unitId && this.store.unit(unitId).measures.has(id)) this.apply<Measure>(unitId, 'measure', id, null)
+    const measure = unitId ? this.store.unit(unitId).measures.get(id) : null
+    if (unitId && measure) this.apply<Measure>(unitId, 'measure', id, null, `Delete measure "${measure.name}"`)
+  }
+
+  /**
+   * A measure's value over the whole model, or in a context of column filters (for the
+   * editor preview and `=MEASURE()` / `=CUBEVALUE()`). Throws with a message for the user.
+   */
+  async evaluateMeasure(unitId: string, measure: Measure, filters: readonly MeasureFilter[] = [], others?: readonly Measure[]): Promise<number | null> {
+    const unit = await this.controller.attach(unitId)
+    if (!unit) throw new Error('The workbook is not open.')
+    await unit.ready
+    for (const table of this.store.tables(unitId)) {
+      if (unit.status.get(table.id)?.state !== 'ready') throw new Error(`The data of "${table.name}" is not available. Re-link its file in the Data panel.`)
+    }
+    const measures = others ?? this.store.measures(unitId)
+    const model = this.daxModel(unitId, measures.some((m) => m.id === measure.id) ? measures : [...measures, measure])
+    const expression = new DaxCompiler(model).measureSql({ ...measure, language: 'dax' }, columnFilterPreds(this.sourceTables(unitId), filters))
+    const engine = await this.controller.db()
+    const result = await engine.query(sql`SELECT ${expression} AS v`, unit.connection)
+    const value = result.rows[0]?.[0]
+    return value === null || value === undefined ? null : Number(value)
+  }
+
+  /** The value of a measure being edited, over the whole model. */
+  async previewMeasure(input: Omit<Measure, 'id'>, editing?: string): Promise<{ value: number | null } | { error: string }> {
+    const unitId = this.unitId()
+    if (!unitId) return { error: 'No workbook is open.' }
+    const problem = this.measureDiagnostic({ ...input, language: 'dax' }, editing)
+    if (problem) return { error: problem.message }
+    const id = editing ?? '__preview__'
+    const measure: Measure = { ...input, id, name: input.name.trim() || '(new measure)', language: 'dax' }
+    const others = this.store.measures(unitId).filter((m) => m.id !== id)
+    try {
+      return { value: await this.evaluateMeasure(unitId, measure, [], [...others, measure]) }
+    } catch (error) {
+      return { error: cleanDbMessage(error) }
+    }
+  }
+
+  /** Measure by name for cells: `=MEASURE("Total Sales")`. */
+  measureByName(unitId: string, name: string): Measure | null {
+    const all = this.store.measures(unitId)
+    const wanted = name.trim()
+    return all.find((m) => m.name === wanted) ?? all.find((m) => m.name.toLowerCase() === wanted.toLowerCase()) ?? null
+  }
+
+  // ------------------------------------------------------------- date tables
+
+  /** Marks a table as a date table after checking its date column has one row per day, with no gaps. */
+  async markDateTable(tableId: string, column: string): Promise<ModelResult> {
+    const unitId = this.unitId()
+    const table = unitId ? this.store.table(unitId, tableId) : null
+    if (!unitId || !table) return { ok: false, errors: ['Choose a table.'], warnings: [] }
+    const found = this.tableColumns(unitId, table).find((c) => c.name === column)
+    if (!found) return { ok: false, errors: [`"${table.name}" has no column "${column}".`], warnings: [] }
+    if (found.kind !== 'date' && found.kind !== 'datetime') return { ok: false, errors: [`"${column}" is not a date column.`], warnings: [] }
+    try {
+      const unit = await this.controller.attach(unitId)
+      if (!unit) return { ok: false, errors: ['The workbook was closed.'], warnings: [] }
+      await unit.ready
+      if (unit.status.get(tableId)?.state !== 'ready') return { ok: false, errors: [`The data of "${table.name}" is not available.`], warnings: [] }
+      const result = await this.controller.queryModel(unitId, dateContinuitySql(this.controller.relationOf(unit, tableId), column))
+      const problem = continuityProblem(readContinuity(result.rows[0] ?? []), column)
+      if (problem) return { ok: false, errors: [problem], warnings: [] }
+    } catch (error) {
+      return { ok: false, errors: [cleanDbMessage(error)], warnings: [] }
+    }
+    this.apply<DateTableMark>(unitId, 'dateTable', tableId, { tableId, column }, `Mark "${table.name}" as date table`)
+    return { ok: true, errors: [], warnings: [] }
+  }
+
+  unmarkDateTable(tableId: string): void {
+    const unitId = this.unitId()
+    if (!unitId || !this.store.unit(unitId).dateTables.has(tableId)) return
+    this.apply<DateTableMark>(unitId, 'dateTable', tableId, null, `Unmark "${this.store.table(unitId, tableId)?.name ?? 'table'}" as date table`)
+  }
+
+  /**
+   * Data model › Create Date Table: every day of the whole years a date column spans, with
+   * Year, Quarter, Month, MonthName and Day. The new table is marked as a date table and
+   * related to the column's table (each its own undo step).
+   */
+  async createDateTable(tableId: string, column: string, name = 'Calendar'): Promise<ModelResult> {
+    const unitId = this.unitId()
+    const table = unitId ? this.store.table(unitId, tableId) : null
+    if (!unitId || !table) return { ok: false, errors: ['Choose a table.'], warnings: [] }
+    const found = this.tableColumns(unitId, table).find((c) => c.name === column)
+    if (!found || (found.kind !== 'date' && found.kind !== 'datetime')) return { ok: false, errors: [`Choose a date column of "${table.name}".`], warnings: [] }
+    const unit = await this.controller.attach(unitId)
+    if (!unit) return { ok: false, errors: ['The workbook was closed.'], warnings: [] }
+    await unit.ready
+    let created
+    try {
+      created = await this.controller.createTableFromQuery(dateTableSelect(this.controller.relationOf(unit, tableId), column), { name, label: `Dates of ${table.name}[${column}]` })
+    } catch (error) {
+      return { ok: false, errors: [cleanDbMessage(error)], warnings: [] }
+    }
+    if (created.rowCount === 0) return { ok: false, errors: [`"${column}" has no dates.`], warnings: [], id: created.id }
+    this.apply<DateTableMark>(unitId, 'dateTable', created.id, { tableId: created.id, column: 'Date' }, `Mark "${created.name}" as date table`)
+    const warnings: string[] = []
+    if (found.kind === 'date') {
+      const related = await this.addRelationship({ fromTable: tableId, fromColumn: column, toTable: created.id, toColumn: 'Date' })
+      warnings.push(...related.errors, ...related.warnings)
+    } else {
+      warnings.push(`"${column}" holds times as well as dates, so it was not related to ${created.name}[Date]. Add a date column and relate that.`)
+    }
+    return { ok: true, errors: [], warnings, id: created.id }
   }
 
   // ------------------------------------------------------ calculated columns
@@ -348,7 +499,7 @@ export class ModelManager {
     const { problem, type } = await this.calculatedColumnProblem(input)
     if (!unitId || problem) return { ok: false, errors: [problem ?? 'No workbook is open.'], warnings: [] }
     const id = newId('calc')
-    this.apply<CalculatedColumn>(unitId, 'calculatedColumn', id, { ...input, name: input.name.trim(), id, type })
+    this.apply<CalculatedColumn>(unitId, 'calculatedColumn', id, { ...input, name: input.name.trim(), id, type }, `New column "${input.name.trim()}"`)
     return { ok: true, errors: [], warnings: [], id }
   }
 
@@ -359,13 +510,13 @@ export class ModelManager {
     const next = { ...current, ...change }
     const { problem, type } = await this.calculatedColumnProblem(next, id)
     if (problem) return { ok: false, errors: [problem], warnings: [] }
-    this.apply(unitId, 'calculatedColumn', id, { ...next, name: next.name.trim(), type })
+    this.apply(unitId, 'calculatedColumn', id, { ...next, name: next.name.trim(), type }, `Edit column "${next.name.trim()}"`)
     return { ok: true, errors: [], warnings: [] }
   }
 
   removeCalculatedColumn(id: string): void {
     const unitId = this.unitId()
-    if (unitId && this.store.unit(unitId).calculatedColumns.has(id)) this.apply<CalculatedColumn>(unitId, 'calculatedColumn', id, null)
+    if (unitId && this.store.unit(unitId).calculatedColumns.has(id)) this.apply<CalculatedColumn>(unitId, 'calculatedColumn', id, null, 'Delete column')
   }
 
   // ----------------------------------------------------------------- diagram
@@ -377,7 +528,7 @@ export class ModelManager {
     const current = this.store.unit(unitId).diagram.get(tableId)
     const next = { x: Math.round(position.x), y: Math.round(position.y) }
     if (current && current.x === next.x && current.y === next.y) return
-    this.apply(unitId, 'diagram', tableId, next)
+    this.apply(unitId, 'diagram', tableId, next, 'Move table')
   }
 
   // --------------------------------------------------------------- following
@@ -398,15 +549,37 @@ export class ModelManager {
       }
       return
     }
+    // =MEASURE() and =CUBEVALUE() cells read measures and date tables too.
+    this.controller.scheduleRecalculation(unitId)
+    if (part === 'dateTable') {
+      this.schedulePivots(unitId, (measure) => measure.language === 'dax')
+      return
+    }
     const measure = (event.after ?? event.before) as Measure | null
     if (!measure) return
-    const using = this.store.pivots(unitId).filter((pivot) => pivot.values.some((value) => value.measure === measure.id))
+    // Pivots showing this measure, or a measure that refers to it.
+    const dependencies = measureDependencies(this.store.measures(unitId))
+    this.schedulePivots(unitId, (other) => other.id === measure.id || (dependencies.get(other.id)?.has(measure.id) ?? false))
+  }
+
+  /** Redraws the pivots (that redraw on change) whose values include a measure that passes `test`. */
+  private schedulePivots(unitId: string, test: (measure: Measure) => boolean): void {
+    const measures = new Map(this.store.measures(unitId).map((measure) => [measure.id, measure]))
+    const using = this.store.pivots(unitId).filter((pivot) => pivot.values.some((value) => {
+      if (!value.measure) return false
+      const measure = measures.get(value.measure)
+      // A deleted measure: redraw to show the problem.
+      return !measure || test(measure)
+    }))
     this.scheduler.schedule(using.filter((pivot) => pivot.refreshOnChange !== false).map((pivot) => pivot.id))
   }
 
   /** Redraws, after a pause, the pivots that read a table and redraw on change; marks the others stale. */
   followTable(unitId: string, tableId: string): string[] {
-    const pivots = dependentPivots(this.store.pivots(unitId), tableId, this.tables(unitId), this.store.relationships(unitId))
+    const measures = new Map(this.store.measures(unitId).map((measure) => [measure.id, measure]))
+    // A DAX measure can read any table, related to the pivot's or not.
+    const dax = this.store.pivots(unitId).filter((pivot) => pivot.values.some((value) => value.measure && measures.get(value.measure)?.language === 'dax'))
+    const pivots = [...new Set([...dependentPivots(this.store.pivots(unitId), tableId, this.tables(unitId), this.store.relationships(unitId)), ...dax])]
     const auto = pivots.filter((pivot) => pivot.refreshOnChange !== false).map((pivot) => pivot.id)
     if (this.controller.activeUnitId() === unitId) this.scheduler.schedule(auto)
     return pivots.filter((pivot) => pivot.refreshOnChange === false).map((pivot) => pivot.id)
@@ -464,7 +637,7 @@ export class ModelManager {
       undo.unshift({ id: 'data.mutation.set-pivot', params: { unitId, id: pivot.id, pivot } })
     }
     for (const measure of this.store.measures(unitId)) {
-      const expression = renameTableIn(measure.expression, oldName, newName)
+      const expression = measure.language === 'dax' ? renameTableInDax(measure.expression, oldName, newName) : renameTableIn(measure.expression, oldName, newName)
       if (expression === measure.expression) continue
       redo.push({ id: SET_MEASURE_MUTATION, params: { unitId, id: measure.id, value: { ...measure, expression } } })
       undo.unshift({ id: SET_MEASURE_MUTATION, params: { unitId, id: measure.id, value: measure } })
@@ -478,17 +651,17 @@ export class ModelManager {
     return this.dialogOpen
   }
 
-  dialogView(): 'diagram' | 'list' | 'measures' {
+  dialogView(): ModelView {
     return this.dialogTab
   }
 
-  setDialogView(view: 'diagram' | 'list' | 'measures'): void {
+  setDialogView(view: ModelView): void {
     this.dialogTab = view
     this.controller.bump()
   }
 
   /** Data > Relationships: the diagram and the list of relationships, measures and calculated columns. */
-  async openDialog(view: 'diagram' | 'list' | 'measures' = this.dialogTab): Promise<void> {
+  async openDialog(view: ModelView = this.dialogTab): Promise<void> {
     this.dialogTab = view
     this.dialogOpen = true
     if (!this.dialogRoot) {

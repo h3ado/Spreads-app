@@ -195,6 +195,33 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ empty, consent, list, panel }).toEqual({ empty: [], consent: [], list: [], panel: [] })
     })
 
+    test('axe: data model window (measures with the formula editor and suggestions, date tables)', async ({ app: page }) => {
+      await page.evaluate(async () => {
+        const controller = await (window as unknown as { __dataReady(): Promise<{
+          importFile(file: File): Promise<{ id: string }>
+          model: { addMeasure(input: { tableId: string; name: string; expression: string; format?: string }): unknown }
+        }> }).__dataReady()
+        const csv = 'OrderDate,Amount\n2024-01-05,10\n2024-02-07,20\n'
+        const table = await controller.importFile(new File([csv], 'sales.csv', { type: 'text/csv' }))
+        controller.model.addMeasure({ tableId: table.id, name: 'Total Sales', expression: 'SUM(sales[Amount])', format: '#,##0.00' })
+      })
+      await ribbon(page, 'Data', 'sheet-data.relationships')
+      const model = page.getByRole('dialog', { name: 'Data model' })
+      await model.getByRole('tab', { name: 'Measures' }).click()
+      await model.getByRole('button', { name: 'New measure' }).click()
+      await model.getByLabel('Measure formula').pressSequentially('DIVIDE([Tot')
+      await expect(model.getByRole('listbox', { name: 'Suggestions' })).toBeVisible()
+      const editor = await scan(page)
+      await model.getByLabel('Measure formula').press('Escape')
+      await model.getByLabel('Measure formula').pressSequentially(', 0')
+      await expect(model.getByTestId('measure-problem')).toBeVisible()
+      const problem = await scan(page)
+      await model.getByRole('tab', { name: 'Date tables' }).click()
+      await expect(model.getByRole('button', { name: 'Create Date Table' })).toBeVisible()
+      const dates = await scan(page)
+      expect({ editor, problem, dates }).toEqual({ editor: [], problem: [], dates: [] })
+    })
+
     test('axe: notebook page (read and edit, with a block being edited)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Region', 'Sales'], ['East', 10], ['West', 20]])
       await page.locator('[data-notebook-tab]').click()

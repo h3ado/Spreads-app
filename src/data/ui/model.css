@@ -55,7 +55,8 @@
 .sd-model__tab.is-active {
   border-color: var(--dk-surface-c9d3f9, #c9d3f9);
   background: var(--dk-surface-eef2ff, #eef2ff);
-  color: var(--dk-text-2c53f1, #2c53f1);
+  /* Darker than the accent so the label keeps 4.5:1 on the tinted tab in the dark scheme too. */
+  color: var(--dk-text-1a3e73, #1a3e73);
   font-weight: 600;
 }
 
@@ -310,4 +311,172 @@
   color: var(--dk-text-5b6472, #5b6472);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* ---- measures (MeasureEditor.tsx) */
+.sd-measures__head {
+  justify-content: space-between;
+}
+.sd-measures__head h3 {
+  margin: 0;
+}
+.sd-measures__table h4 {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  color: var(--dk-text-5b6472, #5b6472);
+}
+.sd-type--measure {
+  font-weight: 700;
+  color: var(--dk-text-8e24aa, #8e24aa);
+}
+.sd-measure-editor {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--dk-surface-c9d3f9, #c9d3f9);
+  border-radius: 6px;
+  background: var(--dk-surface-f6f8ff, #f6f8ff);
+}
+.sd-input--narrow {
+  width: 64px;
+}
+.sd-dax__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--dk-text-5b6472, #5b6472);
+  font-size: 12px;
+}
+.sd-dax {
+  position: relative;
+}
+.sd-dax__box {
+  position: relative;
+}
+.sd-dax__layer,
+.sd-dax__input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--dk-surface-c9ced8, #c9ced8);
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.sd-dax__layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-color: transparent;
+  background: var(--dk-surface-fff, #fff);
+  color: var(--dk-text-1f2430, #1f2430);
+  pointer-events: none;
+}
+.sd-dax__input {
+  position: relative;
+  display: block;
+  resize: vertical;
+  background: transparent;
+  color: var(--dk-text-1f2430, #1f2430);
+  /* The text is drawn by the highlighted layer underneath; the caret and selection stay visible. */
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--dk-text-1f2430, #1f2430);
+}
+.sd-dax__input:focus-visible {
+  outline: 2px solid #2c53f1;
+  outline-offset: 1px;
+}
+.sd-dax__input::placeholder {
+  -webkit-text-fill-color: var(--dk-text-6b7280, #6b7280);
+}
+.sd-dax__t--fn { color: var(--dk-text-1d4ed8, #1d4ed8); font-weight: 600; }
+.sd-dax__t--keyword { color: var(--dk-text-1d4ed8, #1d4ed8); }
+.sd-dax__t--table { color: var(--dk-text-0a3069, #0a3069); font-weight: 600; }
+.sd-dax__t--column { color: var(--dk-text-17603a, #17603a); }
+.sd-dax__t--measure { color: var(--dk-text-8e24aa, #8e24aa); font-weight: 600; }
+.sd-dax__t--str { color: var(--dk-text-9a6700, #9a6700); }
+.sd-dax__t--num { color: var(--dk-text-b42318, #b42318); }
+.sd-dax__t--comment { color: var(--dk-text-6b7280, #6b7280); font-style: italic; }
+.sd-dax__t--error { color: var(--dk-text-cf222e, #cf222e); }
+.sd-dax__t.is-wrong {
+  text-decoration: underline wavy var(--dk-text-cf222e, #cf222e);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+.sd-dax__list {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 100%;
+  min-width: min(420px, 100%);
+  max-height: 240px;
+  margin: 2px 0 0;
+  padding: 3px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--dk-surface-b9c0cc, #b9c0cc);
+  border-radius: 6px;
+  background: var(--dk-surface-fff, #fff);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+}
+.sd-dax__option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--dk-text-1f2430, #1f2430);
+}
+.sd-dax__option.is-active,
+.sd-dax__option:hover {
+  background: var(--dk-surface-eef2ff, #eef2ff);
+}
+.sd-dax__kind {
+  width: 14px;
+  text-align: center;
+  color: var(--dk-text-5b6472, #5b6472);
+}
+.sd-dax__kind--measure { color: var(--dk-text-8e24aa, #8e24aa); }
+.sd-dax__label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.sd-dax__detail {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--dk-text-5b6472, #5b6472);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sd-dax__example {
+  display: block;
+  margin: 2px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.sd-dax__help dl {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+.sd-dax__help dt {
+  margin: 0;
+}
+.sd-dax__help dd {
+  margin: 0 0 4px 12px;
+  color: var(--dk-text-5b6472, #5b6472);
+}
+@media (max-width: 640px) {
+  .sd-measure-editor .sd-model__form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sd-dax__list {
+    min-width: 100%;
+  }
 }

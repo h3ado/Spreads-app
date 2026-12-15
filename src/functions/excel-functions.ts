@@ -162,7 +162,6 @@ export const NOT_SUPPORTED: Record<string, string> = {
   CUBERANKEDMEMBER: 'Needs a connection to an OLAP cube.',
   CUBESET: 'Needs a connection to an OLAP cube.',
   CUBESETCOUNT: 'Needs a connection to an OLAP cube.',
-  CUBEVALUE: 'Needs a connection to an OLAP cube.',
   RTD: 'Reads from a COM real-time data server installed on Windows.',
   CALL: 'Calls a procedure in a native DLL.',
   'REGISTER.ID': 'Registers a procedure in a native DLL.',
@@ -201,4 +200,5 @@ export const CAVEATS: Record<string, string> = {
   INFO: '"directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel\'s.',
   PHONETIC: 'Returns the text unchanged; cells here store no furigana.',
   TRIMRANGE: 'A range that is entirely blank returns #REF!; Excel\'s result for that case was not checked.',
+  CUBEVALUE: 'Lite: only the workbook\'s own data model ("ThisWorkbookDataModel"; other connections give #NAME?), one [Measures].[Name] member plus simple [Table].[Column].&[Value] members (several on one column mean any of them). No sets, CUBEMEMBER cells or other OLAP servers. Evaluated by the DAX measure engine (src/data/model/dax).',
 }

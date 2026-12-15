@@ -6,7 +6,7 @@ import { migrateModel } from '../../../src/data/model/types'
 import { DEFAULT_OPTIONS, migratePivot, type PivotDef } from '../../../src/data/pivot/model'
 import { shiftPivot } from '../../../src/data/pivot/shift'
 import {
-  DataStore, MODEL_MUTATIONS, SET_CALCULATED_COLUMN_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_MEASURE_MUTATION, SET_RELATIONSHIP_MUTATION,
+  DataStore, MODEL_MUTATIONS, SET_CALCULATED_COLUMN_MUTATION, SET_DATE_TABLE_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_MEASURE_MUTATION, SET_RELATIONSHIP_MUTATION,
 } from '../../../src/data/store'
 import { RELATIONSHIPS, SECOND_ROUTE, TABLES } from './star'
 
@@ -28,7 +28,7 @@ describe('SHEET_DATA_PLUGIN migration', () => {
     expect(state.version).toBe(3)
     expect(STATE_VERSION).toBe(3)
     expect(state.dataSheets).toEqual([])
-    expect(state.model).toEqual({ relationships: [], measures: [], calculatedColumns: [], diagram: {} })
+    expect(state.model).toEqual({ relationships: [], measures: [], calculatedColumns: [], diagram: {}, dateTables: [] })
     expect(state.tables[0].name).toBe('sales')
     expect(state.pivots[0].values[0]).toEqual({ column: 'amount', aggregate: 'sum', showAs: 'none' })
     expect(state.pivots[0].refreshOnChange).toBeUndefined()
@@ -50,7 +50,7 @@ describe('SHEET_DATA_PLUGIN migration', () => {
     expect(state.model.calculatedColumns).toHaveLength(1)
     expect(state.model.diagram).toEqual({ sales: { x: 10, y: 20 } })
     expect(decodeState(encodeState(state))).toEqual(state)
-    expect(migrateModel(undefined)).toEqual({ relationships: [], measures: [], calculatedColumns: [], diagram: {} })
+    expect(migrateModel(undefined)).toEqual({ relationships: [], measures: [], calculatedColumns: [], diagram: {}, dateTables: [] })
   })
 
   it('keeps a range table\'s source range and the refresh switch', () => {
@@ -78,7 +78,12 @@ describe('store', () => {
     store.setModel('relationship', { unitId: 'u', id: 'r1', value: null })
     expect(store.relationships('u')).toEqual([])
     expect(JSON.parse(store.serialize('u')).model.measures).toHaveLength(1)
-    expect(Object.keys(MODEL_MUTATIONS)).toEqual([SET_RELATIONSHIP_MUTATION, SET_MEASURE_MUTATION, SET_CALCULATED_COLUMN_MUTATION, SET_DIAGRAM_POSITION_MUTATION])
+    expect(Object.keys(MODEL_MUTATIONS)).toEqual([SET_RELATIONSHIP_MUTATION, SET_MEASURE_MUTATION, SET_CALCULATED_COLUMN_MUTATION, SET_DIAGRAM_POSITION_MUTATION, SET_DATE_TABLE_MUTATION])
+    // Date-table marks are saved, undone and keyed like the rest of the model.
+    store.setModel('dateTable', { unitId: 'u', id: 'dates', value: { tableId: 'dates', column: 'Date' } })
+    expect(store.dateTables('u')).toEqual(new Map([['dates', 'Date']]))
+    expect(JSON.parse(store.serialize('u')).model.dateTables).toEqual([{ tableId: 'dates', column: 'Date' }])
+    expect(keyedInfo({ id: SET_DATE_TABLE_MUTATION, params: { unitId: 'u', id: 'dates', value: null } })?.key).toMatch(/dates/)
   })
 })
 

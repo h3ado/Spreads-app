@@ -36,6 +36,12 @@ export interface Measure {
   expression: string
   /** Number format pattern, e.g. `0.0%`. */
   format?: string
+  /**
+   * `dax`: the DAX-like language of `dax/` (filter context, CALCULATE, time intelligence).
+   * Absent: the older aggregate language of `measures.ts`, kept for workbooks saved before
+   * DAX measures existed (computed over the pivot's joined rows; editing one converts it).
+   */
+  language?: 'dax'
 }
 
 /** A row-level expression added to a table as a column (a DuckDB view over the table's rows). */
@@ -53,16 +59,29 @@ export interface DiagramPosition {
   y: number
 }
 
+/** A table marked as a date table (for time intelligence), and its date column. */
+export interface DateTableMark {
+  tableId: string
+  column: string
+}
+
 export interface ModelState {
   relationships: Relationship[]
   measures: Measure[]
   calculatedColumns: CalculatedColumn[]
   /** Box position of each table in the diagram view, by table id. */
   diagram: Record<string, DiagramPosition>
+  dateTables: DateTableMark[]
 }
 
 export function emptyModel(): ModelState {
-  return { relationships: [], measures: [], calculatedColumns: [], diagram: {} }
+  return { relationships: [], measures: [], calculatedColumns: [], diagram: {}, dateTables: [] }
+}
+
+export function migrateDateTable(raw: unknown): DateTableMark | null {
+  const d = raw as Partial<DateTableMark> | null
+  if (!d || typeof d !== 'object' || !isText(d.tableId) || !isText(d.column)) return null
+  return { tableId: d.tableId, column: d.column }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
@@ -86,7 +105,7 @@ export function migrateRelationship(raw: unknown): Relationship | null {
 export function migrateMeasure(raw: unknown): Measure | null {
   const m = raw as Partial<Measure> | null
   if (!m || typeof m !== 'object' || !isText(m.id) || !isText(m.tableId) || !isText(m.name) || typeof m.expression !== 'string') return null
-  return { id: m.id, tableId: m.tableId, name: m.name, expression: m.expression, ...(isText(m.format) ? { format: m.format } : {}) }
+  return { id: m.id, tableId: m.tableId, name: m.name, expression: m.expression, ...(isText(m.format) ? { format: m.format } : {}), ...(m.language === 'dax' ? { language: 'dax' as const } : {}) }
 }
 
 export function migrateCalculatedColumn(raw: unknown): CalculatedColumn | null {
@@ -116,6 +135,7 @@ export function migrateModel(raw: Partial<Record<keyof ModelState, unknown>> | n
     measures: list(raw?.measures, migrateMeasure),
     calculatedColumns: list(raw?.calculatedColumns, migrateCalculatedColumn),
     diagram,
+    dateTables: list(raw?.dateTables, migrateDateTable),
   }
 }
 

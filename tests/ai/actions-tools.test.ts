@@ -51,14 +51,14 @@ describe('supported functions', () => {
   it('come from the engine, without unsupported or internal names', () => {
     const names = supportedFunctionNames(injector())
     for (const name of ['SUM', 'XLOOKUP', 'SUMIFS', 'LET', 'LAMBDA', 'FILTER', 'NPV', 'AI', 'STOCKHISTORY']) expect(names.has(name)).toBe(true)
-    for (const name of ['CUBEVALUE', 'RTD', 'PLUS', 'ANCHORARRAY', '__XLINK']) expect(names.has(name)).toBe(false)
+    for (const name of ['CUBEMEMBER', 'RTD', 'PLUS', 'ANCHORARRAY', '__XLINK']) expect(names.has(name)).toBe(false)
   })
 
   it('a formula check finds unknown functions and syntax errors, and allows LET/LAMBDA names and defined names', () => {
     const names = supportedFunctionNames(injector())
     expect(checkFormula('=SUMIFS(C:C,A:A,"West",B:B,"Q2")', names).ok).toBe(true)
     expect(checkFormula('=SUMX(C:C)', names)).toMatchObject({ ok: false, unknown: ['SUMX'] })
-    expect(checkFormula('=CUBEVALUE("x")', names).unknown).toEqual(['CUBEVALUE'])
+    expect(checkFormula('=CUBEMEMBER("x")', names).unknown).toEqual(['CUBEMEMBER'])
     expect(checkFormula('=LET(f,LAMBDA(x,x*2),f(3))', names).ok).toBe(true)
     expect(checkFormula('=Tax(100)', names, ['Tax']).ok).toBe(true)
     expect(checkFormula('=SUM(A1', names).syntax).toBeTruthy()

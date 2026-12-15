@@ -13,16 +13,16 @@ not that every result matches Excel; that is what the parity suite (`tests/parit
 |---|---:|
 | Excel functions on Microsoft's alphabetical list | 533 |
 | ... implemented by stock Univer | 497 (93.2%) |
-| ... implemented in this app (Univer + `src/functions`) | 510 (95.7%) |
-| ... not supported, on purpose | 23 |
+| ... implemented in this app (Univer + `src/functions`) | 511 (95.9%) |
+| ... not supported, on purpose | 22 |
 | ... not supported, no reason recorded (must be 0) | 0 |
 | Function names Univer declares (excluding 7 internal operator names) | 533 |
 | ... of which are Excel functions | 516 |
 | ... of which are not in Excel (Google Sheets style and Univer's own) | 17 |
 | Excel functions missing from Univer entirely (not even declared) | 22 |
 | Excel functions Univer declares but does not implement | 18 |
-| Excel functions added by this repo | 14 |
-| Univer functions replaced by this repo (corrected behaviour) | 31 |
+| Excel functions added by this repo | 15 |
+| Univer functions replaced by this repo (corrected behaviour) | 32 |
 
 Outside Microsoft's page, 4 more Excel functions are tracked from general knowledge (unverified): `USDOLLAR`, `COPILOT`, `IMPORTTEXT`, `IMPORTCSV`.
 Of those, 1 are implemented here.
@@ -33,7 +33,7 @@ Of those, 1 are implemented here.
 |---|---:|---:|---:|
 | Add-in and Automation | 3 | 1 | 1 |
 | Compatibility | 40 | 40 | 40 |
-| Cube | 7 | 0 | 0 |
+| Cube | 7 | 0 | 1 |
 | Database | 12 | 12 | 12 |
 | Date and time | 25 | 25 | 25 |
 | Dot function | 9 | 0 | 0 |
@@ -89,7 +89,7 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 | `CUBERANKEDMEMBER` | Cube | 2007 | not supported |
 | `CUBESET` | Cube | 2007 | not supported |
 | `CUBESETCOUNT` | Cube | 2007 | not supported |
-| `CUBEVALUE` | Cube | 2007 | not supported |
+| `CUBEVALUE` | Cube | 2007 | implemented in `src/functions` |
 | `FORECAST.ETS` | Statistical | 2016 | implemented in `src/functions` |
 | `FORECAST.ETS.CONFINT` | Statistical | 2016 | implemented in `src/functions` |
 | `FORECAST.ETS.SEASONALITY` | Statistical | 2016 | implemented in `src/functions` |
@@ -103,11 +103,11 @@ Univer lists the name (so it autocompletes) but the stock engine returns `#NAME?
 
 ## What this repo adds
 
-Implemented here because Univer lacks them (14): `FIELDVALUE`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
+Implemented here because Univer lacks them (15): `CUBEVALUE`, `FIELDVALUE`, `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`, `INFO`, `ISOMITTED`, `JIS`, `PHONETIC`, `PIVOTBY`, `STOCKHISTORY`, `TRIMRANGE`, `WEBSERVICE`, `USDOLLAR`.
 
-Registered over Univer's own implementation to correct its results (31): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MINIFS`, `POWER`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`.
+Registered over Univer's own implementation to correct its results (32): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `DB`, `DOLLAR`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MINIFS`, `POWER`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`.
 
-Not Excel functions, added for this app (13): `__BIGSHEET`, `__XLINK`, `AI`, `FXCONVERT`, `FXRATE`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
+Not Excel functions, added for this app (14): `__BIGSHEET`, `__XLINK`, `AI`, `FXCONVERT`, `FXRATE`, `MEASURE`, `RISK.DISCRETE`, `RISK.LOGNORMAL`, `RISK.NORMAL`, `RISK.PERT`, `RISK.TRIANGULAR`, `RISK.UNIFORM`, `SQL`, `STOCKQUOTE`.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -123,7 +123,6 @@ stopping recalculation for the whole workbook (see the comment at the top of tha
 | `CUBERANKEDMEMBER` | Cube | Needs a connection to an OLAP cube. |
 | `CUBESET` | Cube | Needs a connection to an OLAP cube. |
 | `CUBESETCOUNT` | Cube | Needs a connection to an OLAP cube. |
-| `CUBEVALUE` | Cube | Needs a connection to an OLAP cube. |
 | `DETECTLANGUAGE` | Text | Calls the Microsoft Translator service; there is no language service behind this app yet (candidate for the AI phase). |
 | `ENTITY` | Lookup and reference | Creates a linked data type (entity) value; this app has no entity cell values. |
 | `FORMATNUMBER` | Text | Returns a value carrying its own number format; cell values here cannot carry a format. |
@@ -175,3 +174,4 @@ These work, but could not be compared with Excel itself, or deliberately behave 
 | `INFO` | "directory" and "origin" return #N/A (no meaning in a browser); "release" returns "16.0"; "osversion" is derived from the browser, so its text differs from desktop Excel's. |
 | `PHONETIC` | Returns the text unchanged; cells here store no furigana. |
 | `TRIMRANGE` | A range that is entirely blank returns #REF!; Excel's result for that case was not checked. |
+| `CUBEVALUE` | Lite: only the workbook's own data model ("ThisWorkbookDataModel"; other connections give #NAME?), one [Measures].[Name] member plus simple [Table].[Column].&[Value] members (several on one column mean any of them). No sets, CUBEMEMBER cells or other OLAP servers. Evaluated by the DAX measure engine (src/data/model/dax). |
