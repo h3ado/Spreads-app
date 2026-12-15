@@ -6,6 +6,7 @@
   --dk-surface-7a7a7a: #8a8a8a;
   --dk-surface-8a8a8a: #7a7a7a;
   --dk-surface-8a8f99: #6e7177;
+  --dk-surface-9cc79c: #456045;
   --dk-surface-a0a0a0: #646464;
   --dk-surface-a8b0bd: #4b5058;
   --dk-surface-a9b8f8: #1c254a;
@@ -52,6 +53,7 @@
   --dk-surface-e8e8e8: #383838;
   --dk-surface-e8effd: #1c2b4a;
   --dk-surface-e8efff: #1c2a4a;
+  --dk-surface-e8f4e8: #214521;
   --dk-surface-e8f5e9: #1f4722;
   --dk-surface-e9ebee: #313337;
   --dk-surface-e9eeff: #1c264a;
@@ -76,6 +78,7 @@
   --dk-surface-f3f4f6: #27292d;
   --dk-surface-f3f5f8: #24282e;
   --dk-surface-f3f6ff: #1c284a;
+  --dk-surface-f4f5f7: #26282c;
   --dk-surface-f4f5f8: #24262d;
   --dk-surface-f4f6fa: #202d46;
   --dk-surface-f4fbf6: #1c4a29;
@@ -108,10 +111,12 @@
   --dk-text-000: #ebebeb;
   --dk-text-0969da: #68a8f3;
   --dk-text-0a3069: #6aa0f1;
+  --dk-text-0b3a80: #69a0f2;
   --dk-text-0b62d6: #68a3f3;
   --dk-text-17603a: #7bdfab;
   --dk-text-1a2f8f: #7589e6;
   --dk-text-1a3e73: #7aa4e1;
+  --dk-text-1a4fa0: #73a1e8;
   --dk-text-1a73e8: #6ba4f0;
   --dk-text-1a7f37: #78e396;
   --dk-text-1d4ed8: #6f90ec;
@@ -123,6 +128,7 @@
   --dk-text-1f2430: #d9dce2;
   --dk-text-1f5fbf: #73a2e8;
   --dk-text-202124: #e1e2e3;
+  --dk-text-222: #e2e2e2;
   --dk-text-2345d0: #738ae7;
   --dk-text-2563eb: #6a94f1;
   --dk-text-2a4d7a: #86a8d5;
@@ -187,6 +193,7 @@
   --dk-surface-7a7a7a: #454545;
   --dk-surface-8a8a8a: #3d3d3d;
   --dk-surface-8a8f99: #38393b;
+  --dk-surface-9cc79c: #252d25;
   --dk-surface-a0a0a0: #323232;
   --dk-surface-a8b0bd: #27282b;
   --dk-surface-a9b8f8: #131520;
@@ -233,6 +240,7 @@
   --dk-surface-e8e8e8: #1c1c1c;
   --dk-surface-e8effd: #131720;
   --dk-surface-e8efff: #131720;
+  --dk-surface-e8f4e8: #141f14;
   --dk-surface-e8f5e9: #142014;
   --dk-surface-e9ebee: #191a1b;
   --dk-surface-e9eeff: #131620;
@@ -257,6 +265,7 @@
   --dk-surface-f3f4f6: #141516;
   --dk-surface-f3f5f8: #131416;
   --dk-surface-f3f6ff: #131620;
+  --dk-surface-f4f5f7: #141415;
   --dk-surface-f4f5f8: #131316;
   --dk-surface-f4f6fa: #14181f;
   --dk-surface-f4fbf6: #132017;
@@ -315,6 +324,7 @@
   --dk-surface-f1f3f7: #ede8de;
   --dk-surface-f3f4f6: #ede9de;
   --dk-surface-f3f5f8: #eeeae0;
+  --dk-surface-f4f5f7: #eeeae0;
   --dk-surface-f4f5f8: #eeeae0;
   --dk-surface-f5f6f8: #efebe1;
   --dk-surface-f6f7f9: #efebe2;

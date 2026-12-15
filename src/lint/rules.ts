@@ -15,6 +15,8 @@ export const LINT_RULES = [
   'approx-lookup',
   'empty-ref',
   'forecast-break',
+  'unit-mix',
+  'double-negative',
 ] as const
 
 export type LintRuleId = typeof LINT_RULES[number]
@@ -30,7 +32,9 @@ export const LINT_RULE_INFO: Record<LintRuleId, { label: string; hint: string; s
   'sum-includes-total': { label: 'Sum includes itself or a subtotal', hint: 'Double counting or a circular reference', severity: 'warning' },
   'approx-lookup': { label: 'Approximate lookup on unsorted data', hint: 'VLOOKUP/HLOOKUP/MATCH without an exact-match argument', severity: 'warning' },
   'empty-ref': { label: 'Reference to an empty cell', hint: 'A single cell that holds nothing yet', severity: 'info' },
-  'forecast-break': { label: 'Formula unlike the rest of the forecast', hint: 'In a timeline’s forecast columns, a formula (or typed number) unlike most of the row', severity: 'warning' },
+  'forecast-break': { label: 'Formula unlike the rest of the forecast', hint: 'In a timeline’s forecast columns (or under a 2026E / Forecast header), a formula (or typed number) unlike most of the row', severity: 'warning' },
+  'unit-mix': { label: 'Thousands added to millions', hint: 'Adds cells whose blocks state different units ($000 and $m) without converting', severity: 'warning' },
+  'double-negative': { label: 'Subtracting a negative cost', hint: 'Revenue − COGS where COGS is already entered negative', severity: 'warning' },
 }
 
 export const isLintRule = (value: unknown): value is LintRuleId => typeof value === 'string' && (LINT_RULES as readonly string[]).includes(value)

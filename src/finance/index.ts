@@ -7,6 +7,9 @@ import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from '.
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
 import { TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
+import { IntegrityStatus, setIntegrityStatus } from './integrity/status'
+import { IntegrityStore } from './integrity/store'
 
 type Controller = import('./runtime').FinanceController
 
@@ -29,6 +32,15 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   const injector = engine.univer.__getInjector()
   const disposables: IDisposable[] = []
   const store = new FinanceStore(injector)
+  const integrityStore = new IntegrityStore(injector)
+  // The background integrity check behind the Check Model chip (the check itself loads on first run).
+  const integrityStatus = new IntegrityStatus(engine, integrityStore)
+  setIntegrityStatus(integrityStatus)
+  disposables.push({ dispose: () => {
+    integrityStatus.dispose()
+    setIntegrityStatus(null)
+    integrityStore.dispose()
+  } })
   let disposed = false
   let controller: Controller | null = null
   let loading: Promise<Controller | null> | null = null
@@ -70,7 +82,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
 
   const load = (): Promise<Controller | null> => {
     loading ??= import('./runtime').then((runtime) => {
-      if (!disposed) controller = runtime.startFinance(engine, store, host)
+      if (!disposed) controller = runtime.startFinance(engine, store, host, { status: integrityStatus, store: integrityStore })
       return controller
     })
     return loading
@@ -91,6 +103,8 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
     createElement('path', { key: 'c', d: 'M10 12.5h3', stroke: '#008000', strokeWidth: 2.4 }),
     createElement('path', { key: 'd', d: 'M5 9.5l3-7 3 7M6.2 7h3.6' }),
   ))
+  // The chip: an "icon" that draws the background check's counts.
+  disposables.push(icons.register('finance-icon-integrity', () => createElement(IntegrityChip, { status: integrityStatus })))
   const formatGlyphs: Record<string, string> = { accounting: '$', 'accounting-plain': '#.0', thousands: 'K', millions: 'M', multiple: 'x', percent: '%', 'negative-parens': '(1)' }
   for (const format of FINANCE_FORMATS) icon(`finance-icon-format-${format.id}`, glyph(formatGlyphs[format.id] ?? '#'))
 
@@ -113,6 +127,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   const refreshAll = register('finance.refresh-market-data', (c) => c.refreshMarketData())
   const refreshSelection = register('finance.refresh-selected-market-data', (c) => c.refreshSelection())
   const modelCheck = register('finance.model-check', (c) => c.openModelCheck())
+  const integrityChip = register(INTEGRITY_STATUS_COMMAND, (c) => c.openModelCheck())
   const colour = register('finance.colour-by-type', (c) => c.colourByType())
   const formats = FINANCE_FORMATS.map((format) => register(`finance.format.${format.id}`, (c) => c.applyFormat(format.id)))
   const templates = TEMPLATE_CATALOG.map((template) => register(templateCommandId(template.id), (c) => c.openTemplate(template.id)))
@@ -136,7 +151,8 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
         'ribbon.finance.audit': {
           order: 1,
           title: 'Model',
-          ...button(modelCheck, 0, 'Model Check', 'List hard-coded numbers, inconsistent formulas, omitted cells, circular references, numbers stored as text and references to empty cells', 'finance-icon-check'),
+          ...button(modelCheck, 0, 'Model Check', 'List hard-coded numbers, inconsistent formulas, omitted cells, circular references, numbers stored as text, references to empty cells, and integrity problems (units, signs, totals that don\'t tie, forecast hard-codes, circularity without a breaker, period mix-ups)', 'finance-icon-check'),
+          ...button(integrityChip, 0.5, 'Check Model', 'Check Model: errors and warnings the background model check found (units, signs, totals, forecast hard-codes, circularity, periods). Click to open Model Check.', 'finance-icon-integrity'),
           ...button(colour, 1, 'Colour by Type', 'Colour typed-in numbers blue, formulas black and links to other sheets green (the selection, or the whole sheet when one cell is selected)', 'finance-icon-colour'),
         },
         'ribbon.finance.templates': {

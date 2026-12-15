@@ -14,6 +14,12 @@ import type { MarketDataHost } from './market/host'
 import { ModelCheckPanel } from './ModelCheckPanel'
 import { findingId, type FinanceStore, SET_ALLOW_LIST_MUTATION, SET_IGNORED_FINDINGS_MUTATION } from './store'
 import { templateById } from './templates'
+import { applyIntegrityFix } from './integrity/apply'
+import { ruleSetting } from './integrity/engine'
+import type { IntegrityStatus, IntegrityStatusState } from './integrity/status'
+import type { IntegrityStore } from './integrity/store'
+import type { IntegrityFinding, IntegrityRuleId, IntegritySettings, IntegritySeverity } from './integrity/types'
+import type { IntegrityFindingView } from './integrity/ui/IntegritySection'
 import './finance.css'
 
 export const MODEL_CHECK_COMPONENT = 'finance-model-check-panel'
@@ -36,6 +42,14 @@ export interface ModelCheckView {
   rules: Record<ModelRule, boolean>
   showIgnored: boolean
   allow: number[]
+  integrity: IntegrityStatusState | null
+  integrityFindings: IntegrityFindingView[]
+  integritySettings: IntegritySettings
+}
+
+export interface IntegrityLink {
+  status: IntegrityStatus
+  store: IntegrityStore
 }
 
 export class FinanceController {
@@ -53,10 +67,20 @@ export class FinanceController {
     rules: Object.fromEntries(MODEL_RULES.map((rule) => [rule, true])) as Record<ModelRule, boolean>,
     showIgnored: false,
     allow: [],
+    integrity: null,
+    integrityFindings: [],
+    integritySettings: { version: 1, rules: {}, ignored: [] },
   }
 
-  constructor(private readonly engine: Engine, private readonly store: FinanceStore, private readonly host: MarketDataHost) {
+  constructor(private readonly engine: Engine, private readonly store: FinanceStore, private readonly host: MarketDataHost, private readonly integrity: IntegrityLink | null = null) {
     const api = engine.univerAPI
+    if (integrity) {
+      this.disposables.push(
+        { dispose: integrity.status.subscribe(() => this.decorateIntegrity()) },
+        { dispose: integrity.store.subscribe(() => this.decorateIntegrity()) },
+      )
+      this.decorateIntegrity()
+    }
     this.disposables.push(
       { dispose: store.subscribe((event) => {
         if (event.type === 'ignored' || event.type === 'allow') this.decorate()
@@ -179,9 +203,10 @@ export class FinanceController {
     this.decorate()
   }
 
-  /** Runs the check in the formula worker over the reference graph. */
+  /** Runs the check in the formula worker over the reference graph (and the integrity checks beside it). */
   async runModelCheck(): Promise<ModelCheckResult | null> {
     const unitId = this.unitId()
+    void this.integrity?.status.run()
     const run = ++this.runId
     const sheetId = this.engine.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
     this.view = { ...this.view, running: true, error: null, allow: this.store.allowList(unitId) }
@@ -224,8 +249,45 @@ export class FinanceController {
     this.emit()
   }
 
-  select(finding: ModelFinding): void {
+  select(finding: ModelFinding | IntegrityFinding): void {
     goTo(this.engine, finding)
+  }
+
+  // ------------------------------------------------------------- integrity
+
+  /** Labels and ignore marks for the background check's last result. */
+  private decorateIntegrity(): void {
+    const link = this.integrity
+    if (!link) return
+    const state = link.status.getSnapshot()
+    const unitId = this.engine.univerAPI.getActiveWorkbook()?.getId()
+    const settings = unitId ? link.store.get(unitId) : { version: 1 as const, rules: {}, ignored: [] }
+    const ignored = new Set(settings.ignored)
+    const sheetId = this.engine.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
+    const findings = state.result && state.unitId === unitId
+      ? state.result.findings.map((finding) => ({ ...finding, label: cellLabel(this.engine, finding, sheetId), ignored: ignored.has(finding.id) }))
+      : []
+    this.view = { ...this.view, integrity: state, integrityFindings: findings, integritySettings: settings }
+    this.emit()
+  }
+
+  /** Applies a finding's quick fix as one undo step; the background check runs again shortly after. */
+  applyIntegrityFix(finding: IntegrityFinding): void {
+    if (!finding.fix) return
+    applyIntegrityFix(this.injector, this.engine.univerAPI, finding.fix)
+    notify(this.engine, `Applied: ${finding.fix.label}.`, 'success')
+    this.integrity?.status.schedule(400)
+  }
+
+  setIntegrityIgnored(finding: IntegrityFinding, ignore: boolean): void {
+    this.integrity?.store.setIgnored(this.unitId(), [finding.id], ignore)
+  }
+
+  setIntegrityRule(rule: IntegrityRuleId, change: { enabled?: boolean; severity?: IntegritySeverity }): void {
+    const link = this.integrity
+    if (!link) return
+    const unitId = this.unitId()
+    link.store.setRule(unitId, rule, change, ruleSetting(link.store.get(unitId), rule))
   }
 
   /** Ignores (or stops ignoring) findings; saved with the workbook. */
@@ -305,12 +367,29 @@ export class FinanceController {
     openTemplate: (id: string) => this.openTemplate(id),
     marketKeys: () => this.host.keysOf(this.unitId()),
     state: () => this.store.get(this.unitId()),
+    /** Runs the integrity checks now: counts and findings as the panel lists them. */
+    integrity: async () => {
+      const result = await this.integrity?.status.run()
+      this.decorateIntegrity()
+      return result ? { counts: result.counts, formulas: result.formulas, ms: result.ms, truncated: result.truncated, findings: this.view.integrityFindings.map(({ id, rule, severity, label, message, ignored, fix }) => ({ id, rule, severity, label, message, ignored, fix: fix?.label ?? null })) } : null
+    },
+    integrityStatus: () => {
+      const state = this.integrity?.status.getSnapshot()
+      return state ? { running: state.running, stale: state.stale, counts: state.result?.counts ?? null } : null
+    },
+    integrityFix: (id: string) => {
+      const finding = this.view.integrityFindings.find((f) => f.id === id)
+      if (!finding) throw new Error(`No integrity finding ${id}.`)
+      this.applyIntegrityFix(finding)
+    },
+    integritySettings: () => this.integrity?.store.get(this.unitId()) ?? null,
+    setIntegrityRule: (rule: IntegrityRuleId, change: { enabled?: boolean; severity?: IntegritySeverity }) => this.setIntegrityRule(rule, change),
     controller: () => this,
   }
 }
 
-export function startFinance(engine: Engine, store: FinanceStore, host: MarketDataHost): FinanceController {
-  const controller = new FinanceController(engine, store, host)
+export function startFinance(engine: Engine, store: FinanceStore, host: MarketDataHost, integrity: IntegrityLink | null = null): FinanceController {
+  const controller = new FinanceController(engine, store, host, integrity)
   current = controller
   const component = engine.univerAPI.registerComponent(MODEL_CHECK_COMPONENT, () => <ModelCheckPanel controller={controller} />)
   const dispose = controller.dispose.bind(controller)
