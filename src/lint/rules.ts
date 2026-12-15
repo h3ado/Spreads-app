@@ -14,6 +14,7 @@ export const LINT_RULES = [
   'sum-includes-total',
   'approx-lookup',
   'empty-ref',
+  'forecast-break',
 ] as const
 
 export type LintRuleId = typeof LINT_RULES[number]
@@ -29,6 +30,7 @@ export const LINT_RULE_INFO: Record<LintRuleId, { label: string; hint: string; s
   'sum-includes-total': { label: 'Sum includes itself or a subtotal', hint: 'Double counting or a circular reference', severity: 'warning' },
   'approx-lookup': { label: 'Approximate lookup on unsorted data', hint: 'VLOOKUP/HLOOKUP/MATCH without an exact-match argument', severity: 'warning' },
   'empty-ref': { label: 'Reference to an empty cell', hint: 'A single cell that holds nothing yet', severity: 'info' },
+  'forecast-break': { label: 'Formula unlike the rest of the forecast', hint: 'In a timeline’s forecast columns, a formula (or typed number) unlike most of the row', severity: 'warning' },
 }
 
 export const isLintRule = (value: unknown): value is LintRuleId => typeof value === 'string' && (LINT_RULES as readonly string[]).includes(value)

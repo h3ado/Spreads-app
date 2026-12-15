@@ -1,6 +1,7 @@
 import { ALERTS_RESOURCE, type AlertRule, readRule } from '../../alerts/model'
 import { BRANCHES_RESOURCE, isEmptyBranches, readBranches } from '../../branches/model'
 import { DATA_RESOURCE } from '../../data/db/persist'
+import { readTimeline, type Timeline, TIMELINE_RESOURCE } from '../../finance/timeline/model'
 import { PLUGINS_RESOURCE, readPlugins } from '../../plugins/state'
 import { parseKey, readSchedule, type Schedule, SCHEDULES_RESOURCE } from '../../schedule/model'
 import { readAppPart, writeAppPart } from './app-parts'
@@ -18,12 +19,16 @@ import type { ExportContext, ImportContext } from './context'
  *   pivot by its top-left cell (sheet name, row, column), since pivots get new ids on import.
  * - `urn:spreadsheet-app:alerts` — alert rules (`SHEET_ALERTS_PLUGIN`); cell targets name their
  *   sheet by name (sheet ids are not kept by .xlsx).
+ * - `urn:spreadsheet-app:timelines` — timelines (`SHEET_TIMELINE_PLUGIN`, src/finance/timeline),
+ *   naming their sheet by name. The header block itself is plain cells and the `TL_…` names are
+ *   ordinary defined names, so Excel shows and calculates with both; PERIOD.* formulas show
+ *   their last values there.
  * - `urn:spreadsheet-app:branches` — branch metadata (`SHEET_BRANCHES_PLUGIN`). The snapshots
  *   the branches point at stay in Version History on this computer and in .sheet files only
  *   (size); the report says so.
  */
 
-const PART = { plugins: 'plugins', schedules: 'schedules', alerts: 'alerts', branches: 'branches' } as const
+const PART = { plugins: 'plugins', schedules: 'schedules', alerts: 'alerts', branches: 'branches', timelines: 'timelines' } as const
 
 interface Keyed<T> { version: 1; items: Record<string, T> }
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -84,6 +89,19 @@ export async function exportAppData(ctx: ExportContext): Promise<void> {
   if (Object.keys(alerts).length) {
     await writeAppPart(ctx, PART.alerts, { version: 1, items: alerts })
     ctx.report.info('Alerts', `${plural(Object.keys(alerts).length, 'alert rule')} saved in the file for this app; Excel has no alerts`)
+  }
+
+  const timelines: Record<string, unknown> = {}
+  for (const [id, raw] of Object.entries(itemsOf(ctx.resources[TIMELINE_RESOURCE]))) {
+    const timeline = readTimeline(raw, id)
+    const sheet = timeline ? nameOf(timeline.sheetId) : undefined
+    if (!timeline || sheet === undefined) continue
+    const { sheetId: _sheetId, ...rest } = timeline
+    timelines[id] = { ...rest, sheet }
+  }
+  if (Object.keys(timelines).length) {
+    await writeAppPart(ctx, PART.timelines, { version: 1, items: timelines })
+    ctx.report.info('Timelines', `${plural(Object.keys(timelines).length, 'timeline')} saved in the file for this app; Excel shows the header rows and their TL_ names as ordinary cells and names, and PERIOD.*, FY and FQ formulas as their last values`)
   }
 
   const branches = readBranches(ctx.resources[BRANCHES_RESOURCE])
@@ -162,6 +180,24 @@ export async function importAppData(ctx: ImportContext): Promise<void> {
       ctx.report.info('Alerts', `${plural(Object.keys(items).length, 'alert rule')} read`)
     }
     if (lost) ctx.report.dropped('Alerts', `${plural(lost, 'alert rule')} watching a sheet that is not in the file ${lost === 1 ? 'was' : 'were'} left out`)
+  }
+
+  const rawTimelines = await readAppPart(ctx, PART.timelines)
+  if (rawTimelines === null) damaged('Timelines')
+  else if (rawTimelines !== undefined) {
+    const items: Record<string, Timeline> = {}
+    let lost = 0
+    for (const [id, raw] of Object.entries(itemsOf(rawTimelines)).slice(0, 100)) {
+      const sheetId = isObject(raw) ? idOf(raw.sheet) : undefined
+      const timeline = sheetId && isObject(raw) ? readTimeline({ ...raw, sheetId }, id) : null
+      if (timeline) items[id] = timeline
+      else lost++
+    }
+    if (Object.keys(items).length) {
+      ctx.resources[TIMELINE_RESOURCE] = { version: 1, items } satisfies Keyed<Timeline>
+      ctx.report.info('Timelines', `${plural(Object.keys(items).length, 'timeline')} read`)
+    }
+    if (lost) ctx.report.dropped('Timelines', `${plural(lost, 'timeline')} on a sheet that is not in the file (or damaged) ${lost === 1 ? 'was' : 'were'} left out`)
   }
 
   const rawBranches = await readAppPart(ctx, PART.branches)

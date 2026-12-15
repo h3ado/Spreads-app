@@ -46,6 +46,7 @@ import { installData } from '../data'
 import { installBigsheet } from '../bigsheet'
 import { installDashboard } from '../dashboard'
 import { installFinance } from '../finance'
+import { installTimeline } from '../finance/timeline'
 import { customFunctionDescriptions, formulaFunctions, installFormulaExtensions } from '../functions'
 import { installFileFormats } from '../io/formats'
 import { installPrintSettings } from '../io/print-settings'
@@ -130,7 +131,7 @@ export function createSpreadsheet(container: HTMLElement) {
 
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installSchedules, installAlerts].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installSchedules, installAlerts].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,
