@@ -285,6 +285,19 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ dialogScan, panelScan }).toEqual({ dialogScan: [], panelScan: [] })
     })
 
+    test('axe: Market Data dialog, before and after Test connection', async ({ app: page }) => {
+      await ribbon(page, 'Finance', 'finance.market-data')
+      const dialog = page.getByRole('dialog', { name: 'Market Data' })
+      await expect(dialog.getByRole('table', { name: 'Providers and status' })).toBeVisible()
+      const status = await scan(page)
+      await dialog.getByRole('button', { name: 'Test connection' }).click()
+      await expect(dialog.getByRole('status').filter({ hasText: 'Connection works' })).toBeVisible()
+      const tested = await scan(page)
+      await dialog.getByRole('button', { name: 'Close' }).last().click()
+      await expect(dialog).toBeHidden()
+      expect({ status, tested }).toEqual({ status: [], tested: [] })
+    })
+
     test('axe: Debt Schedule and Distribution Waterfall dialogs', async ({ app: page }) => {
       await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Debt Schedule…')
       const debt = page.getByRole('dialog', { name: 'Debt Schedule' })

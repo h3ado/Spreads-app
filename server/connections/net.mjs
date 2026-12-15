@@ -127,6 +127,7 @@ export function checkUrl(input) {
  *   maxRedirects?: number,
  *   resolve?: Resolver,
  *   isBlocked?: (address: string, hostname: string) => boolean,
+ *   allowUrl?: (url: URL) => boolean,
  *   signal?: AbortSignal,
  * }} FetchOptions
  * @typedef {{ url: URL, status: number, contentType: string, body: AsyncIterable<Uint8Array>, redirects: number }} FetchResult
@@ -174,6 +175,12 @@ export async function guardedFetch(input, options = {}) {
   const timeout = AbortSignal.timeout(options.timeoutMs ?? 30_000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const first = checkUrl(input)
+  // An extra allow-list on top of the checks (market-data providers: their own host only), applied to every redirect too.
+  const allowed = (/** @type {URL} */ target) => {
+    if (options.allowUrl && !options.allowUrl(target)) throw new ConnectionError('blocked', `"${target.hostname}" is not an allowed host for this request.`)
+    return target
+  }
+  allowed(first)
   let url = first
   let method = options.method ?? 'GET'
   let body = options.body
@@ -188,7 +195,7 @@ export async function guardedFetch(input, options = {}) {
     if (status >= 300 && status < 400 && status !== 304 && location) {
       response.resume()
       if (redirects >= maxRedirects) throw new ConnectionError('upstream', `Too many redirects (more than ${maxRedirects}).`)
-      const next = checkUrl(new URL(location, url))
+      const next = allowed(checkUrl(new URL(location, url)))
       if (next.origin !== first.origin && secret.size) {
         // Credentials for one site never follow a redirect to another.
         headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !secret.has(name.toLowerCase())))
@@ -204,7 +211,7 @@ export async function guardedFetch(input, options = {}) {
     }
     if (status < 200 || status >= 300) {
       response.resume()
-      throw new ConnectionError('upstream', `The server answered ${status}${response.statusMessage ? ` ${response.statusMessage}` : ''}.`)
+      throw Object.assign(new ConnectionError('upstream', `The server answered ${status}${response.statusMessage ? ` ${response.statusMessage}` : ''}.`), { status })
     }
     const length = Number(response.headers['content-length'])
     const encoding = String(response.headers['content-encoding'] ?? '').toLowerCase()

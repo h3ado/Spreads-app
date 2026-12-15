@@ -4,6 +4,7 @@ import type { Ctor, FUniver } from '@univerjs/presets'
 import { AiFunction, aiDescription, installAiWorkerBridge } from '../ai/formula'
 import { installMarketWorkerBridge, marketDescriptions, StockHistory, StockQuote } from '../finance/market/functions'
 import { FxConvert, fxDescriptions, FxRateFunction } from '../finance/market/fx'
+import { fundamentalDescription, FundamentalFunction } from '../finance/market/fundamental'
 import { installScriptFunctionWorkerBridge } from '../scripts/udf-engine'
 import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/function'
 import { Bigsheet, bigsheetDescription, installBigsheetWorker } from '../bigsheet/function'
@@ -88,6 +89,7 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [StockQuote, 'STOCKQUOTE'],
   [FxRateFunction, 'FXRATE' as IFunctionNames],
   [FxConvert, 'FXCONVERT' as IFunctionNames],
+  [FundamentalFunction, 'FUNDAMENTAL' as IFunctionNames],
   [TrimRange, 'TRIMRANGE'],
   [UsDollar, 'USDOLLAR'],
   // References to other workbooks ([Book2.xlsx]Sheet1!A1) read the link cache through this (src/links; rewrite.ts).
@@ -164,6 +166,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   ...measureDescriptions,
   ...marketDescriptions,
   ...fxDescriptions,
+  fundamentalDescription,
   trimRangeDescription,
   usDollarDescription,
   xlinkDescription,

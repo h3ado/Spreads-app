@@ -46,24 +46,47 @@ export interface FxRate {
   date: string
 }
 
+export const FUNDAMENTAL_FIELDS = [
+  'revenue', 'gross_profit', 'ebitda', 'operating_income', 'net_income', 'eps', 'shares_out', 'total_assets', 'total_debt', 'cash',
+  'free_cash_flow', 'market_cap', 'pe', 'ev', 'ev_ebitda',
+] as const
+export type FundamentalField = typeof FUNDAMENTAL_FIELDS[number]
+export const FUNDAMENTAL_PERIODS = ['annual', 'quarter', 'ttm'] as const
+export type FundamentalPeriod = typeof FUNDAMENTAL_PERIODS[number]
+
+/** One figure from a company's statements or market values (=FUNDAMENTAL). */
+export interface Fundamental {
+  symbol: string
+  field: FundamentalField
+  period: FundamentalPeriod
+  fiscalYear: number | null
+  /** `YYYY-MM-DD` the figure is for, when known. */
+  periodEnd: string | null
+  value: number
+  currency: string | null
+}
+
 export type MarketRequest =
   | { kind: 'history'; symbol: string; start: string; end: string; interval: Interval }
   | { kind: 'quote'; symbol: string }
   /** `date` null: the latest rate. */
   | { kind: 'fx'; from: string; to: string; date: string | null }
+  /** `fiscalYear` null: the latest. */
+  | { kind: 'fundamental'; symbol: string; field: FundamentalField; period: FundamentalPeriod; fiscalYear: number | null }
 
 /** Error codes the server reports (server/market/provider.mjs). */
 export type MarketErrorCode = 'invalid-request' | 'not-found' | 'no-data' | 'rate-limited' | 'not-configured' | 'upstream' | 'unavailable'
 
 /** What a cell can show for one request. */
 export type MarketEntry =
-  | { state: 'done'; data: History | Quote | FxRate; fetchedAt: number }
+  | { state: 'done'; data: History | Quote | FxRate | Fundamental; fetchedAt: number }
   | { state: 'error'; code: MarketErrorCode; message: string }
 
 export const NOT_CONFIGURED_MESSAGE = 'Market data provider not configured — see docs/market-data.md'
 
 /** The cache key of a request: the same for every cell that asks the same question. */
 export function requestKey(request: MarketRequest): string {
+  if (request.kind === 'fundamental') return JSON.stringify(['fundamental', request.symbol, request.field, request.period, request.fiscalYear])
   if (request.kind === 'fx') return JSON.stringify(['fx', request.from, request.to, request.date])
   return request.kind === 'history'
     ? JSON.stringify(['history', request.symbol, request.start, request.end, request.interval])
@@ -74,6 +97,10 @@ export function requestOfKey(key: string): MarketRequest | null {
   try {
     const parts = JSON.parse(key) as unknown[]
     if (parts[0] === 'quote' && typeof parts[1] === 'string') return { kind: 'quote', symbol: parts[1] }
+    if (parts[0] === 'fundamental' && typeof parts[1] === 'string' && isFundamentalField(parts[2]) && isFundamentalPeriod(parts[3])
+      && (parts[4] === null || (typeof parts[4] === 'number' && Number.isInteger(parts[4])))) {
+      return { kind: 'fundamental', symbol: parts[1], field: parts[2], period: parts[3], fiscalYear: parts[4] as number | null }
+    }
     if (parts[0] === 'fx' && typeof parts[1] === 'string' && typeof parts[2] === 'string' && (parts[3] === null || typeof parts[3] === 'string')) {
       return { kind: 'fx', from: parts[1], to: parts[2], date: parts[3] }
     }
@@ -83,6 +110,27 @@ export function requestOfKey(key: string): MarketRequest | null {
   } catch {
     // not a key
   }
+  return null
+}
+
+export const isFundamentalField = (value: unknown): value is FundamentalField => typeof value === 'string' && (FUNDAMENTAL_FIELDS as readonly string[]).includes(value)
+export const isFundamentalPeriod = (value: unknown): value is FundamentalPeriod => typeof value === 'string' && (FUNDAMENTAL_PERIODS as readonly string[]).includes(value)
+
+/** A field name as typed: case, spaces and dashes don't matter ("Net Income", "net-income"); a few common aliases. */
+export function fundamentalField(text: string): FundamentalField | null {
+  const key = text.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  const aliases: Record<string, FundamentalField> = {
+    sales: 'revenue', total_revenue: 'revenue', shares: 'shares_out', shares_outstanding: 'shares_out', fcf: 'free_cash_flow', debt: 'total_debt',
+    assets: 'total_assets', marketcap: 'market_cap', p_e: 'pe', pe_ratio: 'pe', enterprise_value: 'ev', ev_to_ebitda: 'ev_ebitda', 'ev/ebitda': 'ev_ebitda',
+  }
+  return isFundamentalField(key) ? key : aliases[key] ?? null
+}
+
+export function fundamentalPeriod(text: string): FundamentalPeriod | null {
+  const key = text.trim().toLowerCase()
+  if (key === '' || key === 'annual' || key === 'year' || key === 'fy') return 'annual'
+  if (key === 'quarter' || key === 'quarterly' || key === 'q') return 'quarter'
+  if (key === 'ttm' || key === 'ltm') return 'ttm'
   return null
 }
 
@@ -197,9 +245,13 @@ export function quoteValue(quote: Quote, field: QuoteField): Cell {
 }
 
 /** Whether a value read back from a file or the server is usable data for its request. */
-export function isEntryData(request: MarketRequest, data: unknown): data is History | Quote | FxRate {
+export function isEntryData(request: MarketRequest, data: unknown): data is History | Quote | FxRate | Fundamental {
   if (!data || typeof data !== 'object') return false
   const record = data as Record<string, unknown>
+  if (request.kind === 'fundamental') {
+    return typeof record.symbol === 'string' && typeof record.value === 'number' && Number.isFinite(record.value)
+      && (record.fiscalYear === null || typeof record.fiscalYear === 'number') && (record.currency === null || typeof record.currency === 'string')
+  }
   if (request.kind === 'fx') {
     return typeof record.from === 'string' && typeof record.to === 'string' && typeof record.date === 'string'
       && typeof record.rate === 'number' && Number.isFinite(record.rate) && record.rate > 0

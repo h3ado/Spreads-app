@@ -22,8 +22,14 @@
  * (DIRECTORY) so that converting "Microsoft" can be tried; their numbers are just as
  * made up as every other symbol's. `search` finds directory entries by name or ticker
  * and, for text typed like a ticker (1-5 capital letters), that ticker itself.
+ *
+ * Fundamentals (=FUNDAMENTAL) are generated per symbol too (`fakeStatements`): calendar fiscal
+ * years from 2000 to the last one that has ended, revenue growing 7% a year from a level seeded
+ * by the ticker, the other lines fixed shares of it, quarters 23/24/25/28% of the year; market
+ * values (market cap, P/E, EV, EV/EBITDA) are current only, from the profile's market cap.
  */
 import { aggregate, dayNumber, isoDate, MarketError } from '../provider.mjs'
+import { pickFundamental, ttmRows, VALUATION_FIELDS } from '../fundamentals.mjs'
 
 const EPOCH = dayNumber('2000-01-03')
 
@@ -87,13 +93,54 @@ export const DIRECTORY = /** @type {Array<{ symbol: string, name: string, exchan
   { symbol: 'MU', name: 'Micron Technology Inc', exchange: 'XNAS' },
 ])
 
+const QUARTER_SHARE = [0.23, 0.24, 0.25, 0.28]
+const QUARTER_END = ['03-31', '06-30', '09-30', '12-31']
+
+/**
+ * Made-up statements for a ticker: annual rows (FY = calendar year) and quarterly rows up to the
+ * last period that ended before `today`, newest first.
+ * @param {string} ticker @param {string} today YYYY-MM-DD
+ * @returns {{ annual: import('../fundamentals.mjs').StatementRow[], quarter: import('../fundamentals.mjs').StatementRow[], shares: number }}
+ */
+export function fakeStatements(ticker, today) {
+  const seed = hash(ticker)
+  const base = ((seed % 900) + 100) * 1e8
+  const shares = ((seed % 50) + 5) * 1e8
+  const year = Number(today.slice(0, 4))
+  /** @param {number} revenue */
+  const lines = (revenue) => {
+    const r = (/** @type {number} */ k) => Math.round(revenue * k / 1e6) * 1e6
+    const net = r(0.21)
+    return {
+      revenue: r(1), gross_profit: r(0.6), ebitda: r(0.35), operating_income: r(0.28), net_income: net, eps: Math.round((net / shares) * 100) / 100,
+      shares_out: shares, total_assets: r(2.2), total_debt: r(0.5), cash: r(0.3), free_cash_flow: r(0.25),
+    }
+  }
+  const annualRevenue = (/** @type {number} */ y) => base * 1.07 ** (y - 2015)
+  /** @type {import('../fundamentals.mjs').StatementRow[]} */
+  const annual = []
+  /** @type {import('../fundamentals.mjs').StatementRow[]} */
+  const quarter = []
+  for (let y = 2000; y <= year; y++) {
+    const end = `${y}-12-31`
+    if (end < today) annual.push({ fiscalYear: y, period: 'FY', periodEnd: end, currency: 'USD', values: lines(annualRevenue(y)) })
+    for (let q = 0; q < 4; q++) {
+      const qEnd = `${y}-${QUARTER_END[q]}`
+      if (qEnd < today) quarter.push({ fiscalYear: y, period: `Q${q + 1}`, periodEnd: qEnd, currency: 'USD', values: lines(annualRevenue(y) * QUARTER_SHARE[q]) })
+    }
+  }
+  // EPS of the parts should add up to the year's: keep the quarters' own rounding, as services do.
+  return { annual: annual.reverse(), quarter: quarter.reverse(), shares }
+}
+
 /** Lower case, letters and digits only. @param {string} text */
 const fold = (text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()
 
 /**
  * @param {{ today?: () => string, delayMs?: number }} [options]
  * @returns {import('../provider.mjs').MarketProvider & { calls: number, fx: NonNullable<import('../provider.mjs').MarketProvider['fx']>,
- *   profile: NonNullable<import('../provider.mjs').MarketProvider['profile']>, search: NonNullable<import('../provider.mjs').MarketProvider['search']> }}
+ *   profile: NonNullable<import('../provider.mjs').MarketProvider['profile']>, search: NonNullable<import('../provider.mjs').MarketProvider['search']>,
+ *   fundamentals: NonNullable<import('../provider.mjs').MarketProvider['fundamentals']>, test: () => Promise<void> }}
  */
 export function createProvider(options = {}) {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10))
@@ -200,6 +247,30 @@ export function createProvider(options = {}) {
       // Exact ticker or exact name first.
       hits.sort((a, b) => Number(b.symbol.toLowerCase() === wanted || fold(b.name) === wanted) - Number(a.symbol.toLowerCase() === wanted || fold(a.name) === wanted))
       return hits.slice(0, 10).map((hit) => ({ ...hit }))
+    },
+    async fundamentals(/** @type {string} */ symbol, /** @type {import('../provider.mjs').FundamentalField} */ field, /** @type {import('../provider.mjs').FundamentalPeriod} */ period, /** @type {number | null} */ fiscalYear) {
+      provider.calls++
+      await wait()
+      check(symbol)
+      const ticker = symbol.split(':').pop() ?? symbol
+      const statements = fakeStatements(ticker, today())
+      const ttm = ttmRows(statements.quarter)
+      if (VALUATION_FIELDS.has(field)) {
+        // Current market values only.
+        if (fiscalYear !== null) throw new MarketError('no-data', `The fake provider has only current ${field} for ${symbol}, not fiscal ${fiscalYear}.`)
+        const profile = await provider.profile(symbol)
+        provider.calls--
+        const latest = ttm[0]
+        const marketCap = /** @type {number} */ (profile.marketCap)
+        const ev = marketCap + (latest?.values.total_debt ?? 0) - (latest?.values.cash ?? 0)
+        const values = { market_cap: marketCap, pe: Math.round((marketCap / (latest?.values.net_income ?? NaN)) * 100) / 100, ev, ev_ebitda: Math.round((ev / (latest?.values.ebitda ?? NaN)) * 100) / 100 }
+        return { symbol, field, period, fiscalYear: null, periodEnd: profile.lastTradeTime?.slice(0, 10) ?? null, value: values[/** @type {'market_cap'} */ (field)], currency: 'USD' }
+      }
+      const rows = period === 'ttm' ? ttm : period === 'quarter' ? statements.quarter : statements.annual
+      return pickFundamental({ label: 'The fake provider', symbol, field, period, fiscalYear, rows })
+    },
+    async test() {
+      await provider.quote('MSFT')
     },
     async quote(/** @type {string} */ symbol) {
       provider.calls++

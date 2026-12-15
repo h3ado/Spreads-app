@@ -374,7 +374,7 @@ function contentSecurityPolicy(origin, options = {}) {
 }
 
 /** Variables the local server reads from `.env.local` (same set as server/env.mjs). */
-const SERVER_ENV = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN|COLLAB)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$/
+const SERVER_ENV = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN|COLLAB)_[A-Z0-9_]+|FX_PROVIDER)\s*=\s*(.*?)\s*$/
 
 /**
  * Reads a `.env.local` from the user's config folder: only the server's variables, never
