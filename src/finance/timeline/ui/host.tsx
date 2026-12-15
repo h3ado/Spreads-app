@@ -261,7 +261,7 @@ function TimelineDialog({ host }: { host: TimelineDialogHost }) {
               <input type="date" value={draft.firstPeriodStart} onChange={(event) => set({ firstPeriodStart: event.target.value })} />
             </label>
             <label className="tl-field">
-              <span>Periods</span>
+              <span>Period length</span>
               <select value={draft.periodicity} onChange={(event) => changePeriodicity(event.target.value as Periodicity)}>
                 {PERIODICITIES.map((p) => <option key={p} value={p}>{PERIODICITY_LABEL[p]}</option>)}
               </select>

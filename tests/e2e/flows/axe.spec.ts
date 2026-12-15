@@ -179,6 +179,24 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ rules, log, schedules }).toEqual({ rules: [], log: [], schedules: [] })
     })
 
+    test('axe: Insert Timeline and Edit Timeline dialogs', async ({ app: page }) => {
+      await ribbon(page, 'Finance', 'finance.timeline.insert')
+      const insert = page.getByRole('dialog', { name: 'Insert Timeline' })
+      await insert.getByLabel('Actuals through (optional)').fill('2024-12-31')
+      await expect(insert.locator('.tl-preview')).toContainText('12 months')
+      const insertScan = await scan(page)
+      await insert.getByRole('button', { name: 'Insert' }).click()
+      await expect(insert).toBeHidden()
+      await ribbon(page, 'Finance', 'finance.timeline.edit')
+      const edit = page.getByRole('dialog', { name: 'Edit Timeline' })
+      await edit.getByLabel('Number of periods').fill('14')
+      await expect(edit.getByText(/Insert 2 whole columns/)).toBeVisible()
+      const editScan = await scan(page)
+      await edit.getByRole('button', { name: 'Cancel' }).click()
+      await expect(edit).toBeHidden()
+      expect({ insertScan, editScan }).toEqual({ insertScan: [], editScan: [] })
+    })
+
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
       await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
       await page.locator('[data-u-comp=defined-name] input').first().fill('C10')
