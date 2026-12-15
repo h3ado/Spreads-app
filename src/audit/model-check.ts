@@ -238,7 +238,7 @@ export function readModelSheets(injector: Injector, unitId: string, formulaCells
 /** Circular references as the engine reported them after its last calculation. */
 export function circularCells(injector: Injector, unitId: string): GraphCell[] {
   try {
-    return injector.get(FormulaDataModel).getCircularReferences(unitId).map(({ sheetId, row, column }) => ({ sheetId, row, column }))
+    return injector.get(FormulaDataModel).getCircularReferences(unitId).filter((cell) => !(cell as { broken?: boolean }).broken).map(({ sheetId, row, column }) => ({ sheetId, row, column }))
   } catch {
     return []
   }

@@ -9,6 +9,7 @@ import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/func
 import { Bigsheet, bigsheetDescription, installBigsheetWorker } from '../bigsheet/function'
 import { FieldValue, fieldValueDescription, installLinkedWorkerBridge } from '../linked/function'
 import { riskDescriptions, riskFunctions } from '../risk/functions'
+import { installCircularity } from '../finance/circularity/hook'
 import { installTimelineWorkerBridge, timelineDescriptions, timelineFunctions } from '../finance/timeline/functions'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
@@ -207,4 +208,6 @@ export function installFormulaExtensions({ univerAPI, thread, perf = true }: For
   if (thread === 'worker') installLinkedWorkerBridge()
   // Timelines: the UI thread posts the timeline definitions PERIOD.*, FY and FQ read.
   if (thread === 'worker') installTimelineWorkerBridge()
+  // Circular groups: convergence statistics, and loops cut by a circuit breaker calculate with iteration off.
+  if (thread === 'worker') installCircularity(univerAPI)
 }

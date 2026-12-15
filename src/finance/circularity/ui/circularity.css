@@ -1,0 +1,211 @@
+/* Circularity panel and the Interest on Average Balance dialog (src/finance/circularity). Only --sa-* variables, so every theme works without extra palette blocks. */
+
+.circ-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px 16px;
+  color: var(--sa-text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.circ-panel button,
+.circ-dialog button,
+.circ-dialog select,
+.circ-dialog input {
+  font: inherit;
+  color: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.circ-dialog input[type='checkbox'] { padding: 0; }
+
+.circ-panel button,
+.circ-dialog button {
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.circ-panel button:hover:not(:disabled),
+.circ-dialog button:hover:not(:disabled) { background: var(--sa-hover); }
+
+.circ-panel button:disabled,
+.circ-dialog button:disabled { opacity: 0.55; cursor: default; }
+
+.circ-panel button:focus-visible,
+.circ-dialog button:focus-visible,
+.circ-dialog select:focus-visible,
+.circ-dialog input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.circ-panel button.circ-primary,
+.circ-dialog button.circ-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.circ-section {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.circ-heading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--sa-muted);
+}
+
+.circ-line { margin: 0 0 6px; }
+.circ-muted { color: var(--sa-muted); }
+.circ-warn { color: var(--sa-text); border-left: 3px solid var(--sa-warn); padding-left: 6px; }
+.circ-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.circ-summary {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--sa-border);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--sa-surface);
+  font-weight: 600;
+}
+.circ-summary--ok { border-left-color: var(--sa-good); }
+.circ-summary--warning { border-left-color: var(--sa-warn); }
+.circ-summary--error { border-left-color: var(--sa-danger); }
+
+.circ-alert {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--sa-danger);
+  border-radius: 6px;
+}
+.circ-alert p { margin: 0 0 6px; font-weight: 600; }
+
+.circ-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.circ-switch { display: inline-flex; align-items: center; gap: 8px; }
+.circ-switch__track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--sa-muted);
+  border-radius: 8px;
+  background: var(--sa-surface);
+}
+.circ-switch__thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--sa-muted);
+  transition: left 0.12s;
+}
+.circ-switch[aria-checked='true'] .circ-switch__track { border-color: var(--sa-accent); background: var(--sa-selected); }
+.circ-switch[aria-checked='true'] .circ-switch__thumb { left: 15px; background: var(--sa-accent); }
+:root[data-reduce-motion] .circ-switch__thumb { transition: none; }
+
+.circ-message { margin: 4px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--sa-border); }
+.circ-message--error { border-color: var(--sa-danger); }
+
+.circ-loops { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.circ-loop { padding: 8px; border: 1px solid var(--sa-border); border-radius: 8px; }
+.circ-loop__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.circ-loop__title { font-weight: 600; }
+.circ-loop__size { margin-left: auto; color: var(--sa-muted); font-size: 12px; }
+.circ-loop__rows,
+.circ-loop__status { margin-top: 4px; }
+
+.circ-badge {
+  padding: 0 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.circ-badge--converged { border-color: var(--sa-good); }
+.circ-badge--not-converged,
+.circ-badge--off { border-color: var(--sa-warn); }
+.circ-badge--diverging,
+.circ-badge--error { border-color: var(--sa-danger); }
+
+.circ-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; }
+.circ-stats div { display: flex; gap: 4px; }
+.circ-stats dt { color: var(--sa-muted); }
+.circ-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.circ-spark { display: block; margin-top: 4px; color: var(--sa-accent); }
+
+.circ-cells { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.circ-panel button.circ-cell { padding: 1px 6px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* The dialog */
+.circ-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.circ-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 640px);
+  max-height: 88vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.circ-dialog__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--sa-border); }
+.circ-dialog__head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.circ-dialog__head .circ-close { margin-left: auto; }
+
+.circ-dialog__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.circ-field { display: flex; flex-direction: column; gap: 3px; }
+.circ-field > span,
+.circ-columns span { font-weight: 500; }
+.circ-columns { display: flex; gap: 10px; }
+.circ-columns label { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.circ-columns input { width: 100%; box-sizing: border-box; }
+.circ-wide { grid-column: 1 / -1; }
+.circ-dialog p { margin: 0; }
+.circ-check { display: flex; align-items: flex-start; gap: 8px; }
+.circ-ask { margin: 0; padding: 8px 10px; border: 1px solid var(--sa-warn); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.circ-ask legend { font-weight: 600; padding: 0 4px; }
+.circ-error { color: var(--sa-danger); }
+.circ-preview { padding: 8px 10px; border: 1px solid var(--sa-border); border-radius: 6px; background: var(--sa-surface); overflow-wrap: anywhere; }
+.circ-preview code { font-size: 12px; }
+.circ-dialog__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--sa-border); }
+
+/* Phone layout: the dialog fills the screen, controls are finger-sized. */
+:root[data-layout='phone'] .circ-overlay { padding-top: 0; }
+:root[data-layout='phone'] .circ-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+:root[data-layout='phone'] .circ-dialog button,
+:root[data-layout='phone'] .circ-dialog select,
+:root[data-layout='phone'] .circ-dialog input:not([type='checkbox']),
+:root[data-layout='phone'] .circ-panel button { min-height: 44px; }
+:root[data-layout='phone'] .circ-dialog input[type='checkbox'] { width: 24px; height: 24px; }

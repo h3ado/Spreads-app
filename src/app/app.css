@@ -479,6 +479,29 @@ body {
   background: var(--sa-hover);
 }
 
+/* "Circular: converged in 14 it." / "Circular: NOT converged (Δ 0.37)" (src/finance/circularity). */
+.app-bar__circ {
+  flex: none;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: none;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.app-bar__circ--ok { border-color: var(--sa-good); }
+.app-bar__circ--warning { border-color: var(--sa-warn); }
+.app-bar__circ--error { border-color: var(--sa-danger); border-width: 2px; padding: 1px 7px; }
+.app-bar__circ:hover {
+  background: var(--sa-hover);
+}
+
 /* "Backup paused — click to reconnect" / "Backup failed" (src/backup). */
 .app-bar__backup {
   flex: none;

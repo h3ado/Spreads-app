@@ -229,6 +229,33 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ defaults, changed }).toEqual({ defaults: [], changed: [] })
     })
 
+    test('axe: Interest on Average Balance dialog, Circularity panel (loop, breaker, diverging) and its chip', async ({ app: page }) => {
+      await setValues(page, 'A1', [
+        [null, 'P1', 'P2'],
+        ['Interest rate', 0.1, null],
+        ['Opening debt', 1000, '=B6'],
+        ['Flows', 60, 50],
+        ['Interest', null, null],
+        ['Closing debt', '=B3+B4-B5', '=C3+C4-C5'],
+      ])
+      await ribbon(page, 'Finance', 'finance.circularity.interest')
+      const dialog = page.getByRole('dialog', { name: 'Interest on Average Balance' })
+      await expect(dialog.getByTestId('circ-preview')).toContainText('Writes 2 formulas')
+      const dialogScan = await scan(page)
+      await dialog.getByTestId('circ-interest-apply').click()
+      await expect(dialog).toBeHidden()
+      const chip = page.getByTestId('circularity-chip')
+      await expect(chip).toHaveText(/converged/, { timeout: 20_000 })
+      await setValues(page, 'H1', [['=2*H1+1']])
+      await expect(chip).toHaveText(/diverging/, { timeout: 20_000 })
+      await chip.click()
+      const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+      await expect(panel.getByTestId('circ-loop')).toHaveCount(2)
+      await expect(panel.getByTestId('circ-diverging')).toBeVisible()
+      const panelScan = await scan(page)
+      expect({ dialogScan, panelScan }).toEqual({ dialogScan: [], panelScan: [] })
+    })
+
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
       await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
       await page.locator('[data-u-comp=defined-name] input').first().fill('C10')
