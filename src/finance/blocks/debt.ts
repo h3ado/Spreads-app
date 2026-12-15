@@ -607,7 +607,7 @@ export async function buildDebtSchedule(api: FUniver, o: DebtOptions, deps: Bloc
   }
   const tl = site.timeline
   const lastColumn = planned.noteColumn
-  const widths: Record<number, number> = { [site.labelColumn]: 330 }
+  const widths: Record<number, number> = { [site.labelColumn]: 460 }
   for (const c of tl.columns) widths[c] = 92
   const tests = await writeBlock(api, {
     unitId,

@@ -93,7 +93,7 @@ export function defaultWaterfallOptions(today = new Date()): WaterfallOptions {
       gpShare: 0.02,
       deals: [
         { name: 'Deal A', contributions: [600], distributions: [0, 0, 0, 1100] },
-        { name: 'Deal B', contributions: [0, 400], distributions: [0, 0, 0, 0, 250, 350] },
+        { name: 'Deal B', contributions: [0, 400], distributions: [0, 0, 0, 0, 600] },
       ],
     },
     pref: { rate: 0.08, compounding: 'annual' },
@@ -464,7 +464,7 @@ export async function buildWaterfall(api: FUniver, o: WaterfallOptions, deps: Bl
     if (n) throw new Error(`The block would write over ${n} cell${n === 1 ? '' : 's'} with something in ${n === 1 ? 'it' : 'them'}: choose another place or a new sheet.`)
   }
   const tl = site.timeline
-  const widths: Record<number, number> = { [site.labelColumn]: 380 }
+  const widths: Record<number, number> = { [site.labelColumn]: 460 }
   for (const c of tl.columns) widths[c] = 92
   const tests = await writeBlock(api, {
     unitId,

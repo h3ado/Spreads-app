@@ -1,12 +1,15 @@
 /**
- * Finance › Build Model dialogs (lazy chunk). Today: the Three-Statement Model builder. Everything
- * from the workbook (timeline names) is rendered as text. Building is one undo step
- * (../three-statement.ts); registering scenario inputs, when ticked, is a second one.
+ * Finance › Build Model dialogs (lazy chunk): the Three-Statement Model builder, and the Debt
+ * Schedule and Distribution Waterfall blocks (src/finance/blocks/ui). Everything from the workbook
+ * (timeline names) is rendered as text. Building is one undo step (../three-statement.ts);
+ * registering scenario inputs, when ticked, is a second one.
  */
 import type { FUniver } from '@univerjs/presets'
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
+import { DebtDialog } from '../../blocks/ui/DebtDialog'
+import { WaterfallDialog } from '../../blocks/ui/WaterfallDialog'
 import { registerScenarioInputs } from '../../scenarios'
 import { listTimelines } from '../../timeline/api'
 import { PERIODICITIES, PERIODICITY_LABEL, type Periodicity, MONTHS_PER_PERIOD } from '../../timeline/model'
@@ -75,7 +78,10 @@ export class ModelBuilderHost {
 
 function Host({ host }: { host: ModelBuilderHost }) {
   useSyncExternalStore(host.subscribe, host.getVersion)
-  return host.isOpen() ? <ThreeStatementDialog key={host.session} host={host} /> : null
+  if (!host.isOpen()) return null
+  if (host.builder === 'debt') return <DebtDialog key={host.session} host={host} />
+  if (host.builder === 'waterfall') return <WaterfallDialog key={host.session} host={host} />
+  return <ThreeStatementDialog key={host.session} host={host} />
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

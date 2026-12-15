@@ -6,7 +6,7 @@ import { FINANCE_FORMATS } from './format'
 import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
-import { BUILD_THREE_STATEMENT_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+import { BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
 import { installScenarios } from './scenarios'
 import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
 import { IntegrityStatus, setIntegrityStatus } from './integrity/status'
@@ -148,6 +148,8 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
     builder?.dispose()
   } })
   disposables.push(commands.registerCommand({ id: BUILD_THREE_STATEMENT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('three-statement'), true) }))
+  disposables.push(commands.registerCommand({ id: BUILD_DEBT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('debt'), true) }))
+  disposables.push(commands.registerCommand({ id: BUILD_WATERFALL_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('waterfall'), true) }))
   icon('finance-icon-build', () => svg(
     createElement('path', { key: 'a', d: 'M1.5 2.5h13v11h-13z' }),
     createElement('path', { key: 'b', d: 'M1.5 5.5h13M5.5 5.5v8M1.5 9.5h13', strokeWidth: 1 }),
@@ -187,6 +189,8 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
             order: -1,
             menuItemFactory: () => ({ id: 'finance.menu.build', type: MenuItemType.SUBITEMS, title: 'Build Model', tooltip: 'Build a linked financial model in this workbook, on a timeline, as formulas you own', icon: 'finance-icon-build' }),
             ...button(BUILD_THREE_STATEMENT_COMMAND, 0, 'Three-Statement Model…', 'Income statement, balance sheet and cash flow (indirect), fully linked, on a timeline, with balance and cash checks'),
+            ...button(BUILD_DEBT_COMMAND, 1, 'Debt Schedule…', 'Term loans, bullets and a revolver on a timeline: interest, PIK, fees, mandatory repayments and a cash sweep; standalone or linked into a three-statement model'),
+            ...button(BUILD_WATERFALL_COMMAND, 2, 'Distribution Waterfall…', 'LP/GP distribution waterfall: return of capital, preferred return, GP catch-up and carried interest, European or American, with LP and GP IRR and MOIC'),
           },
           'finance.menu.templates': {
             order: 0,
