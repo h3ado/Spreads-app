@@ -104,7 +104,12 @@ export function compsOptionsProblem(o: CompsOptions): string | null {
   }
   const t = o.target
   const problem = rangeProblem(t.shares, 'The target’s diluted shares', 0.000001, 1e12, false) ?? rangeProblem(t.netDebt, 'The target’s net debt', -1e13, 1e13, false)
+    ?? (t.price === null ? null : rangeProblem(t.price, 'The target’s share price', 0, 1e9, false))
   if (problem) return problem
+  for (const [value, label] of [[t.revenueLtm, 'revenue LTM'], [t.revenueNtm, 'revenue NTM'], [t.ebitdaLtm, 'EBITDA LTM'], [t.ebitdaNtm, 'EBITDA NTM'], [t.epsLtm, 'EPS LTM'], [t.epsNtm, 'EPS NTM']] as const) {
+    const bad = rangeProblem(value, `The target’s ${label}`, -1e13, 1e13, false)
+    if (bad) return bad
+  }
   return null
 }
 
