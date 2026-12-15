@@ -17,7 +17,7 @@ async function buttonMacros(page: Page, sheet: string): Promise<string[]> {
   return page.evaluate(async (sheet) => {
     const controller = await (window as unknown as { __objectsReady: () => Promise<{ objects(unitId?: string): Array<{ sheetId: string; spec: { type: string; macro?: string } }> } | null> }).__objectsReady()
     const workbook = window.__sheet!.getActiveWorkbook()!
-    const sheetId = workbook.getSheetByName(sheet)!.getSheetId()
+    const sheetId = (workbook.getSheetByName(sheet) as unknown as { getSheetId(): string }).getSheetId()
     return (controller?.objects(workbook.getId()) ?? []).filter((o) => o.sheetId === sheetId && o.spec.type === 'control').map((o) => o.spec.macro ?? '')
   }, sheet)
 }
