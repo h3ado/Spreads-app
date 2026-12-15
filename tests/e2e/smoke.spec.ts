@@ -162,6 +162,7 @@ for (const tabName of TABS) {
     // src/univer/ribbon-fit.ts, and only then offer the rest under More).
     await expect(page.locator('[data-u-comp=ribbon-overflow]').filter({ visible: true })).toHaveCount(0)
     await expect(page.locator('[data-u-comp=ribbon-grid-group][aria-hidden=true]')).toHaveCount(0)
+    await expect(page.locator('[data-u-comp=ribbon-grid-group][data-sa-fit]:not([data-sa-fit=full])')).toHaveCount(0)
 
     const log: string[] = []
     const stubborn: string[] = []
