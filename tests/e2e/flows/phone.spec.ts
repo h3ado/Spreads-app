@@ -18,6 +18,11 @@ async function toolGroup(page: Page, name: 'Edit' | 'Data' | 'Insert' | 'View' |
   await expect(tools(page).getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
 }
 
+/** Waits until the Tools sheet is at rest: no height transition running (it animates for 180 ms after each snap). */
+async function sheetSettled(page: Page): Promise<void> {
+  await expect.poll(() => tools(page).evaluate((element) => element.getAnimations().length + (element.classList.contains('is-dragging') ? 1 : 0))).toBe(0)
+}
+
 async function noSidewaysScroll(page: Page, where: string): Promise<void> {
   expect(await horizontalOverflow(page), `${where}: page wider than the window`).toBeLessThanOrEqual(0)
 }
@@ -113,6 +118,10 @@ test('sort a column from the bottom sheet, with a range picked in select-range m
   await expect(tools(page)).toHaveAttribute('data-snap', 'peek')
 
   // Dragged up by its handle with a finger, it settles at the nearest height; dragged down, back to peek.
+  // The sheet animates its height (180 ms) after every snap change, and the grip rides on its top
+  // edge: measure the grip only once the transition has finished, or the finger lands where the
+  // grip was mid-animation (on the grid) and the sheet never moves.
+  await sheetSettled(page)
   const grip = (await tools(page).locator('.ph-sheet__grip').boundingBox())!
   const x = grip.x + grip.width / 2
   const y = grip.y + grip.height / 2
@@ -129,6 +138,7 @@ test('sort a column from the bottom sheet, with a range picked in select-range m
   const height = page.viewportSize()!.height
   await drag(y, y - height * 0.4)
   await expect(tools(page)).toHaveAttribute('data-snap', 'half')
+  await sheetSettled(page)
   const top = (await tools(page).locator('.ph-sheet__grip').boundingBox())!
   await drag(top.y + top.height / 2, height - 20)
   await expect(tools(page)).toHaveAttribute('data-snap', 'peek')
