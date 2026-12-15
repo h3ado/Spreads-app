@@ -8,6 +8,7 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { createEdgarProxy, edgarClientFromEnv } from './edgar/proxy.mjs'
 import { DEV_CSP, isDocumentRequest } from './csp.mjs'
 import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
@@ -19,7 +20,8 @@ import { sandboxCsp } from './sandbox-csp.mjs'
  * AI_FAKE=1 replaces the Claude API with a scripted stream (server/fake.mjs) so the
  * assistant can be tried without credentials. It is honoured by the dev server only,
  * never by `vite preview` or the production server. MARKET_FAKE=1 does the same for
- * market data (server/market/providers/fake.mjs).
+ * market data (server/market/providers/fake.mjs), and EDGAR_FAKE=1 for SEC EDGAR
+ * (server/edgar/fake.mjs).
  *
  * LAN mode (server/collab/lan.mjs) needs `vite --mode lan` (`npm run dev:lan`) and
  * COLLAB_LAN=1: Vite itself stays on localhost, and a second listener on the private
@@ -42,6 +44,8 @@ export function aiProxyPlugin() {
     })
     const market = createMarketProxy({ provider: providerFromEnv({ dev }), extraHosts })
     const connections = createConnectionsProxy({ extraHosts })
+    // SEC EDGAR company financials (server/edgar/); EDGAR_FAKE=1 serves a made-up company on the dev server only.
+    const edgar = createEdgarProxy({ client: edgarClientFromEnv({ dev }), extraHosts })
     // Live collaboration (server/collab/): REST under /api/collab/*, WebSocket upgrades at /api/collab.
     const collab = process.env.COLLAB === 'off' ? null : createCollabServer({ ...collabOptionsFromEnv(process.cwd()), lan })
     if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
@@ -65,7 +69,7 @@ export function aiProxyPlugin() {
       next()
     })
     server.middlewares.use((req, res, next) => {
-      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
+      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
         if (!handled) next()
       }, (error) => {
         console.error('[ai]', error instanceof Error ? error.message : error)

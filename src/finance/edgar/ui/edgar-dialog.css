@@ -1,0 +1,304 @@
+/* Data › Get Data › Company Financials (SEC)… dialog. Only --sa-* variables, so every theme works without extra palette blocks. */
+
+.sec-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.sec-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 860px);
+  max-height: 88vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.sec-dialog button,
+.sec-dialog input,
+.sec-dialog select {
+  font: inherit;
+  color: inherit;
+}
+
+.sec-dialog button,
+.sec-dialog select,
+.sec-dialog input[type='search'],
+.sec-dialog input[type='number'] {
+  padding: 4px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+}
+
+.sec-dialog button {
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.sec-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.sec-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sec-dialog button:focus-visible,
+.sec-dialog input:focus-visible,
+.sec-dialog select:focus-visible,
+.sec-preview:focus-visible,
+.sec-env:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.sec-dialog button.sec-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.sec-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sec-head .sec-close {
+  margin-left: auto;
+  min-width: 28px;
+}
+
+.sec-body {
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.sec-body p {
+  margin: 0 0 10px;
+}
+
+.sec-muted {
+  color: var(--sa-muted);
+}
+
+.sec-error {
+  color: var(--sa-danger);
+}
+
+.sec-warning {
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.sec-setup {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  background: var(--sa-surface);
+}
+
+.sec-dialog code,
+.sec-env {
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.sec-env {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+  white-space: pre;
+}
+
+.sec-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sec-search input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.sec-companies,
+.sec-options fieldset {
+  margin: 0 0 10px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+}
+
+.sec-companies legend,
+.sec-options legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.sec-company {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.sec-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 12px;
+}
+
+.sec-options fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 12px 2px 0;
+}
+
+.sec-count input {
+  width: 64px;
+  margin-left: 6px;
+}
+
+.sec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  grid-column: 1 / -1;
+  margin-bottom: 8px;
+}
+
+.sec-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sec-status {
+  min-height: 1.5em;
+  margin: 4px 0;
+}
+
+.sec-preview {
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+}
+
+.sec-preview p {
+  margin: 8px 10px;
+}
+
+.sec-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.sec-preview caption {
+  padding: 6px 10px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.sec-preview th,
+.sec-preview td {
+  padding: 2px 10px;
+  border-bottom: 1px solid var(--sa-border);
+  white-space: nowrap;
+}
+
+.sec-preview thead th {
+  position: sticky;
+  top: 0;
+  background: var(--sa-surface);
+  text-align: right;
+}
+
+.sec-preview thead th:first-child,
+.sec-preview tbody th {
+  text-align: left;
+  font-weight: 400;
+}
+
+.sec-preview td {
+  text-align: right;
+}
+
+.sec-preview .sec-heading th {
+  padding-top: 8px;
+  font-weight: 600;
+}
+
+.sec-preview .sec-total th,
+.sec-preview .sec-total td {
+  font-weight: 600;
+}
+
+.sec-preview .sec-derived {
+  font-style: italic;
+}
+
+.sec-warnings {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--sa-muted);
+}
+
+.sec-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+/* Phone layout: app dialogs fill the screen. */
+:root[data-layout='phone'] .sec-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .sec-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .sec-dialog button,
+:root[data-layout='phone'] .sec-dialog select,
+:root[data-layout='phone'] .sec-dialog input {
+  min-height: 44px;
+}
+
+:root[data-layout='phone'] .sec-preview {
+  max-height: none;
+}

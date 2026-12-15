@@ -6,7 +6,7 @@ import type { AppOptions } from './tests/e2e/fixtures'
 
 /**
  * End-to-end UI tests (tests/e2e/, docs/testing.md). Playwright starts its own dev server on a
- * fixed port with the fake AI and market-data providers and a throwaway collaboration store, so
+ * fixed port with the fake AI, market-data and SEC EDGAR providers and a throwaway collaboration store, so
  * nothing leaves the machine. The browser is the Chromium build Playwright 1.59.1 pins (revision
  * 1217); it is never downloaded by this project (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1).
  */
@@ -67,6 +67,7 @@ export default defineConfig<AppOptions>({
       AI_FAKE: '1',
       MARKET_FAKE: '1',
       MARKET_PROVIDER: 'fake',
+      EDGAR_FAKE: '1',
       COLLAB_DATA_DIR: collabDir,
       BROWSER: 'none',
     },

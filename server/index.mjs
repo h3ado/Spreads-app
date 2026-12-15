@@ -19,6 +19,7 @@ import { isLoopbackRequest } from './local-only.mjs'
 import { createConnectionsProxy } from './connections/proxy.mjs'
 import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
+import { createEdgarProxy, edgarClientFromEnv } from './edgar/proxy.mjs'
 import { guardPageToken } from './page-token.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
@@ -58,6 +59,7 @@ const extraHosts = process.env.AI_ALLOWED_HOSTS?.split(',').map((h) => h.trim())
 const proxy = createAiProxy({ extraHosts })
 const market = createMarketProxy({ provider: providerFromEnv({ dev: false }), extraHosts })
 const connections = createConnectionsProxy({ extraHosts })
+const edgar = createEdgarProxy({ client: edgarClientFromEnv({ dev: false }), extraHosts })
 // Live collaboration: REST under /api/collab/* and the WebSocket at /api/collab (server/collab/).
 const collab = process.env.COLLAB === 'off' ? null : createCollabServer({ ...collabOptionsFromEnv(root), lan, port })
 
@@ -81,7 +83,7 @@ const app = (req, res) => {
   if (guardPageToken(req, res)) return
   // LAN mode: requests from other devices need an allowed host and a pass first (server/collab/lan.mjs).
   if (collab && !new URL(req.url ?? '/', 'http://localhost').pathname.startsWith('/api/collab') && collab.gate(req, res)) return
-  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
+  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
     if (handled) return
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end()
