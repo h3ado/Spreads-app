@@ -57,6 +57,14 @@ export function describeStep(step: Step, queryName: (id: string) => string = (id
     case 'formatDate': return `${col(step.column)}: date ${step.from ? `read as ${step.from}, ` : ''}written as ${step.to}`
     case 'mapValues': return `${col(step.column)}: ${step.pairs.map((p) => `${value(p.from)} → ${value(p.to)}`).join(', ')}${step.otherwise === 'blank' ? ', others blank' : ''}`
     case 'mask': return `${col(step.column)}: digits as ${value(step.pattern)}`
+    case 'amount': {
+      const from = step.mode === 'single' ? col(step.column ?? '') : `money in ${col(step.moneyIn ?? '')} − money out ${col(step.moneyOut ?? '')}`
+      return `${col(step.name)} = amount from ${from} (decimal "${step.decimal}")${step.flip ? ', sign flipped' : ''}`
+    }
+    case 'categorise': {
+      const rules = step.rulesTable ? `rules table "${step.rulesTable}"` : `${step.rules?.length ?? 0} rule${step.rules?.length === 1 ? '' : 's'}`
+      return `${col(step.name)} = category of ${col(step.column)}${step.amountColumn ? ` and ${col(step.amountColumn)}` : ''} from ${rules}${step.otherwise ? `, else ${value(step.otherwise)}` : ''}`
+    }
   }
 }
 

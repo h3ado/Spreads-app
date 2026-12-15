@@ -24,6 +24,7 @@ import { and, ident, int, join, or, type Sql, type SqlValue, sql } from '../data
 import { type Column, kindOfType } from '../data/model'
 import { asNumber, asText, cleanSql, compileExpression, type ExprType, exprTypeOfKind, findColumn, properSql, sqlTypeOf } from './expr'
 import { duckFormat, patternProblem } from './date-pattern'
+import { amountTextSql, type CategoryRule, categoriseSql, orderedRules, signedAmountSql } from './bank-steps'
 import {
   type Aggregate, DEFAULT_LOCALE, type FilterCondition, type FilterGroup, type ParseLocale, type Query, type Scalar, type Step, stepName, type TargetType,
 } from './model'
@@ -43,6 +44,8 @@ export interface CompileContext {
   source(query: Query): SourceRows | string
   /** Another query of the workbook, by id. */
   query(id: string): Query | null
+  /** Rules of a categorise step's rules table (a sheet table, by name), or why they cannot be read. */
+  categoryRules?(table: string): CategoryRule[] | string
 }
 
 export interface StepResult {
@@ -628,6 +631,57 @@ class Builder {
         const out = columns.map((c) => (c.name === target.name ? col(c.name) : c))
         const select = columns.map((c) => (c.name === target.name ? sql`${value} AS ${ident(c.name)}` : ident(c.name)))
         return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+      }
+
+      case 'amount': {
+        const pick = (name: string | undefined) => (name ? need(columns, name) : null)
+        const single = step.mode === 'single' ? pick(step.column) : null
+        const moneyIn = step.mode === 'inOut' ? pick(step.moneyIn) : null
+        const moneyOut = step.mode === 'inOut' ? pick(step.moneyOut) : null
+        if (step.mode === 'single' && !single) throw new StepError('Choose the amount column.')
+        if (step.mode === 'inOut' && !moneyIn && !moneyOut) throw new StepError('Choose the money in or money out column.')
+        if (!step.name.trim()) throw new StepError('The amount column needs a name.')
+        const read = (c: Column | null) => (!c ? null : c.kind === 'number' ? sql`CAST(${ident(c.name)} AS DOUBLE)` : amountTextSql(textOf(c), step.decimal))
+        const value = signedAmountSql(read(single), read(moneyIn), read(moneyOut), !!step.flip)
+        const used = new Set([single, moneyIn, moneyOut].filter((c): c is Column => !!c).map((c) => c.name))
+        const at = columns.findIndex((c) => used.has(c.name))
+        const out: Column[] = []
+        const select: Sql[] = []
+        columns.forEach((c, i) => {
+          if (i === at) {
+            out.push(typedColumn(step.name, 'DOUBLE'))
+            select.push(sql`${value} AS ${ident(step.name)}`)
+          }
+          if (!used.has(c.name)) {
+            out.push(c)
+            select.push(ident(c.name))
+          }
+        })
+        assertUnique(out)
+        return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+      }
+
+      case 'categorise': {
+        const source = need(columns, step.column)
+        const amount = step.amountColumn ? need(columns, step.amountColumn) : null
+        if (!step.name.trim()) throw new StepError('The category column needs a name.')
+        let rules: CategoryRule[]
+        if (step.rulesTable) {
+          const found = this.ctx.categoryRules ? this.ctx.categoryRules(step.rulesTable) : `There is no rules table "${step.rulesTable}".`
+          if (typeof found === 'string') throw new StepError(found)
+          rules = found
+        } else rules = step.rules ?? []
+        const amountSql = !amount ? null : amount.kind === 'number' ? sql`CAST(${ident(amount.name)} AS DOUBLE)` : amountTextSql(textOf(amount), '.')
+        const value = categoriseSql(orderedRules(rules), textOf(source), amountSql, step.otherwise ?? null)
+        const existing = findColumn(columns, step.name)
+        if (existing) {
+          const out = columns.map((c) => (c.name === existing.name ? col(step.name) : c))
+          const select = columns.map((c) => (c.name === existing.name ? sql`${value} AS ${ident(step.name)}` : ident(c.name)))
+          return { body: sql`SELECT ${join(select)}, ${ORD_ID} FROM ${from}`, columns: out }
+        }
+        const out = [...columns, col(step.name)]
+        assertUnique(out)
+        return { body: sql`SELECT ${all}, ${value} AS ${ident(step.name)}, ${ORD_ID} FROM ${from}`, columns: out }
       }
 
       case 'append': {

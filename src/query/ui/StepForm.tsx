@@ -60,6 +60,8 @@ export function defaultBody(type: StepType, selected: string[], columns: Column[
     case 'formatDate': return { type, column: first, from: 'dd/mm/yyyy', to: 'yyyy-mm-dd' }
     case 'mapValues': return { type, column: first, pairs: [{ from: '', to: '' }], otherwise: 'keep' }
     case 'mask': return { type, column: first, pattern: '(###) ###-####' }
+    case 'amount': return { type, mode: 'single', column: first, decimal: '.', name: 'Amount' }
+    case 'categorise': return { type, column: first, amountColumn: columns.find((c) => c.kind === 'number')?.name, name: 'Category', rulesTable: 'Category_Rules' }
   }
 }
 
@@ -493,6 +495,46 @@ export function StepForm(props: StepFormProps) {
                   <option value="blank">Make them blank</option>
                 </select>
               </Field>
+            </>
+          )}
+
+          {body.type === 'amount' && (
+            <>
+              <Field label="Read from">
+                <select value={body.mode} onChange={(e) => update({ mode: e.target.value as 'single' | 'inOut' })}>
+                  <option value="single">One amount column</option>
+                  <option value="inOut">Money in and money out columns</option>
+                </select>
+              </Field>
+              {body.mode === 'single'
+                ? <Field label="Amount column"><ColumnSelect columns={columns} value={body.column ?? ''} onChange={(v) => update({ column: v })} /></Field>
+                : (
+                  <>
+                    <Field label="Money in (credit)"><ColumnSelect columns={columns} value={body.moneyIn ?? ''} allowEmpty onChange={(v) => update({ moneyIn: v || undefined })} /></Field>
+                    <Field label="Money out (debit)"><ColumnSelect columns={columns} value={body.moneyOut ?? ''} allowEmpty onChange={(v) => update({ moneyOut: v || undefined })} /></Field>
+                  </>
+                )}
+              <Field label="Decimal mark">
+                <select value={body.decimal} onChange={(e) => update({ decimal: e.target.value === ',' ? ',' : '.' })}>
+                  <option value=".">1,234.56 (point)</option>
+                  <option value=",">1.234,56 (comma)</option>
+                </select>
+              </Field>
+              <Field label="New column name"><input value={body.name} onChange={(e) => update({ name: e.target.value })} /></Field>
+              <label className="qe-check"><input type="checkbox" checked={!!body.flip} onChange={(e) => update({ flip: e.target.checked || undefined })} />Flip the sign (money out is positive in the file)</label>
+              <div className="qe-hint">Reads "$1,234.56", "(12.00)", "12.00-", "12.00 DR", "GBP 3.50". Money in minus money out uses the size of each value.</div>
+            </>
+          )}
+
+          {body.type === 'categorise' && (
+            <>
+              <Field label="Description column"><ColumnSelect columns={columns} value={body.column} onChange={(v) => update({ column: v })} /></Field>
+              <Field label="Amount column (for amount ranges)"><ColumnSelect columns={columns} value={body.amountColumn ?? ''} allowEmpty onChange={(v) => update({ amountColumn: v || undefined })} /></Field>
+              <Field label="Rules table (a table on a sheet)"><input value={body.rulesTable ?? ''} onChange={(e) => update({ rulesTable: e.target.value.trim() || undefined })} /></Field>
+              <Field label="New column name"><input value={body.name} onChange={(e) => update({ name: e.target.value })} /></Field>
+              <Field label="When no rule matches"><input value={body.otherwise ?? ''} placeholder="(blank)" onChange={(e) => update({ otherwise: e.target.value || undefined })} /></Field>
+              {!body.rulesTable && <div className="qe-hint">{body.rules?.length ?? 0} rule(s) are kept in the step itself. Name a rules table to use its rows instead.</div>}
+              <div className="qe-hint">The rules table has columns Match (contains, starts with, equals, regex), Pattern, Min Amount, Max Amount, Category and Priority (lower first).</div>
             </>
           )}
 
