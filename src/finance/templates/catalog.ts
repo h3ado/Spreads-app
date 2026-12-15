@@ -4,6 +4,7 @@
  */
 export const TEMPLATE_CATALOG = [
   { id: 'dcf', title: 'DCF valuation' },
+  { id: 'comps', title: 'Trading comparables' },
   { id: 'lbo', title: 'LBO model' },
   { id: 'three-statement', title: 'Three-statement model' },
   { id: 'loan', title: 'Loan amortisation' },
@@ -16,10 +17,15 @@ export type TemplateId = typeof TEMPLATE_CATALOG[number]['id']
 export const templateCommandId = (id: string): string => `finance.template.${id}`
 
 /** Templates that open a guided builder instead of a fixed workbook (the builder's dialog). */
-export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement'])
+export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement', 'dcf', 'comps', 'lbo'])
 
 /** The command that opens the three-statement model builder (Finance › Build Model). */
 export const BUILD_THREE_STATEMENT_COMMAND = 'finance.build.three-statement'
+
+/** Commands of the valuation builders (Finance › Build Model › DCF… / Trading Comps… / LBO…). */
+export const BUILD_DCF_COMMAND = 'finance.build.dcf'
+export const BUILD_COMPS_COMMAND = 'finance.build.comps'
+export const BUILD_LBO_COMMAND = 'finance.build.lbo'
 
 let launcher: ((id: string) => void) | null = null
 

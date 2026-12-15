@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDcf } from '../../src/finance/templates/dcf'
+import { buildDcf } from './dcf-fixture'
 import { at, createRig, type Rig } from './helpers'
 
 let rig: Rig
