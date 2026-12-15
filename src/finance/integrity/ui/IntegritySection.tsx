@@ -27,6 +27,15 @@ export interface IntegritySectionProps {
   setRule(rule: IntegrityRuleId, change: { enabled?: boolean; severity?: IntegritySeverity }): void
 }
 
+const RANK: Record<IntegritySeverity, number> = { error: 0, warning: 1, info: 2 }
+
+/** Rules with findings, the most severe section first (then the rules' own order). */
+function sectionOrder(findings: IntegrityFindingView[]): IntegrityRuleId[] {
+  const worst = new Map<IntegrityRuleId, number>()
+  for (const f of findings) worst.set(f.rule, Math.min(worst.get(f.rule) ?? 9, f.ignored ? 3 : RANK[f.severity]))
+  return INTEGRITY_RULES.filter((rule) => worst.has(rule)).sort((a, b) => worst.get(a)! - worst.get(b)! || INTEGRITY_RULES.indexOf(a) - INTEGRITY_RULES.indexOf(b))
+}
+
 export function IntegritySection(props: IntegritySectionProps) {
   const { state, settings } = props
   const visible = props.findings.filter((f) => props.showIgnored || !f.ignored)
@@ -52,7 +61,7 @@ export function IntegritySection(props: IntegritySectionProps) {
         ) : <span className="fin-panel__meta">{state.running ? 'Checking…' : 'Not checked yet.'}</span>}
       </div>
       {result && !visible.length && <div className="fin-panel__empty">Units, signs, totals, forecasts, circularity and periods look consistent.</div>}
-      {INTEGRITY_RULES.map((rule) => {
+      {sectionOrder(visible).map((rule) => {
         const list = visible.filter((f) => f.rule === rule)
         if (!list.length) return null
         const info = INTEGRITY_RULE_INFO[rule]
@@ -89,7 +98,7 @@ export function IntegritySection(props: IntegritySectionProps) {
         <table className="fin-int__settings">
           <thead><tr><th scope="col">Rule</th><th scope="col">On</th><th scope="col">Severity</th></tr></thead>
           <tbody>
-            {INTEGRITY_RULES.map((rule) => {
+            {sectionOrder(visible).map((rule) => {
               const setting = ruleSetting(settings, rule)
               const info = INTEGRITY_RULE_INFO[rule]
               return (

@@ -131,7 +131,7 @@ export function totalsTie(ctx: RuleContext): void {
           row: info.row,
           column,
           cells: missing.slice(0, 4).map(at),
-          message: `${info.label ? quote(info.label) : 'The total'} in ${name} leaves out ${missing.length === 1 ? 'a line' : `${missing.length} lines`} of its block (${labels.join(', ')}${missing.length > 3 ? '…' : ''}), so it is ${show(left)} ${left >= 0 ? 'short' : 'over'}.`,
+          message: `${info.label ? quote(info.label) : 'The total'} in ${name} leaves out ${missing.length === 1 ? 'a line' : `${missing.length} lines`} of its block (${labels.join(', ')}${missing.length > 3 ? '…' : ''}), so it is ${show(Math.abs(left))} ${left >= 0 ? 'short' : 'over'}.`,
           fix: sumFix,
         })
       }

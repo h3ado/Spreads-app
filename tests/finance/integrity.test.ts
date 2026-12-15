@@ -9,6 +9,9 @@ import { type IntegrityFinding, type IntegrityRuleId, type IntegritySettings, ty
 import { readIntegrityView } from '../../src/finance/integrity/view'
 import { computePeriods } from '../../src/finance/timeline/periods'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
+import { headerForecastColumns } from '../../src/finance/integrity/light'
+import { INTEGRITY_RESOURCE, IntegrityStore, readIntegritySettings } from '../../src/finance/integrity/store'
+import { type LintCell, type LintContext, lintFormula } from '../../src/lint/engine'
 
 const at = (f: Pick<IntegrityFinding, 'sheetId' | 'row' | 'column'>) => `${f.sheetId}!${columnLabel(f.column)}${f.row + 1}`
 const run = (spec: PlainWorkbook, rule?: IntegrityRuleId, settings?: IntegritySettings) => runIntegrity(plainWorkbook(spec), settings, rule ? { rules: [rule] } : {})
@@ -493,11 +496,6 @@ describe('performance', () => {
 // ------------------------------------------------------- the live workbook view
 
 describe('the Univer view', () => {
-  let engine: HeadlessEngine | null = null
-  afterEach(() => {
-    engine?.dispose()
-    engine = null
-  })
 
   it('reads formulas, values, formats and settings from a real workbook', async () => {
     engine = createHeadlessEngine({
@@ -523,4 +521,82 @@ describe('the Univer view', () => {
     expect(capped.sheets[0].formulas.length).toBe(3)
     expect(capped.truncated).toBe(true)
   })
+})
+
+// ------------------------------------------------------------- as-you-type lint
+
+describe('lint rules from the integrity checks', () => {
+  /** A lint context over plain cells: `{ A1: 'Revenue', B2: '=B1*2' }`. */
+  function context(cells: Record<string, string | number>, at: string): LintContext {
+    const map = new Map<string, LintCell>()
+    for (const [address, raw] of Object.entries(cells)) {
+      const m = /^([A-Z]+)(\d+)$/.exec(address)!
+      const column = [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
+      map.set(`${Number(m[2]) - 1},${column}`, typeof raw === 'string' && raw.startsWith('=') ? { formula: raw, value: null } : { formula: null, value: raw })
+    }
+    const m = /^([A-Z]+)(\d+)$/.exec(at)!
+    return { row: Number(m[2]) - 1, column: [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1, cell: (r, c) => map.get(`${r},${c}`) ?? null, sheet: 'Sheet1' }
+  }
+
+  it('double-negative: subtracting a cost entered negative, with a fix', () => {
+    const ctx = context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: -400 }, 'B3')
+    const problems = lintFormula('=B1-B2', ctx)
+    expect(problems.map((p) => p.rule)).toEqual(['double-negative'])
+    expect(problems[0].fix).toEqual({ label: 'Use + instead', text: '=B1+B2' })
+    expect(lintFormula('=B1+B2', ctx).map((p) => p.rule)).toEqual([])
+    expect(lintFormula('=B1-B2', context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: 400 }, 'B3')).map((p) => p.rule)).toEqual([])
+    expect(lintFormula('=B1-B2', ctx, { 'double-negative': false })).toEqual([])
+  })
+
+  it('unit-mix: adding cells whose blocks state different units', () => {
+    const cells = { A1: 'Operations ($000)', A2: 'Opex', B2: 600, A4: 'Financing ($m)', A5: 'Interest', B5: 0.2 }
+    const problems = lintFormula('=B2+B5', context(cells, 'B7'))
+    expect(problems.map((p) => p.rule)).toEqual(['unit-mix'])
+    expect(problems[0].message).toContain('in millions ("Financing ($m)") but B2 is in thousands')
+    expect(lintFormula('=B2+B5*1000', context(cells, 'B7'))).toEqual([])
+  })
+
+  it('forecast-break: a typed number under a 2026E header without a timeline', () => {
+    const cells = { B1: '2024A', C1: '2025A', D1: '2026E', E1: '2027E', F1: '2028E', A2: 'Revenue', B2: 100, C2: 110, D2: '=C2*1.1', E2: '=D2*1.1', F2: '=E2*1.1' }
+    const ctx = context(cells, 'E2')
+    ctx.forecast = headerForecastColumns(ctx.cell, 1, 10) ? { timeline: '', columns: headerForecastColumns(ctx.cell, 1, 10)!.columns, source: 'the forecast columns headed in row 1' } : undefined
+    expect(ctx.forecast?.columns).toEqual([3, 4, 5])
+    const problems = lintFormula('=133', ctx)
+    expect(problems.map((p) => p.rule)).toEqual(['forecast-break'])
+    expect(problems[0].message).toContain('of the forecast columns headed in row 1')
+  })
+})
+
+// ------------------------------------------------------------- saved settings
+
+describe('saved settings', () => {
+  it('reads settings defensively', () => {
+    expect(readIntegritySettings(null)).toEqual({ version: 1, rules: {}, ignored: [] })
+    expect(readIntegritySettings({
+      rules: { 'totals-tie': { enabled: false, severity: 'warning' }, 'unit-mismatch': { enabled: 'yes', severity: 'error' }, bogus: { enabled: true, severity: 'error' }, 'sign-convention': { enabled: true, severity: 'fatal' } },
+      ignored: ['totals-tie|s1|3,4', 'nonsense', 'unknown-rule|s1|1,1', 42],
+    })).toEqual({ version: 1, rules: { 'totals-tie': { enabled: false, severity: 'warning' } }, ignored: ['totals-tie|s1|3,4'] })
+  })
+
+  it('is a workbook resource that round-trips, and ignored cells follow inserted rows', async () => {
+    engine = createHeadlessEngine({ workbook: { id: 'store', sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 50, columnCount: 10 } } } })
+    const injector = (engine.univerAPI as unknown as { _injector: Injector })._injector
+    const store = new IntegrityStore(injector)
+    store.setRule('store', 'totals-tie', { severity: 'warning' }, { enabled: true, severity: 'error' })
+    store.setIgnored('store', ['forecast-hardcode|s1|5,2'], true)
+    expect(store.get('store')).toEqual({ version: 1, rules: { 'totals-tie': { enabled: true, severity: 'warning' } }, ignored: ['forecast-hardcode|s1|5,2'] })
+    const sheet = engine.univerAPI.getActiveWorkbook()!.getActiveSheet()
+    sheet.insertRowsBefore(2, 3)
+    expect(store.get('store').ignored).toEqual(['forecast-hardcode|s1|8,2'])
+    const snapshot = engine.univerAPI.getActiveWorkbook()!.save()
+    const saved = snapshot.resources?.find((r) => r.name === INTEGRITY_RESOURCE)
+    expect(JSON.parse(saved!.data)).toEqual(store.get('store'))
+    store.dispose()
+  })
+})
+
+let engine: HeadlessEngine | null = null
+afterEach(() => {
+  engine?.dispose()
+  engine = null
 })
