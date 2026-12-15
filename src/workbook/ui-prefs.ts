@@ -11,6 +11,7 @@ import { IMenuManagerService } from '@univerjs/preset-sheets-core'
 import { getUiSettings, onUiSettings, type RibbonStyle, type UiSettings } from '../app/ui-settings'
 import { dynamicRibbonVersion, excelMenuConfig, type MenuItemOverride, onDynamicRibbonChange, ribbonTabs } from '../univer/ribbon-layout'
 import { installRibbonLayoutCss } from '../univer/ribbon-style'
+import { installRibbonFit } from '../univer/ribbon-fit-dom'
 
 const SHEETS_UI_CONFIG = 'sheets-ui.config'
 const UI_CONFIG = 'ui.config'
@@ -60,6 +61,8 @@ export function installUiPrefs(injector: Injector): IDisposable {
   const config = injector.get(IConfigService)
   const menus = injector.get(IMenuManagerService)
   const removeLayoutCss = installRibbonLayoutCss()
+  // Excel style: groups that do not fit shrink and collapse (src/univer/ribbon-fit.ts).
+  const removeFit = installRibbonFit()
   let lastFrame: string | null = null
   const apply = (settings: UiSettings) => {
     const frame = JSON.stringify([settings.formulaBar, settings.sheetTabs, settings.statusBar])
@@ -94,6 +97,7 @@ export function installUiPrefs(injector: Injector): IDisposable {
       off()
       offDynamic()
       removeLayoutCss()
+      removeFit()
     },
   }
 }

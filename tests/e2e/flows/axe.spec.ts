@@ -60,6 +60,24 @@ for (const theme of ['light', 'dark'] as const) {
       expect([...new Set(found)]).toEqual([])
     })
 
+    test('axe: collapsed ribbon groups and an open group popover (1024 px)', async ({ app: page }) => {
+      // src/univer/ribbon-fit.ts: at 1024 px groups lose their names or collapse into one button.
+      await page.setViewportSize({ width: 1024, height: 900 })
+      const found: string[] = []
+      for (const [tab, group] of [['Data', 'Queries & Connections'], ['Start', 'Tools']] as const) {
+        await ribbonTab(page, tab)
+        const button = page.locator('[data-u-comp=ribbon-grid-toolbar] .sa-fit-button').filter({ hasText: group })
+        await expect(button).toBeVisible()
+        found.push(...(await scan(page)).map((v) => `${tab} collapsed: ${v}`))
+        await button.click()
+        await expect(page.getByRole('group', { name: group })).toBeVisible()
+        found.push(...(await scan(page)).map((v) => `${tab} popover: ${v}`))
+        await page.keyboard.press('Escape')
+        await expect(button).toHaveAttribute('aria-expanded', 'false')
+      }
+      expect([...new Set(found)]).toEqual([])
+    })
+
     test('axe: Customise panel and Check Accessibility panel', async ({ app: page }) => {
       await page.getByRole('button', { name: 'Customise' }).click()
       await expect(page.getByRole('dialog', { name: /Customise/ })).toBeVisible()
