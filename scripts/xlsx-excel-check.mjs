@@ -34,9 +34,9 @@ const fixture = (name) => new Uint8Array(readFileSync(join(root, 'tests', 'fixtu
 const complete = (workbook) => ({ id: 'wb', appVersion: '1', locale: 'enUS', styles: {}, ...workbook })
 const checklist = []
 
-async function write(file, workbook, expect) {
+async function write(file, workbook, expect, options = {}) {
   const report = new io.FileReport()
-  const bytes = await io.encodeFile('xlsx', complete(workbook), { report })
+  const bytes = await io.encodeFile('xlsx', complete(workbook), { report, ...options })
   writeFileSync(join(out, file), bytes)
   const notes = report.items.filter((item) => item.severity !== 'info').map((item) => `    report: ${item.part}: ${item.message}`)
   checklist.push(`${file}\n${expect.map((line) => `  - ${line}`).join('\n')}${notes.length ? `\n${notes.join('\n')}` : ''}\n`)
@@ -913,6 +913,122 @@ await write('24-print-edited.xlsx', {
     'Rows East, North, South, then the calculated item N+S: A = 40, 100, 120, 220; B = (blank), 50, (blank), 50.',
     'The Grand Total row counts N+S too (as Excel always does): A 480, B 100, total 580.',
     'Click a Region label, then PivotTable Analyze > Fields, Items & Sets > Calculated Item: the Name list has N+S with formula = North + South.',
+  ])
+}
+
+
+// 38-41: Excel file fidelity (Phase 5 wave C): encrypted export, outline groups, what-if, sparkline extras.
+const resourceList = (resources) => Object.entries(resources).map(([name, value]) => ({ name, data: JSON.stringify(value) }))
+const cellsOf = (rows) => {
+  const out = {}
+  rows.forEach((line, r) => {
+    if (!line) return
+    out[r] = {}
+    line.forEach((value, c) => {
+      if (value === null || value === undefined) return
+      if (typeof value === 'string' && value.startsWith('=')) out[r][c] = { f: value.split('|')[0], v: Number(value.split('|')[1] ?? 0), t: 2 }
+      else out[r][c] = { v: value, t: typeof value === 'number' ? 2 : 1 }
+    })
+  })
+  return out
+}
+
+// The test password for 38 (type it into Excel yourself; it is also in tests/io/xlsx-encryption.test.ts).
+const CHECK_PASSWORD = 'Check-Pass-2026'
+await write('38-encrypted-password.xlsx', {
+  sheetOrder: ['s'],
+  sheets: { s: { id: 's', name: 'Budget', cellData: cellsOf([['Item', 'Cost'], ['Rent', 1200], ['Food', 450], ['Total', '=SUM(B2:B3)|1650']]) } },
+}, [
+  `Excel asks for a password before opening (File > Info shows "A password is required to open this workbook"). Type the test password: ${CHECK_PASSWORD}`,
+  'A wrong password is refused ("The password you supplied is not correct").',
+  'With the right one it opens without a repair prompt: Budget!B4 = SUM(B2:B3) = 1650.',
+  'File > Info > Protect Workbook > Encrypt with Password shows the password is set (masked); removing it and saving gives a plain file.',
+], { password: CHECK_PASSWORD })
+
+{
+  const rows = [['Region / Month', 'Jan', 'Feb', 'Mar', 'Q1'], ['North', 10, 20, 30, '=SUM(B2:D2)|60'], ['  Leeds', 4, 8, 12, '=SUM(B3:D3)|24'], ['  York', 6, 12, 18, '=SUM(B4:D4)|36'], ['South', 5, 5, 5, '=SUM(B5:D5)|15'], ['  Bath', 2, 2, 2, '=SUM(B6:D6)|6'], ['  Kent', 3, 3, 3, '=SUM(B7:D7)|9'], ['Total', '=B2+B5|15', '=C2+C5|25', '=D2+D5|35', '=E2+E5|75']]
+  await write('39-outline-groups.xlsx', {
+    sheetOrder: ['s'],
+    sheets: { s: { id: 's', name: 'Outline', cellData: cellsOf(rows), rowData: { 5: { hd: 1 }, 6: { hd: 1 } }, columnData: { 1: { hd: 1 }, 2: { hd: 1 }, 3: { hd: 1 } } } },
+    resources: resourceList({
+      SHEET_DATA_TOOLS_PLUGIN: {
+        sheets: { s: { outline: {
+          // Rows 3-4 and 6-7 are level 1 under their region (summary ABOVE); South's group (6-7) is collapsed.
+          rows: { levels: [[2, 3, 1], [5, 6, 1]], collapsed: [[1, 5]], hidden: [[5, 6, 1]], summaryAfter: false },
+          // Columns B-D grouped under Q1 (summary to the RIGHT), collapsed.
+          columns: { levels: [[1, 3, 1]], collapsed: [[1, 1]], hidden: [[1, 3, 1]], summaryAfter: true },
+        } } },
+        customLists: [],
+      },
+    }),
+  }, [
+    'Opens without a repair prompt. Outline symbols show at the left (levels 1-2) and above the columns (levels 1-2).',
+    'Rows: the "-" for North sits on row 2 (summary rows ABOVE their detail): Leeds and York show. South (row 5) shows "+": Bath and Kent (rows 6-7) are hidden; click "+" to show them.',
+    'Columns: B-D (Jan-Mar) are hidden with a "+" above column E (Q1, summary to the RIGHT); clicking it shows them.',
+    'Data > Outline > dialog launcher: "Summary rows below detail" is OFF, "Summary columns to right of detail" is ON.',
+  ])
+}
+
+{
+  // Model: B1 price, B2 quantity, B3 revenue = B1*B2. Cached values are what Excel would compute.
+  const rows = [['Price', 10], ['Quantity', 100], ['Revenue', '=B1*B2|1000'], null, ['Qty', '=B3|1000', null, '=B3|1000', 8, 10, 12]]
+  const qty = [50, 100, 150, 200]
+  qty.forEach((q, i) => { rows[5 + i] = [q, q * 10, null, q, q * 8, q * 10, q * 12] })
+  const ref = (row, column) => ({ sheetId: 's', row, column })
+  await write('40-data-table-scenarios.xlsx', {
+    sheetOrder: ['s'],
+    sheets: { s: { id: 's', name: 'Model', cellData: cellsOf(rows) } },
+    resources: resourceList({
+      SHEET_WHATIF_PLUGIN: {
+        version: 1,
+        tables: { s: [
+          { id: 'dt-1', range: { startRow: 4, endRow: 8, startColumn: 0, endColumn: 1 }, columnInput: ref(1, 1) },
+          { id: 'dt-2', range: { startRow: 4, endRow: 8, startColumn: 3, endColumn: 6 }, rowInput: ref(0, 1), columnInput: ref(1, 1) },
+        ] },
+        scenarios: { s: [
+          { id: 'sc-1', name: 'High price', cells: [{ row: 0, column: 1, value: 12 }], comment: 'Upside case', createdAt: 0, modifiedAt: 0 },
+          { id: 'sc-2', name: 'Big order', cells: [{ row: 0, column: 1, value: 9 }, { row: 1, column: 1, value: 250 }], comment: '', createdAt: 0, modifiedAt: 0 },
+        ] },
+      },
+    }),
+  }, [
+    'Opens without a repair prompt. B6:B9 shows {=TABLE(,B2)} in the formula bar (one-variable data table, column input B2): 500, 1000, 1500, 2000.',
+    'E6:G9 shows {=TABLE(B1,B2)} (two-variable: row input B1, column input B2): row 50 = 400, 500, 600; row 200 = 1600, 2000, 2400.',
+    'Change B1 to 11: B6:B9 becomes 550, 1100, 1650, 2200 (Excel recalculates the tables; if calculation is "Automatic except for data tables", press F9).',
+    'Data > What-If Analysis > Scenario Manager lists "High price" (B1 = 12, comment "Upside case") and "Big order" (B1 = 9, B2 = 250). Show on "Big order" makes B3 = 2250.',
+  ])
+}
+
+{
+  // Irregular dates in row 1 (Excel serials: 1, 2, 3, 10, 30 Jan 2026), data below.
+  const dates = [46023, 46024, 46025, 46032, 46052]
+  const rows = [['Date', ...dates], ['Steady', 5, 6, 7, 8, 9], ['Mixed', 3, -2, null, 4, -1], ['Wins', 1, -1, 1, 1, -1], ['Spiky', 2, 9, 1, 7, 3]]
+  const line = (row, column, sourceRow) => ({ row, column, source: { sheetId: 's', range: { startRow: sourceRow, endRow: sourceRow, startColumn: 1, endColumn: 5 } } })
+  const group = (extra) => ({
+    type: 'line', colors: { series: '#1f6feb', negative: '#cf222e', axis: '#57606a', markers: '#1f6feb', high: '#1a7f37', low: '#cf222e', first: '#8250df', last: '#bc4c00' },
+    markers: false, high: false, low: false, first: false, last: false, negative: false, axis: false, lineWeight: 1.5,
+    emptyCells: 'gap', displayHidden: false, minAxis: 'individual', maxAxis: 'individual', manualMin: null, manualMax: null, rightToLeft: false, dateAxis: null, ...extra,
+  })
+  const cellData = cellsOf(rows)
+  for (let c = 1; c <= 5; c++) cellData[0][c].s = 'date'
+  await write('41-sparkline-extras.xlsx', {
+    styles: { date: { n: { pattern: 'd mmm' } } },
+    sheetOrder: ['s'],
+    sheets: { s: { id: 's', name: 'Sparks', cellData, columnData: { 6: { w: 160 } }, rowData: { 1: { h: 30 }, 2: { h: 30 }, 3: { h: 30 }, 4: { h: 30 } } } },
+    resources: resourceList({
+      SHEET_SPARKLINE_PLUGIN: { version: 1, sheets: { s: [
+        group({ id: 'date', sparklines: [line(1, 6, 1)], markers: true, dateAxis: { sheetId: 's', range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 5 } }, minAxis: 'custom', manualMin: 0, maxAxis: 'custom', manualMax: 10 }),
+        group({ id: 'mixed', type: 'column', sparklines: [line(2, 6, 2)], negative: true, first: true, last: true, axis: true, emptyCells: 'zero' }),
+        group({ id: 'wins', type: 'winloss', sparklines: [line(3, 6, 3)], negative: true, axis: true }),
+        group({ id: 'rtl', sparklines: [line(4, 6, 4)], high: true, low: true, rightToLeft: true, emptyCells: 'span' }),
+      ] } },
+    }),
+  }, [
+    'Opens without a repair prompt. G2:G5 hold four sparklines (one group each).',
+    'G2 (line, markers): Sparkline > Axis > Date Axis Type is ticked with range Sparks!$B$1:$F$1; the last two points sit far to the right (10 and 30 Jan). Vertical axis min and max are Custom Value 0 and 10.',
+    'G3 (column): negative bars red, first bar purple, last bar orange, the horizontal axis shows; Hidden & Empty Cells says "Zero".',
+    'G4 (win/loss): up/down blocks, losses red, axis shown.',
+    'G5 (line): Axis > Plot Data Right-to-Left is ticked (the 2 is at the right end); high point green, low point red; Hidden & Empty Cells says "Connect data points with line".',
   ])
 }
 

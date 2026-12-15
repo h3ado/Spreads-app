@@ -72,6 +72,26 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ customise, checker }).toEqual({ customise: [], checker: [] })
     })
 
+    test('axe: Encrypt with password dialog (strength hint, mismatch) and the open-password prompt', async ({ app: page }) => {
+      await page.getByRole('button', { name: /^Export/ }).click()
+      await page.getByRole('menuitem', { name: 'Excel workbook with password (.xlsx)…' }).click()
+      const encrypt = page.getByRole('dialog', { name: 'Encrypt with password' })
+      await encrypt.getByLabel('Password', { exact: true }).fill('abc')
+      await encrypt.getByLabel('Confirm password').fill('abd')
+      await encrypt.getByLabel('Confirm password').blur()
+      await expect(encrypt.getByRole('alert')).toBeVisible()
+      const exportDialog = await scan(page)
+      await encrypt.getByRole('button', { name: 'Cancel' }).click()
+      const chooserPromise = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: 'Open', exact: true }).click()
+      await (await chooserPromise).setFiles(fileURLToPath(new URL('../../fixtures/xlsx/encrypted-agile.xlsx', import.meta.url)))
+      const prompt = page.getByRole('dialog', { name: 'Password required' })
+      await expect(prompt).toBeVisible()
+      const openDialog = await scan(page)
+      await prompt.getByRole('button', { name: 'Cancel' }).click()
+      expect({ exportDialog, openDialog }).toEqual({ exportDialog: [], openDialog: [] })
+    })
+
     test('axe: Query Editor with Clean by example (examples, ambiguity hint, proposed steps)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Code', 'Qty'], ['10-20-30', 1], ['40-50-60-70', 2], ['1-2-3', 3]])
       await select(page, 'A2')

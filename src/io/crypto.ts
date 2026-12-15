@@ -115,7 +115,7 @@ export class CompoundFile {
   }
 }
 
-function concat(parts: Uint8Array[]): Uint8Array {
+export function concat(parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0))
   let at = 0
   for (const part of parts) {
@@ -137,19 +137,19 @@ export function isEncryptedPackage(bytes: Uint8Array): boolean {
 
 // ------------------------------------------------------------------ crypto helpers
 
-const subtle = () => {
+export const subtle = () => {
   const api = globalThis.crypto?.subtle
   if (!api) throw new Error('This browser cannot decrypt files (WebCrypto is not available).')
   return api
 }
 
-const HASHES: Record<string, string> = { SHA1: 'SHA-1', 'SHA-1': 'SHA-1', SHA256: 'SHA-256', 'SHA-256': 'SHA-256', SHA384: 'SHA-384', 'SHA-384': 'SHA-384', SHA512: 'SHA-512', 'SHA-512': 'SHA-512' }
+export const HASHES: Record<string, string> = { SHA1: 'SHA-1', 'SHA-1': 'SHA-1', SHA256: 'SHA-256', 'SHA-256': 'SHA-256', SHA384: 'SHA-384', 'SHA-384': 'SHA-384', SHA512: 'SHA-512', 'SHA-512': 'SHA-512' }
 
-async function hash(algorithm: string, ...parts: Uint8Array[]): Promise<Uint8Array> {
+export async function hash(algorithm: string, ...parts: Uint8Array[]): Promise<Uint8Array> {
   return new Uint8Array(await subtle().digest(algorithm, concat(parts) as BufferSource))
 }
 
-function utf16le(text: string): Uint8Array {
+export function utf16le(text: string): Uint8Array {
   const out = new Uint8Array(text.length * 2)
   for (let i = 0; i < text.length; i++) {
     out[i * 2] = text.charCodeAt(i) & 0xff
@@ -158,13 +158,13 @@ function utf16le(text: string): Uint8Array {
   return out
 }
 
-function uint32le(n: number): Uint8Array {
+export function uint32le(n: number): Uint8Array {
   const out = new Uint8Array(4)
   new DataView(out.buffer).setUint32(0, n >>> 0, true)
   return out
 }
 
-function base64(text: string): Uint8Array {
+export function base64(text: string): Uint8Array {
   const binary = atob(text.replace(/\s+/g, ''))
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
@@ -172,7 +172,7 @@ function base64(text: string): Uint8Array {
 }
 
 /** Fits a derived hash to the key size: cut, or padded with 0x36 ([MS-OFFCRYPTO] 2.3.4.11). */
-function fit(bytes: Uint8Array, length: number, pad = 0x36): Uint8Array {
+export function fit(bytes: Uint8Array, length: number, pad = 0x36): Uint8Array {
   if (bytes.length >= length) return bytes.slice(0, length)
   const out = new Uint8Array(length).fill(pad)
   out.set(bytes)
@@ -206,9 +206,9 @@ async function aesEcbDecrypt(keyBytes: Uint8Array, data: Uint8Array): Promise<Ui
 /** Most password hashing rounds an encrypted file may ask for (Excel uses 100,000). */
 export const MAX_SPIN_COUNT = 10_000_000
 
-const BLOCK_VERIFIER_INPUT = new Uint8Array([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79])
-const BLOCK_VERIFIER_VALUE = new Uint8Array([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e])
-const BLOCK_KEY = new Uint8Array([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6])
+export const BLOCK_VERIFIER_INPUT = new Uint8Array([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79])
+export const BLOCK_VERIFIER_VALUE = new Uint8Array([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e])
+export const BLOCK_KEY = new Uint8Array([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6])
 
 /** The attributes of the first element with a given local name in the XML descriptor. */
 function attributes(doc: Document | null, localName: string): Record<string, string> {
@@ -264,6 +264,39 @@ async function agileDecrypt(info: Document | null, packageStream: Uint8Array, pa
     parts.push(await aesCbcDecryptRaw(key, iv, usable))
   }
   return concat(parts).subarray(0, size)
+}
+
+/** Block keys for the data integrity HMAC ([MS-OFFCRYPTO] 2.3.4.14). */
+export const BLOCK_INTEGRITY_KEY = new Uint8Array([0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6])
+export const BLOCK_INTEGRITY_VALUE = new Uint8Array([0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33])
+
+/**
+ * Checks an Agile file's data integrity HMAC (keyed HMAC over the whole EncryptedPackage
+ * stream). Import does not require it (files from other writers often leave it empty);
+ * tests use it to check what src/io/encrypt.ts writes. Throws WrongPasswordError for a
+ * wrong password.
+ */
+export async function agileIntegrity(bytes: Uint8Array, password: string): Promise<boolean> {
+  await ensureDom()
+  const file = new CompoundFile(bytes)
+  const infoStream = file.stream('EncryptionInfo')
+  const packageStream = file.stream('EncryptedPackage')
+  if (!infoStream || !packageStream) return false
+  const info = parseXml(new TextDecoder().decode(infoStream.subarray(8)))
+  const { key, keyData } = await agileKey(info, password)
+  const integrity = attributes(info, 'dataIntegrity')
+  if (!integrity.encryptedHmacKey || !integrity.encryptedHmacValue) return false
+  const algorithm = HASHES[(keyData.hashAlgorithm ?? 'SHA512').toUpperCase()] ?? 'SHA-512'
+  const hashSize = Number(keyData.hashSize ?? 64)
+  const blockSize = Number(keyData.blockSize ?? 16)
+  const salt = base64(keyData.saltValue)
+  const ivKey = fit(await hash(algorithm, salt, BLOCK_INTEGRITY_KEY), blockSize)
+  const ivValue = fit(await hash(algorithm, salt, BLOCK_INTEGRITY_VALUE), blockSize)
+  const hmacKey = (await aesCbcDecryptRaw(key, ivKey, base64(integrity.encryptedHmacKey))).subarray(0, hashSize)
+  const expected = (await aesCbcDecryptRaw(key, ivValue, base64(integrity.encryptedHmacValue))).subarray(0, hashSize)
+  const hmac = await subtle().importKey('raw', hmacKey as BufferSource, { name: 'HMAC', hash: algorithm }, false, ['sign'])
+  const actual = new Uint8Array(await subtle().sign('HMAC', hmac, packageStream as BufferSource))
+  return actual.length === expected.length && actual.every((b, i) => b === expected[i])
 }
 
 // ------------------------------------------------------------------ Standard encryption

@@ -6,8 +6,8 @@ import type { FUniver } from '@univerjs/presets'
 import type { SheetTable } from '../io/tables'
 import type { ParquetChoices } from '../io/ui/ParquetDialog'
 
-/** What Export can write: workbook formats, Markdown (active sheet or all sheets), HTML and Parquet. */
-export type ExportChoice = 'xlsx' | 'xlsm' | 'csv' | 'ods' | 'md' | 'md-all' | 'html' | 'parquet'
+/** What Export can write: workbook formats (an .xlsx also encrypted with a password), Markdown (active sheet or all sheets), HTML and Parquet. */
+export type ExportChoice = 'xlsx' | 'xlsx-password' | 'xlsm' | 'csv' | 'ods' | 'md' | 'md-all' | 'html' | 'parquet'
 
 /** The sheets as displayed, for Markdown/HTML: the active sheet only, or every visible sheet. */
 export async function liveTables(api: FUniver, scope: 'active' | 'all'): Promise<SheetTable[]> {

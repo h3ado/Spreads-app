@@ -39,8 +39,15 @@ export function mapGroups(
       list.push({ row: nextLocation.range.startRow, column: nextLocation.range.startColumn, source: nextSource })
       buckets.set(nextLocation.sheetId, list)
     }
+    // The date range follows too; a deleted one turns the date axis off.
+    let dateAxis = group.dateAxis ?? null
+    if (dateAxis) {
+      const next = map(dateAxis)
+      if (!next || !same(dateAxis, next)) changed = true
+      dateAxis = next
+    }
     for (const [target, sparklines] of buckets) {
-      ;(out[target] ??= []).push({ ...group, id: target === sheetId ? group.id : `${group.id}-${target}`, sparklines })
+      ;(out[target] ??= []).push({ ...group, id: target === sheetId ? group.id : `${group.id}-${target}`, sparklines, dateAxis })
     }
   }
   return changed ? out : null

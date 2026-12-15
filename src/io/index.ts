@@ -11,6 +11,7 @@ import type { XlsxExportOptions } from './xlsx'
 const loadXlsx = () => import('./xlsx')
 const loadLegacy = () => import('./legacy')
 const loadCrypto = () => import('./crypto')
+const loadEncrypt = () => import('./encrypt')
 const loadOds = () => import('./ods')
 const loadTables = () => import('./tables')
 
@@ -79,7 +80,7 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
     const crypto = await loadCrypto()
     if (crypto.isEncryptedPackage(bytes)) {
       const plain = await crypto.decryptPackage(bytes, options.password)
-      report.info('Security', 'The file was password-protected; it was decrypted in memory. The password is not kept, and exports are not encrypted.')
+      report.info('Security', 'The file was password-protected; it was decrypted in memory. The password is not kept: Export › Excel workbook with password… encrypts a copy again.')
       return decodeFile(`${name}.xlsx`, plain, { ...options, report, password: undefined })
     }
     // An .xls renamed to .xlsx: read it as what it is.
@@ -123,6 +124,11 @@ export interface EncodeOptions extends XlsxExportOptions {
   activeSheetId?: string
   /** Markdown/HTML: the sheets as displayed (formatted text and styles), read from the live grid. */
   tables?: import('./tables').SheetTable[]
+  /**
+   * .xlsx/.xlsm only: encrypt the file with this password (Agile encryption, src/io/encrypt.ts).
+   * Used in memory for this call only; never stored, logged or written to the report.
+   */
+  password?: string
 }
 
 /** Formats Export can write: the workbook formats, a macro-enabled Excel workbook, and Markdown/HTML tables. */
@@ -133,10 +139,19 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
   if (format !== 'sheet' && options.report) {
     // Branches (src/branches) live only in the native format.
     const branches = branchesOfSnapshot(workbook)
-    if (branches.branches.length) options.report.info('Branches', `Branches are not saved in .${format === 'md' ? 'md' : format}: only the current branch ("${lineName(branches, branches.current)}") was exported`)
+    if (branches.branches.length) {
+      if (format === 'xlsx' || format === 'xlsm') options.report.info('Branches', `Branch snapshots are saved only in .sheet files: the .${format} holds the current branch ("${lineName(branches, branches.current)}") and the branch list`)
+      else options.report.info('Branches', `Branches are not saved in .${format === 'md' ? 'md' : format}: only the current branch ("${lineName(branches, branches.current)}") was exported`)
+    }
   }
-  if (format === 'xlsx') return (await loadXlsx()).workbookToXlsx(workbook, options)
-  if (format === 'xlsm') return (await loadXlsx()).workbookToXlsx(workbook, { ...options, macroEnabled: true })
+  if (format === 'xlsx' || format === 'xlsm') {
+    const { password, ...rest } = options
+    const plain = await (await loadXlsx()).workbookToXlsx(workbook, format === 'xlsm' ? { ...rest, macroEnabled: true } : rest)
+    if (!password) return plain
+    const encrypted = await (await loadEncrypt()).encryptPackage(plain, password)
+    options.report?.info('Security', 'The workbook was encrypted with a password (Agile encryption: AES-256, SHA-512, 100,000 rounds). The password is not kept anywhere: without it the file cannot be opened, here or in Excel.')
+    return encrypted
+  }
   if (format === 'csv') {
     const sheetId = options.activeSheetId ?? workbook.sheetOrder[0]
     return sheetToCsv(workbook.sheets[sheetId] ?? {})

@@ -9,7 +9,8 @@ import { attr, boolAttr, child, children, fragment, numAttr, NS, path, text, xml
  * Sparklines (SHEET_SPARKLINE_PLUGIN, see src/charts/sparklines/model.ts) <-> the
  * worksheet's `<extLst><ext uri="{05C60535-...}"><x14:sparklineGroups>`. One
  * x14:sparklineGroup per group, its settings as attributes, its colours as
- * x14:color* children in schema order, then one x14:sparkline per cell with the
+ * x14:color* children in schema order, then the date range as `xm:f` when the
+ * group has a date axis (`dateAxis="1"`), then one x14:sparkline per cell with the
  * source as `xm:f` (always sheet-qualified) and the cell as `xm:sqref`.
  */
 
@@ -39,6 +40,7 @@ interface Group {
   manualMin: number | null
   manualMax: number | null
   rightToLeft: boolean
+  dateAxis?: { sheetId: string; range: Range } | null
 }
 
 /** x14 colour elements in the order CT_SparklineGroup requires, with the setting each one holds. */
@@ -81,11 +83,14 @@ export function sparklineGroupXml(group: Group, sheetName: (sheetId: string) => 
   })
   if (!lines.length) return null
   const custom = (rule: string) => rule === 'custom'
+  const dateSheet = group.dateAxis ? sheetName(group.dateAxis.sheetId) : null
+  const dates = group.dateAxis && dateSheet !== null ? xmlText('xm:f', `${quoteSheet(dateSheet)}!${rangeName(group.dateAxis.range)}`) : ''
   const attrs = {
     manualMax: custom(group.maxAxis) && group.manualMax !== null ? group.manualMax : undefined,
     manualMin: custom(group.minAxis) && group.manualMin !== null ? group.manualMin : undefined,
     lineWeight: group.lineWeight !== 0.75 ? group.lineWeight : undefined,
     type: group.type === 'column' ? 'column' : group.type === 'winloss' ? 'stem' : undefined,
+    dateAxis: dates ? true : undefined,
     displayEmptyCellsAs: group.emptyCells,
     markers: group.markers || undefined,
     high: group.high || undefined,
@@ -100,7 +105,7 @@ export function sparklineGroupXml(group: Group, sheetName: (sheetId: string) => 
     rightToLeft: group.rightToLeft || undefined,
   }
   const colors = COLOR_ELEMENTS.map(([tag, key]) => xml(`x14:${tag}`, { rgb: `FF${(group.colors[key] ?? EXCEL_DEFAULT_COLORS[key]).replace('#', '').toUpperCase()}` }))
-  return xml('x14:sparklineGroup', attrs, ...colors, xml('x14:sparklines', {}, ...lines))
+  return xml('x14:sparklineGroup', attrs, ...colors, dates, xml('x14:sparklines', {}, ...lines))
 }
 
 export function exportSparklines(ctx: ExportContext): void {
@@ -143,6 +148,14 @@ function readGroupElement(el: Element, theme: readonly string[], sheetIdOf: (nam
   const type = attr(el, 'type')
   const rule = (value: string | null): Group['minAxis'] => (value === 'group' || value === 'custom' ? value : 'individual')
   const empty = attr(el, 'displayEmptyCellsAs')
+  // Date axis: the group's own xm:f (the sparklines' xm:f elements are deeper).
+  let dateAxis: Group['dateAxis'] = null
+  if (boolAttr(el, 'dateAxis')) {
+    const ref = parseSheetRef(text(child(el, 'f')))
+    const sheetId = ref ? sheetIdOf(ref.sheet) : null
+    if (ref && sheetId) dateAxis = { sheetId, range: ref.range }
+    else report(`A sparkline group's date axis reads from ${text(child(el, 'f')) || 'nothing'}, which this workbook does not have; its points are spaced evenly`)
+  }
   return {
     id: `spk-x${Math.random().toString(36).slice(2, 10)}`,
     type: type === 'column' ? 'column' : type === 'stem' ? 'winloss' : 'line',
@@ -164,6 +177,7 @@ function readGroupElement(el: Element, theme: readonly string[], sheetIdOf: (nam
     manualMin: numAttr(el, 'manualMin'),
     manualMax: numAttr(el, 'manualMax'),
     rightToLeft: boolAttr(el, 'rightToLeft'),
+    dateAxis,
   }
 }
 
@@ -179,7 +193,6 @@ export function importSparklines(ctx: ImportContext): void {
     for (const el of groupEls) {
       const group = readGroupElement(el, ctx.theme, (name) => (name === null ? sheet.id : byName.get(name.toLowerCase()) ?? null), (line) => ctx.report.dropped('Sparklines', line))
       if (!group) continue
-      if (boolAttr(el, 'dateAxis')) ctx.report.approximated('Sparklines', `A sparkline group on ${sheet.name} uses a date axis; its points are spaced evenly here`)
       groups.push(group)
       count += group.sparklines.length
     }

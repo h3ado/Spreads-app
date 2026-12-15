@@ -23,19 +23,25 @@ the app.
 | `drawings.ts`, `charts-import.ts`, `charts-export.ts` | pictures, chart anchors, charts and chartEx |
 | `shapes.ts` | shapes, text boxes, connectors, groups (read ungrouped), linked (camera) pictures |
 | `controls.ts` | form controls: VML shapes (shared with notes), ctrlProps, `<controls>`, a14 drawing shapes |
-| `outline.ts` | row/column groups |
+| `outline.ts` | row/column groups (`<row/col outlineLevel hidden collapsed>`, `sheetFormatPr outlineLevelRow/Col`, `outlinePr summaryBelow/summaryRight`) both ways |
+| `sparklines.ts` | `x14:sparklineGroups` both ways: type, colours, markers, axis rules, empty cells, hidden data, right-to-left, date axis (`dateAxis` + the group's `xm:f`) |
 | `protection.ts` | sheet/workbook protection |
 | `print.ts` | print settings |
 | `view.ts`, `theme.ts` | view, theme, calculation settings |
 | `pivots.ts` | app pivots over sheet ranges <-> Excel PivotTables (cache definition with worksheet source, `refreshOnLoad`, empty records; calculated fields as `cacheField formula databaseField="0"`, calculated items as `calculatedItems`; list filters as hidden items); data-table and measure pivots stay values |
-| `whatif.ts` | data tables, scenarios, watch window, things only one side has |
+| `whatif.ts` | data tables (`<f t="dataTable" ref r1 r2 dt2D dtr>`, Excel's {=TABLE()}), scenarios (`<scenarios>`), watch window, things only one side has |
 | `solver.ts` | Solver models <-> Excel's hidden `solver_*` names |
 | `risk.ts` | Monte Carlo set-up and RISK.* formulas <-> custom XML part `urn:spreadsheet-app:risk` (Excel sees the mean values) |
 | `linked.ts` | linked data types (Stocks, Geography): cells exported as text, dot syntax `A2.Price` <-> Excel's `_FV(A2,"Price")` |
 | `extras.ts` | the resources that keep Excel settings Univer has no model for |
+| `app-parts.ts`, `app-data.ts` | app-only data in custom XML parts `urn:spreadsheet-app:{plugins,schedules,alerts,branches}` (one part per feature; Excel keeps and ignores them). Scripts, notebooks, tests, connections, queries and risk have their own modules with the same layout |
 
 `../legacy.ts` reads .xls/.ods/.xlsb with SheetJS and hands an in-memory .xlsx to this
-importer; `../crypto.ts` decrypts password-protected packages.
+importer; `../crypto.ts` decrypts password-protected packages (Agile and Standard).
+`../encrypt.ts` is the inverse for Export › Excel workbook with password…: Agile 4.4
+(AES-256-CBC, SHA-512, spinCount 100,000, 4096-byte segments, dataIntegrity HMAC) in an OLE
+compound file written by `../cfb.ts` with the `\x06DataSpaces` storage Excel writes
+(`encodeFile(..., { password })`).
 
 ## Where each part lives in a Univer snapshot
 
@@ -107,6 +113,14 @@ App feature resources (read through their own modules' types):
   outline: { rows, columns: { levels: [[start, end, level]], collapsed: [[level, start]],
   hidden: [[start, end, 1]], summaryAfter } }, filterHidden?, pageBreaks? } },
   customLists }`.
+- `SHEET_PLUGINS_PLUGIN` (src/plugins/state.ts): `{ version: 1, plugins: [{ manifest, enabled }] }`;
+  in .xlsx the part `urn:spreadsheet-app:plugins`, re-validated on import.
+- `SHEET_SCHEDULES_PLUGIN` / `SHEET_ALERTS_PLUGIN` (src/util/keyed-resource.ts): `{ version: 1,
+  items: { [key]: item } }`; in .xlsx alert cell targets carry `sheet` (a name) instead of
+  `sheetId`, and `pivot:<id>` schedules carry `pivot: { sheet, row, column }` (the pivot's
+  anchor), mapped back to the re-imported pivot's new id.
+- `SHEET_BRANCHES_PLUGIN` (src/branches/model.ts): the branch list only; snapshots stay in
+  .sheet files and Version History.
 - `SHEET_WHATIF_PLUGIN` (src/whatif/state.ts): `{ version: 1, tables: { [sheetId]: [{
   id, range, rowInput?, columnInput? }] }, scenarios: { [sheetId]: [{ id, name, cells:
   [{ row, column, value }], comment, createdAt, modifiedAt }] } }`.

@@ -337,6 +337,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['Save', 'File', () => app?.save(), 'Ctrl+S'],
       ['Save As…', 'File', () => app?.saveAs(), 'Ctrl+Shift+S'],
       ['Export as Excel workbook (.xlsx)', 'File', () => app?.exportAs('xlsx')],
+      ['Export as Excel workbook with password (.xlsx)…', 'File', () => app?.exportAs('xlsx-password')],
       ['Export current sheet as CSV', 'File', () => app?.exportAs('csv')],
       ['Export as OpenDocument spreadsheet (.ods)', 'File', () => app?.exportAs('ods')],
       ['Export current sheet as Markdown (.md)', 'File', () => app?.exportAs('md')],

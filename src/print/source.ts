@@ -58,7 +58,7 @@ function sparklineShapes(unitId: string, sheetId: string): SheetSource['sparklin
     const px = (pt: number) => pt / POINTS_PER_PIXEL
     const values = service.valuesOf(unitId, item.group, item.index)
     const bounds = service.boundsOf(unitId, item.group, item.index)
-    const shapes = layoutSparkline(values, item.group, { x: 0, y: 0, width: px(widthPt), height: px(heightPt) }, bounds)
+    const shapes = layoutSparkline(values, item.group, { x: 0, y: 0, width: px(widthPt), height: px(heightPt) }, bounds, service.datesOf(unitId, item.group))
     const pt = (value: number) => value * POINTS_PER_PIXEL
     return {
       lines: shapes.lines.map((line) => line.map(([x, y]) => [pt(x), pt(y)] as [number, number])),

@@ -154,6 +154,25 @@ function EditGroup({ group, context }: { group: SparklineGroup; context: Context
           {group.maxAxis === 'custom' && <NumberField label="Maximum value" value={group.manualMax} placeholder="0" onCommit={(manualMax) => update({ manualMax })} />}
           <Checkbox label="Plot data right-to-left" checked={group.rightToLeft} onChange={(rightToLeft) => update({ rightToLeft })} />
         </Section>
+        <Section title="Horizontal axis">
+          <TextField
+            label="Date range"
+            value={group.dateAxis ? formatSourceRef(group.dateAxis.sheetId === context.sheetId ? null : sheetName(context.unitId, group.dateAxis.sheetId), group.dateAxis.range) : ''}
+            lazy
+            hint="Dates that space the points (Excel's Date Axis Type); empty spaces them evenly."
+            onCommit={(text) => {
+              if (!text.trim()) {
+                update({ dateAxis: null })
+                return true
+              }
+              const ref = parseSourceRef(text)
+              const sheetId = ref ? (ref.sheet ? sheetIdByName(context.unitId, ref.sheet) : context.sheetId) : null
+              if (!ref || !sheetId) return false
+              update({ dateAxis: { sheetId, range: ref.range } })
+              return true
+            }}
+          />
+        </Section>
         <Section title="Hidden and empty cells">
           <Select<EmptyCells>
             label="Show empty cells as"

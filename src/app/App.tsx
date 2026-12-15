@@ -5,6 +5,7 @@ import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
 import { PasswordDialog } from '../io/ui/PasswordDialog'
+import { EncryptDialog } from '../io/ui/EncryptDialog'
 import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getCollab } from '../collab/current'
 import { CollabBar } from '../collab/ui/CollabUI'
@@ -99,6 +100,8 @@ export function App() {
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
   const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null; busy?: boolean } | null>(null)
+  /** Export › Excel workbook with password…: the dialog's state (never the password itself). */
+  const [encryptRequest, setEncryptRequest] = useState<{ busy: boolean; error: string | null } | null>(null)
   // Export → Parquet: the dialog's choices while it is open.
   const [parquetRequest, setParquetRequest] = useState<{ choices: ParquetChoices; tables: Array<{ id: string; name: string; rows: number }>; busy: boolean; error: string | null } | null>(null)
   const docRef = useRef(doc)
@@ -202,7 +205,7 @@ export function App() {
   }, [])
 
   /** Snapshot of the open workbook in the requested file format. */
-  const snapshot = useCallback(async (format: ExportFormat, report?: FileReport, scope: 'active' | 'all' = 'all'): Promise<Uint8Array> => {
+  const snapshot = useCallback(async (format: ExportFormat, report?: FileReport, scope: 'active' | 'all' = 'all', password?: string): Promise<Uint8Array> => {
     await engineStarted
     const workbook = engineRef.current?.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error('No workbook is open.')
@@ -216,6 +219,8 @@ export function App() {
       // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
       spills: format === 'xlsx' || format === 'xlsm' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
+      // Encrypted .xlsx: used for this call only, never kept.
+      password,
     })
   }, [])
 
@@ -351,6 +356,10 @@ export function App() {
       }
       return
     }
+    if (choice === 'xlsx-password') {
+      setEncryptRequest({ busy: false, error: null })
+      return
+    }
     const format: ExportFormat = choice === 'md-all' ? 'md' : choice
     try {
       const exportReport = new FileReport()
@@ -362,6 +371,23 @@ export function App() {
       }
     } catch (error) {
       report('error', `Could not export: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }, [report, snapshot])
+
+  /** Exports the workbook as an encrypted .xlsx. The password is passed through, never stored. */
+  const exportEncrypted = useCallback(async (password: string) => {
+    setEncryptRequest({ busy: true, error: null })
+    try {
+      const exportReport = new FileReport()
+      const bytes = await snapshot('xlsx', exportReport, 'all', password)
+      setEncryptRequest(null)
+      const saved = await saveFileAs(docRef.current.name, bytes, 'xlsx')
+      if (saved) {
+        report('info', `Exported ${saved.name} (encrypted with a password)`)
+        setFileReport({ title: `Exported ${saved.name}`, items: exportReport.items })
+      }
+    } catch (error) {
+      setEncryptRequest({ busy: false, error: `Could not export: ${error instanceof Error ? error.message : String(error)}` })
     }
   }, [report, snapshot])
 
@@ -619,6 +645,7 @@ export function App() {
             {exportOpen && (
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
                 <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
+                <button type="button" role="menuitem" title="Encrypt with Password: Excel asks for the password to open the file" onClick={() => void handleExport('xlsx-password')}>Excel workbook with password (.xlsx)…</button>
                 <button type="button" role="menuitem" title="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')}>Excel macro-enabled workbook (.xlsm)</button>
                 <button type="button" role="menuitem" title="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')}>OpenDocument spreadsheet (.ods)</button>
                 <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
@@ -717,6 +744,15 @@ export function App() {
               }
             })()
           }}
+        />
+      )}
+      {encryptRequest && (
+        <EncryptDialog
+          fileName={doc.name}
+          busy={encryptRequest.busy}
+          error={encryptRequest.error}
+          onSubmit={(password) => void exportEncrypted(password)}
+          onCancel={() => setEncryptRequest(null)}
         />
       )}
       {passwordRequest && (

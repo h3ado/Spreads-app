@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { axisBounds, emphasis, extent, layoutSparkline, PADDING, prepareValues, ptToPx } from '../../src/charts/sparklines/layout'
+import { axisBounds, dateFractions, emphasis, extent, layoutSparkline, PADDING, prepareValues, ptToPx } from '../../src/charts/sparklines/layout'
 import {
   clearCells, createGroup, groupCells, planSparklines, readState, sparklineAt, ungroupCells,
 } from '../../src/charts/sparklines/model'
@@ -28,6 +28,45 @@ describe('sparkline values and bounds', () => {
   })
   it('converts points to pixels', () => {
     expect(ptToPx(0.75)).toBe(1)
+  })
+})
+
+describe('sparkline date axis', () => {
+  const dated = (extra = {}) => group({ dateAxis: { sheetId: 's', range: r(1, 1, 0, 3) }, ...extra })
+  it('turns dates into positions from 0 to 1, leaving out points without a date', () => {
+    expect(dateFractions([45000, 45001, 45010], 3)).toEqual([0, 0.1, 1])
+    expect(dateFractions([45000, null, 45010], 3)).toEqual([0, null, 1])
+    expect(dateFractions([45000, 45000], 2)).toBeNull()
+    expect(dateFractions([45000], 2)).toBeNull()
+    expect(dateFractions(null, 2)).toBeNull()
+  })
+  it('spaces line points by date, right-to-left too, and drops undated points', () => {
+    const inner = { x: box.x + PADDING, width: box.width - 2 * PADDING }
+    const xs = layoutSparkline([1, 2, 3, 4], dated(), box, { min: 1, max: 4 }, [0, 1, 2, 10]).lines[0].map(([x]) => x)
+    expect(xs).toEqual([inner.x, inner.x + inner.width / 10, inner.x + inner.width / 5, inner.x + inner.width])
+    const rtl = layoutSparkline([1, 2, 3, 4], dated({ rightToLeft: true }), box, { min: 1, max: 4 }, [0, 1, 2, 10]).lines[0].map(([x]) => x)
+    expect(rtl[0]).toBeCloseTo(inner.x + inner.width)
+    expect(rtl[3]).toBeCloseTo(inner.x)
+    expect(layoutSparkline([1, 2, 3, 4], dated(), box, { min: 1, max: 4 }, [0, null, 2, 10]).lines[0]).toHaveLength(3)
+    // Without dates (or without a date axis) the spacing stays even.
+    const even = layoutSparkline([1, 2, 3, 4], group(), box, { min: 1, max: 4 }, [0, 1, 2, 10]).lines[0].map(([x]) => x)
+    expect(even[1] - even[0]).toBeCloseTo(even[2] - even[1])
+  })
+  it('places columns by date inside the box', () => {
+    const bars = layoutSparkline([1, 2, 3], dated({ type: 'column' }), box, { min: 0, max: 3 }, [0, 9, 10]).bars
+    const slot = (box.width - 2 * PADDING) / 3
+    expect(bars[0].x + bars[0].width / 2).toBeCloseTo(box.x + PADDING + slot / 2)
+    expect(bars[2].x + bars[2].width / 2).toBeCloseTo(box.x + box.width - PADDING - slot / 2)
+    expect(bars[1].x).toBeGreaterThan(bars[0].x + (bars[2].x - bars[0].x) * 0.8)
+  })
+  it('keeps the date range when rows are inserted and drops it when it is deleted', () => {
+    const shift = (ref: { sheetId: string; range: ReturnType<typeof r> }) => ({ ...ref, range: { ...ref.range, startRow: ref.range.startRow + 1, endRow: ref.range.endRow + 1 } })
+    const moved = mapGroups([dated()], 's', shift)!.s[0]
+    expect(moved.dateAxis).toEqual({ sheetId: 's', range: r(2, 2, 0, 3) })
+    const gone = mapGroups([dated()], 's', (ref) => (ref.range.startRow === 1 ? null : ref))!.s[0]
+    expect(gone.dateAxis).toBeNull()
+    expect(readState({ sheets: { s: [{ ...dated(), dateAxis: { sheetId: 's', range: r(1, 1, 0, 3) } }] } }).sheets.s[0].dateAxis).toEqual({ sheetId: 's', range: r(1, 1, 0, 3) })
+    expect(readState({ sheets: { s: [{ ...dated(), dateAxis: 'A1:B1' }] } }).sheets.s[0].dateAxis).toBeNull()
   })
 })
 
