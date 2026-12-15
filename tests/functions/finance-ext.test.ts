@@ -6,6 +6,8 @@ import { couponSchedule } from '../../src/functions/coupons'
 import { financeFunctions } from '../../src/functions/finance'
 import { FINANCE_FUNCTION_NAMES } from '../../src/functions/finance/names'
 import { FileReport } from '../../src/io/xlsx/report'
+import { knownFunctions } from '../../src/lint/context'
+import { lintFormula } from '../../src/lint/engine'
 import { formulaFilter } from '../../src/io/xlsx/whatif'
 import { createHeadlessEngine, type CellValue, type HeadlessEngine } from '../parity/engine'
 import { serial } from '../parity/cases/types'
@@ -35,6 +37,15 @@ describe('registration', () => {
     const injector = (engine.univerAPI as unknown as { _injector: Injector })._injector
     const executors = injector.get(IFunctionService).getExecutors()
     for (const name of FINANCE_FUNCTION_NAMES) expect(executors.has(name), name).toBe(true)
+  })
+
+  it('passes the formula linter\'s unknown-function rule, which reads the engine\'s registry', () => {
+    const injector = (engine.univerAPI as unknown as { _injector: Injector })._injector
+    const functions = knownFunctions(injector)
+    const context = { row: 0, column: 5, sheet: 'Sheet1', cell: () => null, cellOn: () => null, functions, names: new Set<string>() }
+    const text = '=BS.PRICE("call",A1,100,1,0.2,0.05)+XIRR.ROBUST(A1:A3,B1:B3)+cagr.range(C1:C9)+YEARFRAC.CONV(A1,A2,"ACT/360")'
+    expect(lintFormula(text, context).filter((p) => p.rule === 'unknown-function')).toEqual([])
+    expect(lintFormula('=BS.PRICEX(1)', context).filter((p) => p.rule === 'unknown-function')).toHaveLength(1)
   })
 
   it('keeps the export name list in step with the registry, each with Financial help', () => {
