@@ -93,7 +93,7 @@ test('integrity: chip counts, Model Check sections with cell links, fix updates 
 })
 
 test('integrity: the lint strip flags subtracting a negative cost as it is typed', async ({ app: page }) => {
-  await setValues(page, 'A1', [['Revenue', 1000], ['COGS', -400]])
+  await setValues(page, 'A1', [['Revenue', 1000], ['COGS', -400], ['Gross profit', null]])
   await page.locator('[data-u-comp=defined-name] input').first().fill('B3')
   await page.locator('[data-u-comp=defined-name] input').first().press('Enter')
   await page.evaluate(() => document.getElementById('__editor___INTERNAL_EDITOR__DOCS_NORMAL')?.focus())

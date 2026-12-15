@@ -8,14 +8,15 @@
  *     a schedule linked in with `=-Costs!B5` follows its source on purpose.
  *  2. Within a line: a typed cost line with at least four non-zero numbers, three
  *     quarters of one sign, and a few periods of the other sign.
- *  3. Double negative: a formula subtracting a cost line whose values are negative
- *     (`=Revenue - COGS` with COGS entered as -400), which adds the cost back.
- *     Quick fix: `+` instead of that `-`.
+ *  3. Double negative: a profit line (Gross profit, EBITDA, Net income, a Total; not a
+ *     cash flow, where adding back a negative non-cash cost is right) subtracting a cost
+ *     line whose values are negative (`=Revenue - COGS` with COGS entered as -400), which
+ *     adds the cost back. Quick fix: `+` instead of that `-`.
  */
 import { columnLabel } from '../../../audit/formula/parse'
 import { numeric, quote, type RawFinding, type RuleContext, show } from '../context'
 import { treeOf } from '../refs'
-import { isExpenseLabel } from '../text'
+import { isExpenseLabel, isProfitLabel } from '../text'
 import type { Node } from '../../../audit/formula/parse'
 
 const MAJORITY = 0.75
@@ -124,6 +125,8 @@ export function signConvention(ctx: RuleContext): void {
     for (const [row, column] of sheet.formulas) {
       const formula = sheet.cell(row, column)?.f
       if (!formula || !formula.includes('-') || !mentionsCost(formula, sheet.id)) continue
+      const own = ctx.labelOf(sheet.id, row)
+      if (!own || !isProfitLabel(own)) continue
       const tree = treeOf(formula)
       if (!tree) continue
       const finding = doubleNegative(ctx, sheet.id, row, column, formula, tree)

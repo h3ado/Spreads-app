@@ -6,7 +6,7 @@
  * Pure.
  */
 import type { IntegrityCell, IntegritySheet, IntegrityTimeline, IntegrityWorkbook } from './types'
-import { type HeaderPeriod, headerFlag, parseHeaderPeriod, type Scale, statedScale } from './text'
+import { type HeaderPeriod, headerFlag, isPeriodRowLabel, parseHeaderPeriod, type Scale, statedScale } from './text'
 
 export interface RowInfo {
   row: number
@@ -129,6 +129,15 @@ export function readLayout(sheet: IntegritySheet, workbook: Pick<IntegrityWorkbo
     }
     const textual = [...text.keys()].filter((c) => !years.includes(c)).length
     if (textual >= 2 || (years.length >= 3 && isRun(cells, years))) headers.push({ row, periods, flags, text, labels })
+    else if (label && isPeriodRowLabel(label) && data.length >= 2) {
+      // "Year 1 2 3", "Period 1 2 3": numbers the periods; a header row, keyed by those numbers.
+      for (const [column, cell] of cells) {
+        if (column <= labelColumn || cell.v === null) continue
+        text.set(column, String(cell.v).toUpperCase())
+        labels.set(column, String(cell.v))
+      }
+      headers.push({ row, periods, flags, text, labels })
+    }
   }
   headers.sort((a, b) => a.row - b.row)
   // A header row is not a line item.

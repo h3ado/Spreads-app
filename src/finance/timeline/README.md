@@ -91,7 +91,10 @@ the same undo step. Columns inserted inside the block are not absorbed (edit the
 formula is flagged when at least two of the row's other forecast cells share one relative (R1C1)
 shape, they are a strict majority of the non-empty forecast cells, and the edited formula has a
 different shape. A formula that is only a number is called a typed number. Fix: the row's formula
-moved to this column. Customise › Formulas toggles it like the other rules.
+moved to this column. Customise › Formulas toggles it like the other rules. Without a timeline the
+linter takes the forecast columns from the period header above ("2026E", "FY27F", "Forecast";
+`src/finance/integrity/light.ts`). Plain typed numbers (not formulas) in forecast columns are the
+integrity check `forecast-hardcode` (`src/finance/integrity/`, Finance › Model Check).
 
 ## API for builders (`api.ts`)
 

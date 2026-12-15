@@ -19,7 +19,7 @@
 import { MAX_COLUMN, MAX_ROW, type Node, parseFormula, type ParsedRef, parseRef, quoteSheet, tokenize, type Token, walk, columnLabel } from '../audit/formula/parse'
 import { LINT_RULE_INFO, type LintRuleId, type LintSeverity } from './rules'
 import { rowLabel, scaleAt } from '../finance/integrity/light'
-import { isExpenseLabel, scaleName } from '../finance/integrity/text'
+import { isExpenseLabel, isProfitLabel, scaleName } from '../finance/integrity/text'
 
 export type LintScalar = string | number | boolean | null
 
@@ -801,8 +801,10 @@ function unitMix(tree: Node, full: string, ctx: LintContext, add: Add): void {
   }
 }
 
-/** `double-negative`: subtracting a cost line (label) whose cells are negative. Fix: + instead. */
+/** `double-negative`: a profit line subtracting a cost line (label) whose cells are negative. Fix: + instead. */
 function doubleNegative(tree: Node, full: string, ctx: LintContext, add: Add): void {
+  const own = rowLabel((r, c) => ctx.cell(r, c), ctx.row)
+  if (!own || !isProfitLabel(own)) return
   let done = false
   walk(tree, (node) => {
     if (done || node.kind !== 'binary' || node.op !== '-') return

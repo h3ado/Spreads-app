@@ -9,9 +9,9 @@ export const normalise = (text: string): string => text.toLowerCase().replace(/[
 
 // ------------------------------------------------------------------ labels
 
-const EXPENSE = /\b(costs?|expenses?|expenditures?|cogs|sg ?and ?a|sga|opex|overheads?|depreciation|amorti[sz]ation|d ?and ?a|interest expense|interest paid|(income )?tax(es)?( expense| charge| paid)?|salaries|wages|rent|payroll|marketing|r ?and ?d|research and development|admin(istrative)?)\b/
+const EXPENSE = /\b(costs?|expenses?|cogs|sg ?and ?a|sga|opex|overheads?|depreciation|amorti[sz]ation|d ?and ?a|interest expense|interest paid|(income )?tax(es)?( expense| charge| paid)?|salaries|wages|rent|payroll|marketing|r ?and ?d|research and development|admin(istrative)?)\b/
 /** Words that make an expense-looking label something else: rates, margins, profits, income lines. */
-const NOT_EXPENSE = /%|\b(rate|ratio|margin|growth|per ?cent|percent|before|pre|after|net of|ex(cluding)?|income|revenue|sales|profit|ebit(da)?|benefit|credit|refund|receivable|payable|accrued|deferred|capitali[sz]ed|asset|liabilit|days|assumption|inflation|index|per unit|price)\b/
+const NOT_EXPENSE = /%|\b(rate|ratio|margin|growth|per ?cent|percent|before|pre|after|net of|ex(cluding)?|income|revenue|sales|profit|ebit(da)?|benefit|credit|refund|receivable|payable|accrued|deferred|capitali[sz]ed|asset|liabilit|days|assumption|inflation|index|per unit|price|capital|capex)\b/
 
 /** "Cost of goods sold", "SG&A", "Interest expense", "Tax": a line that is a cost. */
 export function isExpenseLabel(label: string): boolean {
@@ -49,6 +49,16 @@ export function balanceLabel(label: string): BalanceLabel | null {
   if (CF_ENDING.test(text)) return 'ending-cash'
   return null
 }
+
+/** A line that is a profit (what "Revenue − Costs" should give): Gross profit, EBITDA, Operating income, Net income, Total…. Not cash flows. */
+export function isProfitLabel(label: string): boolean {
+  const text = normalise(label)
+  if (/\bcash\b|\bflow\b|\bfcf\b/.test(text)) return false
+  return /\b(profit|ebitda?|ebt|earnings|income|margin|contribution|surplus|result)\b/.test(text) || totalKind(label) !== null
+}
+
+/** Rows that number or date the periods ("Year", "Period", "FY"): a header, not a line item. */
+export const isPeriodRowLabel = (label: string): boolean => /^(years?|period( ?(#|no|number))?|months?|quarters?|fy|fiscal year|year ?(end(ing)?|#|no)|dates?|period (start|end)( date)?)$/.test(normalise(label).replace(/\s*#/, ' #'))
 
 /** Stocks rather than flows: balances are not summed over periods. */
 export const isBalanceLike = (label: string): boolean =>

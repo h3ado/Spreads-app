@@ -104,7 +104,10 @@ export function totalsTie(ctx: RuleContext): void {
           continue
         }
 
-        // A formula: which line items does it read?
+        // A formula: which line items does it read? Net/Gross lines are differences of earlier
+        // results (EBT + tax), so only Total/Subtotal lines and SUMs are held to their block.
+        const isSum = /^=\s*SUM\(/i.test(cell.f)
+        if (kind === 'net' && !isSum) continue
         const tree = treeOf(cell.f)
         const terms = tree ? additiveTerms(tree) : null
         if (!terms || terms.some((t) => t.sign < 0)) continue

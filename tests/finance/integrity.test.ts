@@ -8,6 +8,7 @@ import { formatDecimals, formatScale, isExpenseLabel, parseHeaderPeriod, statedS
 import { type IntegrityFinding, type IntegrityRuleId, type IntegritySettings, type IntegrityTimeline, INTEGRITY_RULES } from '../../src/finance/integrity/types'
 import { readIntegrityView } from '../../src/finance/integrity/view'
 import { computePeriods } from '../../src/finance/timeline/periods'
+import { FINANCE_TEMPLATES } from '../../src/finance/templates'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 import { headerForecastColumns } from '../../src/finance/integrity/light'
 import { INTEGRITY_RESOURCE, IntegrityStore, readIntegritySettings } from '../../src/finance/integrity/store'
@@ -539,12 +540,14 @@ describe('lint rules from the integrity checks', () => {
   }
 
   it('double-negative: subtracting a cost entered negative, with a fix', () => {
-    const ctx = context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: -400 }, 'B3')
+    const ctx = context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: -400, A3: 'Gross profit' }, 'B3')
     const problems = lintFormula('=B1-B2', ctx)
     expect(problems.map((p) => p.rule)).toEqual(['double-negative'])
     expect(problems[0].fix).toEqual({ label: 'Use + instead', text: '=B1+B2' })
     expect(lintFormula('=B1+B2', ctx).map((p) => p.rule)).toEqual([])
-    expect(lintFormula('=B1-B2', context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: 400 }, 'B3')).map((p) => p.rule)).toEqual([])
+    expect(lintFormula('=B1-B2', context({ A1: 'Revenue', B1: 1000, A2: 'COGS', B2: 400, A3: 'Gross profit' }, 'B3')).map((p) => p.rule)).toEqual([])
+    // A cash flow adds back a negative non-cash cost on purpose.
+    expect(lintFormula('=B1-B2', context({ A1: 'Net income', B1: 1000, A2: 'Depreciation', B2: -50, A3: 'Free cash flow' }, 'B3'))).toEqual([])
     expect(lintFormula('=B1-B2', ctx, { 'double-negative': false })).toEqual([])
   })
 
@@ -599,4 +602,32 @@ let engine: HeadlessEngine | null = null
 afterEach(() => {
   engine?.dispose()
   engine = null
+})
+
+// ------------------------------------------------- the app's own finance templates
+
+describe('the built-in finance templates (false-positive guard)', () => {
+  const load = async (id: string) => {
+    const template = FINANCE_TEMPLATES.find((t) => t.id === id)!
+    engine = createHeadlessEngine({ workbook: template.build() })
+    await Promise.race([engine.univerAPI.getFormula().onCalculationResultApplied(), new Promise((r) => setTimeout(r, 5_000))])
+    const injector = (engine.univerAPI as unknown as { _injector: Injector })._injector
+    const unitId = engine.univerAPI.getActiveWorkbook()!.getId()
+    const names = new Map(engine.univerAPI.getActiveWorkbook()!.getSheets().map((s) => [s.getSheetId(), s.getSheetName()]))
+    const check = () => runIntegrity(readIntegrityView(injector, unitId)!).findings.map((f) => `${f.rule}:${names.get(f.sheetId)}!${columnLabel(f.column)}${f.row + 1}`)
+    return { check, sheet: (name: string) => engine!.univerAPI.getActiveWorkbook()!.getSheetByName(name)! }
+  }
+
+  it.each(FINANCE_TEMPLATES.map((t) => t.id))('%s has no findings', async (id) => {
+    const { check } = await load(id)
+    expect(check()).toEqual([])
+  }, 30_000)
+
+  it('three-statement: a typed equity figure unbalances the balance sheet from that year on', async () => {
+    const { check, sheet } = await load('three-statement')
+    sheet('BS').getRange('F14').setValue(999)
+    await engine!.univerAPI.getFormula().onCalculationResultApplied()
+    // Equity rolls forward, so the later years are out too; the typed cell is a forecast hard-code.
+    expect(check()).toEqual(['totals-tie:BS!F9', 'totals-tie:BS!G9', 'totals-tie:BS!H9', 'forecast-hardcode:BS!F14'])
+  }, 30_000)
 })
