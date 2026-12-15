@@ -22,7 +22,9 @@ import { Power } from './power'
 import { installFormulaRewrites } from './rewrite-install'
 import { installRecalcPerf } from './perf'
 import { ValueToText } from './valuetotext'
-import { Xirr, Xnpv } from './xirr'
+import { Mirr, Xirr, Xnpv } from './xirr'
+import { financeDescriptions, financeFunctions } from './finance'
+import { CoupDayBs, CoupDays, CoupDaysNc, CoupNcd, CoupNum, CoupPcd, Duration, MDuration, Price, Yield } from './coupons'
 import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
 import { GroupBy, groupPivotDescriptions, PivotBy } from './group-pivot'
@@ -109,9 +111,23 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [Scan, 'SCAN'],
   [TDist, 'T.DIST'],
   [ValueToText, 'VALUETOTEXT'],
+  [Mirr, 'MIRR'],
   [Xirr, 'XIRR'],
   [Xnpv, 'XNPV'],
   [YearFrac, 'YEARFRAC'],
+  // The coupon schedule (coupons.ts): COUP*, PRICE, YIELD, DURATION, MDURATION.
+  [CoupPcd, 'COUPPCD'],
+  [CoupNcd, 'COUPNCD'],
+  [CoupNum, 'COUPNUM'],
+  [CoupDays, 'COUPDAYS'],
+  [CoupDayBs, 'COUPDAYBS'],
+  [CoupDaysNc, 'COUPDAYSNC'],
+  [Price, 'PRICE'],
+  [Yield, 'YIELD'],
+  [Duration, 'DURATION'],
+  [MDuration, 'MDURATION'],
+  // The app's own finance functions (not Excel's): day counts, Black-Scholes, CAGR, XIRR.ROBUST, payback… (src/functions/finance).
+  ...financeFunctions,
   // Faster SUMIFS/COUNTIFS/…/XLOOKUP/MATCH/VLOOKUP over large ranges, same results (src/functions/fast).
   ...fastFunctions,
 ]
@@ -147,6 +163,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   bigsheetDescription,
   fieldValueDescription,
   ...riskDescriptions,
+  ...financeDescriptions,
 ]
 
 export interface FormulaExtensionContext {

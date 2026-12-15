@@ -28,7 +28,7 @@ const { createHeadlessEngine } = await loader.load('tests/parity/engine.ts')
 const { CAVEATS, EXCEL_FUNCTIONS, NOT_SUPPORTED } = await loader.load('src/functions/excel-functions.ts')
 const parityCases = Object.values((await loader.load('tests/parity/suite.ts')).GROUPS).flat().length
 const { customFunctions, customFunctionDescriptions } = await loader.load('src/functions/index.ts')
-const { IFunctionService } = await import('@univerjs/engine-formula')
+const { FunctionType, IFunctionService } = await import('@univerjs/engine-formula')
 
 async function measure(names, extensions) {
   const engine = createHeadlessEngine({ extensions })
@@ -156,11 +156,26 @@ out()
 out(`Registered over Univer's own implementation to correct its results (${replacedHere.length}): ${list(replacedHere)}.`)
 if (extraHere.length) {
   out()
-  out(`Not Excel functions, added for this app (${extraHere.length}): ${list(extraHere)}.`)
+  out(`Not Excel functions, added for this app (${extraHere.length}); listed under "App functions" below.`)
 }
 out()
 out('Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from')
 out('stopping recalculation for the whole workbook (see the comment at the top of that file).')
+out()
+out('## App functions')
+out()
+out('Functions this app adds that Excel does not have. They are not counted against Microsoft\'s list above. Names starting')
+out('with `__` are internal (formulas are rewritten to them) and never typed. Excel does not know any of them; how each')
+out('is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the feature\'s own part writer.')
+out()
+out('| Function | Category | Summary |')
+out('|---|---|---|')
+const descriptionOf = new Map(customFunctionDescriptions.map((d) => [d.functionName, d]))
+for (const name of extraHere) {
+  const d = descriptionOf.get(name)
+  const category = name.startsWith('__') ? 'Internal' : d ? FunctionType[d.functionType] : ''
+  out(`| \`${name}\` | ${category} | ${(d?.abstract ?? '').replaceAll('|', '\\|')} |`)
+}
 out()
 out('## Not supported, on purpose')
 out()
@@ -192,7 +207,7 @@ if (knownDifferences.length) {
 }
 out()
 out(`The parity suite has ${parityCases} cases with Excel's documented or closed-form results; ${parityCases - knownDifferences.length} match`)
-out('(relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE and YIELD). `node scripts/parity-diff.mjs --stock` shows')
+out('(relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE, YIELD, ODDFYIELD and ODDLYIELD). `node scripts/parity-diff.mjs --stock` shows')
 out('what stock Univer gets wrong without the corrections in `src/functions`.')
 out()
 out('## Implemented, with caveats')
