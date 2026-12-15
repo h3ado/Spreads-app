@@ -40,6 +40,8 @@ export const KEYED_RESOURCES: Record<string, KeyedSpec> = {
   SHEET_NOTEBOOK_PLUGIN: { type: 'field-array', field: 'notebooks', idField: 'id' },
   SHEET_PRINT_SETTINGS_PLUGIN: { type: 'field-map', field: 'sheets' },
   SHEET_SPARKLINE_PLUGIN: { type: 'field-map', field: 'sheets' },
+  // Live scenario sets and saved tornados (src/finance/scenarios), merged set by set.
+  SHEET_FIN_SCENARIOS_PLUGIN: { type: 'field-map', field: 'items' },
 }
 
 /** Entries by key, in the resource's own order; null when the value doesn't have the shape. */

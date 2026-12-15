@@ -22,6 +22,8 @@ import { IFunctionService } from '@univerjs/engine-formula'
 import { Grid } from '../../analysis/toolpak/grid'
 import { WorkbookAccess } from '../../analysis/workbook'
 import { nameFromLabel, rangeOfRefersTo, validateName, WORKBOOK_SCOPE } from '../../audit/names/logic'
+import { type Block, newBlock, newNotebook } from '../../notebook/model'
+import { SET_NOTEBOOK_MUTATION, type SetNotebookParams } from '../../notebook/store'
 import { drawReportCharts } from '../../risk/charts'
 import type { ReportChart } from '../../risk/reports'
 import { resolveRange, type ResolvedInput, tornadoCases, tornadoRows, type TornadoRow } from '../../risk/sensitivity'
@@ -770,8 +772,11 @@ export class ScenarioService {
     }
   }
 
-  /** Writes the comparison to a new sheet "Scenario Compare" (one undo step). */
-  async compareReport(outputs: string[], unitId = this.activeUnitId(), scenarioNames?: string[]): Promise<{ sheetId: string; result: CompareResult }> {
+  /**
+   * Writes the comparison to a new sheet "Scenario Compare"; with `notebook`, also a notebook
+   * page showing that table (View › Notebook). One undo step.
+   */
+  async compareReport(outputs: string[], unitId = this.activeUnitId(), scenarioNames?: string[], options: { notebook?: boolean } = {}): Promise<{ sheetId: string; result: CompareResult; notebookId?: string }> {
     const result = await this.compare(outputs, unitId, scenarioNames)
     const set = this.requireSet(unitId)
     const grid = new Grid()
@@ -803,12 +808,29 @@ export class ScenarioService {
       result.scenarios.forEach((name, j) => grid.set(inputsTop + 2 + i, 1 + j, set.values[input.name]?.[scenarioByName(set, name)!.id] ?? null))
     })
     grid.table(inputsTop + 1, inputsTop + 1 + set.inputs.length, 0, n)
+    let notebookId: string | undefined
     const sheetId = await this.step(unitId, 'Compare scenarios', () => {
       const id = this.access.insertSheet(unitId, 'Scenario Compare', grid, { widths: [220, ...Array.from({ length: 2 * n - 1 }, () => 110)] })
       this.save(unitId, { ...this.store.primary(unitId)!, outputs: outputs.slice(0, 50) })
+      if (options.notebook) notebookId = this.compareNotebook(unitId, id, result, top)
       return id
     })
-    return { sheetId, result }
+    return { sheetId, result, ...(notebookId ? { notebookId } : {}) }
+  }
+
+  /** A notebook page with the comparison table of the report sheet (a live range block). */
+  private compareNotebook(unitId: string, sheetId: string, result: CompareResult, top: number): string {
+    const sheet = quoteSheetName(this.access.sheetName(unitId, sheetId))
+    const n = result.scenarios.length
+    const last = `${String.fromCharCode(65 + Math.min(2 * n - 1, 25))}${top + 1 + result.outputs.length}`
+    const notebook = newNotebook('Scenario comparison', [
+      newBlock('text', { text: `## Scenario comparison\n\nEach output under ${result.scenarios.join(', ')}, calculated without switching the workbook (${stamp(Date.now())}). Differences are against ${result.scenarios[0]}.` } as Partial<Block>),
+      newBlock('range', { ref: `${sheet}!A${top + 1}:${last}`, title: 'Outputs by scenario', maxRows: 60 } as Partial<Block>),
+    ])
+    const params: SetNotebookParams = { unitId, key: notebook.id, notebook }
+    if (!this.commands.hasCommand(SET_NOTEBOOK_MUTATION) || !this.commands.syncExecuteCommand(SET_NOTEBOOK_MUTATION, params)) throw new ScenarioError('Notebooks are not available here.')
+    this.undoRedo.pushUndoRedo({ unitID: unitId, undoMutations: [{ id: SET_NOTEBOOK_MUTATION, params: { unitId, key: notebook.id, notebook: null } }], redoMutations: [{ id: SET_NOTEBOOK_MUTATION, params }] })
+    return notebook.id
   }
 
   // ------------------------------------------------------------------ tornado

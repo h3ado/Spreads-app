@@ -343,3 +343,78 @@ describe('files', () => {
     expect(back.resource<{ scenarios: Record<string, unknown[]> }>('SHEET_WHATIF_PLUGIN')?.scenarios ?? {}).toEqual({})
   })
 })
+
+describe('managing the set', () => {
+  it('rewrites the block on add, rename and delete, keeps links pointing at the Live column, and undoes each', async () => {
+    rig = await linkedModel()
+    const { scenarios: svc, unitId } = rig
+    await svc.addScenario('Stress', 'Bear', unitId)
+    await rig.engine.set({})
+    expect(rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s2')!.getRange('A3:F3').getValues()[0]).toEqual(['Input', 'Base', 'Bull', 'Bear', 'Stress', 'Live'])
+    // The Live column moved one to the right; the links followed.
+    expect(rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!.getRange('B1').getFormula()).toBe('=Inputs!$F$4')
+    await svc.switchTo('Stress', unitId)
+    await rig.engine.set({})
+    expect(rig.get('B10') as number).toBeCloseTo(npv(0.02, 0.12), 9)
+    await svc.renameScenario('Stress', 'Downside', unitId)
+    await rig.engine.set({})
+    // The selector follows the rename, so the model still shows the same case.
+    expect(svc.activeScenario(unitId)).toBe('Downside')
+    expect(rig.get('B10') as number).toBeCloseTo(npv(0.02, 0.12), 9)
+    await svc.deleteScenario('Downside', unitId)
+    await rig.engine.set({})
+    expect(svc.current(unitId)!.scenarios.map((s) => s.name)).toEqual(['Base', 'Bull', 'Bear'])
+    expect(svc.activeScenario(unitId)).toBe('Base')
+    await rig.undo()
+    expect(svc.current(unitId)!.scenarios.map((s) => s.name)).toEqual(['Base', 'Bull', 'Bear', 'Downside'])
+    expect(svc.activeScenario(unitId)).toBe('Downside')
+  })
+
+  it('adds and removes inputs; removing a linked input puts its Base value back', async () => {
+    rig = await linkedModel()
+    const { scenarios: svc, unitId } = rig
+    await svc.addInputs(['B3'], unitId)
+    expect(svc.current(unitId)!.inputs.map((i) => i.name)).toEqual(['Growth_input', 'Discount_rate', 'Cash_flow'])
+    expect(svc.current(unitId)!.values.Cash_flow).toEqual({ s1: 100, s2: 100, s3: 100 })
+    await svc.removeInput('Growth_input', unitId)
+    await rig.engine.set({})
+    const sheet = rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!
+    expect(sheet.getRange('B1').getFormula()).toBe('')
+    expect(rig.get('B1')).toBe(0.05)
+    // Discount moved up a row in the block and its link followed.
+    expect(sheet.getRange('B2').getFormula()).toBe('=Inputs!$E$4')
+    await expect(svc.removeInput('Nope', unitId)).rejects.toThrow(/not an input/)
+  })
+
+  it('deletes the whole set in one step: links undone, block and names gone', async () => {
+    rig = await linkedModel()
+    const { scenarios: svc, unitId } = rig
+    await svc.deleteSet(unitId)
+    await rig.engine.set({})
+    expect(rig.scenarioStore.primary(unitId)).toBeNull()
+    expect(rig.engine.univerAPI.getActiveWorkbook()!.getDefinedName('Scenario_Active')).toBeNull()
+    expect(rig.get('A1', 's2')).toBeNull()
+    expect(rig.get('B1')).toBe(0.05)
+    await rig.undo()
+    expect(rig.scenarioStore.primary(unitId)).not.toBeNull()
+    expect(rig.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!.getRange('B1').getFormula()).toBe('=Inputs!$E$4')
+  })
+
+  it('compare can also add a notebook page, in the same undo step', async () => {
+    rig = await linkedModel()
+    const { NotebookStore } = await import('../../src/notebook/store')
+    const notebooks = new NotebookStore(rig.injector)
+    const depth = rig.undoDepth()
+    const { notebookId } = await rig.scenarios.compareReport(['B10'], rig.unitId, undefined, { notebook: true })
+    expect(rig.undoDepth()).toBe(depth + 1)
+    const notebook = notebooks.get(rig.unitId).notebooks.find((nb) => nb.id === notebookId)!
+    expect(notebook.blocks.map((b) => b.type)).toEqual(['text', 'range'])
+    expect((notebook.blocks[1] as { ref: string }).ref).toBe("'Scenario Compare'!A4:F5")
+    notebooks.dispose()
+  })
+
+  it('keys its mutation per item for collaboration', async () => {
+    const { keyedInfo } = await import('../../src/collab/ot/keyed')
+    expect(keyedInfo({ id: 'finance.scenarios.mutation.set', params: { unitId: 'u', id: 'set-1', value: null } } as never)?.key).toBe('finance.scenarios.mutation.set::set-1')
+  })
+})

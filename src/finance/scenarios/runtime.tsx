@@ -189,9 +189,9 @@ export class ScenarioController {
     deleteSet: async () => (await this.service()).deleteSet(this.unitId()),
     switchTo: (name: string) => this.switchTo(name),
     compare: async (outputs: string[], scenarios?: string[]) => (await this.service()).compare(outputs, this.unitId(), scenarios),
-    compareReport: async (outputs: string[], scenarios?: string[]) => {
-      const { sheetId, result } = await (await this.service()).compareReport(outputs, this.unitId(), scenarios)
-      return { sheetId, scenarios: result.scenarios, values: result.values }
+    compareReport: async (outputs: string[], scenarios?: string[], notebook = false) => {
+      const { sheetId, result, notebookId } = await (await this.service()).compareReport(outputs, this.unitId(), scenarios, { notebook })
+      return { sheetId, notebookId, scenarios: result.scenarios, values: result.values }
     },
     tornado: async (request: TornadoRequest) => {
       const result = await (await this.service()).tornado(request, this.unitId())

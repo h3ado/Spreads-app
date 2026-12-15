@@ -246,9 +246,10 @@ function CompareDialog({ controller }: Props) {
   const set = svc.current(unitId)
   const [outputs, setOutputs] = useState(() => set?.outputs.join(', ') || controller.selection)
   const [chosen, setChosen] = useState<string[]>(() => set?.scenarios.map((s) => s.name) ?? [])
+  const [notebook, setNotebook] = useState(false)
   const [error, busy, run] = useAction()
   const create = async () => {
-    const ok = await run(() => svc.compareReport(list(outputs), unitId, chosen))
+    const ok = await run(() => svc.compareReport(list(outputs), unitId, chosen, { notebook }))
     if (ok) controller.close()
   }
   return (
@@ -275,6 +276,10 @@ function CompareDialog({ controller }: Props) {
               ))}
             </div>
           </fieldset>
+          <label className="wb-row">
+            <input type="checkbox" checked={notebook} onChange={(e) => setNotebook(e.target.checked)} />
+            Also add a notebook page with the table (View › Notebook)
+          </label>
           <Problem text={error} />
         </div>
       )}
