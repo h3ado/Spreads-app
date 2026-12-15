@@ -107,7 +107,7 @@ Implemented here because Univer lacks them (15): `CUBEVALUE`, `FIELDVALUE`, `FOR
 
 Registered over Univer's own implementation to correct its results (43): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `DB`, `DOLLAR`, `DURATION`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MDURATION`, `MINIFS`, `MIRR`, `POWER`, `PRICE`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`, `YIELD`.
 
-Not Excel functions, added for this app (31); listed under "App functions" below.
+Not Excel functions, added for this app (39); listed under "App functions" below.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -136,10 +136,18 @@ is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the fe
 | `CAPM` | Financial | Expected return under the capital asset pricing model. |
 | `DAYCOUNT` | Financial | Days between two dates under a market day-count convention. |
 | `DISCOUNTED.PAYBACK` | Financial | Periods until cumulative discounted cash flow turns positive. |
+| `FQ` | Financial | Fiscal quarter (1–4) of the timeline period in this column |
 | `FXCONVERT` | Financial | Converts an amount from one currency to another at the exchange rate of a day (this app's own function). |
 | `FXRATE` | Financial | Returns the exchange rate between two currencies: how many units of the second one unit of the first buys (this app's own function). |
+| `FY` | Financial | Fiscal year of the timeline period in this column (the year it ends in) |
 | `MEASURE` | Web | Returns the value of a data-model measure, optionally filtered by columns. |
 | `PAYBACK` | Financial | Periods until cumulative cash flow turns positive, interpolated. |
+| `PERIOD.AT` | Financial | Number of the timeline period that contains a date |
+| `PERIOD.DAYS` | Financial | Number of days in the timeline period in this column |
+| `PERIOD.END` | Financial | Last day of the timeline period in this column |
+| `PERIOD.FLAG` | Financial | TRUE when the period in this column is of the given type |
+| `PERIOD.INDEX` | Financial | Number (1, 2, …) of the timeline period in this column |
+| `PERIOD.START` | Financial | First day of the timeline period in this column |
 | `RISK.DISCRETE` | Statistical | An uncertain value taken from a list with given probabilities. |
 | `RISK.LOGNORMAL` | Statistical | A lognormally distributed uncertain value. |
 | `RISK.NORMAL` | Statistical | A normally distributed uncertain value. |
