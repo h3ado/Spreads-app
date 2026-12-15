@@ -364,6 +364,26 @@ describe('variance block (real engine)', () => {
     expect(r.names).toEqual(expect.arrayContaining(['Variance_Forecast', 'Variance_VarF']))
   })
 
+  it('a pivot-style source is looked up by label live, so its rows can move', async () => {
+    // A pivot's output: row labels in E, values in F, a header and a grand total.
+    const pivot = [['Row Labels', 'Sum of Budget'], ['Cost of goods sold', 400], ['Revenue', 1000], ['Grand Total', 1400]]
+    const data = book([{ id: 's1', name: 'Sheet1', rows: PNL }])
+    Object.assign(data.sheets!.s1.cellData!, Object.fromEntries(Object.entries(cells(pivot, 0, 4)).map(([r, row]) => [r, { ...data.sheets!.s1.cellData![Number(r)], ...row }])))
+    const c = await setup(data)
+    const r = await build(c, basic({ sources: [{ role: 'actual', values: 'Sheet1!B2:B9' }, { role: 'budget', labels: 'Sheet1!E2:E60', values: 'Sheet1!F2:F60', lookup: true }] }))
+    const v = reader(c, r)
+    expect(v.formula('Revenue', 'budget')).toBe('=IFERROR(INDEX(Sheet1!$F$2:$F$60,MATCH("Revenue",Sheet1!$E$2:$E$60,0)),0)')
+    expect(v.value('Revenue', 'budget')).toBe(1000)
+    expect(v.value('Cost of goods sold', 'var')).toBe(100)
+    expect(r.unmatched.Budget).toContain('Operating expenses')
+    // The pivot refreshes with its rows in another order: the block still reads the right ones.
+    const sheet = c.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId('s1')!
+    sheet.getRange('E2:F3').setValues([['Revenue', 1100], ['Cost of goods sold', 450]])
+    await c.settle()
+    expect(v.value('Revenue', 'budget')).toBe(1100)
+    expect(v.value('Cost of goods sold', 'budget')).toBe(450)
+  })
+
   it('timeline sources: single period, year to date and full year through SUMIFS over the timeline names', async () => {
     // Quarterly timeline over two fiscal years on each of two sheets; rows 9–11 are lines.
     const rowsOf = (scale: number) => [
