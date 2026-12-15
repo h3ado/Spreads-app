@@ -16,7 +16,7 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
-import { setChecksApi } from './current'
+import { setChecksApi, setChecksStore } from './current'
 import { CheckMarkers } from './markers'
 import { type CheckRule, readChecks } from './model'
 import { ChecksRunner } from './runner'
@@ -53,6 +53,7 @@ export function installChecks(engine: { univer: Univer; univerAPI: FUniver }): (
     return loading
   }
   const markers = new CheckMarkers(univerAPI, runner, () => void load().then((p) => p?.show()))
+  setChecksStore(store)
   setChecksApi({ results: () => runner.results(), runAll: () => runner.runAll(), subscribe: (listener) => runner.subscribe(listener), rules: (unitId) => store.get(unitId).rules.map((rule) => ({ id: rule.id, name: rule.name })) })
 
   disposables.push(injector.get(IconManager).register(ICON, TestsIcon))
@@ -102,6 +103,7 @@ export function installChecks(engine: { univer: Univer; univerAPI: FUniver }): (
   return () => {
     disposed = true
     setChecksApi(null)
+    setChecksStore(null)
     panel?.dispose()
     markers.dispose()
     runner.dispose()

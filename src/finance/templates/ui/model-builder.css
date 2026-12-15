@@ -1,0 +1,202 @@
+/* Finance › Build Model dialogs (three-statement builder). Only --sa-* variables, so every theme works without extra palette blocks. */
+
+.msb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8vh;
+  background: var(--sa-overlay);
+}
+
+.msb-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 640px);
+  max-height: 84vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.msb-dialog button,
+.msb-dialog select,
+.msb-dialog input {
+  font: inherit;
+  color: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.msb-dialog input[type='checkbox'] {
+  padding: 0;
+}
+
+.msb-dialog button {
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.msb-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.msb-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.msb-dialog button:focus-visible,
+.msb-dialog select:focus-visible,
+.msb-dialog input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.msb-dialog button.msb-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.msb-dialog button.msb-danger {
+  border-color: var(--sa-danger);
+  color: var(--sa-danger);
+}
+
+.msb-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.msb-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.msb-head .msb-close {
+  margin-left: auto;
+}
+
+.msb-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.msb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.msb-field > span {
+  font-weight: 500;
+}
+
+.msb-wide {
+  grid-column: 1 / -1;
+}
+
+.msb-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.msb-muted {
+  color: var(--sa-muted);
+}
+
+.msb-error {
+  color: var(--sa-danger);
+}
+
+.msb-preview {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.msb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.msb-foot .msb-danger {
+  margin-right: auto;
+}
+
+/* Phone layout: app dialogs fill the screen, controls are finger-sized. */
+:root[data-layout='phone'] .msb-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .msb-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .msb-dialog button,
+:root[data-layout='phone'] .msb-dialog select,
+:root[data-layout='phone'] .msb-dialog input:not([type='checkbox']) {
+  min-height: 44px;
+}
+
+:root[data-layout='phone'] .msb-dialog input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}
+
+/* Groups of fields. */
+.msb-dialog {
+  width: min(96vw, 760px);
+}
+
+.msb-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+}
+
+.msb-group > legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.msb-group .msb-check {
+  align-self: end;
+  padding-bottom: 6px;
+}
+
+.msb-dialog input:disabled,
+.msb-dialog select:disabled {
+  opacity: 0.55;
+}

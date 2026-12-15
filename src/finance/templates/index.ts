@@ -9,7 +9,7 @@ import { buildDatedCashFlows, datedCashFlowsInfo } from './dated-cash-flows'
 import { buildDcf, dcfInfo } from './dcf'
 import { buildLbo, lboInfo } from './lbo'
 import { buildLoan, loanInfo } from './loan'
-import { buildThreeStatement, threeStatementInfo } from './three-statement'
+import { threeStatementInfo } from './three-statement-info'
 
 export type { TemplateInfo } from './builder'
 
@@ -17,10 +17,26 @@ export interface FinanceTemplate extends TemplateInfo {
   build(): Partial<IWorkbookData>
 }
 
+/**
+ * Templates that are guided builders rather than fixed workbooks: the gallery opens a blank
+ * workbook and then the builder's dialog (./catalog.ts `launchModelBuilder`).
+ */
+export interface FinanceBuilderTemplate extends TemplateInfo {
+  builder: true
+}
+
+export const FINANCE_BUILDERS: FinanceBuilderTemplate[] = [{ ...threeStatementInfo, builder: true }]
+
+/** The blank workbook a builder starts in when opened from the gallery. */
+export const blankWorkbook = (title: string): Partial<IWorkbookData> => ({
+  name: title,
+  sheetOrder: ['sheet1'],
+  sheets: { sheet1: { id: 'sheet1', name: 'Sheet1', rowCount: 1000, columnCount: 26 } },
+})
+
 export const FINANCE_TEMPLATES: FinanceTemplate[] = [
   { ...dcfInfo, build: buildDcf },
   { ...lboInfo, build: buildLbo },
-  { ...threeStatementInfo, build: buildThreeStatement },
   { ...loanInfo, build: buildLoan },
   { ...datedCashFlowsInfo, build: buildDatedCashFlows },
 ]

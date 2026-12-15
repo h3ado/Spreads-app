@@ -13,6 +13,8 @@ export interface GalleryTemplate {
   description: string
   group: 'General' | 'Dashboards' | 'Finance' | 'My templates'
   build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
+  /** Runs after the template opened (a guided builder opens its dialog). */
+  afterOpen?(): void
   /** User templates can be deleted. */
   removable?: boolean
   savedAt?: number
@@ -29,7 +31,13 @@ interface StoredTemplate {
 export async function galleryTemplates(): Promise<GalleryTemplate[]> {
   const general: GalleryTemplate[] = GENERAL_TEMPLATES.map((t) => ({ ...t, group: 'General' }))
   const dashboards: GalleryTemplate[] = (await import('../../dashboard/templates')).DASHBOARD_TEMPLATES.map((t) => ({ ...t, group: 'Dashboards' }))
-  const finance: GalleryTemplate[] = (await import('../../finance/templates')).FINANCE_TEMPLATES.map((t) => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: t.build }))
+  const financeModule = await import('../../finance/templates')
+  const { launchModelBuilder } = await import('../../finance/templates/catalog')
+  const finance: GalleryTemplate[] = [
+    ...financeModule.FINANCE_TEMPLATES.map((t): GalleryTemplate => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: t.build })),
+    // Guided builders: a blank workbook, then the builder's dialog.
+    ...financeModule.FINANCE_BUILDERS.map((t): GalleryTemplate => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: () => financeModule.blankWorkbook(t.title), afterOpen: () => void launchModelBuilder(t.id) })),
+  ]
   let mine: GalleryTemplate[] = []
   try {
     const stored = await idbAll<StoredTemplate>(STORES.templates)
@@ -45,7 +53,10 @@ export async function openTemplate(template: GalleryTemplate): Promise<boolean> 
   const data = await template.build()
   const open = documentOpener()
   if (!open) return false
-  return open(JSON.parse(JSON.stringify(data)) as Partial<IWorkbookData>, template.title)
+  const opened = await open(JSON.parse(JSON.stringify(data)) as Partial<IWorkbookData>, template.title)
+  // The new workbook becomes the active one on the next frame.
+  if (opened && template.afterOpen) setTimeout(() => template.afterOpen?.(), 50)
+  return opened
 }
 
 /** Save as Template: the workbook as it is now, on this device. */

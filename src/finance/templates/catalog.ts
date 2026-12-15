@@ -14,3 +14,23 @@ export type TemplateId = typeof TEMPLATE_CATALOG[number]['id']
 
 /** The command that opens a template as a new workbook (registered by installFinance). */
 export const templateCommandId = (id: string): string => `finance.template.${id}`
+
+/** Templates that open a guided builder instead of a fixed workbook (the builder's dialog). */
+export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement'])
+
+/** The command that opens the three-statement model builder (Finance › Build Model). */
+export const BUILD_THREE_STATEMENT_COMMAND = 'finance.build.three-statement'
+
+let launcher: ((id: string) => void) | null = null
+
+/** Set by installFinance: opens a builder's dialog on the active workbook. */
+export function setModelBuilderLauncher(next: ((id: string) => void) | null): void {
+  launcher = next
+}
+
+/** Opens a builder's dialog (false before the finance tools are installed). */
+export function launchModelBuilder(id: string): boolean {
+  if (!launcher) return false
+  launcher(id)
+  return true
+}

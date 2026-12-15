@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { expect, openPhoneApp, ribbon, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
+import { expect, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -212,6 +212,21 @@ for (const theme of ['light', 'dark'] as const) {
       await integrity.getByText('Integrity rules for this workbook').click()
       await expect(integrity.getByRole('table')).toBeVisible()
       expect(await scan(page)).toEqual([])
+    })
+
+    test('axe: Three-Statement Model builder dialog', async ({ app: page }) => {
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Three-Statement Model…')
+      const dialog = page.getByRole('dialog', { name: 'Three-Statement Model' })
+      await expect(dialog.locator('.msb-preview')).toContainText('2 actual')
+      const defaults = await scan(page)
+      await dialog.getByLabel('Revenue build').selectOption('price-volume')
+      await dialog.getByRole('combobox', { name: /^Depreciation/ }).selectOption('straight-line')
+      await dialog.getByLabel('Actual periods', { exact: true }).fill('0')
+      await expect(dialog.getByRole('button', { name: 'Build' })).toBeDisabled()
+      const changed = await scan(page)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toBeHidden()
+      expect({ defaults, changed }).toEqual({ defaults: [], changed: [] })
     })
 
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
