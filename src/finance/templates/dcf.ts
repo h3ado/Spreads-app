@@ -299,6 +299,7 @@ export function planDcf(o: DcfOptions, ctx: DcfPlanContext): DcfPlan {
   plan.add({ key: 'multiple', label: 'Exit multiple (EV / EBITDA)', format: MULT, value: I(o.terminal.exitMultiple) })
   plan.add({ key: 'finalFcf', label: `Final-period free cash flow, ${ANNUAL}`, format: MONEY, value: F(`${abs('fcf', last)}*${v('perYear')}`) })
   plan.add({ key: 'finalEbitda', label: `Final-period EBITDA, ${ANNUAL}`, format: MONEY, value: F(`${abs('ebitda', last)}*${v('perYear')}`) })
+  plan.add({ key: 'revenueCagr', label: 'Cross-check: revenue CAGR over the forecast', format: PCT2, value: F(`CAGR(${abs('revenue', base)},${abs('revenue', last)},COUNT(${abs('fcf', base + 1)}:${abs('fcf', last)})/${v('perYear')})`) })
   plan.add({ key: 'tvGordon', label: 'Terminal value: Gordon growth (#N/A unless WACC > g)', format: MONEY, value: F(`IF(${WACC}>${G},${v('finalFcf')}*(1+${G})/(${WACC}-${G}),NA())`) })
   plan.add({ key: 'tvExit', label: 'Terminal value: exit multiple', format: MONEY, value: F(`${v('finalEbitda')}*${M}`) })
   plan.add({ key: 'impliedMultiple', label: 'Cross-check: EV / EBITDA implied by the Gordon value', format: MULT, value: F(`IF(${v('finalEbitda')}>0,${v('tvGordon')}/${v('finalEbitda')},"n.m.")`) })

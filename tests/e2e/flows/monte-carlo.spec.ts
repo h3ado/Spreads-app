@@ -8,11 +8,11 @@ test('Monte Carlo on a DCF built by the DCF builder, 500 trials, writes a result
   await builder.getByRole('button', { name: 'Build' }).click()
   await expect(builder).toBeHidden({ timeout: 30_000 })
   await expect.poll(() => activeSheetName(page)).toBe('DCF')
-  // The default layout: drivers from row 31 (first forecast year in column C), value per share in B80.
+  // The default layout: drivers from row 31 (first forecast year in column C), value per share in B81.
   await expectCell(page, 'A31', 'Revenue growth (per period)')
-  await expectCell(page, 'A80', 'Value per share')
+  await expectCell(page, 'A81', 'Value per share')
   // The builder's formulas calculate after it writes them.
-  await expect.poll(async () => typeof (await cellValues(page, 'B80:B80'))[0][0]).toBe('number')
+  await expect.poll(async () => typeof (await cellValues(page, 'B81:B81'))[0][0]).toBe('number')
 
   // First-year revenue growth and EBITDA margin are the uncertain inputs; value per share is the output.
   await select(page, 'C31:C32')
@@ -23,7 +23,7 @@ test('Monte Carlo on a DCF built by the DCF builder, 500 trials, writes a result
   // Each input starts as Normal(value now, 10%).
   await expect(dialog.getByLabel('$C$31: distribution')).toHaveValue('normal')
   await expect(dialog.getByLabel('$C$32: distribution')).toBeVisible()
-  await dialog.getByLabel('Add output cells:').fill('B80')
+  await dialog.getByLabel('Add output cells:').fill('B81')
   await dialog.getByRole('button', { name: 'Add', exact: true }).last().click()
   await dialog.getByLabel('Trials:').fill('500')
   await dialog.getByLabel('Seed:').fill('42')
@@ -41,7 +41,7 @@ test('Monte Carlo on a DCF built by the DCF builder, 500 trials, writes a result
   expect(row('Trials with an error')).toBe(0)
   const base = row('Base value (now)') as number
   const mean = row('Mean') as number
-  expect(base).toBeCloseTo((await cellValues(page, 'B80:B80', 'DCF'))[0][0] as number, 6)
+  expect(base).toBeCloseTo((await cellValues(page, 'B81:B81', 'DCF'))[0][0] as number, 6)
   expect(Math.abs(mean - base) / base).toBeLessThan(0.1)
   expect(row('P5') as number).toBeLessThan(mean)
   expect(row('P95') as number).toBeGreaterThan(mean)

@@ -132,7 +132,7 @@ integrity rules and the model check (tests/finance/valuation.test.ts).
 const dcf = await buildDcf(univerAPI, { ...defaultDcfOptions(), unitId }, deps?)    // DcfModel
 const comps = await buildComps(univerAPI, { ...defaultCompsOptions(), unitId }, deps?)
 const lbo = await buildLbo(univerAPI, { ...defaultLboOptions(), unitId }, { debtBlock? , ...deps })
-dcf.rows.perShare; dcf.valueColumn; dcf.a1('perShare') // "DCF!B80"; dcf.a1('fcf', 3)
+dcf.rows.perShare; dcf.valueColumn; dcf.a1('perShare') // "DCF!B81"; dcf.a1('fcf', 3)
 dcf.names.valuePerShare                                // "DCF_ValuePerShare"
 dcf.grids.waccGrowth.values                            // the computed grid (GridResult)
 ```
@@ -164,7 +164,7 @@ src/finance/scenarios, the what-if scratch evaluator; `null` leaves the grids ou
 - **Terminal value**: Gordon `IF(WACC>g, FCF_N×PPY×(1+g)/(WACC−g), NA())` discounted with the final
   period's time used (mid-year adjusted); exit multiple `EBITDA_N×PPY×multiple` discounted from the
   final period end. Cross-checks: EV/EBITDA implied by the Gordon value; growth implied by the exit
-  value `(TV×WACC−FCF)/(TV+FCF)`.
+  value `(TV×WACC−FCF)/(TV+FCF)`; revenue `CAGR()` over the forecast.
 - **EV → equity** in two columns (perpetuity growth | exit multiple): Σ PV + PV of TV = EV
   (`DCF_EV`, `DCF_EV_Exit`); − net debt (input, or the model's `NetDebt` row at the base period) −
   non-controlling interests + associates = equity (`DCF_EquityValue…`); ÷ diluted shares = value per
@@ -181,7 +181,7 @@ Row keys: `valuationDate midYear months perYear daysInYear? riskFree beta erp co
 preTaxDebt shieldTax afterTaxDebt debtWeight equityWeight|equityMarket debtMarket wacc` (scalars),
 standalone drivers `growth margin daPct capexPct nwcPct taxRate`, lines `revenue ebitda da ebit
 taxRate(linked) taxes nopat addBack capex nwc(standalone) changeNwc fcf share length tEnd t df pv`,
-`tg multiple finalFcf finalEbitda tvGordon tvExit impliedMultiple impliedGrowth dfGordon dfExit
+`tg multiple finalFcf finalEbitda revenueCagr tvGordon tvExit impliedMultiple impliedGrowth dfGordon dfExit
 pvFcf pvTv ev netDebt minorities associates equity shares perShare tvShare tvShareLimit checkWacc
 checkTvShare checkImplied ffGordon ffExit audit`.
 

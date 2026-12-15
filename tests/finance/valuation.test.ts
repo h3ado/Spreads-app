@@ -225,6 +225,7 @@ describe('DCF builder (real engine)', () => {
     expect(x.v('tvGordon')).toBeCloseTo(tvGordon, 8)
     expect(x.v('tvExit')).toBeCloseTo(tvExit, 8)
     expect(x.v('impliedMultiple')).toBeCloseTo(tvGordon / ebitda[4], 10)
+    expect(x.v('revenueCagr')).toBeCloseTo(0.06, 10)
     expect(x.v('impliedGrowth')).toBeCloseTo((tvExit * r - fcf[4]) / (tvExit + fcf[4]), 10)
     const closedForm = (mid: boolean) => {
       const shift = mid ? 0.5 : 0
