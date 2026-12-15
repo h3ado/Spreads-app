@@ -10,6 +10,7 @@ import { applyIntegrityFix } from '../../finance/integrity/apply'
 import { emptyIntegritySettings } from '../../finance/integrity/types'
 import { applyInterestPlan, type ApplyInterestOptions, type ApplyInterestResult } from './apply'
 import { findBreaker, mergeBreakerFixes, setBreaker } from './breaker'
+import { readsBreaker } from './hook'
 import type { InterestPlan } from './interest'
 import type { CircularityStatus } from './status'
 import { CircularityPanel } from './ui/CircularityPanel'
@@ -117,6 +118,12 @@ export class CircularityController {
       if (typeof value === 'string' && value.trim() && !value.startsWith('=')) return value.trim()
     }
     return null
+  }
+
+  /** Whether some formula of the loop reads the breaker (so setting it to 0 cuts this loop). */
+  loopReadsBreaker(cells: CellRef[]): boolean {
+    const workbook = this.engine.univerAPI.getActiveWorkbook()
+    return cells.slice(0, 500).some((cell) => readsBreaker(workbook?.getSheetBySheetId(cell.sheetId)?.getRange(cell.row, cell.column).getFormula() ?? ''))
   }
 
   sheetName(sheetId: string): string {

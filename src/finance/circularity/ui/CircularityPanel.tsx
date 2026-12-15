@@ -77,6 +77,11 @@ export function CircularityPanel({ controller }: { controller: CircularityContro
   const state = useSyncExternalStore(controller.status.subscribe, controller.status.getSnapshot)
   const { breaker, settings } = state
   const broken = breaker?.value === 0
+  // Setting the breaker to 0 helps only the diverging loops that read it.
+  const diverging = state.loops.filter((loop) => loop.status === 'diverging' || loop.status === 'error')
+  const reading = diverging.filter((loop) => !!breaker && controller.loopReadsBreaker(loop.groups.flatMap((g) => g.cells)))
+  const breakable = !!breaker && !broken && reading.length > 0
+  const showAlert = state.suggestBreak && (breakable || reading.length < diverging.length)
   return (
     <div className="circ-panel" aria-label="Circularity">
       <section className="circ-section" aria-labelledby="circ-summary">
@@ -84,12 +89,17 @@ export function CircularityPanel({ controller }: { controller: CircularityContro
         <p className={`circ-summary circ-summary--${state.tone}`} data-testid="circ-summary" role="status">
           {state.none ? 'No circular references in this workbook.' : state.chip}
         </p>
-        {state.suggestBreak && !broken && (
+        {showAlert && (
           <div className="circ-alert" role="alert" data-testid="circ-diverging">
             <p>Model is diverging — break the circularity?</p>
-            {breaker
-              ? <button type="button" className="circ-primary" onClick={() => controller.setBreaker(0)}>Break the loop ({breaker.name} = 0)</button>
-              : <button type="button" className="circ-primary" disabled={controller.busy} onClick={() => void controller.addBreaker()}>Add circuit breaker</button>}
+            {breakable
+              ? <button type="button" className="circ-primary" onClick={() => controller.setBreaker(0)}>Break the loop ({breaker!.name} = 0)</button>
+              : (
+                <>
+                  <p className="circ-muted">{breaker ? `The diverging loop does not read ${breaker.name}.` : 'There is no circuit breaker yet.'} Add one to its interest formulas, or change the formulas that feed the loop.</p>
+                  <button type="button" className="circ-primary" disabled={controller.busy} onClick={() => void controller.addBreaker()}>Add circuit breaker</button>
+                </>
+              )}
           </div>
         )}
       </section>
