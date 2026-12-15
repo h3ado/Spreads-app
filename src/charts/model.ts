@@ -6,6 +6,7 @@
 
 import { CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
 import type { ErrorBarType, ErrorDirection, TrendType } from './trend'
+import { safeCssColor } from '../security/css-color'
 
 /**
  * 1: first release. 2: per-series trendlines, error bars, labels, markers and
@@ -185,7 +186,15 @@ export interface ChartOptions {
   mapScale: 'sequential' | 'diverging'
   /** Diverging midpoint; `null` is zero. */
   mapMid: number | null
+  /**
+   * Waterfall: colours and legend names of rises, falls and totals (a variance bridge says
+   * Favourable / Unfavourable in blue / orange). Absent: the theme's colours and Increase / Decrease / Total.
+   */
+  waterfallSteps?: WaterfallSteps
 }
+
+export type WaterfallStepKind = 'increase' | 'decrease' | 'total'
+export type WaterfallSteps = Partial<Record<WaterfallStepKind, { color?: string; label?: string }>>
 
 /** Excel's chart data table (c:dTable): the plotted values in a grid under the plot. */
 export interface DataTableSpec {
@@ -622,6 +631,7 @@ export function migrateSpec(input: unknown): ChartSpec | null {
       totalLabels: Array.isArray(options.totalLabels) ? options.totalLabels.filter((v): v is string => typeof v === 'string') : [],
       mapScale: options.mapScale === 'diverging' ? 'diverging' : 'sequential',
       mapMid: finite(options.mapMid) ? options.mapMid : null,
+      ...migrateWaterfallSteps(options.waterfallSteps),
     },
     titleRef: typeof raw.titleRef === 'string' && raw.titleRef.trim() ? raw.titleRef.trim() : null,
     chartArea: migrateFill(raw.chartArea),
@@ -630,6 +640,20 @@ export function migrateSpec(input: unknown): ChartSpec | null {
     extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
     ...(raw.includeHidden === true ? { includeHidden: true } : {}),
   }
+}
+
+/** Stored waterfall step styles: safe CSS colours and short labels only. */
+function migrateWaterfallSteps(raw: unknown): { waterfallSteps?: WaterfallSteps } {
+  if (!isObject(raw)) return {}
+  const out: WaterfallSteps = {}
+  for (const kind of ['increase', 'decrease', 'total'] as const) {
+    const step = raw[kind]
+    if (!isObject(step)) continue
+    const color = safeCssColor(step.color)
+    const label = typeof step.label === 'string' && step.label.trim() ? step.label.trim().slice(0, 40) : null
+    if (color || label) out[kind] = { ...(color ? { color } : {}), ...(label ? { label } : {}) }
+  }
+  return Object.keys(out).length ? { waterfallSteps: out } : {}
 }
 
 export const SUBTYPE_LABELS: Record<string, string> = {
