@@ -87,6 +87,7 @@ const LINT_SEVERITY: Record<LintRuleId, AuditSeverity> = {
   'hardcoded-number': 'medium',
   'approx-lookup': 'medium',
   'empty-ref': 'low',
+  'forecast-break': 'medium',
 }
 
 const ERROR_RULES: Partial<Record<RuleId, AuditSeverity>> = { errorValue: 'high', inconsistentColumn: 'high', twoDigitYear: 'low' }

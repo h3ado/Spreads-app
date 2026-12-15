@@ -47,6 +47,12 @@ export interface LintContext {
    * so a missing closing parenthesis or quote is not reported yet (Enter adds parentheses).
    */
   caret?: number
+  /**
+   * The forecast columns of the timeline over the edited cell's column (src/finance/timeline),
+   * when there is one and the cell is below its header: the `forecast-break` rule compares the
+   * formula with the same row in those columns.
+   */
+  forecast?: { timeline: string; columns: readonly number[] }
   /** Sheet size, to clip whole-column references; defaults to Excel's. */
   rowCount?: number
   columnCount?: number
@@ -249,7 +255,12 @@ function run(text: string, ctx: LintContext, switches: LintRuleSwitches): LintPr
     approximateLookups(tree, full, ctx, add)
     emptyReferences(tree, full, ctx, add)
   }
-  if (!openString) shapeRules(full, ctx, add)
+  if (!openString) {
+    const before = problems.length
+    shapeRules(full, ctx, add)
+    // The neighbour rules say it more precisely when they see the same thing.
+    if (problems.length === before) forecastBreak(full, ctx, add)
+  }
 
   const weight = (p: LintProblem) => (p.severity === 'warning' ? 0 : 2) + (minor && p.rule === 'unclosed' && p.message.includes('missing') ? 1 : 0)
   return problems.sort((a, b) => weight(a) - weight(b) || a.start - b.start)
@@ -471,6 +482,68 @@ function shapeRules(full: string, ctx: LintContext, add: Add): void {
     }
     return
   }
+}
+
+// ------------------------------------------------------ forecast pattern
+
+/** Least forecast formulas in the row (besides the edited cell) that must agree before the rule speaks. */
+const FORECAST_MIN = 2
+
+/** Only numbers, signs, operators and parentheses: `=1200`, `=-(5*12)`. */
+const isConstant = (units: Unit[]) => units.some((u) => u.kind === 'number') && units.every((u) => u.kind === 'number' || (u.kind === 'other' && /^[-+*/^%&=()]$/.test(u.text)))
+
+/**
+ * `forecast-break`: in a timeline's forecast columns, most of the row's formulas do the same
+ * thing (the same relative R1C1 shape, as filled right); the edited formula does not. A plain
+ * number among them is called out as typed in. Fix: the row's formula moved to this column.
+ */
+function forecastBreak(full: string, ctx: LintContext, add: Add): void {
+  const forecast = ctx.forecast
+  if (!forecast || !forecast.columns.includes(ctx.column)) return
+  const own = unitsOf(tokenize(full))
+  if (!own.length) return
+  const groups = new Map<string, Array<{ formula: string; units: Unit[]; column: number }>>()
+  let considered = 0
+  for (const column of forecast.columns) {
+    if (column === ctx.column) continue
+    const cell = ctx.cell(ctx.row, column)
+    if (!cell) continue
+    if (cell.formula && cell.formula.startsWith('=')) {
+      const units = unitsOf(tokenize(cell.formula))
+      const key = shapeKey(units, ctx.row, column)
+      const list = groups.get(key) ?? []
+      list.push({ formula: cell.formula, units, column })
+      groups.set(key, list)
+      considered++
+    } else if (typeof cell.value === 'number') considered++
+  }
+  let bestKey = ''
+  let best: Array<{ formula: string; units: Unit[]; column: number }> = []
+  for (const [key, list] of groups) if (list.length > best.length) [bestKey, best] = [key, list]
+  if (best.length < FORECAST_MIN || best.length * 2 <= considered) return
+  if (shapeKey(own, ctx.row, ctx.column) === bestKey) return
+  const nearest = [...best].sort((a, b) => Math.abs(a.column - ctx.column) - Math.abs(b.column - ctx.column))[0]
+  const fix = translateColumns(nearest.formula, nearest.units, ctx.column - nearest.column)
+  const share = `${best.length} of the ${considered} other forecast periods`
+  const message = isConstant(own)
+    ? `A typed number among the forecast formulas of timeline ${forecast.timeline}: ${share} in this row calculate it (${plain(nearest.formula)}).`
+    : `This formula breaks the forecast pattern of timeline ${forecast.timeline}: ${share} in this row use the same formula filled right (${plain(nearest.formula)}).`
+  add('forecast-break', 1, full.length, message, fix ? { label: `Use ${fix}`, text: fix } : undefined)
+}
+
+/** A formula as if filled `shift` columns to the right (left when negative); null when a reference falls off the sheet. */
+function translateColumns(formula: string, units: Unit[], shift: number): string | null {
+  const edits: Array<{ unit: Unit; text: string }> = []
+  for (const unit of units) {
+    if (unit.kind !== 'ref' && unit.kind !== 'field') continue
+    const target = moved(unit.ref!, 0, shift)
+    if (!valid(target)) return null
+    const single = unit.kind === 'field' || isSingle(unit)
+    const refText = unit.kind === 'field' ? FIELD_REF.exec(unit.text)![1] : unit.text
+    const written = writeRef(prefixOf(refText), target, unit.ref!.absolute, single)
+    edits.push({ unit, text: unit.kind === 'field' ? `${written}${unit.text.slice(refText.length)}` : written })
+  }
+  return replaceUnits(formula, edits)
 }
 
 // ------------------------------------------------- sums that count twice

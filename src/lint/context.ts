@@ -17,6 +17,8 @@ import { FormulaDataModel, IDefinedNamesService, IFunctionService } from '@unive
 import { getUiSettings } from '../app/ui-settings'
 import { type LintCell, type LintContext, lintFormula, type LintProblem, type LintRuleSwitches } from './engine'
 import { LINT_RULES } from './rules'
+import { periodsOf, timelinesOf } from '../finance/timeline/functions'
+import { columnOfPeriod, periodAtColumn, TIMELINE_HEADER_HEIGHT, timelineForCell } from '../finance/timeline/model'
 
 /** Univer's operator names: registered as functions, never typed by users. */
 const INTERNAL = new Set(['COMPARE', 'DIVIDED', 'MINUS', 'MULTIPLY', 'PLUS', 'UNION', 'CUBE'])
@@ -105,7 +107,17 @@ export function lintContextFor(injector: Injector, at: CellAddress): LintContext
     },
     functions: knownFunctions(injector),
     names: definedNames(injector, at.unitId),
+    forecast: forecastColumns(at),
   }
+}
+
+/** The forecast columns of the timeline the cell's formulas use (below its header), for `forecast-break`. */
+function forecastColumns(at: CellAddress): LintContext['forecast'] {
+  const timeline = timelineForCell(timelinesOf(at.unitId), at.sheetId, at.row, at.column)
+  if (!timeline || periodAtColumn(timeline, at.column) === null) return undefined
+  if (timeline.sheetId === at.sheetId && at.row < timeline.anchor.row + TIMELINE_HEADER_HEIGHT) return undefined
+  const columns = periodsOf(timeline).flatMap((p, i) => (p.actual ? [] : [columnOfPeriod(timeline, i)]))
+  return columns.length ? { timeline: timeline.name, columns } : undefined
 }
 
 /** The rule switches from the Customise settings. */

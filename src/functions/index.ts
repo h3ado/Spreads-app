@@ -9,6 +9,7 @@ import { installLinksWorkerBridge, XLink, xlinkDescription } from '../links/func
 import { Bigsheet, bigsheetDescription, installBigsheetWorker } from '../bigsheet/function'
 import { FieldValue, fieldValueDescription, installLinkedWorkerBridge } from '../linked/function'
 import { riskDescriptions, riskFunctions } from '../risk/functions'
+import { installTimelineWorkerBridge, timelineDescriptions, timelineFunctions } from '../finance/timeline/functions'
 import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
@@ -93,6 +94,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [FieldValue, 'FIELDVALUE' as IFunctionNames],
   // Distributions for Monte Carlo (src/risk): their mean in a normal recalculation, a draw in each trial.
   ...riskFunctions.map(([ctor, name]) => [ctor, name as IFunctionNames] as [Ctor<BaseFunction>, IFunctionNames]),
+  // Timeline periods for the calling cell's column (src/finance/timeline): PERIOD.START/END/DAYS/INDEX/FLAG/AT, FY, FQ.
+  ...timelineFunctions.map(([ctor, name]) => [ctor, name as IFunctionNames] as [Ctor<BaseFunction>, IFunctionNames]),
   // Replacements for Univer functions whose results differ from Excel's (each file says how).
   // Found by the parity suite in tests/parity; they extend Univer's class and keep its help text.
   [GroupBy, 'GROUPBY'],
@@ -147,6 +150,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   bigsheetDescription,
   fieldValueDescription,
   ...riskDescriptions,
+  ...timelineDescriptions,
 ]
 
 export interface FormulaExtensionContext {
@@ -180,4 +184,6 @@ export function installFormulaExtensions({ univerAPI, thread, perf = true }: For
   if (thread === 'worker') installBigsheetWorker(univerAPI)
   // Linked data types: the UI thread posts the Stocks/Geography entities FIELDVALUE reads.
   if (thread === 'worker') installLinkedWorkerBridge()
+  // Timelines: the UI thread posts the timeline definitions PERIOD.*, FY and FQ read.
+  if (thread === 'worker') installTimelineWorkerBridge()
 }

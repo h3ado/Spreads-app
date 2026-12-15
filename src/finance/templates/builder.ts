@@ -50,6 +50,14 @@ const BASE: Record<CellKind, IStyleData> = {
   note: { it: 1, cl: { rgb: '#666666' } },
 }
 
+/** The style the templates give a kind of cell (also used for timeline headers, src/finance/timeline). */
+export function cellStyle(kind: CellKind, format?: string, bold = false): IStyleData {
+  const style: IStyleData = { ...BASE[kind] }
+  if (bold) style.bl = 1
+  if (format) style.n = { pattern: format }
+  return style
+}
+
 /** Reads another sheet: shown green under the colour convention. */
 const readsOtherSheet = (formula: string) => /(^|[^A-Za-z0-9_."])('[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!/.test(formula.replace(/"(?:[^"]|"")*"/g, '""'))
 
@@ -172,9 +180,7 @@ export class WorkbookBuilder {
   }
 
   private styleId(spec: CellSpec): string {
-    const style: IStyleData = { ...BASE[spec.kind] }
-    if (spec.bold) style.bl = 1
-    if (spec.format) style.n = { pattern: spec.format }
+    const style = cellStyle(spec.kind, spec.format, spec.bold)
     const key = JSON.stringify(style)
     let entry = this.styles.get(key)
     if (!entry) {
