@@ -24,6 +24,7 @@ import { installRecalcPerf } from './perf'
 import { ValueToText } from './valuetotext'
 import { Mirr, Xirr, Xnpv } from './xirr'
 import { financeDescriptions, financeFunctions } from './finance'
+import { scenarioDescriptions, scenarioFunctions } from '../finance/scenarios/functions'
 import { CoupDayBs, CoupDays, CoupDaysNc, CoupNcd, CoupNum, CoupPcd, Duration, MDuration, Price, Yield } from './coupons'
 import { YearFrac } from './yearfrac'
 import { ForecastEts, ForecastEtsConfint, forecastEtsDescriptions, ForecastEtsSeasonality, ForecastEtsStat } from './forecast-ets'
@@ -128,6 +129,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
   [MDuration, 'MDURATION'],
   // The app's own finance functions (not Excel's): day counts, Black-Scholes, CAGR, XIRR.ROBUST, payback… (src/functions/finance).
   ...financeFunctions,
+  // Live scenarios: SCENARIO() and SCENARIO.VALUE() (src/finance/scenarios; rewritten to the internal __SCENARIO… calls).
+  ...scenarioFunctions,
   // Faster SUMIFS/COUNTIFS/…/XLOOKUP/MATCH/VLOOKUP over large ranges, same results (src/functions/fast).
   ...fastFunctions,
 ]
@@ -164,6 +167,7 @@ export const customFunctionDescriptions: IFunctionInfo[] = [
   fieldValueDescription,
   ...riskDescriptions,
   ...financeDescriptions,
+  ...scenarioDescriptions,
 ]
 
 export interface FormulaExtensionContext {

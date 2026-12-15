@@ -30,7 +30,7 @@ export function reportChartSpec(chart: ReportChart, sheetId: string, id: string)
     axes: {
       ...base.axes,
       x: { ...base.axes.x, title: chart.xTitle ?? '', reverse: chart.reverseCategories ?? false, format: chart.categoryFormat ?? null },
-      y: { ...base.axes.y, title: chart.yTitle ?? '', format: chart.valueFormat ?? null },
+      y: { ...base.axes.y, title: chart.yTitle ?? '', format: chart.valueFormat ?? null, ...(chart.valueCrossesAt !== undefined ? { crossesAt: chart.valueCrossesAt } : {}) },
     },
     options: {
       ...base.options,

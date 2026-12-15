@@ -8,6 +8,9 @@ export const FINANCE_FUNCTION_NAMES = [
   'BOND.CONVEXITY', 'CAGR', 'CAGR.RANGE', 'XIRR.ROBUST', 'PAYBACK', 'DISCOUNTED.PAYBACK', 'WACC', 'CAPM',
 ] as const
 
-const escaped = FINANCE_FUNCTION_NAMES.map((name) => name.replace('.', '\\.')).join('|')
-/** Matches a call of one of them in formula text (not a longer name ending the same way). Quoted text is not skipped here. */
+/** Live scenario functions (src/finance/scenarios/functions.ts): app functions too, exported as values. */
+export const SCENARIO_FUNCTION_NAMES = ['SCENARIO', 'SCENARIO.VALUE'] as const
+
+const escaped = [...FINANCE_FUNCTION_NAMES, ...SCENARIO_FUNCTION_NAMES].map((name) => name.replace('.', '\\.')).join('|')
+/** Matches a call of one of them (or of the scenario functions) in formula text (not a longer name ending the same way). Quoted text is not skipped here. */
 export const FINANCE_CALL = new RegExp(`(^|[^A-Za-z0-9_.])(${escaped})\\s*\\(`, 'i')

@@ -34,6 +34,8 @@ export interface ReportChart {
   legend?: boolean
   /** Number format of the value axis. */
   valueFormat?: string | null
+  /** Where the category axis crosses the value axis: drawn as a line there (a tornado's base). */
+  valueCrossesAt?: number
   /** Number format of the category / X axis. */
   categoryFormat?: string | null
 }

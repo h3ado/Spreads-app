@@ -300,6 +300,8 @@ export function groupLabel(group: string): string | null {
   if (/^ai-proposal-\d+$/.test(group)) return 'AI change'
   if (/^script-run-\d+$/.test(group)) return 'Script run'
   if (/^links-\d+$/.test(group)) return 'Update links'
+  const scenarios = /^scenarios:(.+)#\d+$/.exec(group)
+  if (scenarios) return scenarios[1]
   return null
 }
 
