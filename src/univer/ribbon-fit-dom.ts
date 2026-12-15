@@ -70,7 +70,12 @@ class RibbonFitController {
     this.style.id = STYLE_ID
     doc.head.appendChild(this.style)
     this.resize = new ResizeObserver(() => this.schedule())
-    this.mutations = new MutationObserver(() => this.schedule())
+    // A tab switch is fitted at once (before the frame is drawn), other changes on the next frame.
+    this.mutations = new MutationObserver(() => {
+      const toolbar = this.toolbar
+      if (toolbar?.isConnected && this.keys && groupKeys(toolbar) !== this.keys) this.update()
+      else this.schedule()
+    })
     // Theme, accent, variant or ribbon style: widths may change.
     this.rootAttrs = new MutationObserver(() => {
       this.cache.clear()
@@ -520,6 +525,10 @@ class RibbonFitController {
     const item = (event.target as Element | null)?.closest?.('[role^=menuitem], [role=option]')
     if (item && !item.hasAttribute('aria-haspopup') && inPortal(item)) setTimeout(() => this.close(false), 0)
   }
+}
+
+function groupKeys(toolbar: Element): string {
+  return [...toolbar.querySelectorAll<HTMLElement>(GROUP)].map((el) => el.dataset.groupKey).join('|')
 }
 
 /** Every group in the table (and the run-time groups), by key. */

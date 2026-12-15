@@ -157,8 +157,9 @@ for (const tabName of TABS) {
     await ribbonTab(page, tabName)
     const toolbar = page.locator(RIBBON_TOOLBAR)
     await expect(toolbar).toHaveAttribute('aria-label', tabName)
-    // The viewport is wide enough that nothing falls into the overflow menu (in the Excel style,
-    // groups that do not fit are hidden and offered under More).
+    // The viewport is wide enough that every group is whole and nothing falls into the overflow
+    // menu (in the Excel style, narrower windows shrink and collapse groups first, see
+    // src/univer/ribbon-fit.ts, and only then offer the rest under More).
     await expect(page.locator('[data-u-comp=ribbon-overflow]').filter({ visible: true })).toHaveCount(0)
     await expect(page.locator('[data-u-comp=ribbon-grid-group][aria-hidden=true]')).toHaveCount(0)
 
