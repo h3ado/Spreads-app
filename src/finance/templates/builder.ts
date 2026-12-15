@@ -59,7 +59,7 @@ export function cellStyle(kind: CellKind, format?: string, bold = false): IStyle
 }
 
 /** Reads another sheet: shown green under the colour convention. */
-const readsOtherSheet = (formula: string) => /(^|[^A-Za-z0-9_."])('[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!/.test(formula.replace(/"(?:[^"]|"")*"/g, '""'))
+export const readsOtherSheet = (formula: string) => /(^|[^A-Za-z0-9_."])('[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!/.test(formula.replace(/"(?:[^"]|"")*"/g, '""'))
 
 export class SheetBuilder {
   readonly cells = new Map<string, CellSpec>()

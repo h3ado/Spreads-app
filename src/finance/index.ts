@@ -6,7 +6,7 @@ import { FINANCE_FORMATS } from './format'
 import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
-import { TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+import { BUILD_THREE_STATEMENT_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
 import { installScenarios } from './scenarios'
 
 type Controller = import('./runtime').FinanceController
@@ -116,7 +116,31 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   const modelCheck = register('finance.model-check', (c) => c.openModelCheck())
   const colour = register('finance.colour-by-type', (c) => c.colourByType())
   const formats = FINANCE_FORMATS.map((format) => register(`finance.format.${format.id}`, (c) => c.applyFormat(format.id)))
-  const templates = TEMPLATE_CATALOG.map((template) => register(templateCommandId(template.id), (c) => c.openTemplate(template.id)))
+  // Guided model builders (Finance › Build Model): a dialog that writes into the open workbook (lazy chunk).
+  type BuilderHost = import('./templates/ui/host').ModelBuilderHost
+  let builder: BuilderHost | null = null
+  let builderLoading: Promise<BuilderHost | null> | null = null
+  const openBuilder = (id: string) => {
+    builderLoading ??= import('./templates/ui/host').then((module) => {
+      if (!disposed) builder = new module.ModelBuilderHost(univerAPI)
+      return builder
+    })
+    void builderLoading.then((host) => host?.show(id))
+  }
+  setModelBuilderLauncher(openBuilder)
+  disposables.push({ dispose: () => {
+    setModelBuilderLauncher(null)
+    builder?.dispose()
+  } })
+  disposables.push(commands.registerCommand({ id: BUILD_THREE_STATEMENT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('three-statement'), true) }))
+  icon('finance-icon-build', () => svg(
+    createElement('path', { key: 'a', d: 'M1.5 2.5h13v11h-13z' }),
+    createElement('path', { key: 'b', d: 'M1.5 5.5h13M5.5 5.5v8M1.5 9.5h13', strokeWidth: 1 }),
+  ))
+  // The Three-statement entry of Templates opens the builder too (it is a guided builder now).
+  const templates = TEMPLATE_CATALOG.map((template) => BUILDER_TEMPLATES.has(template.id)
+    ? register(templateCommandId(template.id), () => openBuilder(template.id))
+    : register(templateCommandId(template.id), (c) => c.openTemplate(template.id)))
 
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({
@@ -143,6 +167,11 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
         'ribbon.finance.templates': {
           order: 2,
           title: 'Templates',
+          'finance.menu.build': {
+            order: -1,
+            menuItemFactory: () => ({ id: 'finance.menu.build', type: MenuItemType.SUBITEMS, title: 'Build Model', tooltip: 'Build a linked financial model in this workbook, on a timeline, as formulas you own', icon: 'finance-icon-build' }),
+            ...button(BUILD_THREE_STATEMENT_COMMAND, 0, 'Three-Statement Model…', 'Income statement, balance sheet and cash flow (indirect), fully linked, on a timeline, with balance and cash checks'),
+          },
           'finance.menu.templates': {
             order: 0,
             menuItemFactory: () => ({ id: 'finance.menu.templates', type: MenuItemType.SUBITEMS, title: 'Templates', tooltip: 'Start a new workbook from a finance template', icon: 'finance-icon-template' }),

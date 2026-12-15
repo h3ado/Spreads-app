@@ -18,6 +18,18 @@ export const SCENARIO_COMMANDS = {
   grid: 'finance.scenarios.grid',
 } as const
 
+let registrar: ((names: string[], unitId: string) => Promise<number>) | null = null
+
+/**
+ * Adds defined names (each one typed-in cell) as inputs of the workbook's scenario set, creating
+ * the set (Base, Bull, Bear) when there is none: one undo step. Used by the model builders
+ * (src/finance/templates) to offer their key drivers. Returns how many inputs the set has after.
+ */
+export async function registerScenarioInputs(names: string[], unitId: string): Promise<number> {
+  if (!registrar) throw new Error('Scenarios are not available.')
+  return registrar(names, unitId)
+}
+
 /**
  * Live scenarios and sensitivity analysis on the Finance tab (group "Scenarios"): the
  * scenario drop-down (mirrors the Scenario_Active selector cell; choosing one is one undo
@@ -44,6 +56,15 @@ export function installScenarios(engine: { univer: Univer; univerAPI: FUniver })
     })
     return loading
   }
+
+  registrar = async (names, unitId) => {
+    const loaded = await load()
+    if (!loaded) throw new Error('The spreadsheet has been closed.')
+    const service = await loaded.service()
+    const set = service.current(unitId) ? await service.addInputs(names, unitId) : await service.createSet(names, {}, unitId)
+    return set.inputs.length
+  }
+  disposables.push({ dispose: () => { registrar = null } })
 
   // ---- the drop-down: scenario names, and the one the selector cell holds
   const options = new BehaviorSubject<Array<{ label: string; value: string }>>([])

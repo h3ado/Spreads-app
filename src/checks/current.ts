@@ -5,6 +5,7 @@
  */
 import { columnName } from '../io/a1'
 import type { ChecksSummary } from './model'
+import type { ChecksStore } from './store'
 
 export interface ChecksApi {
   /** The latest results of the open workbook. */
@@ -26,6 +27,18 @@ export function setChecksApi(api: ChecksApi | null): void {
 /** Null before the app has started (or in a headless test without the feature). */
 export function checksApi(): ChecksApi | null {
   return current
+}
+
+let store: ChecksStore | null = null
+
+/** The rule store, for builders that add tests inside their own undo step (src/finance/templates). */
+export function setChecksStore(next: ChecksStore | null): void {
+  store = next
+}
+
+/** Null before the app has started (or in a headless test that has not set one). */
+export function checksStore(): ChecksStore | null {
+  return store
 }
 
 /** The results as plain data for scripts and the AI: one entry per rule, failing cells as A1 text. */
