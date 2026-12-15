@@ -21,6 +21,10 @@ export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement'
 /** The command that opens the three-statement model builder (Finance › Build Model). */
 export const BUILD_THREE_STATEMENT_COMMAND = 'finance.build.three-statement'
 
+/** Finance › Build Model › Debt Schedule… and Distribution Waterfall… (src/finance/blocks). */
+export const BUILD_DEBT_COMMAND = 'finance.build.debt'
+export const BUILD_WATERFALL_COMMAND = 'finance.build.waterfall'
+
 let launcher: ((id: string) => void) | null = null
 
 /** Set by installFinance: opens a builder's dialog on the active workbook. */

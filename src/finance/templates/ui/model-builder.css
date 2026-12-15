@@ -200,3 +200,40 @@
 .msb-dialog select:disabled {
   opacity: 0.55;
 }
+
+/* Debt schedule and waterfall dialogs (src/finance/blocks/ui): help under each field, repeated groups. */
+.msb-field > label {
+  font-weight: 500;
+}
+
+.msb-help {
+  color: var(--sa-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.msb-group-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.msb-group-head .msb-grow {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+/* The live preview of the block's size and place stays in view, left of the buttons. */
+.msb-foot-status {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.msb-foot-status p {
+  margin: 0;
+}
