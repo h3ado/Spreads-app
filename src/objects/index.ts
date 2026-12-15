@@ -35,6 +35,13 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'objects-format-icon': svgIcon(p('M2 13.5l3-1 8-8-2-2-8 8z'), p('M10 3.5l2 2')),
 }
 
+let loader: (() => Promise<Controller | null>) | null = null
+
+/** The objects controller, loading its chunk when needed (null before installObjects or after it is removed). */
+export async function loadObjectsController(): Promise<Controller | null> {
+  return loader ? loader() : null
+}
+
 export function installObjects(engine: { univer: Univer; univerAPI: FUniver }): () => void {
   const { univer, univerAPI } = engine
   const injector = univer.__getInjector()
@@ -50,6 +57,8 @@ export function installObjects(engine: { univer: Univer; univerAPI: FUniver }): 
     })
     return loading.then(() => controller)
   }
+  loader = load
+  disposables.push({ dispose: () => { if (loader === load) loader = null } })
   const withController = (run: (c: Controller) => void) => {
     void load().then((c) => c && run(c))
   }

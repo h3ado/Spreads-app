@@ -1,5 +1,6 @@
 /**
- * Finance › Build Model dialogs (lazy chunk). Today: the Three-Statement Model builder. Everything
+ * Finance › Build Model dialogs (lazy chunk): the Three-Statement Model builder here, and the
+ * DCF / Trading Comps / LBO builders (./valuation-dialogs.tsx). Everything
  * from the workbook (timeline names) is rendered as text. Building is one undo step
  * (../three-statement.ts); registering scenario inputs, when ticked, is a second one.
  */
@@ -14,6 +15,7 @@ import { computePeriods, isoOf } from '../../timeline/periods'
 import {
   buildThreeStatement, defaultOptions, keyDrivers, MAX_SCENARIO_CELLS, previewProblem, type ThreeStatementOptions,
 } from '../three-statement'
+import { CompsDialog, DcfDialog, LboDialog } from './valuation-dialogs'
 import './model-builder.css'
 
 export class ModelBuilderHost {
@@ -75,7 +77,13 @@ export class ModelBuilderHost {
 
 function Host({ host }: { host: ModelBuilderHost }) {
   useSyncExternalStore(host.subscribe, host.getVersion)
-  return host.isOpen() ? <ThreeStatementDialog key={host.session} host={host} /> : null
+  if (!host.isOpen()) return null
+  switch (host.builder) {
+    case 'dcf': return <DcfDialog key={host.session} host={host} />
+    case 'comps': return <CompsDialog key={host.session} host={host} />
+    case 'lbo': return <LboDialog key={host.session} host={host} />
+    default: return <ThreeStatementDialog key={host.session} host={host} />
+  }
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

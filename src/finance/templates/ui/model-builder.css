@@ -200,3 +200,42 @@
 .msb-dialog select:disabled {
   opacity: 0.55;
 }
+
+/* Peer and tranche tables (valuation builders): scroll sideways inside the dialog. */
+.msb-table-wrap {
+  overflow-x: auto;
+}
+
+.msb-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.msb-table th {
+  padding: 2px 4px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.msb-table td {
+  padding: 2px 3px;
+}
+
+.msb-dialog .msb-table input {
+  width: 88px;
+  padding: 3px 6px;
+}
+
+.msb-dialog .msb-table td:first-child input {
+  width: 160px;
+}
+
+.msb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

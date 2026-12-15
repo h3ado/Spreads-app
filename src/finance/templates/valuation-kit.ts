@@ -255,7 +255,10 @@ export interface WriteDependencies {
 /** Puts a floating button on a sheet that runs `command`; returns whether it did. */
 export type AuditButtonInserter = (target: { unitId: string; sheetId: string; row: number; column: number; caption: string; command: string }) => Promise<boolean>
 
-let defaultSensitivity: SensitivityRunner | null = null
+/** The running app's grid runner (src/finance/scenarios), loaded when first used. */
+const appSensitivity: SensitivityRunner = async (request, unitId) => (await import('../scenarios')).computeSensitivityGrid(request, unitId)
+
+let defaultSensitivity: SensitivityRunner | null = appSensitivity
 let defaultAuditButton: AuditButtonInserter | null = null
 
 /** Set by the running app (src/finance/index.ts): the scenarios grid runner and the button inserter. */
@@ -433,7 +436,7 @@ export async function writeValuationPlan(api: FUniver, unitId: string, label: st
     commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: sheetIds[keyOf(plan.activeSheet)] })
 
     // ---- the Audit button (a form-control button running Formulas › AI Review › Audit Model)
-    const auditButton = deps.auditButton !== undefined ? deps.auditButton : defaultAuditButton
+    const auditButton = deps.auditButton !== undefined ? deps.auditButton : defaultAuditButton ?? (await import('./audit-button')).auditButtonInserter(api)
     if (plan.audit && auditButton) {
       try {
         result.auditButton = await auditButton({ unitId, sheetId: sheetIds[keyOf(plan.audit.sheet)], row: plan.audit.row, column: plan.audit.column, caption: 'Audit this model', command: AUDIT_COMMAND })
