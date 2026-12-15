@@ -229,6 +229,35 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ defaults, changed }).toEqual({ defaults: [], changed: [] })
     })
 
+    test('axe: DCF, Trading Comps and LBO builder dialogs', async ({ app: page }) => {
+      const results: Record<string, unknown[]> = {}
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'DCF…')
+      const dcf = page.getByRole('dialog', { name: 'DCF Valuation' })
+      await expect(dcf.locator('.msb-preview')).toContainText('WACC')
+      results.dcf = await scan(page)
+      await dcf.getByLabel('Capital weights').selectOption('market')
+      await dcf.getByLabel('Terminal growth (Gordon) (%)').fill('20')
+      await expect(dcf.getByRole('button', { name: 'Build' })).toBeDisabled()
+      results.dcfChanged = await scan(page)
+      await dcf.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dcf).toBeHidden()
+
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Trading Comps…')
+      const comps = page.getByRole('dialog', { name: 'Trading Comps' })
+      await expect(comps.locator('.msb-preview')).toContainText('6 peers')
+      results.comps = await scan(page)
+      await comps.getByRole('button', { name: 'Cancel' }).click()
+      await expect(comps).toBeHidden()
+
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'LBO…')
+      const lbo = page.getByRole('dialog', { name: 'LBO Model' })
+      await expect(lbo.locator('.msb-preview')).toContainText('sponsor equity')
+      results.lbo = await scan(page)
+      await lbo.getByRole('button', { name: 'Cancel' }).click()
+      await expect(lbo).toBeHidden()
+      expect(results).toEqual({ dcf: [], dcfChanged: [], comps: [], lbo: [] })
+    })
+
     test('axe: Interest on Average Balance dialog, Circularity panel (loop, breaker, diverging) and its chip', async ({ app: page }) => {
       await setValues(page, 'A1', [
         [null, 'P1', 'P2'],

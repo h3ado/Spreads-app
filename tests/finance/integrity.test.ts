@@ -188,6 +188,14 @@ describe('unit-mismatch', () => {
     expect(cells(growth, 'unit-mismatch')).toEqual([])
   })
 
+  it('compares percentages only with percentages (a sensitivity table row: an 8.0% heading beside share prices)', () => {
+    const grid: PlainWorkbook = { sheets: { S: { ...row(2, null, [n(0.08, '0.00%'), 20.1, 21.9, 24.1, 26.9, 30.3], 0) } } }
+    expect(cells(grid, 'unit-mismatch')).toEqual([])
+    // A percentage among percentages is still compared.
+    const rates: PlainWorkbook = { sheets: { S: { ...row(2, 'Growth', [n(0.05, '0.0%'), n(0.051, '0.0%'), n(52, '0.0%'), n(0.049, '0.0%'), n(0.05, '0.0%')]) } } }
+    expect(cells(rates, 'unit-mismatch')).toEqual(['S!D2'])
+  })
+
   it('flags the same line on two sheets 1,000× apart beyond what their units say', () => {
     const spec = (summary: number[]): PlainWorkbook => ({
       sheets: {

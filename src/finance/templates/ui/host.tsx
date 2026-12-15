@@ -1,6 +1,7 @@
 /**
- * Finance › Build Model dialogs (lazy chunk): the Three-Statement Model builder, and the Debt
- * Schedule and Distribution Waterfall blocks (src/finance/blocks/ui). Everything from the workbook
+ * Finance › Build Model dialogs (lazy chunk): the Three-Statement Model builder here, the
+ * DCF / Trading Comps / LBO builders (./valuation-dialogs.tsx), and the Debt Schedule and
+ * Distribution Waterfall blocks (src/finance/blocks/ui). Everything from the workbook
  * (timeline names) is rendered as text. Building is one undo step (../three-statement.ts);
  * registering scenario inputs, when ticked, is a second one.
  */
@@ -17,6 +18,7 @@ import { computePeriods, isoOf } from '../../timeline/periods'
 import {
   buildThreeStatement, defaultOptions, keyDrivers, MAX_SCENARIO_CELLS, previewProblem, type ThreeStatementOptions,
 } from '../three-statement'
+import { CompsDialog, DcfDialog, LboDialog } from './valuation-dialogs'
 import './model-builder.css'
 
 export class ModelBuilderHost {
@@ -79,9 +81,14 @@ export class ModelBuilderHost {
 function Host({ host }: { host: ModelBuilderHost }) {
   useSyncExternalStore(host.subscribe, host.getVersion)
   if (!host.isOpen()) return null
-  if (host.builder === 'debt') return <DebtDialog key={host.session} host={host} />
-  if (host.builder === 'waterfall') return <WaterfallDialog key={host.session} host={host} />
-  return <ThreeStatementDialog key={host.session} host={host} />
+  switch (host.builder) {
+    case 'debt': return <DebtDialog key={host.session} host={host} />
+    case 'waterfall': return <WaterfallDialog key={host.session} host={host} />
+    case 'dcf': return <DcfDialog key={host.session} host={host} />
+    case 'comps': return <CompsDialog key={host.session} host={host} />
+    case 'lbo': return <LboDialog key={host.session} host={host} />
+    default: return <ThreeStatementDialog key={host.session} host={host} />
+  }
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

@@ -287,3 +287,22 @@ test('scenario dialogs open full screen', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Close' }).last().tap()
   await expect(dialog).toBeHidden()
 })
+
+test('valuation builder on a phone: the LBO dialog fills the screen, builds, the IRR calculates', async ({ page }) => {
+  await page.evaluate(() => (window.__sheet as unknown as { executeCommand(id: string): Promise<boolean> }).executeCommand('finance.build.lbo'))
+  const dialog = page.getByRole('dialog', { name: 'LBO Model' })
+  await expect(dialog).toBeVisible()
+  const box = await dialog.boundingBox()
+  expect(box!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1)
+  await noSidewaysScroll(page, 'LBO builder')
+  // Finger-sized controls.
+  expect((await dialog.getByRole('button', { name: 'Build' }).boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  await dialog.getByRole('button', { name: 'Build' }).tap()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+  await expect.poll(() => activeSheetName(page)).toBe('LBO')
+  await expect.poll(() => page.evaluate(() => {
+    const s = window.__sheet!.getActiveWorkbook()!.getSheetByName('LBO')!
+    const labels = s.getRange('A1:A200').getValues().map((r) => String(r[0] ?? ''))
+    return typeof s.getRange(`B${labels.findIndex((t) => t.startsWith('IRR (XIRR')) + 1}`).getValue()
+  })).toBe('number')
+})

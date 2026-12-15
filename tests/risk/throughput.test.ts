@@ -3,7 +3,7 @@
  * templates simulate at all); `RISK_BENCH=1` runs 10,000 trials each and prints trials/s.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildDcf } from '../../src/finance/templates/dcf'
+import { buildDcf } from './dcf-fixture'
 import { buildLoan } from '../../src/finance/templates/loan'
 import { readModel } from '../../src/risk/model'
 import { at, createRig, type Rig } from './helpers'

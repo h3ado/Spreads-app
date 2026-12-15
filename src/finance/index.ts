@@ -6,7 +6,7 @@ import { FINANCE_FORMATS } from './format'
 import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
-import { BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId } from './templates/catalog'
+import { BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId, BUILD_COMPS_COMMAND, BUILD_DCF_COMMAND, BUILD_LBO_COMMAND } from './templates/catalog'
 import { installScenarios } from './scenarios'
 import { installCircularityTools } from './circularity'
 import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
@@ -151,6 +151,9 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   disposables.push(commands.registerCommand({ id: BUILD_THREE_STATEMENT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('three-statement'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_DEBT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('debt'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_WATERFALL_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('waterfall'), true) }))
+  for (const [id, builderId] of [[BUILD_DCF_COMMAND, 'dcf'], [BUILD_COMPS_COMMAND, 'comps'], [BUILD_LBO_COMMAND, 'lbo']] as const) {
+    disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => (openBuilder(builderId), true) }))
+  }
   icon('finance-icon-build', () => svg(
     createElement('path', { key: 'a', d: 'M1.5 2.5h13v11h-13z' }),
     createElement('path', { key: 'b', d: 'M1.5 5.5h13M5.5 5.5v8M1.5 9.5h13', strokeWidth: 1 }),
@@ -192,6 +195,9 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
             ...button(BUILD_THREE_STATEMENT_COMMAND, 0, 'Three-Statement Model…', 'Income statement, balance sheet and cash flow (indirect), fully linked, on a timeline, with balance and cash checks'),
             ...button(BUILD_DEBT_COMMAND, 1, 'Debt Schedule…', 'Term loans, bullets and a revolver on a timeline: interest, PIK, fees, mandatory repayments and a cash sweep; standalone or linked into a three-statement model'),
             ...button(BUILD_WATERFALL_COMMAND, 2, 'Distribution Waterfall…', 'LP/GP distribution waterfall: return of capital, preferred return, GP catch-up and carried interest, European or American, with LP and GP IRR and MOIC'),
+            ...button(BUILD_DCF_COMMAND, 3, 'DCF…', 'Discounted cash flow valuation: free cash flow (own drivers or a three-statement model), WACC, Gordon and exit-multiple terminal values, value per share, sensitivity grids'),
+            ...button(BUILD_COMPS_COMMAND, 4, 'Trading Comps…', 'Trading comparables: peer multiples (EV/Revenue, EV/EBITDA, P/E), their statistics without n.m. values, and a target’s implied value range'),
+            ...button(BUILD_LBO_COMMAND, 5, 'LBO…', 'Leveraged buyout: sources and uses, debt with amortisation and cash sweep, exit, IRR (XIRR) and MOIC, credit statistics, entry × exit sensitivity'),
           },
           'finance.menu.templates': {
             order: 0,

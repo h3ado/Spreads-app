@@ -58,11 +58,33 @@ export interface UnknownMark {
   text: string
 }
 
+let currentStore: LinkedStore | null = null
+
+/**
+ * Stocks linked-data cells inside a range of a sheet (row, column, the cell's text and the company
+ * name field), for builders that offer `=A2.Price` (src/finance/templates comps). Empty before the
+ * feature is installed.
+ */
+export function stockCellsIn(unitId: string, sheetId: string, range: { startRow: number; endRow: number; startColumn: number; endColumn: number }): Array<{ row: number; column: number; display: string; name: string }> {
+  const out: Array<{ row: number; column: number; display: string; name: string }> = []
+  const cells = currentStore?.sheet(unitId, sheetId) ?? {}
+  for (const [key, entity] of Object.entries(cells)) {
+    const at = parseCellKey(key)
+    if (!at || entity.type !== 'stock') continue
+    if (at.row < range.startRow || at.row > range.endRow || at.column < range.startColumn || at.column > range.endColumn) continue
+    const name = typeof entity.fields.Name === 'string' ? entity.fields.Name : entity.display
+    out.push({ ...at, display: entity.display, name })
+  }
+  return out.sort((a, b) => a.row - b.row || a.column - b.column)
+}
+
 export function installLinkedData(engine: { univer: Univer; univerAPI: FUniver }): () => void {
   const { univerAPI } = engine
   const injector = engine.univer.__getInjector()
   const disposables: IDisposable[] = []
   const store = new LinkedStore(injector)
+  currentStore = store
+  disposables.push({ dispose: () => { if (currentStore === store) currentStore = null } })
   const unknown = new Map<string, Map<string, UnknownMark>>()
   let disposed = false
   let controller: Controller | null = null

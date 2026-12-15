@@ -14,7 +14,7 @@
  *     `/` in the formula is taken as a conversion and the formula is left alone.
  */
 import { columnLabel } from '../../../audit/formula/parse'
-import { formatScale, normalise, type Scale, scaleName, statedScale } from '../text'
+import { formatScale, isPercentFormat, normalise, type Scale, scaleName, statedScale } from '../text'
 import { numeric, quote, type RuleContext, show } from '../context'
 import { additiveTerms, treeOf } from '../refs'
 import type { IntegrityCellRef } from '../types'
@@ -54,12 +54,15 @@ export function unitMismatch(ctx: RuleContext): void {
         }
       }
 
-      // 2. a typed number 1,000× off the rest of its line
-      const typed = info.data.flatMap((c) => {
+      // 2. a typed number 1,000× off the rest of its line. Percentages are another unit: they are
+      // compared only with percentages (a sensitivity table's 8.0% row heading beside share prices).
+      const allTyped = info.data.flatMap((c) => {
         const cell = sheet.cell(info.row, c)
         const v = numeric(cell)
-        return v !== null && v !== 0 && !cell!.f ? [{ column: c, v: Math.abs(v) }] : []
+        return v !== null && v !== 0 && !cell!.f ? [{ column: c, v: Math.abs(v), percent: isPercentFormat(cell!.fmt) }] : []
       })
+      const percents = allTyped.filter((t) => t.percent).length
+      const typed = allTyped.filter((t) => t.percent === percents * 2 > allTyped.length)
       if (typed.length >= 4) {
         const sorted = typed.map((t) => t.v).sort((a, b) => a - b)
         const median = sorted[sorted.length >> 1]

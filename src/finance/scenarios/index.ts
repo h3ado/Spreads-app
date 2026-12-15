@@ -19,6 +19,17 @@ export const SCENARIO_COMMANDS = {
 } as const
 
 let registrar: ((names: string[], unitId: string) => Promise<number>) | null = null
+let gridRunner: ((request: import('./service').GridRequest, unitId: string) => Promise<import('./service').GridResult>) | null = null
+
+/**
+ * Computes a two-way sensitivity grid (output for every pair of values of two inputs) with the
+ * what-if scratch evaluator, changing nothing in the workbook. Used by the valuation builders
+ * (src/finance/templates) to write their grids as values inside their own undo step.
+ */
+export async function computeSensitivityGrid(request: import('./service').GridRequest, unitId: string): Promise<import('./service').GridResult> {
+  if (!gridRunner) throw new Error('Scenarios are not available.')
+  return gridRunner(request, unitId)
+}
 
 /**
  * Adds defined names (each one typed-in cell) as inputs of the workbook's scenario set, creating
@@ -64,7 +75,13 @@ export function installScenarios(engine: { univer: Univer; univerAPI: FUniver })
     const set = service.current(unitId) ? await service.addInputs(names, unitId) : await service.createSet(names, {}, unitId)
     return set.inputs.length
   }
-  disposables.push({ dispose: () => { registrar = null } })
+  gridRunner = async (request, unitId) => {
+    const loaded = await load()
+    if (!loaded) throw new Error('The spreadsheet has been closed.')
+    const service = await loaded.service()
+    return service.computeGrid(request, {}, unitId)
+  }
+  disposables.push({ dispose: () => { registrar = null; gridRunner = null } })
 
   // ---- the drop-down: scenario names, and the one the selector cell holds
   const options = new BehaviorSubject<Array<{ label: string; value: string }>>([])

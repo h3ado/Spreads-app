@@ -74,25 +74,6 @@ describe('finance templates', () => {
     })
   }
 
-  it('DCF: the sensitivity table is calculated by the data table and agrees with the model', async () => {
-    const { value } = await open(FINANCE_TEMPLATES.find((t) => t.id === 'dcf')!.build())
-    const price = value('DCF', 'C56') as number
-    expect(price).toBeGreaterThan(0)
-    // Middle of the table: zero WACC adjustment, 2.5% growth (the inputs as they stand).
-    expect(value('DCF', 'F65')).toBeCloseTo(price, 9)
-    // Higher WACC, lower value; higher growth, higher value.
-    expect(value('DCF', 'F67') as number).toBeLessThan(price)
-    expect(value('DCF', 'H65') as number).toBeGreaterThan(price)
-    expect(value('DCF', 'C45')).toBeGreaterThan(0)
-  })
-
-  it('LBO: returns are positive and debt is swept', async () => {
-    const { value } = await open(FINANCE_TEMPLATES.find((t) => t.id === 'lbo')!.build())
-    expect(value('LBO', 'C61') as number).toBeGreaterThan(1)
-    expect(value('LBO', 'E61') as number).toBeGreaterThan(0)
-    expect(value('LBO', 'D50') as number).toBeGreaterThan(0)
-  })
-
   it('loan: payment matches the PMT formula', async () => {
     const { value } = await open(FINANCE_TEMPLATES.find((t) => t.id === 'loan')!.build())
     const r = 0.065 / 12

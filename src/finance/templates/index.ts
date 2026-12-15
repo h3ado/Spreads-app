@@ -6,10 +6,9 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import type { TemplateInfo } from './builder'
 import { buildDatedCashFlows, datedCashFlowsInfo } from './dated-cash-flows'
-import { buildDcf, dcfInfo } from './dcf'
-import { buildLbo, lboInfo } from './lbo'
 import { buildLoan, loanInfo } from './loan'
 import { threeStatementInfo } from './three-statement-info'
+import { compsInfo, dcfInfo, lboInfo } from './valuation-info'
 
 export type { TemplateInfo } from './builder'
 
@@ -25,7 +24,7 @@ export interface FinanceBuilderTemplate extends TemplateInfo {
   builder: true
 }
 
-export const FINANCE_BUILDERS: FinanceBuilderTemplate[] = [{ ...threeStatementInfo, builder: true }]
+export const FINANCE_BUILDERS: FinanceBuilderTemplate[] = [threeStatementInfo, dcfInfo, compsInfo, lboInfo].map((info) => ({ ...info, builder: true as const }))
 
 /** The blank workbook a builder starts in when opened from the gallery. */
 export const blankWorkbook = (title: string): Partial<IWorkbookData> => ({
@@ -35,8 +34,6 @@ export const blankWorkbook = (title: string): Partial<IWorkbookData> => ({
 })
 
 export const FINANCE_TEMPLATES: FinanceTemplate[] = [
-  { ...dcfInfo, build: buildDcf },
-  { ...lboInfo, build: buildLbo },
   { ...loanInfo, build: buildLoan },
   { ...datedCashFlowsInfo, build: buildDatedCashFlows },
 ]
