@@ -141,7 +141,9 @@ export class CalcController {
   circular(): Array<GraphCell & { groupId: string; iterations: number; converged?: boolean }> {
     const unitId = this.unitId()
     if (!unitId) return []
+    // Loops cut by a circuit breaker (src/finance/circularity/hook.ts) calculated without iterating: not circular.
     return injectorOf(this.engine).get(FormulaDataModel).getCircularReferences(unitId)
+      .filter((cell) => !(cell as { broken?: boolean }).broken)
       .map(({ sheetId, row, column, groupId, iterations, converged }) => ({ sheetId, row, column, groupId, iterations, converged }))
   }
 
