@@ -1,0 +1,236 @@
+/* Bank import, learn categories, reconcile, duplicates (src/finance/imports). Only --sa-* variables, so every theme works. */
+
+.bnk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  background: var(--sa-overlay);
+}
+
+.bnk-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 860px);
+  max-height: 88vh;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  box-shadow: 0 12px 40px var(--sa-shadow);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.bnk-dialog button,
+.bnk-dialog select,
+.bnk-dialog input {
+  font: inherit;
+  color: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-input-bg, var(--sa-bg));
+}
+
+.bnk-dialog input[type='checkbox'],
+.bnk-dialog input[type='radio'] {
+  padding: 0;
+}
+
+.bnk-dialog button {
+  background: var(--sa-bg);
+  cursor: pointer;
+}
+
+.bnk-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.bnk-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.bnk-dialog button:focus-visible,
+.bnk-dialog select:focus-visible,
+.bnk-dialog input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.bnk-dialog button.bnk-primary {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.bnk-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.bnk-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bnk-head .bnk-close {
+  margin-left: auto;
+}
+
+.bnk-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.bnk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bnk-field > span {
+  font-weight: 500;
+}
+
+.bnk-wide {
+  grid-column: 1 / -1;
+}
+
+.bnk-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bnk-muted {
+  margin: 0;
+  color: var(--sa-muted);
+}
+
+.bnk-error {
+  margin: 0;
+  color: var(--sa-danger);
+}
+
+.bnk-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+}
+
+.bnk-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+}
+
+.bnk-group > legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.bnk-table-wrap {
+  grid-column: 1 / -1;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.bnk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bnk-table th,
+.bnk-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--sa-border);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+
+.bnk-table th {
+  position: sticky;
+  top: 0;
+  background: var(--sa-surface);
+  font-weight: 600;
+}
+
+.bnk-table td.bnk-num {
+  text-align: right;
+}
+
+.bnk-table input {
+  width: 100%;
+  min-width: 110px;
+  padding: 2px 6px;
+}
+
+.bnk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.bnk-foot .bnk-left {
+  margin-right: auto;
+}
+
+.bnk-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+/* Phone layout: app dialogs fill the screen, controls are finger-sized. */
+:root[data-layout='phone'] .bnk-overlay {
+  padding-top: 0;
+}
+
+:root[data-layout='phone'] .bnk-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .bnk-dialog button,
+:root[data-layout='phone'] .bnk-dialog select,
+:root[data-layout='phone'] .bnk-dialog input:not([type='checkbox']):not([type='radio']) {
+  min-height: 44px;
+}
+
+:root[data-layout='phone'] .bnk-dialog input[type='checkbox'],
+:root[data-layout='phone'] .bnk-dialog input[type='radio'] {
+  width: 24px;
+  height: 24px;
+}

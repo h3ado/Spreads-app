@@ -764,6 +764,48 @@ export class DataController {
   }
 
   /**
+   * Makes a new data table from rows of text (row 0 = column names; every column VARCHAR, so
+   * nothing is guessed: dates and amounts are read later by query steps). Used by the bank
+   * import (src/finance/imports). Saved with the workbook like an imported file; one undo step.
+   */
+  async importRows(rows: readonly string[][], options: { name: string; label: string }): Promise<DataTable> {
+    const unitId = this.activeUnitId()
+    if (!unitId) throw new Error('No workbook is open.')
+    const unit = await this.attach(unitId)
+    if (!unit) throw new Error('The workbook was closed.')
+    await unit.ready
+    const engine = await this.db()
+    const cells = rangeTable(rows, [])
+    if (cells.columns.length === 0) throw new Error('The file has no columns.')
+    // Every column is text: a column whose values are all empty would otherwise be typed by the reader too.
+    const typed = { ...cells, types: cells.types.map(() => 'VARCHAR' as const), columns: cells.columns.map((c) => ({ ...c, type: 'VARCHAR', kind: 'text' as const })) }
+    const staging = ident(unit.dataSchema, `import_${newId('rows')}`)
+    const file = engine.fileName('csv')
+    try {
+      if (typed.rowCount) await engine.registerText(file, typed.csv)
+      await engine.exec(createRangeTableSql(staging, typed, file, false))
+    } finally {
+      await engine.dropFile(file)
+    }
+    try {
+      const id = newId('tbl')
+      const taken = this.store.tables(unitId).map((other) => other.name)
+      const table: DataTable = {
+        id,
+        name: uniqueName(tableNameFromFile(options.name), taken),
+        source: { fileName: options.label, format: 'csv', size: typed.csv.length, hash: '' },
+        columns: await engine.describe(staging),
+        rowCount: typed.rowCount,
+      }
+      await this.swapIn(unit, staging, table, true)
+      return table
+    } catch (error) {
+      await engine.exec(sql`DROP TABLE IF EXISTS ${staging}`).catch(() => {})
+      throw error
+    }
+  }
+
+  /**
    * Makes a new data table from a SELECT the app built (never typed text), e.g. a date
    * table. Its rows are saved with the workbook like an imported file's; one undo step.
    */
