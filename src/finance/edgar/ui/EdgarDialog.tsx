@@ -65,8 +65,9 @@ export function EdgarDialog({ api, onClose, fetcher = fetch, notify }: EdgarDial
   const models = useMemo<ModelChoice[]>(() => (unitId ? modelTargets(api, unitId) : []), [api, unitId])
   const model = models[modelIndex] ?? null
 
+  const closeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    search.current?.focus()
+    closeButton.current?.focus()
     void edgarStatus(fetcher).then((s) => {
       if ('code' in s) setError(s.message)
       else setStatus(s)
@@ -75,6 +76,10 @@ export function EdgarDialog({ api, onClose, fetcher = fetch, notify }: EdgarDial
 
   const fail = (e: EdgarError) => setError(e.message)
   const configured = !!status?.configured
+  // The search box takes focus once the server says EDGAR can be used (it is disabled until then).
+  useEffect(() => {
+    if (configured) search.current?.focus()
+  }, [configured])
 
   const onSearch = async (event: FormEvent) => {
     event.preventDefault()
@@ -152,7 +157,7 @@ export function EdgarDialog({ api, onClose, fetcher = fetch, notify }: EdgarDial
       <div className="sec-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-intro`}>
         <div className="sec-head">
           <h2 id={`${id}-title`}>Company Financials (SEC)</h2>
-          <button type="button" className="sec-close" aria-label="Close" onClick={onClose}>×</button>
+          <button ref={closeButton} type="button" className="sec-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="sec-body">
           <p id={`${id}-intro`} className="sec-muted">
