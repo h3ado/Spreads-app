@@ -350,6 +350,27 @@ export class AssistantController {
     this.start('explain-number', `Explain how the number in ${target} is worked out, in plain English.`, { attachments: [framePayload(built.json)], display: `Explain this number: ${target}` })
   }
 
+  /**
+   * "Draft commentary with AI" on a variance block: the app gathered the lines (an untrusted,
+   * framed payload, src/finance/variance/commentary.ts); Claude proposes write_range calls into
+   * the commentary cells, applied only when the user approves. Asks first for a workbook not started here.
+   */
+  draftVarianceCommentary(request: { payload: string; display: string }): void {
+    const unitId = this.engine.univerAPI.getActiveWorkbook()?.getId()
+    if (!unitId || !request.payload) return
+    this.open()
+    if (!this.canStart()) {
+      this.notify('Claude is still answering; press Stop or wait, then try again.')
+      return
+    }
+    if (!this.reviewConsent.run(unitId, () => {
+      hideNotice('ai-review')
+      this.start('variance-commentary', 'Draft a one-line commentary for each of the largest variances in this variance analysis.', { attachments: [request.payload], display: request.display })
+    })) {
+      this.notify('Drafting commentary sends these lines to Claude: choose "Send to Claude" in the bar above to go on.')
+    }
+  }
+
   /** "Audit this model": an AI task with read-only checks and fixes as proposals. Asks first for a workbook not started here. */
   startAudit(options: { limits?: Partial<Limits> } = {}): void {
     const unitId = this.engine.univerAPI.getActiveWorkbook()?.getId()

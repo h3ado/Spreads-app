@@ -316,3 +316,18 @@ test('valuation builder on a phone: the LBO dialog fills the screen, builds, the
     return typeof s.getRange(`B${labels.findIndex((t) => t.startsWith('IRR (XIRR')) + 1}`).getValue()
   })).toBe('number')
 })
+
+test('variance analysis on a phone: the dialog fills the screen without sideways scrolling and builds', async ({ page }) => {
+  await setValues(page, 'A1', [['Line', 'Actual', 'Budget'], ['Revenue', 120, 100], ['Cost of sales', 50, 40], ['Net income', '=B2-B3', '=C2-C3']])
+  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('A1:C4').activate())
+  await page.evaluate(() => (window.__sheet as unknown as { executeCommand(id: string): Promise<boolean> }).executeCommand('finance.variance.open'))
+  const dialog = page.getByRole('dialog', { name: 'Variance Analysis' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('.msb-preview')).toContainText('all matched')
+  expect((await dialog.boundingBox())!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1)
+  await noSidewaysScroll(page, 'Variance Analysis')
+  expect((await dialog.getByRole('button', { name: 'Build' }).boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  await dialog.getByRole('button', { name: 'Build' }).tap()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+  await expect.poll(() => activeSheetName(page)).toBe('Variance')
+})

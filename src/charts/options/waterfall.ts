@@ -2,6 +2,7 @@
 import type { ChartTable } from '../data'
 import { formatValue } from '../format'
 import type { ChartSpec } from '../model'
+import { safeCssColor } from '../../security/css-color'
 import { waterfall, type WaterfallStep } from '../stats'
 import {
   axisRoom, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
@@ -9,9 +10,18 @@ import {
 } from './common'
 
 /** Read at build time: the theme can change between builds. */
-const colorOf = (kind: WaterfallStep['kind']): string => (kind === 'increase' ? THEME.increase : kind === 'decrease' ? THEME.decrease : THEME.total)
+const themeColor = (kind: WaterfallStep['kind']): string => (kind === 'increase' ? THEME.increase : kind === 'decrease' ? THEME.decrease : THEME.total)
 
 const LABELS: Record<WaterfallStep['kind'], string> = { increase: 'Increase', decrease: 'Decrease', total: 'Total' }
+
+/** A chart's own step colour and legend name (`options.waterfallSteps`, e.g. a variance bridge), else the theme's. */
+function stepStyle(spec: ChartSpec) {
+  const steps = spec.options.waterfallSteps ?? {}
+  return {
+    colorOf: (kind: WaterfallStep['kind']): string => safeCssColor(steps[kind]?.color, themeColor(kind)),
+    labelOf: (kind: WaterfallStep['kind']): string => steps[kind]?.label || LABELS[kind],
+  }
+}
 
 /** Categories that read like totals ("Total", "Net income", "Closing balance") start out marked as totals. */
 export function guessTotals(categories: ReadonlyArray<string>): number[] {
@@ -41,6 +51,7 @@ interface RenderApi {
 export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DEFAULT_ENV): ChartOption {
   const source = visibleSeries(spec, table)[0]
   if (!source || table.rowCount === 0) return emptyOption('A waterfall chart needs one column of numbers.')
+  const { colorOf, labelOf } = stepStyle(spec)
 
   const steps = waterfall(source.values, totalIndexes(spec, table.categories))
   const format = valueFormat(spec, source)
@@ -51,7 +62,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
   for (const step of steps) if (step) maxAbs = Math.max(maxAbs, Math.abs(step.start), Math.abs(step.end))
 
   const kinds = (['increase', 'decrease', 'total'] as const).filter((kind) => steps.some((step) => step?.kind === kind))
-  const { title, legend, box } = frame(spec, table, kinds.map((kind) => LABELS[kind]), true, env)
+  const { title, legend, box } = frame(spec, table, kinds.map((kind) => labelOf(kind)), true, env)
 
   const bars: SeriesOption = {
     type: 'custom',
@@ -110,7 +121,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
   }
 
   // Empty series whose only job is to put Increase / Decrease / Total in the legend.
-  const keys: SeriesOption[] = kinds.map((kind) => ({ type: 'bar', name: LABELS[kind], data: [], itemStyle: { color: colorOf(kind) } }))
+  const keys: SeriesOption[] = kinds.map((kind) => ({ type: 'bar', name: labelOf(kind), data: [], itemStyle: { color: colorOf(kind) } }))
 
   return {
     ...baseOption(table),
@@ -123,7 +134,7 @@ export function buildWaterfall(spec: ChartSpec, table: ChartTable, env: Env = DE
         const step = steps[item.dataIndex]
         if (!step) return ''
         return tooltipTitle(table.categories[item.dataIndex] ?? '')
-          + tooltipRow(colorOf(step.kind), LABELS[step.kind], signed(step))
+          + tooltipRow(colorOf(step.kind), labelOf(step.kind), signed(step))
           + (step.kind === 'total' ? '' : tooltipRow(null, 'Running total', formatValue(step.end, format)))
       },
     },

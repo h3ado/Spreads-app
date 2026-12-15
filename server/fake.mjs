@@ -19,6 +19,7 @@
 import { actionReply, systemText } from './fake-actions.mjs'
 import { taskReply } from './fake-tasks.mjs'
 import { reviewReply } from './fake-review.mjs'
+import { varianceReply } from './fake-variance.mjs'
 
 let counter = 0
 
@@ -111,6 +112,10 @@ export function fakeReply(params) {
   // Model review ("Explain this number", "Audit this model") has its own scripts.
   const review = reviewReply(/** @type {any} */ (params))
   if (review) return { .../** @type {Script} */ (review), usage, delayMs }
+
+  // "Draft commentary with AI" on a variance block (src/finance/variance) has its own script.
+  const variance = varianceReply(/** @type {any} */ (params))
+  if (variance) return { .../** @type {Script} */ (variance), usage, delayMs }
 
   // Task mode (plan, steps, fixes) has its own scripted tasks.
   const task = taskReply(/** @type {any} */ (params))

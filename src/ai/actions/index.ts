@@ -9,7 +9,9 @@
  *  - explain-number: plain-English walk-through of one cell's precedent chain, sent by
  *    the app as an untrusted payload (src/ai/review/payload.ts);
  *  - fix-error: one fix_formula proposal for a cell showing an error, with the
- *    deterministic context gathered in code first (context.ts).
+ *    deterministic context gathered in code first (context.ts);
+ *  - variance-commentary: one-line comments for the largest variances of a variance block
+ *    (src/finance/variance), proposed as write_range calls into its Commentary cells.
  *
  * "Formula from a description" is not a conversation: see formula.ts.
  */
@@ -23,8 +25,9 @@ import { activeWorkbook } from '../tools/workbook'
 import { BUILD_MODEL_PROMPT } from '../prompts/build-model'
 import { EXPLAIN_NUMBER_PROMPT, EXPLAIN_PROMPT } from '../prompts/explain'
 import { FIX_ERROR_PROMPT } from '../prompts/fix-error'
+import { VARIANCE_COMMENTARY_PROMPT } from '../prompts/variance'
 
-export type ActionId = 'build-model' | 'explain' | 'explain-number' | 'fix-error'
+export type ActionId = 'build-model' | 'explain' | 'explain-number' | 'fix-error' | 'variance-commentary'
 
 export interface AfterApplyReport {
   /** Merged into the tool result Claude reads. */
@@ -89,6 +92,13 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
     title: 'Explain this number',
     prompt: EXPLAIN_NUMBER_PROMPT,
     tools: ['evaluate_formula', 'explain_cell', 'read_range', 'trace_precedents'],
+  },
+  // "Draft commentary with AI" (src/finance/variance/commentary.ts): the lines travel in the user message.
+  'variance-commentary': {
+    id: 'variance-commentary',
+    title: 'Draft variance commentary',
+    prompt: VARIANCE_COMMENTARY_PROMPT,
+    tools: ['read_range', 'write_range'],
   },
   'fix-error': {
     id: 'fix-error',
