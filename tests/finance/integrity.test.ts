@@ -623,11 +623,6 @@ describe('the built-in finance templates (false-positive guard)', () => {
     expect(check()).toEqual([])
   }, 30_000)
 
-  it('three-statement: a typed equity figure unbalances the balance sheet from that year on', async () => {
-    const { check, sheet } = await load('three-statement')
-    sheet('BS').getRange('F14').setValue(999)
-    await engine!.univerAPI.getFormula().onCalculationResultApplied()
-    // Equity rolls forward, so the later years are out too; the typed cell is a forecast hard-code.
-    expect(check()).toEqual(['totals-tie:BS!F9', 'totals-tie:BS!G9', 'totals-tie:BS!H9', 'forecast-hardcode:BS!F14'])
-  }, 30_000)
+  // The three-statement model is now built by a builder, not a fixed template: see
+  // tests/finance/three-statement.test.ts ('the integrity checks find nothing…').
 })

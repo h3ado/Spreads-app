@@ -3,6 +3,8 @@ import { ICommandService, IUniverInstanceService, UniverInstanceType } from '@un
 import { IDefinedNamesService } from '@univerjs/engine-formula'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAuditEngine } from '../../src/audit/engine'
+import { runIntegrity } from '../../src/finance/integrity/engine'
+import { readIntegrityView } from '../../src/finance/integrity/view'
 import { ChecksRunner } from '../../src/checks/runner'
 import { ChecksStore } from '../../src/checks/store'
 import { DEFAULT_ALLOW_LIST } from '../../src/finance/store'
@@ -366,4 +368,20 @@ describe('three-statement builder (real engine)', () => {
     ])
     expect(await c.engine.evaluate('=RevenueGrowth_F1')).toBeCloseTo(0.05, 9)
   })
+  it('the integrity checks find nothing in a built model, and catch a typed share-capital figure', async () => {
+    const c = setup()
+    const model = await build(c)
+    const findings = () => runIntegrity(readIntegrityView(c.injector, 'book')!).findings
+    expect(findings().map((f) => `${f.rule}@${f.row},${f.column}`)).toEqual([])
+    // Type over the balance sheet's share capital in the first forecast period: the balance sheet no longer
+    // balances (from that period on) and the typed number is a forecast hard-code.
+    const bs = workbook(c).getSheetBySheetId(model.sheets.bs.id)!
+    const column = model.timeline.forecastColumns[0]
+    c.engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(model.sheets.bs.id)!.getRange(model.rows.bs.shareCapital, column).setValue(999_999)
+    await c.settle()
+    expect(bs.getCellRaw(model.rows.bs.shareCapital, column)?.v).toBe(999_999)
+    const rules = new Set(findings().map((f) => f.rule))
+    expect(rules.has('totals-tie')).toBe(true)
+    expect(rules.has('forecast-hardcode')).toBe(true)
+  }, 30_000)
 })
