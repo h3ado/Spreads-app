@@ -27,8 +27,8 @@ function files(dir) {
   })
 }
 
-/** Variables whose values must never appear in the page. */
-export const SECRET_VARIABLES = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'MARKET_API_KEY']
+/** Variables whose values must never appear in the page (SEC_USER_AGENT holds the user's e-mail address). */
+export const SECRET_VARIABLES = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'MARKET_API_KEY', 'SEC_USER_AGENT']
 
 /** The desktop app's config file (electron/server.cjs reads it), when there is one. @returns {Record<string, string>} */
 function desktopConfig() {

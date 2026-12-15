@@ -316,6 +316,23 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ status, tested }).toEqual({ status: [], tested: [] })
     })
 
+    test('axe: Company Financials (SEC) dialog, before and after a search with its preview', async ({ app: page }) => {
+      await ribbonMenu(page, 'Data', 'connections.menu.get-data', 'Company Financials (SEC)…')
+      const dialog = page.getByRole('dialog', { name: 'Company Financials (SEC)' })
+      await expect(dialog.getByLabel('Company or ticker')).toBeFocused()
+      const opened = await scan(page)
+      await dialog.getByLabel('Company or ticker').fill('FAKE')
+      await dialog.getByRole('button', { name: 'Search' }).click()
+      await expect(dialog.getByRole('region', { name: 'Preview' })).toBeVisible()
+      const preview = await scan(page)
+      await dialog.getByLabel('Number of periods').fill('99')
+      await expect(dialog.getByRole('alert')).toContainText('Number of periods')
+      const invalid = await scan(page)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toBeHidden()
+      expect({ opened, preview, invalid }).toEqual({ opened: [], preview: [], invalid: [] })
+    })
+
     test('axe: Debt Schedule and Distribution Waterfall dialogs', async ({ app: page }) => {
       await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Debt Schedule…')
       const debt = page.getByRole('dialog', { name: 'Debt Schedule' })

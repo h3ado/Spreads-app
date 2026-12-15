@@ -17,6 +17,8 @@ type Controller = import('./runtime').FinanceController
 
 /** Finance › Market Data…: the providers dialog. */
 export const MARKET_DATA_COMMAND = 'finance.market-data'
+/** Data › Get Data › Company Financials (SEC)…: statements from SEC EDGAR (src/finance/edgar). */
+export const EDGAR_IMPORT_COMMAND = 'finance.edgar-import'
 
 /**
  * Finance: market data (STOCKHISTORY, STOCKQUOTE), the model check, templates,
@@ -164,6 +166,19 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   }
   disposables.push({ dispose: () => marketDialog?.dispose() })
   disposables.push(commands.registerCommand({ id: MARKET_DATA_COMMAND, type: CommandType.COMMAND, handler: () => (openMarketDialog(), true) }))
+  // Data › Get Data › Company Financials (SEC)…: the EDGAR import dialog (lazy chunk).
+  type EdgarHost = import('./edgar/ui/EdgarDialog').EdgarDialogHost
+  let edgarDialog: EdgarHost | null = null
+  let edgarLoading: Promise<EdgarHost | null> | null = null
+  const openEdgar = () => {
+    edgarLoading ??= import('./edgar/ui/EdgarDialog').then((module) => {
+      if (!disposed) edgarDialog = new module.EdgarDialogHost(univerAPI)
+      return edgarDialog
+    })
+    void edgarLoading.then((dialog) => dialog?.show())
+  }
+  disposables.push({ dispose: () => edgarDialog?.dispose() })
+  disposables.push(commands.registerCommand({ id: EDGAR_IMPORT_COMMAND, type: CommandType.COMMAND, handler: () => (openEdgar(), true) }))
   icon('finance-icon-market', () => svg(
     createElement('path', { key: 'a', d: 'M2 13.5h12' }),
     createElement('path', { key: 'b', d: 'M3 11l3-3.5 2.5 2L13 4' }),
@@ -231,6 +246,16 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
           order: 3,
           title: 'Number format',
           ...Object.assign({}, ...formats.map((id, i) => button(id, i, FINANCE_FORMATS[i].label, FINANCE_FORMATS[i].tooltip, `finance-icon-format-${FINANCE_FORMATS[i].id}`))),
+        },
+      },
+    },
+  })
+  // Data › Get Data: company statements from SEC EDGAR, next to the other sources.
+  menus.mergeMenu({
+    'ribbon.data': {
+      'ribbon.data.connections': {
+        'connections.menu.get-data': {
+          ...button(EDGAR_IMPORT_COMMAND, 10, 'Company Financials (SEC)…', 'Income statement, balance sheet and cash flow of a US-listed company from SEC EDGAR (needs SEC_USER_AGENT in .env.local), into a new sheet, a three-statement model\'s actuals or a data table'),
         },
       },
     },
