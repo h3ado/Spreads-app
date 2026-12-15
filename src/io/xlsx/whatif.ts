@@ -16,7 +16,7 @@ import { attr, boolAttr, child, children, descendants, fragment, insertOrdered, 
  *   which Excel itself uses for its Watch Window.
  * - Timelines, VBA (pivot tables: pivots.ts; sparklines: sparklines.ts; external links: links.ts; table slicers: slicers.ts):
  *   imported as their values or left out, each with a report line.
- * - =SQL(), =STOCKQUOTE(), =FXRATE() and =FXCONVERT() formulas (this app only) export as their current values.
+ * - =SQL(), =STOCKQUOTE(), =FXRATE(), =FXCONVERT() and =FUNDAMENTAL() formulas (this app only) export as their current values.
  */
 
 const WHATIF_RESOURCE = 'SHEET_WHATIF_PLUGIN'
@@ -197,6 +197,10 @@ export function formulaFilter(report: ExportContext['report'], links?: { formula
     }
     if (/(^|[^A-Za-z0-9_.])FX(RATE|CONVERT)\s*\(/i.test(formula)) {
       report.approximated('Formulas', '=FXRATE() and =FXCONVERT() formulas were exported as their current values (Excel has no such functions; it uses the Currencies data type)')
+      return null
+    }
+    if (/(^|[^A-Za-z0-9_.])FUNDAMENTAL\s*\(/i.test(formula)) {
+      report.approximated('Formulas', '=FUNDAMENTAL() formulas were exported as their current values (Excel has no FUNDAMENTAL function)')
       return null
     }
     if (/(^|[^A-Za-z0-9_.])STOCKQUOTE\s*\(/i.test(formula)) {

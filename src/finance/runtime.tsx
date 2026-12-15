@@ -147,7 +147,7 @@ export class FinanceController {
     const unitId = this.unitId()
     const keys = [...new Set(selectedRanges(this.engine).flatMap((range) => this.host.keysIn(unitId, range.sheetId, range)))]
     if (!keys.length) {
-      notify(this.engine, 'The selection has no STOCKHISTORY, STOCKQUOTE, FXRATE or FXCONVERT formulas.', 'info')
+      notify(this.engine, 'The selection has no STOCKHISTORY, STOCKQUOTE, FXRATE, FXCONVERT or FUNDAMENTAL formulas.', 'info')
       return { refreshed: 0, failed: 0 }
     }
     const result = await this.host.refresh(unitId, keys)

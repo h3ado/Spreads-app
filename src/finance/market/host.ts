@@ -29,7 +29,9 @@ export async function fetchMarket(request: MarketRequest, fetcher: Fetcher = fet
     ? { symbol: request.symbol, start: request.start, end: request.end, interval: request.interval }
     : request.kind === 'fx'
       ? { from: request.from, to: request.to, ...(request.date ? { date: request.date } : {}) }
-      : { symbol: request.symbol }
+      : request.kind === 'fundamental'
+        ? { symbol: request.symbol, field: request.field, period: request.period, ...(request.fiscalYear !== null ? { fiscalYear: request.fiscalYear } : {}) }
+        : { symbol: request.symbol }
   let response: Response
   try {
     response = await fetcher(`/api/market/${request.kind}`, {

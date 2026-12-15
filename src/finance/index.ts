@@ -15,6 +15,9 @@ import { IntegrityStore } from './integrity/store'
 
 type Controller = import('./runtime').FinanceController
 
+/** Finance › Market Data…: the providers dialog. */
+export const MARKET_DATA_COMMAND = 'finance.market-data'
+
 /**
  * Finance: market data (STOCKHISTORY, STOCKQUOTE), the model check, templates,
  * finance number formats and colour by type, on a Finance ribbon tab.
@@ -148,6 +151,24 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
     setModelBuilderLauncher(null)
     builder?.dispose()
   } })
+  // Finance › Market Data…: providers, status, Test connection (lazy chunk).
+  type MarketDialogHost = import('./market/ui/MarketDataDialog').MarketDataDialogHost
+  let marketDialog: MarketDialogHost | null = null
+  let marketDialogLoading: Promise<MarketDialogHost | null> | null = null
+  const openMarketDialog = () => {
+    marketDialogLoading ??= import('./market/ui/MarketDataDialog').then((module) => {
+      if (!disposed) marketDialog = new module.MarketDataDialogHost()
+      return marketDialog
+    })
+    void marketDialogLoading.then((dialog) => dialog?.show())
+  }
+  disposables.push({ dispose: () => marketDialog?.dispose() })
+  disposables.push(commands.registerCommand({ id: MARKET_DATA_COMMAND, type: CommandType.COMMAND, handler: () => (openMarketDialog(), true) }))
+  icon('finance-icon-market', () => svg(
+    createElement('path', { key: 'a', d: 'M2 13.5h12' }),
+    createElement('path', { key: 'b', d: 'M3 11l3-3.5 2.5 2L13 4' }),
+    createElement('circle', { key: 'c', cx: 13, cy: 4, r: 1.2 }),
+  ))
   disposables.push(commands.registerCommand({ id: BUILD_THREE_STATEMENT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('three-statement'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_DEBT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('debt'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_WATERFALL_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('waterfall'), true) }))
@@ -171,10 +192,11 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
           title: 'Market data',
           'finance.menu.refresh': {
             order: 0,
-            menuItemFactory: () => ({ id: 'finance.menu.refresh', type: MenuItemType.SUBITEMS, title: 'Refresh Market Data', tooltip: 'Fetch STOCKHISTORY, STOCKQUOTE and FXRATE results again (results are kept with the workbook until you refresh)', icon: 'finance-icon-refresh' }),
+            menuItemFactory: () => ({ id: 'finance.menu.refresh', type: MenuItemType.SUBITEMS, title: 'Refresh Market Data', tooltip: 'Fetch STOCKHISTORY, STOCKQUOTE, FXRATE and FUNDAMENTAL results again (results are kept with the workbook until you refresh)', icon: 'finance-icon-refresh' }),
             ...button(refreshAll, 0, 'Refresh All', 'Refresh every market-data formula in this workbook'),
             ...button(refreshSelection, 1, 'Refresh Selected Cells', 'Refresh the market-data formulas in the selection'),
           },
+          ...button(MARKET_DATA_COMMAND, 1, 'Market Data…', 'Market-data providers and their status, Test connection, and how to add a key in .env.local', 'finance-icon-market'),
         },
         'ribbon.finance.audit': {
           order: 1,
