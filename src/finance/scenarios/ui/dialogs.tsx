@@ -298,13 +298,23 @@ function TornadoDialog({ controller }: Props) {
   const [mode, setMode] = useState<'percent' | 'scenarios'>('percent')
   const [percent, setPercent] = useState('10')
   const [at, setAt] = useState('')
+  const [explicit, setExplicit] = useState('')
   const [error, busy, run] = useAction()
   const saved = svc.tornados(unitId)
   const create = async () => {
     const pct = Number(percent) / 100
     const ok = await run(async () => {
       if (mode === 'percent' && !(pct > 0)) throw new Error('Enter a percentage greater than 0.')
-      await svc.tornado({ output, inputs: list(inputs).map((ref) => ({ ref, mode })), percent: pct, at }, unitId)
+      const own = explicitRanges(explicit)
+      await svc.tornado({
+        output,
+        inputs: list(inputs).map((ref) => {
+          const range = own.get(ref.toLowerCase())
+          return range ? { ref, mode: 'values' as const, ...range } : { ref, mode }
+        }),
+        percent: pct,
+        at,
+      }, unitId)
     })
     if (ok) controller.close()
   }
@@ -333,6 +343,9 @@ function TornadoDialog({ controller }: Props) {
           )}
           <label className="wb-row"><input type="radio" name="scn-tornado-mode" checked={mode === 'scenarios'} disabled={!set} onChange={() => setMode('scenarios')} /> Lowest and highest value across the scenarios</label>
         </fieldset>
+        <Field label="Own low and high for some inputs (optional)" hint="One per line: name or cell, then low and high, e.g. Growth: 0.02, 0.08">
+          {(id) => <textarea id={id} rows={2} value={explicit} onChange={(e) => setExplicit(e.target.value)} spellCheck={false} />}
+        </Field>
         <Field label="Place at (cell)" hint="Leave empty for a new sheet called Tornado.">
           {(id) => <input id={id} type="text" value={at} onChange={(e) => setAt(e.target.value)} autoComplete="off" />}
         </Field>
@@ -354,6 +367,19 @@ function TornadoDialog({ controller }: Props) {
       </div>
     </Dialog>
   )
+}
+
+/** `Growth: 0.02, 0.08` lines, by lower-case input. Throws a readable message for a line it cannot read. */
+function explicitRanges(text: string): Map<string, { low: number; high: number }> {
+  const out = new Map<string, { low: number; high: number }>()
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const match = /^(.+?)\s*[:=]\s*(-?[\d.eE+-]+%?)\s*[,;]\s*(-?[\d.eE+-]+%?)$/.exec(line)
+    const low = match ? parseValue(match[2]) : null
+    const high = match ? parseValue(match[3]) : null
+    if (!match || typeof low !== 'number' || typeof high !== 'number') throw new Error(`"${line}": write the input, a colon, then low and high, e.g. Growth: 0.02, 0.08.`)
+    out.set(match[1].trim().toLowerCase(), { low, high })
+  }
+  return out
 }
 
 // ------------------------------------------------------------------ two-way grid
