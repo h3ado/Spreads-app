@@ -54,7 +54,7 @@ export function settingsInfo(): Record<string, unknown> {
 export function featuresInfo(): Record<string, unknown> {
   const env = import.meta.env as Record<string, unknown>
   const flags: Record<string, unknown> = {}
-  for (const name of ['VITE_FAST_MOUNT', 'VITE_RECALC_PERF', 'VITE_FAST_LOOKUPS']) flags[name] = env[name] ?? 'default'
+  for (const name of ['VITE_FAST_MOUNT', 'VITE_RECALC_PERF', 'VITE_FAST_LOOKUPS', 'VITE_RIBBON_FIT']) flags[name] = env[name] ?? 'default'
   const g = globalThis as Record<string, unknown>
   const nav = typeof navigator !== 'undefined' ? navigator as Navigator & { storage?: { getDirectory?: unknown } } : undefined
   const capabilities = {

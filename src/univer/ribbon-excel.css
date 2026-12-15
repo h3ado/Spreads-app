@@ -162,3 +162,59 @@
   flex: 0 1 auto;
   padding-inline: 4px 2px;
 }
+
+/* ------------------------------------------------------------------ collapsed groups */
+
+/* A group that does not fit, collapsed to one large button (src/univer/ribbon-fit-dom.ts): the
+   group's icon, its caption and ▾. It lies over the group's ::before, which sizes the group with
+   the same text (src/univer/ribbon-fit.ts, fitCss), and opens the group's buttons in a popover. */
+[data-u-comp='ribbon-grid-group'] > .sa-fit-button {
+  position: absolute;
+  inset: 4px 2px 3px 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 6px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+
+[data-u-comp='ribbon-grid-group'] > .sa-fit-button:hover,
+[data-u-comp='ribbon-grid-group'] > .sa-fit-button[aria-expanded='true'] {
+  background: var(--sa-hover);
+}
+
+[data-u-comp='ribbon-grid-group'] > .sa-fit-button:focus-visible {
+  outline: 2px solid var(--sa-focus, var(--sa-accent));
+  outline-offset: -2px;
+}
+
+.sa-fit-button__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+.sa-fit-button__icon > svg {
+  width: 26px;
+  height: 26px;
+  font-size: 26px;
+}
+
+.sa-fit-button__label {
+  overflow-wrap: break-word;
+}
