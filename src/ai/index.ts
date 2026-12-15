@@ -43,6 +43,8 @@ const ICON_KEY = 'ai-assistant-icon'
 const TOGGLE_COMMAND = 'ai-assistant.toggle'
 export const EXPLAIN_NUMBER_COMMAND = 'ai-assistant.explain-number'
 export const AUDIT_MODEL_COMMAND = 'ai-assistant.audit-model'
+/** Run by Finance › Draft Commentary (src/finance/variance) with `{ payload, display }`: the framed lines of a variance block. */
+export const VARIANCE_COMMENTARY_COMMAND = 'ai-assistant.variance-commentary'
 const OPEN_COMMAND = 'ai-assistant.open'
 /** How long a credentials check is trusted before =AI() asks the server again. */
 const STATUS_TTL_MS = 30_000
@@ -184,6 +186,17 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
       },
     }))
   }
+  disposables.push(commands.registerCommand({
+    id: VARIANCE_COMMENTARY_COMMAND,
+    type: CommandType.COMMAND,
+    handler: (_accessor, params?: { payload?: unknown; display?: unknown }) => {
+      const payload = typeof params?.payload === 'string' ? params.payload : ''
+      const display = typeof params?.display === 'string' ? params.display.slice(0, 200) : 'Draft variance commentary'
+      if (!payload) return false
+      void load().then((c) => c?.draftVarianceCommentary({ payload, display }))
+      return true
+    },
+  }))
   const FORMULA_COMMAND = 'ai-assistant.formula-from-description'
   disposables.push(commands.registerCommand({
     id: FORMULA_COMMAND,

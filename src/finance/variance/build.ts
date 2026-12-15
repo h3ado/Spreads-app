@@ -60,8 +60,8 @@ export interface VarianceOptions {
   types?: Record<string, LineType>
   /** How cost lines are stored; `auto` reads the numbers (default). */
   costs?: 'auto' | CostStorage
-  /** For timeline sources: which period, and single / year to date / full fiscal year. */
-  period?: { mode: PeriodMode; period: number } | null
+  /** For timeline sources: which period (1-based; default the last actual one), and single / year to date / full fiscal year. */
+  period?: { mode: PeriodMode; period?: number } | null
   /** |Var %| (0.1 = 10%) and |Var| thresholds; 0 = off. Default 10% and off. */
   thresholds?: Partial<Thresholds>
   /** The bridge: top N drivers (default 5) and the total line by label (default: the last profit line). `false`: none. */
@@ -299,7 +299,8 @@ export function resolveVariance(api: FUniver, options: VarianceOptions, blockShe
     const count = timelineSource.periods.length
     const lastActual = timelineSource.periods.reduce((n, p, i) => (p.actual ? i + 1 : n), 0)
     const mode = options.period?.mode ?? 'single'
-    const wanted = options.period?.period ?? (lastActual || 1)
+    const asked = options.period?.period
+    const wanted = typeof asked === 'number' && Number.isFinite(asked) ? asked : (lastActual || 1)
     if (!Number.isInteger(wanted) || wanted < 1 || wanted > count) throw new VarianceError(`The period must be between 1 and ${count}.`)
     period = { mode, period: wanted, count, timeline: timelineSource }
   }

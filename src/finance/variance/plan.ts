@@ -119,6 +119,8 @@ export interface VariancePlan {
 }
 
 const quoteText = (text: string) => `"${text.replace(/"/g, '""')}"`
+/** Right-aligned, so "n.m." lines up with the percentages. */
+const right = (style: IStyleData): IStyleData => ({ ...style, ht: 3 })
 
 /** Lays the block out. */
 export function planVariance(input: PlanInput): VariancePlan {
@@ -221,13 +223,13 @@ export function planVariance(input: PlanInput): VariancePlan {
     const v = A(columns.var, r)
     const p = A(columns.pct, r)
     formula(r, columns.var, `${a}-${b}`, styled('formula', fmt, bold))
-    formula(r, columns.pct, `IF(${b}=0,"n.m.",${v}/ABS(${b}))`, styled('formula', PERCENT_FORMAT, bold))
+    formula(r, columns.pct, `IF(${b}=0,"n.m.",${v}/ABS(${b}))`, right(styled('formula', PERCENT_FORMAT, bold)))
     if (third) {
       value(columns.third!, third.formulas[i])
       const t = A(columns.third!, r)
       const vt = A(columns.varThird!, r)
       formula(r, columns.varThird!, `${a}-${t}`, styled('formula', fmt, bold))
-      formula(r, columns.pctThird!, `IF(${t}=0,"n.m.",${vt}/ABS(${t}))`, styled('formula', PERCENT_FORMAT, bold))
+      formula(r, columns.pctThird!, `IF(${t}=0,"n.m.",${vt}/ABS(${t}))`, right(styled('formula', PERCENT_FORMAT, bold)))
     }
     const sign = signFormula(absCol(columns.type, r), costsName)
     formula(r, columns.favourable, `IF(${sign}=0,${quoteText(FAVOURABLE_TEXT['n/a'])},IF(${sign}*${v}>0,${quoteText(FAVOURABLE_TEXT.favourable)},IF(${sign}*${v}<0,${quoteText(FAVOURABLE_TEXT.unfavourable)},${quoteText(FAVOURABLE_TEXT.none)})))`, styled('formula'))
@@ -335,7 +337,7 @@ export function planVariance(input: PlanInput): VariancePlan {
   }
 
   const widths: Record<number, number> = {
-    [columns.line]: 230, [columns.type]: 82, [columns.actual]: 104, [columns.budget]: 104, [columns.var]: 96, [columns.pct]: 76,
+    [columns.line]: 230, [columns.type]: 100, [columns.actual]: 104, [columns.budget]: 104, [columns.var]: 96, [columns.pct]: 76,
     [columns.favourable]: 128, [columns.flag]: 84, [columns.commentary]: 340,
   }
   if (hasThird) Object.assign(widths, { [columns.third!]: 104, [columns.varThird!]: 96, [columns.pctThird!]: 92 })

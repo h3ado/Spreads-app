@@ -340,6 +340,27 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ debtDefaults, debtChanged, waterfallDefaults, waterfallChanged }).toEqual({ debtDefaults: [], debtChanged: [], waterfallDefaults: [], waterfallChanged: [] })
     })
 
+    test('axe: Variance Analysis dialog (matched, then an unmatched source and a third comparison)', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Line', 'Actual', 'Budget'], ['Revenue', 120, 100], ['Cost of sales', 50, 40], ['Net income', '=B2-B3', '=C2-C3']])
+      // One cell: the dialog takes the block around it (a range selection would add the status bar's Sum menu to the scan).
+      await select(page, 'A1')
+      await ribbon(page, 'Finance', 'finance.variance.open')
+      const dialog = page.getByRole('dialog', { name: 'Variance Analysis' })
+      await expect(dialog.locator('.msb-preview')).toContainText('all matched')
+      const matched = await scan(page)
+      await setValues(page, 'E1', [['Plan'], ['Sales'], ['Cost of sales'], ['Net income']])
+      await dialog.getByLabel('Budget: values').fill('Sheet1!E2:E4')
+      await dialog.getByLabel('Budget: labels (optional)').fill('Sheet1!E2:E4')
+      await dialog.getByLabel('Also compare with').selectOption('prior')
+      await dialog.getByLabel('Prior year: values').fill('Sheet1!C2:C4')
+      await expect(dialog.locator('.msb-preview')).toContainText('not matched')
+      await expect(dialog.getByLabel('Budget label for Revenue (not matched)')).toBeVisible()
+      const unmatched = await scan(page)
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toBeHidden()
+      expect({ matched, unmatched }).toEqual({ matched: [], unmatched: [] })
+    })
+
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
       await setValues(page, 'A10', [['=SUM(A2:A9)', '=SUM(B2:B9)']])
       await page.locator('[data-u-comp=defined-name] input').first().fill('C10')

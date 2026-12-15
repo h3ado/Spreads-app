@@ -1,7 +1,8 @@
 /**
  * Finance › Build Model dialogs (lazy chunk): the Three-Statement Model builder here, the
  * DCF / Trading Comps / LBO builders (./valuation-dialogs.tsx), and the Debt Schedule and
- * Distribution Waterfall blocks (src/finance/blocks/ui). Everything from the workbook
+ * Distribution Waterfall blocks (src/finance/blocks/ui), and Variance Analysis
+ * (src/finance/variance/ui). Everything from the workbook
  * (timeline names) is rendered as text. Building is one undo step (../three-statement.ts);
  * registering scenario inputs, when ticked, is a second one.
  */
@@ -11,6 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
 import { DebtDialog } from '../../blocks/ui/DebtDialog'
 import { WaterfallDialog } from '../../blocks/ui/WaterfallDialog'
+import { VarianceDialog } from '../../variance/ui/VarianceDialog'
 import { registerScenarioInputs } from '../../scenarios'
 import { listTimelines } from '../../timeline/api'
 import { PERIODICITIES, PERIODICITY_LABEL, type Periodicity, MONTHS_PER_PERIOD } from '../../timeline/model'
@@ -87,6 +89,7 @@ function Host({ host }: { host: ModelBuilderHost }) {
     case 'dcf': return <DcfDialog key={host.session} host={host} />
     case 'comps': return <CompsDialog key={host.session} host={host} />
     case 'lbo': return <LboDialog key={host.session} host={host} />
+    case 'variance': return <VarianceDialog key={host.session} host={host} />
     default: return <ThreeStatementDialog key={host.session} host={host} />
   }
 }

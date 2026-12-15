@@ -9,6 +9,7 @@ import { FinanceStore } from './store'
 import { BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId, BUILD_COMPS_COMMAND, BUILD_DCF_COMMAND, BUILD_LBO_COMMAND } from './templates/catalog'
 import { installScenarios } from './scenarios'
 import { installCircularityTools } from './circularity'
+import { installVariance } from './variance'
 import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
 import { IntegrityStatus, setIntegrityStatus } from './integrity/status'
 import { IntegrityStore } from './integrity/store'
@@ -250,6 +251,9 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   // Circularity: the file-bar chip, the Circularity panel and Interest on Average Balance… (src/finance/circularity).
   const removeCircularity = installCircularityTools(engine)
   disposables.push({ dispose: removeCircularity })
+  // Variance analysis: Finance › Analysis (src/finance/variance).
+  const removeVariance = installVariance(engine)
+  disposables.push({ dispose: removeVariance })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
   if (import.meta.env.DEV) {
