@@ -33,8 +33,9 @@ export interface ReportEnd {
 export interface ReportInputRow {
   sheet: string
   cell: string
-  old: string
-  new: string
+  /** Numbers stay numbers (the sheet writes them as numbers); text, TRUE/FALSE and formulas as text. */
+  old: ReportCell
+  new: ReportCell
   who: string
   at: number | null
   reason: string
@@ -42,7 +43,7 @@ export interface ReportInputRow {
 }
 
 export interface ReportFormulaRow { sheet: string; cell: string; before: string; after: string }
-export interface ReportStructureRow { sheet: string; change: string; detail: string }
+export interface ReportStructureRow { sheet: string; change: string; detail: string | number }
 export interface ReportOutputRow { name: string; ref: string; before: CellValue; after: CellValue; delta: number | null; deltaPct: number | null; listed: boolean }
 export interface ReportChainRow { label: string; role: string; reviewer: string; at: number; contentSha: string; status: string; note: string }
 
@@ -139,7 +140,7 @@ export function buildChangeReport(options: ReportOptions): ChangeReport {
     }
     for (const cell of edit.cells) {
       logged.add(`${edit.sheetId}|${cell.row}|${cell.col}`)
-      if (inputs.length < max) inputs.push({ sheet: edit.sheetName, cell: cell.a1, old: showValue(cell.old), new: cell.newFormula ?? showValue(cell.new), who: edit.who.name, at: edit.at, reason: edit.reason ?? '', source: 'log' })
+      if (inputs.length < max) inputs.push({ sheet: edit.sheetName, cell: cell.a1, old: asCell(cell.old), new: cell.newFormula ?? asCell(cell.new), who: edit.who.name, at: edit.at, reason: edit.reason ?? '', source: 'log' })
     }
   }
   if (state.archive && state.archive.to > from.at) notes.push(`${state.archive.cells} older logged changes were compressed (only their counts per cell are kept).`)
@@ -151,6 +152,7 @@ export function buildChangeReport(options: ReportOptions): ChangeReport {
   } else {
     const result = compareWorkbooks(before, after, { styles: false })
     const afterView = snapshotView(after)
+    const beforeCells = snapshotView(before)
     const index = buildInputIndex(afterView)
     const counted = new Map<string, number>()
     for (const d of result.differences) {
@@ -173,12 +175,15 @@ export function buildChangeReport(options: ReportOptions): ChangeReport {
         // A formula's result moving is an output, not an input change.
         if (now?.f) continue
         const kinds = classifyEdit(index, d.sheetId, d.row, d.column, { v: d.before === '' ? null : d.before, f: null }, now ? { v: now.v, f: now.f } : null)
-        if (kinds && inputs.length < max) inputs.push({ sheet: d.sheet, cell: d.address ?? '', old: d.before || '(empty)', new: d.after || '(empty)', who: '', at: null, reason: 'Not in the log (changed while tracking was off)', source: 'diff' })
+        const was = beforeCells.sheets.find((s) => s.id === d.sheetId)?.cell(d.row, d.column) ?? null
+        const old = typeof was?.v === 'number' && !was.f ? was.v : d.before || '(empty)'
+        const next = typeof now?.v === 'number' ? now.v : d.after || '(empty)'
+        if (kinds && inputs.length < max) inputs.push({ sheet: d.sheet, cell: d.address ?? '', old, new: next, who: '', at: null, reason: 'Not in the log (changed while tracking was off)', source: 'diff' })
       }
     }
     for (const [key, count] of counted) {
       const [sheet, change] = key.split('\u0000')
-      structure.push({ sheet, change, detail: String(count) })
+      structure.push({ sheet, change, detail: count })
     }
     if (result.truncated) notes.push('Some sheets had more cell differences than the comparison lists; counts are complete in Review › Compare Workbooks.')
   }
@@ -232,10 +237,16 @@ export interface ReportLayout {
   /** Each section's first and last row (headers included), by section title. */
   sections: Record<string, { start: number; end: number }>
   columns: number
+  /** Number formats by row and column (0-based), for numbers that need one (Δ% as a percentage). */
+  formats: Record<number, Record<number, string>>
 }
 
 const time = (at: number | null) => (at === null ? '' : new Date(at).toLocaleString())
-const pct = (value: number | null) => (value === null ? '' : `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`)
+/** Δ% as a fraction (shown with PCT_FORMAT), so the sheet holds a number. */
+const pct = (value: number | null): ReportCell => (value === null ? '' : value / 100)
+export const PCT_FORMAT = '+0.0%;-0.0%;0.0%'
+/** A logged value for the sheet: numbers stay numbers; text, TRUE/FALSE and "(empty)" are text. */
+const asCell = (value: CellValue): ReportCell => (typeof value === 'number' ? value : showValue(value))
 const val = (value: CellValue): ReportCell => (value === null ? '' : typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : value)
 
 /** Rows of the Change Report sheet. Every value from the workbook goes in as a value (never a formula). */
@@ -244,6 +255,7 @@ export function reportCells(report: ChangeReport): ReportLayout {
   const headings: number[] = []
   const headers: number[] = []
   const sections: ReportLayout['sections'] = {}
+  const formats: ReportLayout['formats'] = {}
   headings.push(rows.length)
   rows.push(['Change Report'])
   rows.push([`From: ${report.from.label} (${time(report.from.at)})`])
@@ -273,9 +285,11 @@ export function reportCells(report: ChangeReport): ReportLayout {
   section('Key outputs moved', ['Output', 'Cell', 'Before', 'After', 'Δ', 'Δ%'],
     report.outputs.map((r) => [r.name, r.ref, val(r.before), val(r.after), r.delta, pct(r.deltaPct)]),
     'No key outputs moved. List outputs to report in Review › Audit Trail.')
+  const outputs = sections['Key outputs moved']
+  if (report.outputs.length) for (let r = outputs.start + 2; r <= outputs.end; r++) if (typeof rows[r][5] === 'number') (formats[r] ??= {})[5] = PCT_FORMAT
   section('Sign-off chain', ['Version', 'Role', 'Reviewer', 'When', 'Content hash', 'Status', 'Note'],
     report.chain.map((r) => [r.label, r.role, r.reviewer, time(r.at), r.contentSha.slice(0, 16), r.status, r.note]),
     'No sign-offs.')
   const columns = Math.max(...rows.map((r) => r.length), 1)
-  return { rows, headings, headers, sections, columns }
+  return { rows, headings, headers, sections, columns, formats }
 }

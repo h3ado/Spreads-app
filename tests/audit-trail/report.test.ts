@@ -113,15 +113,15 @@ describe('change report', () => {
 
   it('lists input changes from the log (with reason) and from the diff when not logged', () => {
     expect(report.inputs).toEqual([
-      { sheet: 'Model', cell: 'B1', old: '0.05', new: '0.07', who: 'Ann', at: 2000, reason: 'Board guidance', source: 'log' },
-      expect.objectContaining({ sheet: 'Model', cell: 'B3', old: '100', new: '120', source: 'diff', reason: expect.stringMatching(/Not in the log/) }),
+      { sheet: 'Model', cell: 'B1', old: 0.05, new: 0.07, who: 'Ann', at: 2000, reason: 'Board guidance', source: 'log' },
+      expect.objectContaining({ sheet: 'Model', cell: 'B3', old: 100, new: 120, source: 'diff', reason: expect.stringMatching(/Not in the log/) }),
     ])
     expect(report.undone).toBe(1)
   })
 
   it('lists formula changes, structure and key outputs moved', () => {
     expect(report.formulas).toEqual([{ sheet: 'Model', cell: 'B6', before: '=B4*8', after: '=B4*10' }])
-    expect(report.structure.some((s) => s.change === 'Defined name' && s.detail.includes('Extra'))).toBe(true)
+    expect(report.structure.some((s) => s.change === 'Defined name' && String(s.detail).includes('Extra'))).toBe(true)
     const value = report.outputs.find((o) => o.name === 'DCF_ValuePerShare')!
     expect(value).toMatchObject({ ref: 'Model!B6', before: 840, after: 1284, delta: 444, listed: false })
     expect(value.deltaPct).toBeCloseTo(52.857, 2)
@@ -137,8 +137,17 @@ describe('change report', () => {
     expect(Object.keys(layout.sections)).toEqual(['Inputs changed', 'Formulas changed', 'Structure', 'Key outputs moved', 'Sign-off chain'])
     const inputs = layout.sections['Inputs changed']
     expect(layout.rows[inputs.start]).toEqual(['Inputs changed (2)'])
-    expect(layout.rows[inputs.start + 2]).toEqual(['Model', 'B1', '0.05', '0.07', 'Ann', new Date(2000).toLocaleString(), 'Board guidance'])
-    expect(layout.rows.some((r) => r[0] === 'DCF_ValuePerShare' && r[5] === '+52.9%')).toBe(true)
+    // Numbers are numbers (no number-stored-as-text triangles); text stays text.
+    expect(layout.rows[inputs.start + 2]).toEqual(['Model', 'B1', 0.05, 0.07, 'Ann', new Date(2000).toLocaleString(), 'Board guidance'])
+    expect(layout.rows[inputs.start + 3].slice(0, 4)).toEqual(['Model', 'B3', 100, 120])
+    const r = layout.rows.findIndex((row) => row[0] === 'DCF_ValuePerShare')
+    expect(layout.rows[r].slice(2, 5)).toEqual([840, 1284, 444])
+    expect(layout.rows[r][5]).toBeCloseTo(0.52857, 4)
+    expect(layout.formats[r][5]).toMatch(/0\.0%/)
+    const structure = layout.sections.Structure
+    for (const row of layout.rows.slice(structure.start + 2, structure.end + 1)) {
+      if (/inserted|deleted/.test(String(row[1]))) expect(typeof row[2]).toBe('number')
+    }
   })
 
   it('without the starting version, reports the log only and says so', () => {
