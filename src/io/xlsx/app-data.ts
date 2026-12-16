@@ -1,4 +1,6 @@
 import { ALERTS_RESOURCE, type AlertRule, readRule } from '../../alerts/model'
+import { AUDIT_TRAIL_RESOURCE, isEmptyAuditState, readAuditState } from '../../audit-trail/model'
+import { fromPortable, toPortable } from '../../audit-trail/portable'
 import { BRANCHES_RESOURCE, isEmptyBranches, readBranches } from '../../branches/model'
 import { DATA_RESOURCE } from '../../data/db/persist'
 import { readTimeline, type Timeline, TIMELINE_RESOURCE } from '../../finance/timeline/model'
@@ -26,9 +28,12 @@ import type { ExportContext, ImportContext } from './context'
  * - `urn:spreadsheet-app:branches` — branch metadata (`SHEET_BRANCHES_PLUGIN`). The snapshots
  *   the branches point at stay in Version History on this computer and in .sheet files only
  *   (size); the report says so.
+ * - `urn:spreadsheet-app:audit-trail` — the sign-off chain (hashes + metadata) and the input
+ *   change log (`SHEET_AUDIT_TRAIL_PLUGIN`, src/audit-trail), naming sheets by name. The signed
+ *   versions themselves stay in Version History on this computer.
  */
 
-const PART = { plugins: 'plugins', schedules: 'schedules', alerts: 'alerts', branches: 'branches', timelines: 'timelines' } as const
+const PART = { plugins: 'plugins', schedules: 'schedules', alerts: 'alerts', branches: 'branches', timelines: 'timelines', auditTrail: 'audit-trail' } as const
 
 interface Keyed<T> { version: 1; items: Record<string, T> }
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -108,6 +113,14 @@ export async function exportAppData(ctx: ExportContext): Promise<void> {
   if (!isEmptyBranches(branches)) {
     await writeAppPart(ctx, PART.branches, branches)
     ctx.report.info('Branches', `The branch list (${plural(branches.branches.length, 'branch')}) was saved for this app; the branches' saved states are kept only in .sheet files and in Version History on this computer`)
+  }
+
+  const audit = readAuditState(ctx.resources[AUDIT_TRAIL_RESOURCE])
+  if (!isEmptyAuditState(audit)) {
+    await writeAppPart(ctx, PART.auditTrail, toPortable(audit, nameOf))
+    const signoffs = Object.keys(audit.signoffs).length
+    const logged = Object.keys(audit.edits).length
+    ctx.report.info('Sign-off history', `The sign-off chain (${plural(signoffs, 'sign-off')}) and the input change log (${plural(logged, 'logged change')}) were saved for this app; Excel ignores them. The signed versions themselves stay in Version History on this computer. Sign-off history is complete only in .sheet files and in this app.`)
   }
 }
 
@@ -207,6 +220,16 @@ export async function importAppData(ctx: ImportContext): Promise<void> {
     if (!isEmptyBranches(branches)) {
       ctx.resources[BRANCHES_RESOURCE] = branches
       ctx.report.info('Branches', `The branch list (${plural(branches.branches.length, 'branch')}) was read; the branches' saved states come from Version History on this computer (a .sheet file carries them too)`)
+    }
+  }
+
+  const rawAudit = await readAppPart(ctx, PART.auditTrail)
+  if (rawAudit === null) damaged('Sign-off history')
+  else if (rawAudit !== undefined) {
+    const audit = fromPortable(rawAudit, (name) => idOf(name))
+    if (!isEmptyAuditState(audit)) {
+      ctx.resources[AUDIT_TRAIL_RESOURCE] = audit
+      ctx.report.info('Sign-off history', `${plural(Object.keys(audit.signoffs).length, 'sign-off')} and ${plural(Object.keys(audit.edits).length, 'logged input change')} read`)
     }
   }
 }

@@ -6,7 +6,8 @@
  * 2. Saved versions (you pressed Save) are deleted only when, after step 1, there are still
  *    more than 2 × `keep` of them; then the oldest saves go until 2 × `keep` are left.
  * So a workbook folder holds at most `keep` versions, or up to 2 × `keep` when they are all
- * explicit saves.
+ * explicit saves. Signed-off versions (`signed`, src/audit-trail) are never deleted and do not
+ * count toward the limit.
  */
 import type { BackupKind } from './layout'
 
@@ -30,7 +31,7 @@ export function clampKeep(value: unknown): number {
 /** The files to delete, oldest first. */
 export function backupsToPrune(versions: readonly PruneEntry[], keep: number): string[] {
   const limit = clampKeep(keep)
-  const oldestFirst = [...versions].sort((a, b) => a.savedAt - b.savedAt || a.file.localeCompare(b.file))
+  const oldestFirst = versions.filter((v) => v.kind !== 'signed').sort((a, b) => a.savedAt - b.savedAt || a.file.localeCompare(b.file))
   let total = oldestFirst.length
   const drop: string[] = []
   for (const version of oldestFirst) {

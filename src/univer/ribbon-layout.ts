@@ -333,6 +333,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('branches.new', 'New Branch'), L('branches.switch', 'Switch Branch'),
         [S('branches.compare', 'Compare with Main'), S('branches.merge', 'Merge into Main'), S('branches.manage', 'Manage Branches')],
       ] },
+      { key: 'ribbon.review.signoff', caption: 'Sign-Off', order: 8, columns: [L('audit-trail.sign-off', 'Sign Off'), L('audit-trail.open', 'Audit Trail')] },
     ],
   },
   {

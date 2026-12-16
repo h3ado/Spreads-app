@@ -14,7 +14,8 @@ import { idbAll, idbAvailable, idbDelete, idbGet, idbPut, STORES } from '../idb'
 import { currentVersionBranch, emitVersionAdded, setVersionImporter } from './events'
 import { versionsToDropTagged } from './thinning'
 
-export type VersionKind = 'auto' | 'save' | 'before-restore'
+/** `signoff`: a version signed off in Review › Sign Off (src/audit-trail): pinned, never thinned. */
+export type VersionKind = 'auto' | 'save' | 'before-restore' | 'signoff'
 
 export interface VersionRecord {
   id: string
@@ -153,7 +154,7 @@ export class VersionsFeature {
     const { branch: _branch, branchName: _branchName, ...rest } = entry
     void _branch
     void _branchName
-    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(keep ? { keep: true } : {}), ...rest, ...tag }
+    const record: VersionRecord = { id: `${entry.savedAt.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, size: entry.data.length, ...(keep ? { keep: true } : {}), ...(entry.kind === 'signoff' ? { pinned: true } : {}), ...rest, ...tag }
     await idbPut(STORES.versions, record)
     // Backups to a folder follow new versions through this event (they run later, off this path).
     emitVersionAdded(record)

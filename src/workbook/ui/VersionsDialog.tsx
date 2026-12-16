@@ -8,7 +8,7 @@ import { Dialog, type DialogProps, formatSize, formatTime } from './common'
 type Entry = Omit<VersionRecord, 'data'>
 type Mode = { kind: 'list' } | { kind: 'preview'; entry: Entry; data: Partial<IWorkbookData> } | { kind: 'compare'; entry: Entry; diff: WorkbookDiff }
 
-const KIND_LABEL: Record<VersionRecord['kind'], string> = { auto: 'Autosave', save: 'Saved', 'before-restore': 'Before restore' }
+const KIND_LABEL: Record<VersionRecord['kind'], string> = { auto: 'Autosave', save: 'Saved', 'before-restore': 'Before restore', signoff: 'Signed off' }
 
 export function VersionsDialog({ services }: DialogProps) {
   const { controller, versions } = services

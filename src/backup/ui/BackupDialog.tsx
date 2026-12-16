@@ -16,7 +16,7 @@ import './backup.css'
  * Version History). A lazy chunk: the app shell loads it the first time it opens.
  */
 
-const KIND_LABEL: Record<BackupKind, string> = { autosave: 'Autosave', save: 'Saved', recovery: 'Before restore' }
+const KIND_LABEL: Record<BackupKind, string> = { autosave: 'Autosave', save: 'Saved', recovery: 'Before restore', signed: 'Signed off' }
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Message = { kind: 'info' | 'error'; text: string } | null

@@ -907,6 +907,7 @@
 /* The app's side panels (Spreadsheet Tests, Check Accessibility, cell history, scripts, plugin panels) fill the screen. */
 :root[data-layout='phone'] .ck-panel,
 :root[data-layout='phone'] .hi-panel,
+:root[data-layout='phone'] .at-panel,
 :root[data-layout='phone'] .pl-panel,
 :root[data-layout='phone'] .sc-panel {
   position: fixed !important;
@@ -929,6 +930,7 @@
 :root[data-layout='phone'] .io-report,
 :root[data-layout='phone'] .trust-notices,
 :root[data-layout='phone'] .dsh-notice,
+:root[data-layout='phone'] .at-reason,
 :root[data-layout='phone'] .wi-progress {
   left: 8px !important;
   right: 8px !important;
