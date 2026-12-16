@@ -175,6 +175,8 @@ test('internet collaboration: two users edit cells and scenarios through the rel
     await expect.poll(() => cellValue(ann, 'F3', 'Sheet1')).toBeCloseTo(130, 6)
     await settled(ann, bob.page)
     expect(await bob.page.evaluate(() => (window as unknown as Win).__collab.debug().relay.adapter.stats)).toEqual({ rejectedTamper: 0, rejectedReplay: 0, rejectedInvalid: 0 })
+    // Neither replica had to reload the relay's state (no transform or hash disagreement).
+    for (const page of [ann, bob.page]) expect(await page.evaluate(() => (window as unknown as Win).__collab.debug().client.resyncs)).toEqual([])
 
     // The relay holds only ciphertext: no cell value, name or label in any stored file.
     const room = await ann.evaluate(() => ((window as unknown as Win).__collab.state.doc.id as string).slice(2))

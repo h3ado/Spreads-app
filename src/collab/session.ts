@@ -357,7 +357,8 @@ export class CollabController {
       docName: () => this.state.doc?.name ?? access.name ?? 'Shared workbook',
       onMove: (fragment) => {
         const link = relay.parseRelayLink(fragment)
-        if (!link?.key) return
+        // A move stays on the same relay: the owner cannot send people to a server they did not choose.
+        if (!link?.key || link.relay !== access.relay) return
         relay.forgetJoined(access.room)
         // Leave the old room at once: its closing must not end the move.
         this.leave()
