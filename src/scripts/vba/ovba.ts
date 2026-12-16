@@ -19,9 +19,13 @@ function bitCount(difference: number): number {
   return Math.max(bits, 4)
 }
 
-/** Decompresses a CompressedContainer (signature byte 0x01, then chunks). */
-export function decompress(data: Uint8Array, start = 0): Uint8Array {
-  if (data[start] !== 0x01) throw new Error('Not a VBA compressed container (signature byte is not 0x01).')
+/**
+ * Decompresses a CompressedContainer (signature byte 0x01, then chunks). The bytes are untrusted:
+ * every read is bounds-checked and the output stops with an error past `maxOutput` bytes.
+ */
+export function decompress(data: Uint8Array, start = 0, maxOutput = Number.POSITIVE_INFINITY): Uint8Array {
+  if (start < 0 || start >= data.length || data[start] !== 0x01) throw new Error('Not a VBA compressed container (signature byte is not 0x01).')
+  const tooBig = () => new Error(`The VBA source is larger than ${Math.round(maxOutput / 1024 / 1024)} MB; it is not read.`)
   const out: number[] = []
   let pos = start + 1
   while (pos + 1 < data.length) {
@@ -33,6 +37,7 @@ export function decompress(data: Uint8Array, start = 0): Uint8Array {
     const chunkStart = out.length
     pos += 2
     if (!compressed) {
+      if (out.length + CHUNK > maxOutput) throw tooBig()
       for (let i = 0; i < CHUNK && pos < data.length; i++) out.push(data[pos++])
       continue
     }
@@ -40,6 +45,7 @@ export function decompress(data: Uint8Array, start = 0): Uint8Array {
       const flags = data[pos++]
       for (let bit = 0; bit < 8 && pos < chunkEnd; bit++) {
         if (((flags >> bit) & 1) === 0) {
+          if (out.length >= maxOutput) throw tooBig()
           out.push(data[pos++])
           continue
         }
@@ -52,6 +58,7 @@ export function decompress(data: Uint8Array, start = 0): Uint8Array {
         const offset = ((token & ~lengthMask & 0xffff) >> (16 - bits)) + 1
         const from = out.length - offset
         if (from < chunkStart) throw new Error('Damaged VBA compressed chunk (copy before chunk start).')
+        if (out.length + length > maxOutput) throw tooBig()
         for (let i = 0; i < length; i++) out.push(out[from + i])
       }
     }

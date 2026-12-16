@@ -45,6 +45,9 @@ export function readCfb(bytes: Uint8Array): CfbEntry[] {
   let difatSector = u32(68)
   const numDifat = u32(72)
   const sectorOffset = (sector: number) => (sector + 1) * sectorSize
+  // Untrusted bytes: only the sizes the format allows, and no chain longer than the file.
+  if ((sectorSize !== 512 && sectorSize !== 4096) || miniSectorSize !== 64) throw new Error('Damaged compound file (bad sector size).')
+  const maxSectors = Math.ceil(bytes.length / sectorSize)
 
   // DIFAT: 109 entries in the header, then chained DIFAT sectors.
   const fatSectors: number[] = []
@@ -52,7 +55,7 @@ export function readCfb(bytes: Uint8Array): CfbEntry[] {
     const s = u32(76 + i * 4)
     if (s !== FREESECT) fatSectors.push(s)
   }
-  for (let n = 0; n < numDifat && difatSector !== ENDOFCHAIN && difatSector !== FREESECT; n++) {
+  for (let n = 0; n < numDifat && n <= maxSectors && fatSectors.length < numFatSectors && difatSector !== ENDOFCHAIN && difatSector !== FREESECT; n++) {
     const base = sectorOffset(difatSector)
     const per = sectorSize / 4 - 1
     for (let i = 0; i < per && fatSectors.length < numFatSectors; i++) {

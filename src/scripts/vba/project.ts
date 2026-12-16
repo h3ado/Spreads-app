@@ -12,6 +12,13 @@ import { compress, decompress, encryptData } from './ovba'
 
 export type VbaModuleKind = 'standard' | 'document' | 'class'
 
+/** Largest vbaProject.bin read (bytes); larger projects are refused, not parsed. */
+export const MAX_PROJECT_BYTES = 16 * 1024 * 1024
+/** Largest decompressed module source (bytes). */
+export const MAX_MODULE_BYTES = 2 * 1024 * 1024
+/** Most modules read from one project. */
+export const MAX_MODULES = 500
+
 export interface VbaModule {
   name: string
   /** Stream name inside the VBA storage (usually the module name). */
@@ -59,11 +66,16 @@ export function parseDir(dir: Uint8Array): { name: string; codePage: number; mod
     const data = dir.subarray(pos, pos + size)
     pos += size
     switch (id) {
-      case 0x0003: codePage = view.getUint16(pos - size, true); break
+      case 0x0003: if (size >= 2) codePage = view.getUint16(pos - size, true); break
       case 0x0004: projectName = decode(data); break
       // PROJECTVERSION: Size is 4 (the Reserved field) but Major (4 bytes) and Minor (2 bytes) follow it.
-      case 0x0009: pos += 2; break
+      case 0x0009: pos = Math.min(dir.length, pos + 2); break
       case 0x0019:
+        if (modules.length >= MAX_MODULES) {
+          pos = dir.length
+          current = null
+          break
+        }
         if (current) modules.push(finish(current))
         current = { name: decode(data), streamName: decode(data), offset: 0, kind: 'standard' }
         break
@@ -89,12 +101,17 @@ export function parseDir(dir: Uint8Array): { name: string; codePage: number; mod
   }
 }
 
-/** Reads the project name and every module's source from vbaProject.bin bytes. */
+/**
+ * Reads the project name and every module's source from vbaProject.bin bytes. The bytes are
+ * untrusted: the project is refused over MAX_PROJECT_BYTES, a module over MAX_MODULE_BYTES is
+ * left unread (with a note in its place), at most MAX_MODULES are read, and nothing is run.
+ */
 export function readVbaProject(bin: Uint8Array): VbaProject {
+  if (bin.length > MAX_PROJECT_BYTES) throw new Error(`The VBA project is larger than ${MAX_PROJECT_BYTES / 1024 / 1024} MB; it is not read.`)
   const entries = readCfb(bin)
   const dirStream = cfbStream(entries, 'VBA/dir')
   if (!dirStream) throw new Error('The VBA project has no dir stream.')
-  const dir = parseDir(decompress(dirStream))
+  const dir = parseDir(decompress(dirStream, 0, MAX_MODULE_BYTES))
   // Document modules are listed as Document= lines in the PROJECT stream; the dir stream marks them only as "class".
   const projectText = new TextDecoder('windows-1252').decode(cfbStream(entries, 'PROJECT') ?? new Uint8Array())
   const documents = new Set([...projectText.matchAll(/^Document=([^/\r\n]+)\//gm)].map((m) => m[1].toLowerCase()))
@@ -104,7 +121,7 @@ export function readVbaProject(bin: Uint8Array): VbaProject {
     let source = ''
     if (stream && m.offset < stream.length) {
       try {
-        source = decoder.decode(decompress(stream, m.offset))
+        source = decoder.decode(decompress(stream, m.offset, MAX_MODULE_BYTES))
       } catch (error) {
         source = `' Could not read this module: ${error instanceof Error ? error.message : String(error)}`
       }
