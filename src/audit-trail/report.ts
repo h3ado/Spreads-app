@@ -170,6 +170,8 @@ export function buildChangeReport(options: ReportOptions): ChangeReport {
         if (logged.has(`${d.sheetId}|${d.row}|${d.column}`)) continue
         const sheet = afterView.sheets.find((s) => s.id === d.sheetId)
         const now = sheet?.cell(d.row, d.column) ?? null
+        // A formula's result moving is an output, not an input change.
+        if (now?.f) continue
         const kinds = classifyEdit(index, d.sheetId, d.row, d.column, { v: d.before === '' ? null : d.before, f: null }, now ? { v: now.v, f: now.f } : null)
         if (kinds && inputs.length < max) inputs.push({ sheet: d.sheet, cell: d.address ?? '', old: d.before || '(empty)', new: d.after || '(empty)', who: '', at: null, reason: 'Not in the log (changed while tracking was off)', source: 'diff' })
       }
@@ -242,14 +244,12 @@ export function reportCells(report: ChangeReport): ReportLayout {
   const headings: number[] = []
   const headers: number[] = []
   const sections: ReportLayout['sections'] = {}
-  // Text that starts with "=" stays text (a leading apostrophe-free guard: a space is added by the writer).
-  const t = (s: string): string => s
   headings.push(rows.length)
   rows.push(['Change Report'])
   rows.push([`From: ${report.from.label} (${time(report.from.at)})`])
   rows.push([`To: ${report.to.label} (${time(report.to.at)})`])
   rows.push([`Generated ${time(report.generatedAt)}. Recorded on this computer; not a legal e-signature.`])
-  for (const note of report.notes) rows.push([t(note)])
+  for (const note of report.notes) rows.push([note])
   const section = (title: string, header: string[], body: ReportCell[][], empty: string) => {
     rows.push([])
     const start = rows.length
