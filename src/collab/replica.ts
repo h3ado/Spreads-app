@@ -17,7 +17,7 @@
 import { sanitizeColorsDeep } from '../security/css-color'
 import { sanitizeDrawingsDeep } from '../security/urls'
 import type { IWorkbookData } from '@univerjs/presets'
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType, type Injector, type Workbook } from '@univerjs/presets'
+import { CommandType, ICommandService, IResourceLoaderService, IUndoRedoService, IUniverInstanceService, UniverInstanceType, type Injector, type Workbook } from '@univerjs/presets'
 import type { LogEntry, Replica } from './client'
 import { beforeMutation, normalizeMutation, resolveStyles } from './normalize'
 import { transform } from './ot/transform'
@@ -57,6 +57,8 @@ export class UniverReplica implements Replica {
   readonly untransformed = new Set<string>()
   paused = false
   private refreshTimer: ReturnType<typeof setTimeout> | undefined
+  /** A reload as one snapshot is still to come after a load that replayed the log (tests wait on it). */
+  refreshPending = false
 
   constructor(
     private readonly injector: Injector,
@@ -154,13 +156,15 @@ export class UniverReplica implements Replica {
     // worker copies whole. Saving first keeps anything applied in between.
     if (entries.length && this.host.refreshDelay !== 0) {
       clearTimeout(this.refreshTimer)
+      this.refreshPending = true
       this.refreshTimer = setTimeout(() => {
+        this.refreshPending = false
         const workbook = this.workbook()
         if (!workbook || this.applying) return
         this.flushBatch()
         this.applying++
         try {
-          this.host.load({ ...(clone(workbook.save()) as IWorkbookData), id: this.unitId }, this.unitId)
+          this.host.load({ ...(clone(this.saved(workbook)) as IWorkbookData), id: this.unitId }, this.unitId)
         } finally {
           this.applying--
         }
@@ -176,7 +180,24 @@ export class UniverReplica implements Replica {
   snapshot(): Record<string, unknown> {
     const workbook = this.workbook()
     if (!workbook) throw new Error('No workbook.')
-    return clone(workbook.save()) as unknown as Record<string, unknown>
+    return clone(this.saved(workbook)) as unknown as Record<string, unknown>
+  }
+
+  /**
+   * The workbook as it is now, feature resources included. The model's own `save()` returns the
+   * snapshot it was created from for `resources` (defined names, timelines, scenarios, the audit
+   * trail… as they were when the workbook was loaded), so a reload or a server compaction built
+   * from it silently dropped every resource change since. The resource loader asks each
+   * resource for its current state, as the facade's `save()` and saving a file do.
+   */
+  private saved(workbook: Workbook): IWorkbookData {
+    try {
+      const saved = this.injector.get(IResourceLoaderService).saveUnit<IWorkbookData>(this.unitId)
+      if (saved) return saved as IWorkbookData
+    } catch {
+      // No loader (a bare test engine): the model's snapshot.
+    }
+    return workbook.save()
   }
 
   hash(): string {

@@ -307,6 +307,8 @@ describe('three-statement builder (real engine)', () => {
     // SG&A grows at the monthly equivalent of 3% a year.
     expect(v('is', 'sga', 5) / v('is', 'sga', 4)).toBeCloseTo(1.03 ** (1 / 12), 7)
     expect(forecastLint(c, model)).toEqual([])
+    // The statements' fiscal-year header repeats over the months: the cash tie still matches month to month.
+    expect(runIntegrity(readIntegrityView(c.injector, 'book')!).findings.map((f) => `${f.rule}@${f.row},${f.column}: ${f.message}`)).toEqual([])
   })
 
   it('working-capital days give the hand-checked balances (revenue 1,200 a year, DSO 30 → AR 98.6)', async () => {

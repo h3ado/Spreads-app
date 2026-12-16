@@ -9,6 +9,7 @@ import { QueryController } from './controller'
 import { setQueryController } from './current'
 import type { Query } from './model'
 import { QueryStore } from './store'
+import { testHooks } from '../app/test-hooks'
 
 const PANEL_COMPONENT = 'queries-connections-panel'
 const SIDEBAR_ID = 'queries-connections'
@@ -161,7 +162,7 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
   })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     ;(window as unknown as { __query?: unknown }).__query = Object.assign(controller, {
       /** The open editor (or null), once its chunk loaded. */
       editor: async () => (await loadHost()).currentEditor(),
@@ -176,6 +177,6 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
     controller.dispose()
     disposables.forEach((d) => d.dispose())
     store.dispose()
-    if (import.meta.env.DEV) delete (window as unknown as { __query?: unknown }).__query
+    if (testHooks()) delete (window as unknown as { __query?: unknown }).__query
   }
 }

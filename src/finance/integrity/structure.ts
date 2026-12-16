@@ -128,7 +128,7 @@ export function readLayout(sheet: IntegritySheet, workbook: Pick<IntegrityWorkbo
       }
     }
     const textual = [...text.keys()].filter((c) => !years.includes(c)).length
-    if (textual >= 2 || (years.length >= 3 && isRun(cells, years))) headers.push({ row, periods, flags, text, labels })
+    if (textual >= 2 || (years.length >= 3 && isRun(cells, years))) headers.push({ row, periods, flags, text: distinctKeys(text), labels })
     else if (label && isPeriodRowLabel(label) && data.length >= 2) {
       // "Year 1 2 3", "Period 1 2 3": numbers the periods; a header row, keyed by those numbers.
       for (const [column, cell] of cells) {
@@ -136,7 +136,7 @@ export function readLayout(sheet: IntegritySheet, workbook: Pick<IntegrityWorkbo
         text.set(column, String(cell.v).toUpperCase())
         labels.set(column, String(cell.v))
       }
-      headers.push({ row, periods, flags, text, labels })
+      headers.push({ row, periods, flags, text: distinctKeys(text), labels })
     }
   }
   headers.sort((a, b) => a.row - b.row)
@@ -259,6 +259,26 @@ export function readLayout(sheet: IntegritySheet, workbook: Pick<IntegrityWorkbo
     periodLabel: (row, column) => headerFor(row)?.labels.get(column) ?? null,
     inTimelineHeader: (row) => timelines.some((t) => row >= t.headerRow && row < t.firstFreeRow),
   }
+}
+
+/**
+ * Period keys that tell every column apart: a header that repeats a value (the fiscal year over
+ * twelve monthly columns, "F" over every forecast column) keys its columns by the value and its
+ * occurrence, left to right (`2020`, `2020#2`, … `2020#12`), so two sheets laid out alike still
+ * match month for month instead of every month matching the first.
+ */
+export function distinctKeys(text: Map<number, string>): Map<number, string> {
+  const counts = new Map<string, number>()
+  for (const value of text.values()) counts.set(value, (counts.get(value) ?? 0) + 1)
+  if ([...counts.values()].every((n) => n === 1)) return text
+  const seen = new Map<string, number>()
+  const out = new Map<number, string>()
+  for (const [column, value] of [...text].sort((a, b) => a[0] - b[0])) {
+    const n = (seen.get(value) ?? 0) + 1
+    seen.set(value, n)
+    out.set(column, n === 1 ? value : `${value}#${n}`)
+  }
+  return out
 }
 
 /** Years in neighbouring columns going up by one. */

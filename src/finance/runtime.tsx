@@ -400,6 +400,15 @@ export class FinanceController {
     },
     integritySettings: () => this.integrity?.store.get(this.unitId()) ?? null,
     setIntegrityRule: (rule: IntegrityRuleId, change: { enabled?: boolean; severity?: IntegritySeverity }) => this.setIntegrityRule(rule, change),
+    /**
+     * Builds a three-statement model (Finance › Build Model) with the dialog's defaults changed by
+     * `overrides` (shallow; `timeline` replaces the whole timeline choice). Returns where it went.
+     */
+    buildThreeStatement: async (overrides: Partial<import('./templates/three-statement').ThreeStatementOptions> = {}) => {
+      const { buildThreeStatement, defaultOptions } = await import('./templates/three-statement')
+      const model = await buildThreeStatement(this.engine.univerAPI, { ...defaultOptions(), ...overrides })
+      return { unitId: model.unitId, timeline: model.timeline, sheets: model.sheets, rows: model.rows, names: model.names, scenarioDrivers: model.scenarioDrivers }
+    },
     controller: () => this,
   }
 }

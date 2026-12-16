@@ -11,6 +11,7 @@ import { computePeriods } from '../../src/finance/timeline/periods'
 import { FINANCE_TEMPLATES } from '../../src/finance/templates'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 import { headerForecastColumns } from '../../src/finance/integrity/light'
+import { distinctKeys } from '../../src/finance/integrity/structure'
 import { INTEGRITY_RESOURCE, IntegrityStore, readIntegritySettings } from '../../src/finance/integrity/store'
 import { type LintCell, type LintContext, lintFormula } from '../../src/lint/engine'
 
@@ -334,6 +335,34 @@ describe('totals-tie', () => {
     const result = run(balanceSheet(290), 'totals-tie')
     expect(result.findings.map(at)).toEqual(['BS!D2'])
     expect(result.findings[0].message).toContain('Cash on the balance sheet (210) differs from the cash flow\'s "Ending cash" at CF!D3 (200) by 10 in 2027E')
+  })
+
+  it('ties cash month by month under a header that repeats the fiscal year (a monthly model)', () => {
+    const years = [2025, 2025, 2025, 2026, 2026]
+    const cash = [100, 120, 140, 160, 180]
+    const spec = (last: number): PlainWorkbook => ({
+      sheets: {
+        BS: {
+          ...row(1, 'Fiscal year', years),
+          ...row(2, 'Cash', [...cash.slice(0, 4), last]),
+          ...row(3, 'Total assets', [...cash.slice(0, 4), last].map((v, i) => fv(`=${columnLabel(i + 1)}2`, v))),
+          ...row(5, 'Equity', [...cash.slice(0, 4), last]),
+          ...row(6, 'Total liabilities & equity', [...cash.slice(0, 4), last].map((v, i) => fv(`=${columnLabel(i + 1)}5`, v))),
+        },
+        CF: { ...row(1, 'Fiscal year', years), ...row(2, 'Net cash flow', [20, 20, 20, 20, 20]), ...row(3, 'Ending cash', cash) },
+      },
+    })
+    // Every month ties: none is compared with the first month of its year.
+    expect(cells(spec(180), 'totals-tie')).toEqual([])
+    const wrong = run(spec(185), 'totals-tie').findings
+    expect(wrong.map(at)).toEqual(['BS!F2'])
+    expect(wrong[0].message).toContain('at CF!F3 (180) by 5 in 2026')
+  })
+
+  it('keys repeated header values by occurrence, and leaves distinct ones alone', () => {
+    expect([...distinctKeys(new Map([[1, '2025'], [2, '2025'], [3, '2026'], [4, '2025']]))]).toEqual([[1, '2025'], [2, '2025#2'], [3, '2026'], [4, '2025#3']])
+    const plain = new Map([[1, '2025A'], [2, '2026E']])
+    expect(distinctKeys(plain)).toBe(plain)
   })
 })
 

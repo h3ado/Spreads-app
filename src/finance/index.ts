@@ -13,6 +13,7 @@ import { installVariance } from './variance'
 import { INTEGRITY_STATUS_COMMAND, IntegrityChip } from './integrity/chip'
 import { IntegrityStatus, setIntegrityStatus } from './integrity/status'
 import { IntegrityStore } from './integrity/store'
+import { testHooks } from '../app/test-hooks'
 
 type Controller = import('./runtime').FinanceController
 
@@ -299,7 +300,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   disposables.push({ dispose: removeVariance })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     (window as unknown as { __finance?: unknown }).__finance = new Proxy({}, {
       get: (_target, name: string) => async (...args: unknown[]) => {
         const loaded = await load()
@@ -317,6 +318,6 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
     controller = null
     disposables.forEach((d) => d.dispose())
     store.dispose()
-    if (import.meta.env.DEV) delete (window as unknown as { __finance?: unknown }).__finance
+    if (testHooks()) delete (window as unknown as { __finance?: unknown }).__finance
   }
 }
