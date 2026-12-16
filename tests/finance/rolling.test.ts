@@ -105,6 +105,7 @@ describe('rolling forecast (real engine): a 12-month model rolled 3 times', () =
   it('replaces forecasts with actuals, archives them, moves the split and keeps the horizon; integrity stays clean', async () => {
     ctx = await setup()
     const { engine, rolling, injector } = ctx
+    const findingsBefore = runIntegrity(readIntegrityView(injector, 'book')!).findings.map((f) => f.rule)
     const range = { kind: 'range' as const, sheetId: 's2', labels: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 0 }, values: { startRow: 1, endRow: 3, startColumn: 1, endColumn: 1 } }
     const preview = rolling.preview('book', { source: range })
     expect(preview).toMatchObject({ period: 3, periodEnd: '2027-04-30', forecastPeriods: 9, keepForecast: 9, extend: true, unusedSource: [] })
@@ -192,6 +193,8 @@ describe('rolling forecast (real engine): a 12-month model rolled 3 times', () =
     expect(detail[3][10]).toBe('▼ Unfavourable')
     // What was forecast when: May's first forecast was captured at the first roll (two ahead).
     expect(detail[1][5]).toBe(1071 * 1.02)
+    // The archive and the report add no integrity findings.
+    expect(runIntegrity(readIntegrityView(injector, 'book')!).findings.map((f) => `${f.rule}: ${f.message}`)).toHaveLength(findingsBefore.length)
 
     // Driver hint: Revenue grows by H9; the trailing 3-month actual growth is proposed, not applied.
     const proposals = rolling.driverProposals('book', { periods: 3 })
