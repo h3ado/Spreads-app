@@ -660,14 +660,14 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ empty, unverified, consent, list, panel }).toEqual({ empty: [], unverified: [], consent: [], list: [], panel: [] })
     })
 
-    test('axe: Browse Plugins (list, details, consent for a directory install, update available)', async ({ app: page }) => {
+    test('axe: Browse Plugins (list, details, consent for a directory install)', async ({ app: page }) => {
       await ribbonMenu(page, 'Developer', 'plugins.menu', 'Browse Plugins…')
       const browse = page.getByRole('dialog', { name: 'Browse Plugins' })
       await expect(browse.locator('[data-directory-plugin]')).toHaveCount(6)
       const list = await scan(page)
       const loan = browse.locator('[data-directory-plugin="com.spreadsheetapp.loancalc"]')
       await loan.getByRole('button', { name: 'Details' }).click()
-      await expect(loan.getByText('LOANCALC.PAYMENT', { exact: false })).toBeVisible()
+      await expect(loan.locator('.pl-facts')).toContainText('LOANCALC.PAYMENT')
       const details = await scan(page)
       await loan.getByRole('button', { name: 'Install Loan Quick-Calc' }).click()
       await expect(browse.getByRole('heading', { name: /Install “Loan Quick-Calc”/ })).toBeVisible()
