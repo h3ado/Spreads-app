@@ -4,6 +4,7 @@
  * one ECharts instance for its whole life, redraws it when the spec, the source
  * cells or its size change, and disposes it on unmount.
  */
+import { getPresentActions } from '../../present/sources'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChartController, ChartData } from '../controller'
@@ -262,6 +263,9 @@ function ChartMenu({ controller, chartId, position, onClose }: ChartMenuProps) {
       <button type="button" role="menuitem" onClick={run(() => controller.openEditor(chartId))}>Edit chart</button>
       <button type="button" role="menuitem" onClick={run(() => controller.duplicateChart(chartId))}>Duplicate</button>
       <button type="button" role="menuitem" onClick={run(() => controller.downloadPng(chartId))}>Download PNG</button>
+      <button type="button" role="menuitem" onClick={run(() => void getPresentActions()?.copyChartPicture(chartId))}>Copy as picture</button>
+      <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('pptx', { type: 'chart', id: chartId }))}>Export to PowerPoint…</button>
+      <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('docx', { type: 'chart', id: chartId }))}>Export to Word…</button>
       <div className="sc-chart-menu__separator" role="separator" />
       <button type="button" role="menuitem" className="sc-chart-menu__danger" onClick={run(() => controller.deleteChart(chartId))}>Delete</button>
     </div>,

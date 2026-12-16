@@ -21,6 +21,12 @@ export function currentController(): NotebookController | null {
   return controller
 }
 
+/** The controller, created if the page has not been shown yet (exports from elsewhere). */
+export function ensureController(engine: { univer: Univer; univerAPI: FUniver }, store: NotebookStore, ui: NotebookUiState): NotebookController {
+  controller ??= new NotebookController(engine, store, ui)
+  return controller
+}
+
 /** The page component for Univer's content area, bound to one running app. */
 export function bindNotebookView(engine: { univer: Univer; univerAPI: FUniver }, store: NotebookStore, ui: NotebookUiState): ComponentType {
   controller ??= new NotebookController(engine, store, ui)

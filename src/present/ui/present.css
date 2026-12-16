@@ -1,0 +1,64 @@
+/* Presentation output dialogs (src/present/ui); the frame is the shared io-modal. */
+.pres-dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.pres-dialog__note {
+  margin: 0 0 8px;
+  color: var(--dk-text-57606a, #57606a);
+  font-size: 12px;
+}
+
+.pres-dialog__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dk-surface-d9dce1, #d9dce1);
+  border-radius: 6px;
+}
+
+.pres-dialog__choices legend {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.pres-dialog__choices label,
+.pres-dialog__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.io-modal__box .pres-dialog__choices input,
+.io-modal__box .pres-dialog__check input {
+  width: auto;
+  margin: 0;
+}
+
+.pres-dialog__field {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.io-modal__box .pres-dialog__field input {
+  margin: 4px 0 0;
+}
+
+html[data-layout='phone'] .pres-dialog {
+  width: 100vw;
+  max-height: 100vh;
+  border-radius: 0;
+}
+
+html[data-layout='phone'] .pres-dialog__choices label,
+html[data-layout='phone'] .pres-dialog__check {
+  min-height: 44px;
+}

@@ -177,6 +177,10 @@ function ExportMenu({ controller }: { controller: NotebookController }) {
           <button type="button" role="menuitem" onClick={() => run('html')}>Web page (.html)</button>
           <button type="button" role="menuitem" onClick={() => run('pdf')}>PDF (.pdf)</button>
           <button type="button" role="menuitem" onClick={() => run('md')}>Markdown (.md)</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); void controller.exportOffice('pptx') }}>PowerPoint (.pptx)</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); void controller.exportOffice('docx') }}>Word (.docx)</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); controller.openBoardPack('pdf') }}>Board pack (PDF)…</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); controller.openBoardPack('docx') }}>Board pack (Word)…</button>
         </div>
       )}
     </div>

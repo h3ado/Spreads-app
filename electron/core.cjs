@@ -31,6 +31,8 @@ const SAVE_TYPES = {
   parquet: 'Parquet file',
   pdf: 'PDF document',
   zip: 'Zip archive',
+  pptx: 'PowerPoint presentation',
+  docx: 'Word document',
 }
 
 /** Largest file the shell reads or writes for the page (the page holds it in memory). */
