@@ -217,8 +217,8 @@ function AuditPanel({ controller }: { controller: AuditTrailController }) {
                 {people.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </label>
-            <label className="at-inline">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="at-inline">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <label className="at-inline">Logged from <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="at-inline">Logged to <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
             <label className="at-inline at-grow">Search <input type="search" value={text} onChange={(e) => setText(e.target.value)} /></label>
           </div>
           {!shown.length ? <p className="at-muted">{rows.length ? 'No logged changes match.' : tracking ? 'No input changes logged yet.' : 'Logging is off.'}</p> : (
@@ -239,12 +239,12 @@ function AuditPanel({ controller }: { controller: AuditTrailController }) {
             <input value={outputs} onChange={(e) => setOutputs(e.target.value)} onBlur={() => controller.setSettings({ keyOutputs: outputs.split(',').map((s) => s.trim()).filter(Boolean) })} placeholder="DCF_ValuePerShare, Model!B20" />
           </label>
           <div className="at-row at-wrap">
-            <label className="at-inline">From
+            <label className="at-inline">Report from
               <select value={reportFrom} onChange={(e) => setReportFrom(e.target.value)} disabled={!signoffs.length}>
                 {signoffs.map((s) => <option key={s.id} value={s.id}>{s.label} ({ROLE_LABEL[s.role]}, {when(s.at)})</option>)}
               </select>
             </label>
-            <label className="at-inline">To
+            <label className="at-inline">Report to
               <select value={reportTo} onChange={(e) => setReportTo(e.target.value)} disabled={!signoffs.length}>
                 <option value="now">Now</option>
                 {signoffs.map((s) => <option key={s.id} value={s.id}>{s.label} ({ROLE_LABEL[s.role]}, {when(s.at)})</option>)}

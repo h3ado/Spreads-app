@@ -121,6 +121,25 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await scan(page)).toEqual([])
     })
 
+    test('axe: Sign Off dialog, Audit Trail panel (sign-offs, input log) and the reason bar', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Growth', 0.05], ['Value', '=B1*100']])
+      await ribbon(page, 'Review', 'audit-trail.sign-off')
+      const box = page.getByRole('dialog', { name: 'Sign Off' })
+      await box.getByLabel('Reviewer name').fill('Ann')
+      const dialogScan = await scan(page)
+      await box.getByRole('button', { name: 'Sign Off', exact: true }).click()
+      await expect(box).toBeHidden()
+      await setValues(page, 'B1', [[0.09]])
+      const bar = page.getByRole('region', { name: 'Reason for the input change' })
+      await expect(bar).toBeVisible()
+      await ribbon(page, 'Review', 'audit-trail.open')
+      const panel = page.getByRole('complementary', { name: 'Audit Trail' })
+      await expect(panel.getByTestId('at-log')).toContainText('0.05 → 0.09')
+      await expect(panel.getByTestId('at-signoff')).toHaveCount(1)
+      const panelScan = await scan(page)
+      expect({ dialogScan, panelScan }).toEqual({ dialogScan: [], panelScan: [] })
+    })
+
     test('axe: Undo History panel (undo and redo entries)', async ({ app: page }) => {
       for (const ref of ['A1', 'A2', 'A3']) await setValues(page, ref, [[1]])
       await ribbon(page, 'Review', 'undo-history.open')
