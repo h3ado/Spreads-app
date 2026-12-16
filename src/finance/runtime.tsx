@@ -9,7 +9,9 @@ import { documentOpener } from '../app/documents'
 import { circularCells, MODEL_RULES, type ModelCheckResult, type ModelFinding, type ModelRule } from '../audit/model-check'
 import { cellLabel, formulaOf, goTo, notify, selectedRanges } from '../audit/sheet'
 import { connectAuditEngine } from '../audit/worker'
-import { applyNumberFormat, colourByType, FINANCE_FORMATS, targetRanges } from './format'
+import { applyNumberFormat, colourByType, FINANCE_FORMATS, FORMAT_PRESETS, formatById, targetRanges } from './format'
+import { applyPresentationStyle } from './presentation'
+import { getPrintActions } from '../print/current'
 import type { MarketDataHost } from './market/host'
 import { ModelCheckPanel } from './ModelCheckPanel'
 import { findingId, type FinanceStore, SET_ALLOW_LIST_MUTATION, SET_IGNORED_FINDINGS_MUTATION } from './store'
@@ -319,10 +321,23 @@ export class FinanceController {
   }
 
   applyFormat(id: string): number {
-    const format = FINANCE_FORMATS.find((candidate) => candidate.id === id)
+    const format = formatById(id)
     if (!format) throw new Error(`Unknown format "${id}".`)
     const { unitId, sheetId, worksheet, selection } = this.active()
-    return applyNumberFormat(this.injector, unitId, sheetId, targetRanges(worksheet, selection, false), format.pattern)
+    const count = applyNumberFormat(this.injector, unitId, sheetId, targetRanges(worksheet, selection, false), format.pattern)
+    if (count && 'note' in format && format.note) notify(this.engine, format.note, 'info')
+    return count
+  }
+
+  /** Finance › Number Format › Presentation Style: the selection (or the used range for one cell), one undo step. */
+  presentationStyle(): { headerRow: number | null; totalRows: number[]; numbersFormatted: number; printArea: string | null } | null {
+    const { unitId, sheetId, worksheet, selection } = this.active()
+    const [range] = targetRanges(worksheet, selection.slice(0, 1))
+    if (!range) return null
+    const print = getPrintActions()
+    const result = applyPresentationStyle(this.injector, unitId, sheetId, range, print?.settings ? { current: print.settings(unitId, sheetId) } : null)
+    if (result) notify(this.engine, `Presentation style applied${result.totalRows.length ? `: ${result.totalRows.length} total row${result.totalRows.length === 1 ? '' : 's'} underlined` : ''}${result.printArea ? `, print area ${result.printArea}` : ''}.`, 'info')
+    return result && { headerRow: result.headerRow, totalRows: result.totalRows, numbersFormatted: result.numbersFormatted, printArea: result.printArea }
   }
 
   colourByType(): { input: number; formula: number; link: number } {
@@ -362,7 +377,8 @@ export class FinanceController {
     ignore: (ids: string[], ignore = true) => this.setIgnored(ids, ignore),
     setAllowList: (allow: number[] | null) => this.setAllowList(allow),
     applyFormat: (id: string) => this.applyFormat(id),
-    formats: () => FINANCE_FORMATS.map(({ id, label, pattern }) => ({ id, label, pattern })),
+    formats: () => [...FINANCE_FORMATS, ...FORMAT_PRESETS].map(({ id, label, pattern }) => ({ id, label, pattern })),
+    presentationStyle: () => this.presentationStyle(),
     colourByType: () => this.colourByType(),
     openTemplate: (id: string) => this.openTemplate(id),
     marketKeys: () => this.host.keysOf(this.unitId()),

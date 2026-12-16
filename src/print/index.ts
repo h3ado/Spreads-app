@@ -65,7 +65,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
   const open = (mode: 'print' | 'pdf' = 'print', tab?: PageSetupTab) => {
     void load().then((loaded) => loaded?.openDialog(mode, tab))
   }
-  setPrintActions({ open })
+  setPrintActions({ open, settings: (unitId, sheetId) => store.settings(unitId, sheetId) })
 
   /** The active workbook and sheet, or null. */
   const active = () => {

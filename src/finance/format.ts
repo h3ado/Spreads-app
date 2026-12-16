@@ -29,6 +29,48 @@ export const FINANCE_FORMATS: FinanceFormat[] = [
   { id: 'negative-parens', label: 'Negatives (1,234)', tooltip: 'Whole numbers with negatives in parentheses: (1,234)', pattern: '#,##0_);(#,##0)' },
 ]
 
+/** A preset of Finance › Number Format › More Formats (presentation output). */
+export interface FormatPreset extends FinanceFormat {
+  group: 'Scale' | 'Negatives' | 'Ratios' | 'Currency'
+  /** Shown after applying (e.g. a reminder to label the header). */
+  note?: string
+}
+
+/**
+ * Presentation presets, all plain Excel patterns (they export to .xlsx unchanged):
+ * scaled values keep their underlying number and only show divided (a comma after
+ * the digits divides by 1,000 each), negatives in parentheses with the positive
+ * section padded by `_)` so digits line up, zero as "-".
+ *
+ * Basis points: Excel formats cannot multiply, so `bps` shows a number that is
+ * already in basis points (25 → "25 bps"); a percentage such as 0.25% must be
+ * converted first (=A1*10000). Documented here rather than hidden in a command.
+ */
+export const FORMAT_PRESETS: FormatPreset[] = [
+  { group: 'Scale', id: 'thousands-k', label: 'Thousands (1,235K)', tooltip: 'Thousands with a K: 1,234,567 shows as 1,235K, negatives as (1,235K)', pattern: '#,##0,"K"_);(#,##0,"K");"-"_)' },
+  { group: 'Scale', id: 'thousands-000s', label: 'Thousands, $000s style (1,235)', tooltip: 'Thousands without a suffix, as in accounts "in $000s": 1,234,567 shows as 1,235. Label the header "(in 000s)".', pattern: '#,##0,_);(#,##0,);"-"_)', note: 'Values now show in thousands: label the header "(in 000s)".' },
+  { group: 'Scale', id: 'millions-m', label: 'Millions (1.2M)', tooltip: 'Millions with an M: 1,234,567 shows as 1.2M, negatives as (1.2M)', pattern: '#,##0.0,,"M"_);(#,##0.0,,"M");"-"_)' },
+  { group: 'Scale', id: 'millions-plain', label: 'Millions, $m style (1.2)', tooltip: 'Millions without a suffix: 1,234,567 shows as 1.2. Label the header "(in millions)".', pattern: '#,##0.0,,_);(#,##0.0,,);"-"_)', note: 'Values now show in millions: label the header "(in millions)".' },
+  { group: 'Scale', id: 'billions-b', label: 'Billions (1.2B)', tooltip: 'Billions with a B: 1,234,567,890 shows as 1.2B', pattern: '#,##0.0,,,"B"_);(#,##0.0,,,"B");"-"_)' },
+  { group: 'Negatives', id: 'neg-black', label: '(1,234) black', tooltip: 'Whole numbers, negatives in black parentheses, zero as -', pattern: '#,##0_);(#,##0);"-"_)' },
+  { group: 'Negatives', id: 'neg-red', label: '(1,234) red', tooltip: 'Whole numbers, negatives in red parentheses, zero as -', pattern: '#,##0_);[Red](#,##0);"-"_)' },
+  { group: 'Negatives', id: 'neg-black-1dp', label: '(1,234.5) black', tooltip: 'One decimal, negatives in black parentheses, zero as -', pattern: '#,##0.0_);(#,##0.0);"-"_)' },
+  { group: 'Negatives', id: 'neg-red-1dp', label: '(1,234.5) red', tooltip: 'One decimal, negatives in red parentheses, zero as -', pattern: '#,##0.0_);[Red](#,##0.0);"-"_)' },
+  { group: 'Ratios', id: 'multiple-x', label: 'Multiple (8.5x)', tooltip: 'Multiples such as EV/EBITDA: 8.5 shows as 8.5x, negatives as (2.0x)', pattern: '0.0"x"_);(0.0"x");"-"_)' },
+  { group: 'Ratios', id: 'bps', label: 'Basis points (25 bps)', tooltip: 'For values already in basis points: 25 shows as 25 bps. A format cannot multiply, so convert a percentage first (=A1*10000).', pattern: '#,##0" bps";-#,##0" bps";"0 bps"' },
+  { group: 'Ratios', id: 'pct-signed', label: 'Percent with sign (+5.3%)', tooltip: 'Changes with a sign: 0.0525 shows as +5.3%, -0.0525 as -5.3%', pattern: '+0.0%;-0.0%;0.0%' },
+  ...(['USD', 'EUR', 'GBP', 'CHF', 'CAD', 'AUD'] as const).map((code) => ({
+    group: 'Currency' as const, id: `iso-${code.toLowerCase()}`, label: `${code} 1,234.00`, tooltip: `Currency with the ISO code: ${code} 1,234.00, negatives as (${code} 1,234.00)`,
+    pattern: `"${code} "#,##0.00_);("${code} "#,##0.00);"${code} -"_)`,
+  })),
+  { group: 'Currency', id: 'iso-jpy', label: 'JPY 1,234', tooltip: 'Yen with the ISO code, no decimals: JPY 1,234, negatives as (JPY 1,234)', pattern: '"JPY "#,##0_);("JPY "#,##0);"JPY -"_)' },
+]
+
+/** A preset or a quick-button format by id. */
+export function formatById(id: string): FinanceFormat | FormatPreset | null {
+  return FINANCE_FORMATS.find((f) => f.id === id) ?? FORMAT_PRESETS.find((f) => f.id === id) ?? null
+}
+
 /** Font colours of the usual model convention. */
 export const TYPE_COLOURS = {
   input: '#0000FF',
