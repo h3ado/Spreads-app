@@ -12,6 +12,7 @@ import type { ICellData, IStyleData } from '@univerjs/presets'
 import type { FWorksheet } from '@univerjs/sheets/facade'
 import { ICommandService } from '@univerjs/presets'
 import type { EvalValue } from '../../audit/engine'
+import { INPUT_FILL } from '../../finance/convention'
 import { TYPE_COLOURS } from '../../finance/format'
 import { applyNamedStyle, BUILTIN_STYLE_NAMES, builtinStyles } from '../../workbook/styles/catalog'
 import { DEFAULT_THEME_ID, themeById } from '../../workbook/themes/catalog'
@@ -77,7 +78,7 @@ export function roleStyle(role: string, value: CellScalar, section: Pick<Section
     case 'title': Object.assign(style, { bl: 1, fs: 14 }); break
     case 'header': Object.assign(style, { bl: 1, bg: { rgb: '#DDE6F0' } }); break
     case 'note': Object.assign(style, { it: 1, cl: { rgb: '#666666' } }); break
-    case 'input': Object.assign(style, formula ? { cl: { rgb: TYPE_COLOURS.formula } } : { cl: { rgb: TYPE_COLOURS.input }, bg: { rgb: '#FFF8DC' } }); break
+    case 'input': Object.assign(style, formula ? { cl: { rgb: TYPE_COLOURS.formula } } : { cl: { rgb: TYPE_COLOURS.input }, bg: { rgb: INPUT_FILL } }); break
     case 'output': Object.assign(style, { bl: 1, bd: { t: { s: 1, cl: { rgb: '#000000' } } } })
     // falls through: an output is a calculation
     case 'calculation': style.cl = { rgb: formula && linkFormula(value as string) ? TYPE_COLOURS.link : TYPE_COLOURS.formula }; break

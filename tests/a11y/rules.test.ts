@@ -175,6 +175,36 @@ describe('colour as the only signal', () => {
     const banded = sheet('Bands', [['N'], [fill(1, band)], [2], [fill(3, band)], [4], [fill(5, band)], [6]])
     expect(colorOnlyRule(book({ s1: banded }))).toEqual([])
   })
+
+  // The finance input convention (src/finance/convention.ts): blue type, cream fill from the model builders.
+  const input = { cl: { rgb: '#0000FF' }, bg: { rgb: '#FFF8DC' } }
+  const colouredInput = { cl: { rgb: '#0000ff' } } // Finance › Colour by Type: blue type, no fill
+  const formula = (v: number): ICellData => ({ v, f: '=1', s: { cl: { rgb: '#000000' } } })
+
+  it('skips cells following the finance input convention (model builders and Colour by Type)', () => {
+    const model = sheet('Assumptions', [
+      ['Driver', '2024A', '2025A', '2026E'],
+      ['Revenue', fill(100, input), fill(110, input), formula(115)],
+      ['Growth', formula(0.1), formula(0.1), fill(0.05, input)],
+      ['COGS %', fill(0.6, input), fill(0.6, input), fill(0.6, input)],
+      ['Capex', fill(5, input), formula(6), formula(6)],
+      ['Tax rate', fill(0.25, input), fill(0.25, colouredInput), formula(0.25)],
+    ])
+    expect(colorOnlyRule(book({ s1: model }))).toEqual([])
+    // Shared styles (by id) resolve the same way.
+    const shared = sheet('Shared', [['Value'], [{ v: 1, s: 'in' }], [formula(2)], [{ v: 3, s: 'in' }], [formula(4)]])
+    expect(colorOnlyRule(book({ s1: shared }, {}, { in: input as never }))).toEqual([])
+  })
+
+  it('still reports a colour that means something, next to finance inputs or on blue type', () => {
+    // Red fills marking values among builder inputs: still colour only.
+    const mixed = sheet('Model', [['Line', 'Value'], ['A', fill(1, input)], ['B', fill(2, red)], ['C', fill(3, input)], ['D', fill(4, red)], ['E', 5]])
+    expect(colorOnlyRule(book({ s1: mixed }))).toMatchObject([{ rule: 'color-only', target: 'B3:B6' }])
+    // Blue type with another fill is not the convention: the fill counts.
+    const blueOnRed = { cl: { rgb: '#0000FF' }, bg: { rgb: '#ff0000' } }
+    const flagged = sheet('Spend', [['Item', 'Spend'], ['Rent', 100], ['Food', fill(900, blueOnRed)], ['Fun', fill(800, blueOnRed)], ['Travel', 200], ['Car', 300]])
+    expect(colorOnlyRule(book({ s1: flagged }))).toMatchObject([{ target: 'B2:B6' }])
+  })
 })
 
 describe('sheet tips', () => {

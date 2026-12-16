@@ -10,6 +10,7 @@ import type { ICellData, IMutationInfo, Injector, IRange, Nullable, Workbook, Wo
 import { ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType } from '@univerjs/presets'
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import { tokenize } from '../audit/formula/parse'
+import { INPUT_FONT } from './convention'
 
 export interface FinanceFormat {
   id: string
@@ -73,7 +74,7 @@ export function formatById(id: string): FinanceFormat | FormatPreset | null {
 
 /** Font colours of the usual model convention. */
 export const TYPE_COLOURS = {
-  input: '#0000FF',
+  input: INPUT_FONT,
   formula: '#000000',
   link: '#008000',
 } as const

@@ -11,6 +11,7 @@ import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univ
 import { parseCell, parseRange } from '../../io/a1'
 import type { DataTable } from '../../whatif/datatable'
 import { WHATIF_RESOURCE } from '../../whatif/store'
+import { INPUT_FILL } from '../convention'
 import { TYPE_COLOURS } from '../format'
 
 const DEFINED_NAME_RESOURCE = 'SHEET_DEFINED_NAME_PLUGIN'
@@ -40,7 +41,7 @@ interface CellSpec {
 }
 
 const BASE: Record<CellKind, IStyleData> = {
-  input: { cl: { rgb: TYPE_COLOURS.input }, bg: { rgb: '#FFF8DC' } },
+  input: { cl: { rgb: TYPE_COLOURS.input }, bg: { rgb: INPUT_FILL } },
   formula: { cl: { rgb: TYPE_COLOURS.formula } },
   link: { cl: { rgb: TYPE_COLOURS.link } },
   label: {},
