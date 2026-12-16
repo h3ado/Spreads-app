@@ -260,6 +260,12 @@ export interface PageOptions {
   width?: number
   height?: number
   margin?: number
+  /** Leave out the title and "Values as of" lines (board packs draw their own cover). */
+  noHeader?: boolean
+  /** Headings of this level start a new page (board pack sections). */
+  sectionLevel?: number | null
+  /** Called for every heading with the index of the page it is drawn on. */
+  onHeading?: (text: string, level: number, pageIndex: number) => void
 }
 
 const FONT = (size: number, bold = false, italic = false): PrintFont => ({ family: 'Helvetica', size, bold, italic, underline: false, strike: false })
@@ -350,7 +356,13 @@ export function notebookPages(snapshot: NotebookSnapshot, options: PageOptions =
     for (const block of parseNotebookMarkdown(source).blocks) {
       switch (block.type) {
         case 'paragraph': text(inlineText(block.children, value), 10.5, { color }); break
-        case 'heading': text(inlineText(block.children, value), [18, 15, 13, 11.5][Math.min(3, block.level - 1)], { bold: true, color, gap: 4 }); break
+        case 'heading': {
+          const heading = inlineText(block.children, value)
+          if (options.sectionLevel != null && block.level === options.sectionLevel && (y > M || items.length)) newPage()
+          text(heading, [18, 15, 13, 11.5][Math.min(3, block.level - 1)], { bold: true, color, gap: 4 })
+          options.onHeading?.(heading, block.level, pages.length)
+          break
+        }
         case 'code': text(block.text, 9, { color }); break
         case 'list': text(block.items.map((item, i) => `${block.ordered ? `${i + 1}.` : '•'} ${inlineText(item, value)}`).join('\n'), 10.5, { color }); break
         case 'table': table([
@@ -361,8 +373,8 @@ export function notebookPages(snapshot: NotebookSnapshot, options: PageOptions =
     }
   }
 
-  text(snapshot.title, 22, { bold: true, gap: 2 })
-  text(`${snapshot.workbook ? `${snapshot.workbook} · ` : ''}Values as of ${snapshot.date.toISOString().replace('T', ' ').slice(0, 16)} UTC`, 8.5, { color: '#646a73', gap: 14 })
+  if (!options.noHeader) text(snapshot.title, 22, { bold: true, gap: 2 })
+  if (!options.noHeader) text(`${snapshot.workbook ? `${snapshot.workbook} · ` : ''}Values as of ${snapshot.date.toISOString().replace('T', ' ').slice(0, 16)} UTC`, 8.5, { color: '#646a73', gap: 14 })
   for (const { block, result, image } of snapshot.blocks) {
     switch (block.type) {
       case 'text': markdown(block.text, result); break
