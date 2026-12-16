@@ -78,6 +78,22 @@ for (const theme of ['light', 'dark'] as const) {
       expect([...new Set(found)]).toEqual([])
     })
 
+    test('axe: status bar statistics (Sum ▾) with a range selected, closed and open', async ({ app: page }) => {
+      // Univer's grey-400 "Sum: 210" failed colour contrast in light mode (src/a11y/ui/a11y.css fixes it).
+      await setValues(page, 'A1', [[10, 20], [30, 40], [50, 60]])
+      await select(page, 'A1:B3')
+      const picker = page.locator('[data-u-comp=status-bar-statistic-picker]')
+      await expect(picker).toContainText('210')
+      const selected = await scan(page)
+      await picker.click()
+      await expect(picker).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('[data-slot=popover-content]')).toBeVisible()
+      const open = await scan(page)
+      await page.keyboard.press('Escape')
+      await expect(picker).toHaveAttribute('aria-expanded', 'false')
+      expect({ selected, open }).toEqual({ selected: [], open: [] })
+    })
+
     test('axe: Customise panel and Check Accessibility panel', async ({ app: page }) => {
       await page.getByRole('button', { name: 'Customise' }).click()
       await expect(page.getByRole('dialog', { name: /Customise/ })).toBeVisible()
@@ -112,8 +128,8 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: Export to PowerPoint and Board pack dialogs (presentation output)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Region', 'Sales'], ['East', 1200]])
-      // One cell: with a range selected Univer's status-bar Sum menu fails contrast (known, unrelated).
-      await select(page, 'A1')
+      // A range: the status bar's statistics ("Sum: 1,200 ▾") are on screen behind the dialogs too.
+      await select(page, 'A1:B2')
       await page.getByRole('button', { name: /^Export/ }).click()
       await page.getByRole('menuitem', { name: 'PowerPoint (.pptx)…' }).click()
       const exportDialog = page.getByRole('dialog', { name: 'Export to PowerPoint (.pptx)' })
@@ -401,7 +417,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: Variance Analysis dialog (matched, then an unmatched source and a third comparison)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Line', 'Actual', 'Budget'], ['Revenue', 120, 100], ['Cost of sales', 50, 40], ['Net income', '=B2-B3', '=C2-C3']])
-      // One cell: the dialog takes the block around it (a range selection would add the status bar's Sum menu to the scan).
+      // One cell: the dialog takes the block around it.
       await select(page, 'A1')
       await ribbon(page, 'Finance', 'finance.variance.open')
       const dialog = page.getByRole('dialog', { name: 'Variance Analysis' })
