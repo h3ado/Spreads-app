@@ -45,3 +45,20 @@ test('three-statement model: build from the ribbon with defaults, checks 0, chan
   await undo(page)
   await expect.poll(() => sheetNames(page)).toEqual(['Sheet1'])
 })
+
+test('choosing a ribbon dropdown item that opens a dialog closes the dropdown first', async ({ app: page }) => {
+  // A held-back exit animation (a busy or non-painting page) left the menu on screen behind the
+  // dialog: stretch the fade so the menu would still be there if nothing closed it.
+  await page.addStyleTag({ content: "[role='menu'][data-state='closed'] { animation-duration: 30s !important; }" })
+  await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Three-Statement Model…')
+  const dialog = page.getByRole('dialog', { name: 'Three-Statement Model' })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('[role=menu]').filter({ visible: true })).toHaveCount(0, { timeout: 2_000 })
+  await expect(page.getByRole('menuitem', { name: 'Three-Statement Model…' })).toBeHidden({ timeout: 2_000 })
+  await expect(dialog.getByLabel('Company name')).toBeFocused()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  // The dropdown still opens and closes normally afterwards.
+  await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Debt Schedule…')
+  await expect(page.locator('[role=menu]').filter({ visible: true })).toHaveCount(0, { timeout: 2_000 })
+})

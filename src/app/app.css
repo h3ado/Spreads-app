@@ -63,7 +63,8 @@
   --sa-bg: #000;
   --sa-surface: #070707;
   --sa-text: #a6a6a6;
-  --sa-muted: #707070;
+  /* The dimmest text that still meets WCAG AA (4.5:1) on black. */
+  --sa-muted: #767676;
   --sa-border: #262626;
   --sa-hover: #151515;
   --sa-selected: #1f1f1f;
@@ -348,6 +349,15 @@ body {
 [data-sonner-toaster][data-y-position='top'] {
   --offset-top: 156px !important;
   --mobile-offset-top: 156px !important;
+}
+
+/*
+ * A ribbon dropdown or context menu closed because a dialog opened (src/univer/menu-dialogs.ts):
+ * gone at once instead of fading out behind the dialog. Only while it is closing.
+ */
+[role='menu'][data-state='closed'][data-sa-dismissed] {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /*

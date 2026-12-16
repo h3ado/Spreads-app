@@ -117,3 +117,16 @@
   gap: 4px;
   font-size: 12px;
 }
+
+/*
+ * Univer's status-bar statistics ("Sum: 210 ▾", shown with a range selected) is grey-400 text,
+ * 3.6:1 on the light status bar: below WCAG AA. The app's muted text colour passes in every theme.
+ */
+[data-u-comp='status-bar-statistic-picker'] {
+  color: var(--sa-muted) !important;
+}
+
+[data-u-comp='status-bar-statistic-picker']:hover,
+[data-u-comp='status-bar-statistic-picker'][aria-expanded='true'] {
+  color: var(--sa-text) !important;
+}

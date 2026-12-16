@@ -84,6 +84,26 @@ test('variance analysis: build from a P&L, favourable markers by type, live upda
   expect(bars[bars.length - 2][2]).toBe(310) // the running total reaches the actual before the last bar
   expect(bars.slice(0, -1).reduce((s, b) => s + b[3], 0)).toBe(310)
 
+  // The bridge chart has generated alt text, so the accessibility checker finds no alt-text error.
+  const altIssues = await page.evaluate(async () => {
+    const a11y = (window as unknown as { __a11y: { run(): Promise<{ issues: Array<{ rule: string; message: string }> } | null> } }).__a11y
+    const result = await a11y.run()
+    return result ? result.issues.filter((issue) => issue.rule === 'alt-text').map((issue) => issue.message) : null
+  })
+  expect(altIssues).toEqual([])
+  const description = await page.evaluate(() => {
+    const workbook = window.__sheet!.getActiveWorkbook() as unknown as {
+      save(): { resources?: Array<{ name: string; data: string }> }
+      getSheetByName(name: string): { getSheetId(): string }
+    }
+    const sheet = workbook.getSheetByName('Variance')
+    const drawings = (workbook.save().resources ?? []).find((r) => r.name === 'SHEET_DRAWING_PLUGIN')
+    const data = JSON.parse(drawings?.data || '{}')[sheet.getSheetId()]?.data ?? {}
+    return Object.values(data as Record<string, { componentKey?: string; description?: string; data?: { altText?: string } }>)
+      .filter((d) => d.componentKey === 'sheet-chart').map((d) => [d.description, d.data?.altText])
+  })
+  expect(description).toEqual([[expect.stringMatching(/^Variance bridge of Net income from Budget 200 to Actual 310 \(waterfall chart\)/), undefined]])
+
   // Change an actual on the P&L: the block and the bridge follow.
   await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getSheetByName('Sheet1')!.getRange('B2').setValues([[900]]))
   await expect.poll(() => blockLine(page, 'Revenue')).toEqual([900, 1000, -100, -0.1, '▼ Unfavourable', '◆ Review', ''])

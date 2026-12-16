@@ -2,6 +2,7 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { type ComponentType, createElement, lazy, Suspense } from 'react'
+import { installChartAltText } from './alt-text'
 import { CHART_COMPONENT_KEY, CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
 import { setChartsLoader } from './current'
 import { installSparklines } from './sparklines/install'
@@ -76,6 +77,8 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
    * id is the menu id, which is what dropdown entries execute.
    */
   const commands = injector.get(ICommandService)
+  // Charts the app builds carry their alt text into the insert (src/charts/alt-text.ts).
+  disposables.push(installChartAltText(commands))
   const dropdown = (prefix: string, title: string) => {
     const children: Record<string, unknown> = {}
     const add = (key: string, label: string, order: number, type?: ChartType) => {

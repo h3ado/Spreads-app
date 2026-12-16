@@ -7,9 +7,13 @@
  * target" with nothing else marking them are reported.
  *
  * Not reported: alternating row bands, the first filled cell of a column (taken
- * as its header), columns with fewer than three values.
+ * as its header), columns with fewer than three values, and cells following the
+ * finance input convention (blue type, no fill or the model builders' cream input
+ * fill: src/finance/convention.ts). That convention is explained by the models'
+ * own notes, and every input cell carries it, so its fill marks no values.
  */
 import type { ICellData } from '@univerjs/presets'
+import { isFinanceInputStyle } from '../../finance/convention'
 import { rangeName } from '../../io/a1'
 import type { A11yIssue } from '../model'
 import { type A11ySnapshot, cellText, contextOf, type RuleContext, type SheetView } from './context'
@@ -50,6 +54,7 @@ export function colorOnlyRule(snapshot: A11ySnapshot): A11yIssue[] {
       const text = cellText(cell)
       if (!text) return
       texts.set(`${row},${column}`, text)
+      if (isFinanceInputStyle(ctx.style(sheet, row, column, cell))) return
       const entry = columns.get(column) ?? { rows: [], fills: [] }
       entry.rows.push(row)
       entry.fills.push(fillOf(ctx, sheet, row, column, cell))

@@ -24,6 +24,7 @@ import { WorkbookAccess } from '../../analysis/workbook'
 import { nameFromLabel, rangeOfRefersTo, validateName, WORKBOOK_SCOPE } from '../../audit/names/logic'
 import { type Block, newBlock, newNotebook } from '../../notebook/model'
 import { SET_NOTEBOOK_MUTATION, type SetNotebookParams } from '../../notebook/store'
+import { altNumber } from '../../charts/alt-text'
 import { drawReportCharts } from '../../risk/charts'
 import type { ReportChart } from '../../risk/reports'
 import { resolveRange, type ResolvedInput, tornadoCases, tornadoRows, type TornadoRow } from '../../risk/sensitivity'
@@ -987,6 +988,7 @@ export class ScenarioService {
       overlap: 100,
       legend: true,
       valueCrossesAt: 0,
+      altText: `Tornado chart of ${outputLabel}: for each of ${rows.length} scenario input${rows.length === 1 ? '' : 's'}, the change in ${outputLabel} from the base value${typeof base === 'number' ? ` ${altNumber(base)}` : ''} with the input at its low and at its high.`,
     }
     try {
       return drawReportCharts(this.api, unitId, at.sheetId, [chart])

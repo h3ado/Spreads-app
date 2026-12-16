@@ -16,6 +16,7 @@ import {
 import { formatRange, parseA1 } from '../../ai/a1'
 import { columnLabel } from '../../audit/formula/parse'
 import { WORKBOOK_SCOPE } from '../../audit/names/logic'
+import { altNumber } from '../../charts/alt-text'
 import { CHART_COMPONENT_KEY } from '../../charts/catalog'
 import { type ChartSpec, createSpec } from '../../charts/model'
 import { nameUndoEntry } from '../../history/undo/recorder'
@@ -489,6 +490,22 @@ export function bridgeChartSpec(id: string, sheetId: string, plan: VariancePlan,
   }
 }
 
+/**
+ * The bridge chart's alt text: "Variance bridge of Operating profit from Budget 100 to Actual 115
+ * (waterfall chart): …". Numbers are the totals when the build ran.
+ */
+export function bridgeAltText(resolved: Pick<ResolvedVariance, 'bridge' | 'sources'>): string {
+  const bridge = resolved.bridge
+  if (!bridge) return ''
+  const [actual, budget] = resolved.sources
+  const at = (source: ResolvedSource) => {
+    const value = bridge.totalLine !== null ? altNumber(source.values[bridge.totalLine]) : ''
+    return value ? `${source.header} ${value}` : source.header
+  }
+  return `Variance bridge of ${bridge.totalLabel} from ${at(budget)} to ${at(actual)} (waterfall chart): `
+    + `the ${bridge.topN} largest line effects in between, favourable ones rising and unfavourable ones falling, the rest as Other.`
+}
+
 // ------------------------------------------------------------------ building
 
 export interface VarianceResult {
@@ -622,7 +639,8 @@ export async function buildVariance(api: FUniver, options: VarianceOptions): Pro
         const added = add.call(fSheet, {
           componentKey: CHART_COMPONENT_KEY,
           initPosition: { startX: x + 4, endX: x + 4 + width, startY: y + 4, endY: y + 4 + height },
-          data: { spec },
+          // Alt text for the accessibility checker (src/charts/alt-text.ts moves it onto the drawing).
+          data: { spec, altText: bridgeAltText(resolved) },
           allowTransform: true,
         }, chartId)
         if (added) drawn = chartId

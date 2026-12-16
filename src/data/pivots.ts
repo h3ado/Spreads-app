@@ -22,6 +22,7 @@ import {
   SetWorksheetActiveOperation, SetWorksheetColumnCountMutation, SetWorksheetColumnCountUndoMutationFactory, SetWorksheetRowCountMutation,
   SetWorksheetRowCountUndoMutationFactory,
 } from '@univerjs/sheets'
+import { withChartAltText } from '../charts/alt-text'
 import { CHART_COMPONENT_KEY } from '../charts/catalog'
 import type { DataController } from './controller'
 import { cleanDbMessage } from './controller'
@@ -1283,13 +1284,19 @@ export class PivotManager {
     fWorkbook.setActiveSheet(fSheet)
     this.quietUntil = Date.now() + 1500
     fSheet.setActiveRange(fSheet.getRange(range.startRow, range.startColumn, range.endRow - range.startRow + 1, range.endColumn - range.startColumn + 1))
-    await controller.commands.executeCommand('sheet-chart.ribbon.recommended')
+    // Alt text for the accessibility checker (src/charts/alt-text.ts).
+    const values = def.values.map((v) => v.label || `${v.aggregate} of ${v.column}`).join(', ')
+    const rows = [...def.rows, ...def.columns].map((f) => f.column).join(' and ')
+    const altText = `PivotChart of the pivot table ${def.name}${values ? `: ${values}` : ''}${rows ? ` by ${rows}` : ''}. It follows the pivot table.`
     // The charts feature loads on first use and inserts asynchronously; wait for its drawing to appear.
     let chartId: string | null = null
-    for (let i = 0; i < 100 && !chartId; i++) {
-      chartId = this.chartIdsOn(unitId, def.anchor.sheetId).find((id) => !before.has(id)) ?? null
-      if (!chartId) await new Promise((resolve) => setTimeout(resolve, 100))
-    }
+    await withChartAltText(altText, async () => {
+      await controller.commands.executeCommand('sheet-chart.ribbon.recommended')
+      for (let i = 0; i < 100 && !chartId; i++) {
+        chartId = this.chartIdsOn(unitId, def.anchor.sheetId).find((id) => !before.has(id)) ?? null
+        if (!chartId) await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    })
     const current = this.store.pivot(unitId, pivotId)
     if (!chartId || !current) return null
     const pivot = { ...current, chartIds: [...(current.chartIds ?? []), chartId] }
