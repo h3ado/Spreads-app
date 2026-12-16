@@ -13,7 +13,7 @@ import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { testHooks } from '../../app/test-hooks'
-import { createBudgetStore } from './store'
+import { createBudgetStore, followBudgetSections } from './store'
 
 type Controller = import('./ui/BudgetDialogs').BudgetController
 
@@ -37,6 +37,7 @@ export function installBudgets(engine: { univer: Univer; univerAPI: FUniver }): 
   const injector = engine.univer.__getInjector()
   const disposables: IDisposable[] = []
   const store = createBudgetStore(injector)
+  disposables.push(followBudgetSections(injector, store))
   let disposed = false
   let controller: Controller | null = null
   let loading: Promise<Controller | null> | null = null

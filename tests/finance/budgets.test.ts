@@ -8,6 +8,7 @@ import {
   WHOLE_SHEET, type BudgetView, type ReturnedFile,
 } from '../../src/finance/budgets/model'
 import { BudgetService, STATUS_FIRST_ROW } from '../../src/finance/budgets/service'
+import { followBudgetSections } from '../../src/finance/budgets/store'
 import { runIntegrity } from '../../src/finance/integrity/engine'
 import { readIntegrityView } from '../../src/finance/integrity/view'
 import { setTimelineService } from '../../src/finance/timeline/api'
@@ -78,6 +79,7 @@ async function setup(): Promise<Ctx> {
   const audit = new AuditTrailStore(injector)
   let clock = Date.UTC(2026, 11, 16, 9)
   const budgets = new BudgetService(injector, { who: () => ({ name: 'Fiona' }), now: () => (clock += 60_000) })
+  followBudgetSections(injector, budgets.store)
   await timelines.insert('book', { name: 'Plan', sheetId: 's1', anchor: { row: 0, column: 0 }, firstPeriodStart: '2027-01-01', periodicity: 'month', count: 12, fiscalYearEndMonth: 12 })
   const cells: Record<string, string | number> = {}
   const row = (line: number, label: string, value: (c: number) => string | number) => {
@@ -311,6 +313,28 @@ describe('budget collection (real engine)', () => {
     // Undo of the unlock brings the protection back.
     await engine.univerAPI.undo()
     expect(protection.sheet('book', 's1').attrs).not.toBeNull()
+  })
+
+  it('sections and issued templates follow inserted rows; a file made before still lands in the right cells', async () => {
+    ctx = await setup()
+    const { budgets, engine, injector } = ctx
+    const { sales } = await withSections(ctx)
+    const [alice] = await budgets.createTemplates('book', ['Alice'])
+    // Two rows inserted above the Sales section (rows 8–9).
+    await injector.get(ICommandService).executeCommand('sheet.command.insert-row', { unitId: 'book', subUnitId: 's1', direction: 0, range: { startRow: 7, endRow: 8, startColumn: 0, endColumn: 29 } })
+    expect(budgets.section('book', sales.id)!.area).toMatchObject({ startRow: 10, endRow: 11 })
+    expect(budgets.section('book', sales.id)!.referenceRows).toEqual([18])
+    const check = await budgets.check('book', 'a.sheet', await roundTrip(alice.workbook, 'sheet', (c) => {
+      const r = findRow(c, 'Product A')
+      c[r][1] = { ...c[r][1], v: 77, t: 2 }
+    }))
+    expect(check.changes).toEqual([expect.objectContaining({ row: 10, column: 1, old: 101, new: 77 })])
+    await budgets.applySubmission('book', check, 'a.sheet')
+    expect(engine.get('B11')).toBe(77)
+    // Undo of the insert puts the section back where it was.
+    await injector.get(ICommandService).executeCommand('univer.command.undo')
+    await injector.get(ICommandService).executeCommand('univer.command.undo')
+    expect(budgets.section('book', sales.id)!.area).toMatchObject({ startRow: 8, endRow: 9 })
   })
 
   it('a budget with its status sheet checks clean (integrity)', async () => {
