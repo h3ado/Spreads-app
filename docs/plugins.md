@@ -7,14 +7,20 @@ runs in the same sandbox as workbook scripts (`src/scripts/`), in a worker of it
 do only what its permissions allow.
 
 Code: `src/plugins/` (manifest checks, permissions, the per-plugin sandbox host, the manager,
-the stores and the dialogs). Example: `examples/plugins/` ("Text tools").
+the stores and the dialogs; the directory and signatures in `src/plugins/directory/`).
+Examples: `examples/plugins/` ("Text tools" to install from a file, and the directory's six
+plugins in `examples/plugins/directory/`).
 
 ## Installing and managing
 
-Developer › **Plugins…** (also in the command palette) opens the manager:
+Developer › **Plugins ▾** has **Browse Plugins…** (the directory, below) and **Manage
+Plugins…** (both also in the command palette). The manager:
 
 - **Install from file…** reads a `.saplugin.json`, checks it (anything wrong is listed and
-  nothing is installed), then shows a consent step: name, version, author, description and
+  nothing is installed), checks its signature (see "Signed plugin files": an unsigned file, or
+  one signed with a key the app does not trust, first shows "… is not verified" with what it
+  could do and an "I trust where this file came from" tick, nothing pre-ticked and Cancel
+  focused), then shows a consent step: name, version, author, description and
   the permissions in plain language. *Change your workbooks* and *Use the internet* are
   highlighted. You choose where it goes:
   - **Me, in every workbook**: kept in this browser (IndexedDB `spreadsheet-plugins`) and run
@@ -39,6 +45,83 @@ plugins"), exactly like scripts' "Enable scripts" (`src/security/notice.ts`,
 `src/security/provenance.ts`). Approval is in memory for this session only, per plugin and per
 exact code and permissions: a new version, a change of permissions or a collaborator's edit
 waits again. Workbooks you started here run their plugins (you installed them).
+
+## The plugin directory
+
+Developer › Plugins ▾ › **Browse Plugins…** lists the plugins made for this app and shipped
+with it. The list is an index bundled into the app, `src/plugins/directory/index.json`; the
+packages are served by the app itself from `public/plugins/<id>.saplugin.json` (so the
+directory works offline once the app is installed, and in the desktop app). Each entry has id,
+name, version, author ("Spreadsheet App examples"), category, description, the permissions it
+asks for, its functions/buttons/panels, the package's size and the SHA-256 of its exact bytes.
+
+- **Search** (name, description, function names) and **categories** (Data, Finance,
+  Formatting, Utilities); **Details** shows the permissions in plain words, functions, buttons,
+  panels, size and SHA-256.
+- **Install** fetches the package from the app's own origin only (`plugins/<id>.saplugin.json`,
+  nothing else is accepted; no redirects), checks size and SHA-256 against the bundled index
+  **before reading it**, checks that the manifest inside has the index's id, version and
+  permissions, and then shows the normal consent step (marked "Verified: from this app's plugin
+  directory"). A mismatch refuses the install.
+- **Update**: when the index has a newer version of an installed plugin (yours, else this
+  workbook's), the directory and the manager say "Update available: 1.0.0 → 1.1.0". It updates
+  only on click, through the consent step; permissions the new version adds are marked
+  "(new)" with a warning. **Remove** removes it.
+
+The six examples (`examples/plugins/directory/*.js`; manifests in `examples/plugins/build.mjs`):
+
+| Plugin | Permissions | Adds |
+|---|---|---|
+| Unit Converter | read, change, ui | `UNITCONVERT.CONVERT(value, from, to)`, `UNITCONVERT.UNITS(kind)`; a panel converting a number or the selected cells |
+| Data Cleaner | read, change, ui | buttons Trim / UPPER / lower / Proper / Sentence for the selected text cells; `DATACLEANER.CLEAN(text, [mode])` |
+| Random Sample | read, change, ui | a panel copying a (seeded) random sample of the selected rows to a new sheet; `RANDOMSAMPLE.SEEDED(seed, [n])` |
+| Loan Quick-Calc | change, ui | `LOANCALC.PAYMENT/TOTALINTEREST/BALANCE`; a panel with payment, total interest, balance chart, and an amortisation schedule written at the active cell |
+| Cell Colour Legend | read, change, ui | a panel listing the selection's fill colours and writing a named legend next to it |
+| JSON to Table | change, ui | a panel turning pasted JSON into a table at the active cell; `JSONTABLE.GET(json, path)` |
+
+None asks for the network. After changing one: raise its version in `build.mjs`, run
+`node examples/plugins/build.mjs` (rewrites the packages and the index; a unit test checks
+they are in step).
+
+## Signed plugin files
+
+A `.saplugin.json` may carry `"signature": { "alg": "Ed25519", "keyId": "<16 hex>", "value": "<base64>" }`.
+The signature covers `spreadsheet-app-plugin-signature-v1\n` + the package **without** its
+`signature` field as canonical JSON (keys sorted at every level, no whitespace), so every field,
+known or not, is covered and formatting does not matter. `keyId` is the first 8 bytes (hex) of
+the SHA-256 of the raw 32-byte public key. `src/plugins/directory/signature.ts` checks it with
+WebCrypto Ed25519 (feature-detected):
+
+- signed by a key in the app's **trusted-publisher list** (`src/plugins/directory/trusted-keys.ts`)
+  and valid → "Verified: signed by <publisher>", straight to the consent step;
+- unsigned, signed by an unknown key, another algorithm, or a browser without Ed25519 →
+  "Unverified": the extra confirmation step first;
+- signed by a trusted key but **not** valid (changed after signing) → refused.
+
+The list ships **empty** (no real keys yet). Tests generate a key per run and trust it with
+`window.__plugins.trustTestKey(name, publicKeyBase64)`, which exists only in development
+builds. The installed list shows each per-user plugin's origin (directory / signed / unverified
+file), kept with it in the browser's store.
+
+### A remote directory, later (not built)
+
+Plugins are never fetched from arbitrary URLs, and there is no remote directory. To add one
+safely:
+
+1. **Sign the index, not just the packages.** The remote index (same shape as
+   `index.json`, plus `issuedAt`, `expiresAt` and a monotonically increasing `serial`) is signed
+   with an Ed25519 key whose public half ships in the app (`trusted-keys.ts`, a separate
+   "directory" role). The app refuses an index whose signature fails, that has expired, or
+   whose serial is lower than the last one it accepted (stored per browser), so an old index
+   with vulnerable versions cannot be replayed.
+2. **Pin packages by hash.** Install as now: the index gives size and SHA-256 per package;
+   the bytes are checked before parsing. Packages may additionally be publisher-signed.
+3. **One fixed origin, through the app's server.** The page keeps `connect-src 'self'`; the
+   server fetches from one configured https host with `guardedFetch` + `allowUrl` (as market
+   data does), size and time caps, and no redirects off that host.
+4. **Key rotation and revocation.** The signed index can list revoked package hashes and
+   publisher keys; a rotation is a new app release with the new key (two keys may overlap).
+5. Off by default, and the consent step stays for every install and permission-growing update.
 
 ## Manifest
 

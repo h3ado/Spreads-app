@@ -19,6 +19,9 @@ import { WorkbookPluginsStore } from './store'
 import { hasUserPlugins } from './user-store'
 
 export const OPEN_PLUGIN_MANAGER = 'plugins.open-manager'
+export const BROWSE_PLUGINS = 'plugins.browse'
+/** Developer › Plugins ▾ (a dropdown: Browse Plugins…, Manage Plugins…). */
+export const PLUGINS_MENU = 'plugins.menu'
 
 let current: Promise<PluginManager> | null = null
 
@@ -67,6 +70,14 @@ export function installPlugins(engine: { univer: Univer; univerAPI: FUniver }): 
       return true
     },
   }))
+  disposables.push(commands.registerCommand({
+    id: BROWSE_PLUGINS,
+    type: CommandType.COMMAND,
+    handler: () => {
+      void load().then((m) => m.openBrowser())
+      return true
+    },
+  }))
   disposables.push(injector.get(IconManager).register('plugins-manager-icon', () => createElement('svg', { viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
     createElement('path', { d: 'M2.5 6.5h3v-2a1.5 1.5 0 0 1 3 0v2h3v3h-2a1.5 1.5 0 0 0 0 3h2v2h-9z' }))))
   injector.get(IMenuManagerService).mergeMenu({
@@ -75,7 +86,12 @@ export function installPlugins(engine: { univer: Univer; univerAPI: FUniver }): 
         'ribbon.developer.plugins': {
           order: 2,
           title: 'Plugins',
-          [OPEN_PLUGIN_MANAGER]: { order: 0, menuItemFactory: () => ({ id: OPEN_PLUGIN_MANAGER, type: MenuItemType.BUTTON, title: 'Plugins…', icon: 'plugins-manager-icon', tooltip: 'Install, update and manage plugins: functions, commands and panels from .saplugin.json files' }) },
+          [PLUGINS_MENU]: {
+            order: 0,
+            menuItemFactory: () => ({ id: PLUGINS_MENU, type: MenuItemType.SUBITEMS, title: 'Plugins', icon: 'plugins-manager-icon', tooltip: 'Browse the plugin directory, or install, update and manage plugins' }),
+            [BROWSE_PLUGINS]: { order: 0, menuItemFactory: () => ({ id: BROWSE_PLUGINS, type: MenuItemType.BUTTON, title: 'Browse Plugins…', icon: 'plugins-manager-icon', tooltip: 'Plugins made for this app and shipped with it: install, update or remove them' }) },
+            [OPEN_PLUGIN_MANAGER]: { order: 1, menuItemFactory: () => ({ id: OPEN_PLUGIN_MANAGER, type: MenuItemType.BUTTON, title: 'Manage Plugins…', icon: 'plugins-manager-icon', tooltip: 'Installed plugins, and installing from a .saplugin.json file' }) },
+          },
         },
       },
     },
@@ -94,6 +110,18 @@ export function installPlugins(engine: { univer: Univer; univerAPI: FUniver }): 
       },
       entries: async () => (await load()).entries().map((e) => ({ key: e.key, id: e.manifest.id, version: e.manifest.version, scope: e.scope, status: e.status, error: e.error, functions: e.functions, clashes: e.clashes, network: e.network })),
       open: async () => (await load()).openManager(),
+      browse: async () => (await load()).openBrowser(),
+      /** The bundled directory's entries. */
+      directory: async () => (await load()).directory(),
+      /** Installs a directory plugin without the dialog (fetch, SHA-256 check, then install). */
+      installFromDirectory: async (id: string, scope: 'user' | 'workbook' = 'user') => {
+        const m = await load()
+        const prepared = await m.prepareFromDirectory(id)
+        if (!prepared.ok) return prepared.errors.join(' ')
+        return m.install(prepared.manifest, scope, { origin: prepared.origin })
+      },
+      /** Tests: trust an Ed25519 public key (raw, base64) generated for this run. */
+      trustTestKey: async (name: string, publicKey: string) => (await load()).trustTestPublisher(name, publicKey),
     }
   }
 

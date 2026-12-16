@@ -34,7 +34,11 @@ import { PERMISSION_INFO, type PluginManifest, parseManifestText, sourceHash } f
 import type { PanelEvent, PanelUi } from './panel-schema'
 import { type InstallPlan, type KeyValueStorage, NetworkGrants, networkKey, planInstall, pluginFingerprint, PluginTrust } from './permissions'
 import type { WorkbookPluginsStore } from './store'
-import type { UserPlugin, UserPluginStore } from './user-store'
+import type { PluginOrigin, UserPlugin, UserPluginStore } from './user-store'
+import { validateDirectoryIndex, type DirectoryEntry, fetchDirectoryPackage, manifestMatchesEntry } from './directory/directory'
+import BUNDLED_INDEX from './directory/index.json'
+import { type SignatureStatus, verifyPackageSignature } from './directory/signature'
+import { addTestPublisher, trustedPublishers } from './directory/trusted-keys'
 
 export type PluginScope = 'user' | 'workbook'
 
@@ -52,6 +56,8 @@ export interface PluginEntry {
   functions: string[]
   /** Its function names refused because another function already has them. */
   clashes: string[]
+  /** Where it came from (per-user plugins; workbook plugins travel with the workbook). */
+  origin: PluginOrigin | null
 }
 
 export interface OpenPanel {
@@ -65,7 +71,7 @@ export interface OpenPanel {
 }
 
 export type PrepareResult =
-  | { ok: true; manifest: PluginManifest; plans: { user: InstallPlan; workbook: InstallPlan | null } }
+  | { ok: true; manifest: PluginManifest; plans: { user: InstallPlan; workbook: InstallPlan | null }; origin?: PluginOrigin; signature?: SignatureStatus }
   | { ok: false; errors: string[] }
 
 export interface PluginManagerDeps {
@@ -85,6 +91,16 @@ export interface PluginManagerDeps {
 }
 
 const NOTICE = 'plugins'
+
+/** The bundled directory, checked once (a damaged index lists nothing, and says so in the console). */
+const DIRECTORY = (() => {
+  const result = validateDirectoryIndex(BUNDLED_INDEX)
+  if (!result.ok) {
+    console.warn('The plugin directory index is not valid:', result.errors.join(' '))
+    return { plugins: [] as DirectoryEntry[] }
+  }
+  return result.index
+})()
 const NETWORK_NOTICE = 'plugins-network'
 export const PLUGINS_TAB_ORDER = 7
 
@@ -109,6 +125,7 @@ export class PluginManager {
   readonly trust = new PluginTrust((unitId) => authoredHere(unitId))
   readonly grants: NetworkGrants
   managerOpen = false
+  browseOpen = false
   panel: OpenPanel | null = null
   private user: UserPlugin[] = []
   private readonly userReady: Promise<void>
@@ -204,6 +221,7 @@ export class PluginManager {
         network: { requested: manifest.permissions.includes('network'), allowed: !!netKey && this.grants.allowed(netKey), remembered: !!netKey && this.grants.isRemembered(netKey) },
         functions: JSON.parse(this.registered.get(ownerOf(key)) ?? '[]') as string[],
         clashes: this.clashes.get(key) ?? [],
+        origin: scope === 'user' ? this.user.find((u) => u.manifest.id === manifest.id)?.origin ?? null : null,
       }
     }
     for (const u of this.user) out.push(describeEntry(`user:${u.manifest.id}`, 'user', u.manifest, u.enabled, false, false))
@@ -242,14 +260,14 @@ export class PluginManager {
    * `network`: allow its network access now (this session); `remember`: keep that for this exact version.
    * Returns an error message, or null.
    */
-  async install(manifest: PluginManifest, scope: PluginScope, options: { network?: boolean; remember?: boolean } = {}): Promise<string | null> {
+  async install(manifest: PluginManifest, scope: PluginScope, options: { network?: boolean; remember?: boolean; origin?: PluginOrigin } = {}): Promise<string | null> {
     await this.userReady
     const hash = await this.hashOf(manifest.source)
     if (scope === 'user') {
       const existing = this.user.find((u) => u.manifest.id === manifest.id)
       const plan = planInstall(existing?.manifest ?? null, manifest)
       if (plan.kind !== 'new' && plan.kind !== 'update') return plan.message
-      const entry: UserPlugin = { manifest, enabled: true, installedAt: existing?.installedAt ?? Date.now() }
+      const entry: UserPlugin = { manifest, enabled: true, installedAt: existing?.installedAt ?? Date.now(), ...(options.origin ? { origin: options.origin } : {}) }
       try {
         await this.deps.userStore.put(entry)
       } catch (error) {
@@ -384,9 +402,78 @@ export class PluginManager {
     this.bump()
   }
 
+  // ------------------------------------------------------------------ the directory and signed files
+
+  /** The bundled directory (src/plugins/directory/index.json), checked; empty if it is damaged. */
+  directory(): DirectoryEntry[] {
+    return DIRECTORY.plugins
+  }
+
+  /** The installed copy of a plugin id that counts for updates: yours, else this workbook's. */
+  installedManifest(id: string): PluginManifest | null {
+    const user = this.user.find((u) => u.manifest.id === id)?.manifest
+    if (user) return user
+    const unitId = this.unitId()
+    return unitId ? this.deps.store.get(unitId).plugins.find((p) => p.manifest.id === id)?.manifest ?? null : null
+  }
+
+  /**
+   * Fetches a directory plugin from this app's origin, checks it against the bundled index
+   * (size, SHA-256, then id, version and permissions), and says what installing it means. The
+   * caller shows the usual consent step; nothing is installed here.
+   */
+  async prepareFromDirectory(id: string, fetcher: typeof fetch = fetch, base = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/'): Promise<PrepareResult> {
+    const entry = this.directory().find((e) => e.id === id)
+    if (!entry) return { ok: false, errors: ['That plugin is not in the directory.'] }
+    const checked = await fetchDirectoryPackage(entry, fetcher, base)
+    if (!checked.ok) return { ok: false, errors: [checked.error] }
+    const prepared = await this.prepare(checked.text)
+    if (!prepared.ok) return prepared
+    const mismatch = manifestMatchesEntry(prepared.manifest, entry)
+    if (mismatch) return { ok: false, errors: [mismatch] }
+    return { ...prepared, origin: { kind: 'directory' } }
+  }
+
+  /**
+   * Reads a plugin file chosen by the user and checks its signature: "verified" against the
+   * trusted publishers, "unverified" (installable after an extra confirmation), or refused when a
+   * trusted publisher's signature does not match (the file was changed after signing).
+   */
+  async prepareFile(text: string): Promise<PrepareResult> {
+    const prepared = await this.prepare(text)
+    if (!prepared.ok) return prepared
+    let parsed: unknown = null
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      // prepare() already refused text that is not JSON.
+    }
+    const signature = await verifyPackageSignature(parsed, trustedPublishers())
+    if (signature.status === 'invalid') return { ok: false, errors: [signature.reason] }
+    return { ...prepared, signature, origin: signature.status === 'verified' ? { kind: 'signed', publisher: signature.publisher } : { kind: 'file' } }
+  }
+
+  /** Tests only (callers check `testHooks()`): trust a publisher key generated for the test run. */
+  trustTestPublisher(name: string, publicKey: string): void {
+    addTestPublisher({ name, publicKey })
+  }
+
+  openBrowser(): void {
+    this.browseOpen = true
+    this.managerOpen = false
+    this.bump()
+    void this.ensureUi()
+  }
+
+  closeBrowser(): void {
+    this.browseOpen = false
+    this.bump()
+  }
+
   // ------------------------------------------------------------------ manager dialog
 
   openManager(): void {
+    this.browseOpen = false
     this.managerOpen = true
     this.bump()
     void this.ensureUi()

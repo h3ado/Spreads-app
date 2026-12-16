@@ -78,6 +78,8 @@ export function serviceWorkerLists(dist) {
   for (const chunk of stats.chunks) {
     if (!Object.keys(chunk.modules).some((m) => HEAVY.test(m))) withImports(warm, chunk.file)
   }
+  // The plugin directory's packages (small), so Browse Plugins… installs offline too.
+  for (const f of files) if (/^plugins\/[\w.-]+\.saplugin\.json$/.test(f)) warm.add(f)
   for (const worker of stats.workers) {
     if (!/^(ts|editor|duckdb-[\w-]+)\.worker-/.test(worker.file)) withImports(warm, `assets/${worker.file}`)
   }

@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, expectCell, focusGrid, ribbon, ribbonCommand, ribbonTab, select, setValues, test, typeInCell, undo, waitForShortcuts } from '../fixtures'
+import { expect, expectCell, focusGrid, ribbon, ribbonCommand, ribbonMenu, ribbonTab, select, setValues, test, typeInCell, undo, waitForShortcuts } from '../fixtures'
 
 const EXAMPLE = fileURLToPath(new URL('../../../examples/plugins/text-tools.saplugin.json', import.meta.url))
 const TITLE_CASE = 'plugin.com.example.texttools.titleCase'
@@ -9,14 +9,21 @@ const WORD_COUNT = 'plugin.com.example.texttools.panel.wordcount'
 test('plugins: install the example from a file, use its function, ribbon button and panel, then turn it off and remove it', async ({ app: page }) => {
   await setValues(page, 'A1', [['the quick brown fox'], ['hello WORLD']])
 
-  // Developer › Plugins… → Install from file → consent (write highlighted) → Install.
-  await ribbon(page, 'Developer', 'plugins.open-manager')
+  // Developer › Plugins ▾ › Manage Plugins… → Install from file → "not verified" (an unsigned
+  // file: explicit tick, Cancel focused) → consent (write highlighted) → Install.
+  await ribbonMenu(page, 'Developer', 'plugins.menu', 'Manage Plugins…')
   const manager = page.getByRole('dialog', { name: 'Plugins' })
   await expect(manager.getByText('No plugins installed.')).toBeVisible()
   const chooser = page.waitForEvent('filechooser')
   await manager.getByRole('button', { name: 'Install from file…' }).click()
   await (await chooser).setFiles(EXAMPLE)
+  await expect(manager.getByRole('heading', { name: '“Text tools” is not verified' })).toBeVisible()
+  await expect(manager.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await expect(manager.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  await manager.getByLabel('I trust where this file came from').check()
+  await manager.getByRole('button', { name: 'Continue' }).click()
   await expect(manager.getByRole('heading', { name: 'Install “Text tools” 1.0.0?' })).toBeVisible()
+  await expect(manager.getByText('Unverified: installed from a file')).toBeVisible()
   await expect(manager.locator('.pl-chip--sensitive')).toHaveText(['!Change your workbooks'])
   await manager.getByRole('button', { name: 'Install', exact: true }).click()
   await expect(manager.getByRole('status')).toHaveText('Text tools 1.0.0 installed.')
@@ -67,7 +74,7 @@ test('plugins: install the example from a file, use its function, ribbon button 
   await expectCell(page, 'A1', 'The Quick Brown Fox')
 
   // Turned off: #NAME? and the buttons go.
-  await ribbon(page, 'Developer', 'plugins.open-manager')
+  await ribbonMenu(page, 'Developer', 'plugins.menu', 'Manage Plugins…')
   await manager.getByRole('switch', { name: 'Enabled' }).click()
   await expect(manager.getByRole('switch', { name: 'Enabled' })).not.toBeChecked()
   await expect(item).toContainText('Turned off')

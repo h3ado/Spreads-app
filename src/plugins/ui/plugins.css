@@ -375,3 +375,123 @@
   width: 100%;
   height: 200px;
 }
+
+/* Where a plugin came from (directory, signed file, unverified file) and directory updates. */
+.pl-origin {
+  font-size: 12px;
+  margin: 2px 0 6px;
+}
+
+.pl-origin--directory,
+.pl-origin--signed {
+  color: var(--sa-good);
+}
+
+.pl-origin--file {
+  color: var(--sa-warn);
+}
+
+.pl-update {
+  border-left: 3px solid var(--sa-accent);
+  padding: 2px 8px;
+}
+
+.pl-status--update {
+  border-color: var(--sa-accent);
+}
+
+.pl-unverified h3 {
+  color: var(--sa-text);
+}
+
+/* Browse Plugins: search, categories, details. */
+.pl-dialog--browse {
+  width: min(94vw, 720px);
+}
+
+.pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin: 8px 0 12px;
+}
+
+.pl-search {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.pl-search input {
+  font: inherit;
+  font-size: 13px;
+  color: var(--sa-text);
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.pl-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pl-dialog .pl-category {
+  border-radius: 14px;
+  padding: 3px 12px;
+}
+
+.pl-dialog .pl-category--on {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+  font-weight: 600;
+}
+
+.pl-details {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.pl-details h4 {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.pl-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.pl-facts dt {
+  color: var(--sa-muted);
+}
+
+.pl-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Phone: full-width dialogs, buttons big enough to tap. */
+:root[data-layout='phone'] .pl-dialog--browse {
+  width: 100vw;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .pl-dialog--browse button {
+  min-height: 44px;
+}
