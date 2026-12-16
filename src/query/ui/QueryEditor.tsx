@@ -10,11 +10,12 @@ import { describeStep } from '../describe'
 import type { QueryEditor } from '../editor'
 import { type QueryDestination, type Step, type StepBody, stepName, type StepType, type TargetType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS } from '../model'
 import { ByExamplePanel } from './ByExample'
-import { StepForm } from './StepForm'
+import { type CombineTarget, MatchSummary, StepForm } from './StepForm'
 import { useEscapeToClose } from '../../app/use-escape'
 import { MenuItem } from '../../app/menu-item'
 
 function typeIcon(column: Column): { label: string; title: string } {
+  if (column.fields) return { label: 'TBL', title: `Table column (${column.fields.length} columns): expand it from its menu` }
   switch (column.kind) {
     case 'number': return /INT/i.test(column.type) ? { label: '123', title: `Whole number (${column.type})` } : { label: '1.2', title: `Decimal number (${column.type})` }
     case 'text': return { label: 'ABC', title: 'Text' }
@@ -31,6 +32,11 @@ function cellText(value: CellScalar, column: Column | undefined): string {
   if (column?.kind === 'datetime' && typeof value === 'number') return isoDateTime(value)
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
   return String(value)
+}
+
+/** Expand settings for a table column: every column, with the column's name as prefix (Power Query's default). */
+function expandSettings(table: Column | undefined): Partial<StepBody> {
+  return table ? { column: table.name, columns: (table.fields ?? []).map((f) => f.name), prefix: table.name } : {}
 }
 
 interface Menu {
@@ -55,8 +61,18 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
   const columns = preview?.columns ?? []
   const compiled = preview?.compiled ?? null
   const stepResult = (id: string) => compiled?.steps.find((s) => s.id === id) ?? null
-  const otherQueries = controller.list().filter((q) => q.id !== draft.id)
-  const queryName = (id: string) => controller.get(id)?.name ?? (id === draft.id ? draft.name : '(deleted query)')
+  const queryName = (id: string) => (id === draft.id ? draft.name : controller.refName(id))
+  // Queries and tables a merge or append can read (data tables are listed once DuckDB answers).
+  const [targets, setTargets] = useState<CombineTarget[]>([])
+  const formType = state.form?.type
+  useEffect(() => {
+    if (formType !== 'merge' && formType !== 'append') return
+    let live = true
+    void controller.combineTargets(draft.id).then((t) => live && setTargets(t), () => live && setTargets([]))
+    return () => {
+      live = false
+    }
+  }, [formType, controller, draft.id])
   const selectedStep: Step | null = selected >= 0 ? draft.steps[selected] ?? null : null
   const picked = state.columns
 
@@ -125,8 +141,11 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
     { label: 'Clean by Example', title: 'Type what the selected column should look like for a few rows; the steps that do it are worked out for you', run: () => byExample('replace'), disabled: !preview || !!preview.error },
     { label: 'Column from Examples', title: 'Add a column from examples of what it should contain, computed from the selected columns', run: () => byExample('add'), disabled: !preview || !!preview.error },
     'sep',
-    { label: 'Merge Queries', title: 'Join another query on matching columns', run: () => form('merge'), disabled: !otherQueries.length },
-    { label: 'Append Queries', title: 'Add the rows of other queries below', run: () => form('append'), disabled: !otherQueries.length },
+    { label: 'Merge Queries', title: 'Join another query or table on matching columns (exact, ignoring case, or fuzzy)', run: () => form('merge') },
+    { label: 'Merge as New', title: 'Save this query and make a new one that merges it with another query or table', run: () => void editor.combineAsNew('merge') },
+    { label: 'Append Queries', title: 'Add the rows of other queries or tables below', run: () => form('append') },
+    { label: 'Append as New', title: 'Save this query and make a new one that appends other queries or tables to it', run: () => void editor.combineAsNew('append') },
+    { label: 'Expand', title: 'Open a table column (from a merge) into the columns you choose', run: () => form('expand', expandSettings(columns.find((c) => c.fields && picked.includes(c.name)) ?? columns.find((c) => c.fields))), disabled: !columns.some((c) => c.fields) },
   ]
 
   const rowCountText = preview && !preview.error
@@ -232,6 +251,11 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
               </div>
             )}
             {state.message && <div className="qe-banner">{state.message}</div>}
+            {selectedStep?.type === 'merge' && state.mergeReport && (
+              <div className={`qe-banner${typeof state.mergeReport === 'string' ? ' qe-banner--error' : ''}`} data-testid="merge-report">
+                {typeof state.mergeReport === 'string' ? state.mergeReport : <MatchSummary report={state.mergeReport} otherName={queryName(selectedStep.queryId)} />}
+              </div>
+            )}
             <div className={`qe-grid${state.loading ? ' qe-grid--loading' : ''}`}>
               <table>
                 <thead>
@@ -309,6 +333,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
         {menu && (
           <ColumnMenu
             menu={menu}
+            table={columns.find((c) => c.name === menu.column && c.fields) ?? null}
             columns={forColumns(menu.column)}
             onClose={() => setMenu(null)}
             add={add}
@@ -325,13 +350,9 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
             editing={!!state.form.stepId}
             columns={editor.columnsBefore(state.form.stepId)}
             selected={picked}
-            queries={otherQueries}
-            queryColumns={async (id) => {
-              const other = controller.get(id)
-              if (!other) return []
-              const result = await controller.compile(other)
-              return result.columns ?? []
-            }}
+            targets={targets}
+            queryColumns={(ref) => controller.refColumns(ref)}
+            matchPreview={(body) => editor.previewMerge(body, state.form?.stepId)}
             distinct={(column) => editor.distinct(column)}
             sample={preview?.rows ?? []}
             onCancel={() => editor.openForm(null)}
@@ -350,7 +371,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
   )
 }
 
-function ColumnMenu({ menu, columns, onClose, add, form, byExample }: { menu: Menu; columns: string[]; onClose(): void; add(body: StepBody): void; form(type: StepType, initial?: Partial<StepBody>): void; byExample(mode: 'replace' | 'add', column?: string): void }) {
+function ColumnMenu({ menu, table, columns, onClose, add, form, byExample }: { menu: Menu; table: Column | null; columns: string[]; onClose(): void; add(body: StepBody): void; form(type: StepType, initial?: Partial<StepBody>): void; byExample(mode: 'replace' | 'add', column?: string): void }) {
   const [sub, setSub] = useState<'type' | 'transform' | null>(null)
   const one = columns.length === 1
   const label = one ? `"${columns[0]}"` : `${columns.length} columns`
@@ -359,6 +380,8 @@ function ColumnMenu({ menu, columns, onClose, add, form, byExample }: { menu: Me
   return (
     <div className="qe-menu" role="menu" style={style} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
       <div className="qe-menu__title">{label}</div>
+      {table && item('Expand…', () => form('expand', expandSettings(table)), 'Open this table column into the columns you choose')}
+      {table && <hr />}
       {item('Sort Ascending', () => add({ type: 'sort', keys: columns.map((column) => ({ column })) }))}
       {item('Sort Descending', () => add({ type: 'sort', keys: columns.map((column) => ({ column, descending: true })) }))}
       {item('Filter…', () => form('filter', { group: { join: 'and', items: [{ column: columns[0], op: 'equals', value: '' }] } }))}

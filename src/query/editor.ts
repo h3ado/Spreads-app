@@ -5,7 +5,7 @@
  */
 import type { CellScalar, Column } from '../data/model'
 import type { ByExampleResult } from './by-example'
-import type { CompiledQuery } from './compile'
+import type { CompiledQuery, MergeReport } from './compile'
 import type { Preview, QueryController } from './controller'
 import { newStepId, type Query, type QueryDestination, type Step, type StepBody, type StepType } from './model'
 
@@ -58,6 +58,8 @@ export interface EditorState {
   busy: boolean
   message: string | null
   byExample: ByExampleState | null
+  /** A merge step is selected: what it matched (or why that cannot be told). */
+  mergeReport: MergeReport | string | null
 }
 
 export class QueryEditor {
@@ -76,7 +78,7 @@ export class QueryEditor {
   constructor(readonly controller: QueryController, draft: Query, isNew: boolean, private readonly onClose: () => void) {
     this.state = {
       draft, isNew, selected: draft.steps.length - 1, preview: null, loading: false, rowCount: null, conversionErrors: null,
-      columns: [], form: null, loadDialog: false, busy: false, message: null, byExample: null,
+      columns: [], form: null, loadDialog: false, busy: false, message: null, byExample: null, mergeReport: null,
     }
     void this.refreshPreview(true)
   }
@@ -344,7 +346,7 @@ export class QueryEditor {
   /** Runs the preview at the selected step; `fresh` reads the sources again. */
   async refreshPreview(fresh: boolean): Promise<void> {
     const seq = ++this.previewSeq
-    this.set({ loading: true, rowCount: null, conversionErrors: null })
+    this.set({ loading: true, rowCount: null, conversionErrors: null, mergeReport: null })
     try {
       const preview = await this.controller.preview(this.state.draft, this.state.selected, { fresh })
       if (seq !== this.previewSeq || this.closed) return
@@ -357,11 +359,13 @@ export class QueryEditor {
       }
       // The row count and conversion errors come after the rows, so the preview is not held up.
       if (!preview.error) {
-        const [rowCount, conversionErrors] = await Promise.all([
+        const type = this.state.draft.steps[preview.at]?.type
+        const [rowCount, conversionErrors, mergeReport] = await Promise.all([
           this.controller.count(preview.compiled, preview.at),
-          this.state.draft.steps[preview.at]?.type === 'changeType' ? this.controller.conversionErrors(preview.compiled, preview.at) : Promise.resolve(null),
+          type === 'changeType' ? this.controller.conversionErrors(preview.compiled, preview.at) : Promise.resolve(null),
+          type === 'merge' ? this.controller.mergeReport(preview.compiled, preview.at) : Promise.resolve(null),
         ])
-        if (seq === this.previewSeq && !this.closed) this.set({ rowCount, conversionErrors })
+        if (seq === this.previewSeq && !this.closed) this.set({ rowCount, conversionErrors, mergeReport })
       }
     } catch (error) {
       if (seq === this.previewSeq && !this.closed) this.set({ loading: false, message: error instanceof Error ? error.message : String(error) })
@@ -377,6 +381,41 @@ export class QueryEditor {
     } catch {
       return []
     }
+  }
+
+  /**
+   * What a merge would match with these settings, before it is added (or while its settings are
+   * edited): the draft with the step in place, compiled and counted.
+   */
+  async previewMerge(body: Extract<StepBody, { type: 'merge' }>, stepId?: string): Promise<MergeReport | string> {
+    const steps = [...this.state.draft.steps]
+    const editing = stepId ? steps.findIndex((s) => s.id === stepId) : -1
+    const at = editing >= 0 ? editing : this.state.selected + 1
+    const trial = { ...body, id: stepId ?? '__trial' } as Step
+    if (editing >= 0) steps[at] = trial
+    else steps.splice(at, 0, trial)
+    const query = { ...this.state.draft, steps: steps.slice(0, at + 1) }
+    try {
+      const compiled = await this.controller.compile(query)
+      return await this.controller.mergeReport(compiled, at)
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /**
+   * Merge as New / Append as New from the editor: saves this query (the new one reads its
+   * result), closes the editor and opens a new query on it with the merge or append form.
+   */
+  combineAsNew(kind: 'merge' | 'append'): boolean {
+    const error = this.controller.save(this.state.draft)
+    if (error) {
+      this.set({ message: error })
+      return false
+    }
+    const id = this.state.draft.id
+    this.close()
+    return this.controller.combineAsNew(kind, id) !== null
   }
 
   // ------------------------------------------------------------ finishing

@@ -2,9 +2,9 @@
  * How queries depend on each other and on data connections: which ones to re-run,
  * in which order, and where references go round in a circle. Pure.
  */
-import { type Query, referencedQueries } from './model'
+import { combineRefs, type Query, referencedQueries, refSource } from './model'
 
-/** Queries that use `id` directly (as their source, or in a merge or append). */
+/** Queries that use `id` directly (as their source, or in a merge or append). Tables merged or appended are not queries. */
 export function directDependents(queries: readonly Query[], id: string): Query[] {
   return queries.filter((q) => referencedQueries(q).includes(id))
 }
@@ -18,6 +18,11 @@ export function connectionsOf(queries: readonly Query[], query: Query): string[]
     if (seen.has(q.id)) return
     seen.add(q.id)
     if (q.source.kind === 'connection') out.add(q.source.connectionId)
+    // A connection's result merged or appended as a table.
+    for (const ref of combineRefs(q)) {
+      const source = refSource(ref)
+      if (source?.kind === 'connection') out.add(source.connectionId)
+    }
     for (const id of referencedQueries(q)) {
       const other = byId.get(id)
       if (other) visit(other)
@@ -100,6 +105,10 @@ export function refreshOrder(queries: readonly Query[], start: readonly string[]
 
 /** Queries to re-run when these connections were refreshed. */
 export function dependentsOfConnections(queries: readonly Query[], connectionIds: readonly string[]): string[] {
-  const direct = queries.filter((q) => q.source.kind === 'connection' && connectionIds.includes(q.source.connectionId) && q.loadOptions?.refreshWithSource !== false).map((q) => q.id)
+  const reads = (q: Query) => [
+    ...(q.source.kind === 'connection' ? [q.source.connectionId] : []),
+    ...combineRefs(q).map(refSource).flatMap((s) => (s?.kind === 'connection' ? [s.connectionId] : [])),
+  ]
+  const direct = queries.filter((q) => q.loadOptions?.refreshWithSource !== false && reads(q).some((id) => connectionIds.includes(id))).map((q) => q.id)
   return refreshOrder(queries, direct).order
 }

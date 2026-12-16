@@ -8,6 +8,7 @@ import type { QueryBackend } from '../../src/query/backend'
 import { tableRows } from '../../src/query/compile'
 import { type ConnectionsLike, QueryController } from '../../src/query/controller'
 import type { Query } from '../../src/query/model'
+import { QueryEditor } from '../../src/query/editor'
 import { QueryStore, SET_QUERY_MUTATION } from '../../src/query/store'
 import { openTestDb, type TestDb } from '../data/helpers'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
@@ -282,5 +283,60 @@ describe('query controller', () => {
     engine.univerAPI.getActiveWorkbook()!.setActiveSheet(sheet)
     sheet.getRange('B3').activate()
     expect(controller.selectionSource()).toEqual({ kind: 'range', sheetId: 's1', area: { row: 0, column: 0, rows: 4, columns: 3 } })
+  })
+
+  it('merges a range query with a data table: match report, undoable save, refresh after the source cells change', async () => {
+    // Data!A1:C4 (Region, Units, Rep) merged with people on Rep = name (ignoring case and spaces).
+    const merged = rangeQuery({
+      steps: [step({ type: 'merge', queryId: '@data-table:people', join: 'left', keys: [{ left: 'Rep', right: 'name' }], expand: ['city'], match: { ignoreCase: true, trim: true } })],
+    })
+    expect(controller.refName('@data-table:people')).toBe('people')
+    expect((await controller.refColumns('@data-table:people')).map((c) => c.name)).toEqual(['id', 'name', 'city', 'amount', 'joined', 'code'])
+    expect((await controller.combineTargets('q1')).map((t) => `${t.group}:${t.name}`)).toEqual(['Data tables:people', 'Connections:Feed'])
+    const compiled = await controller.compile(merged)
+    expect(await controller.mergeReport(compiled, 0)).toEqual({ leftRows: 3, leftMatched: 2, rightRows: 5, rightMatched: 3, fuzzy: null })
+    expect(controller.save(merged)).toBeNull()
+    expect(await controller.refresh('q1')).toBe(true)
+    expect([0, 1, 2, 3, 4].map((r) => [cell('s2', `A${r + 1}`), cell('s2', `C${r + 1}`), cell('s2', `D${r + 1}`)])).toEqual([
+      ['Region', 'Rep', 'city'], ['East', ' ann ', 'Paris'], ['West', 'bob', 'london'], ['West', 'bob', 'london'], ['East', 'cy', null],
+    ])
+    // The source changes: a refresh reads it again.
+    setCell('s1', 'C4', 'CARA')
+    expect(await controller.refresh('q1')).toBe(true)
+    expect(cell('s2', 'D5')).toBe('Berlin')
+    // Saving the step was one undo step.
+    controller.save({ ...merged, steps: [] })
+    await engine.univerAPI.undo()
+    expect(store.query('book', 'q1')?.steps.map((s) => s.type)).toEqual(['merge'])
+  })
+
+  it('Merge as New / Append as New open a new query on the first table with the form open', () => {
+    const opened: Array<{ draft: Query; isNew: boolean; form?: string }> = []
+    const withEditor = new QueryController({ univer: { __getInjector: () => injector } as unknown as Univer, univerAPI: engine.univerAPI as unknown as FUniver }, store, {
+      backend: testBackend(log),
+      openEditor: (draft, isNew, form) => opened.push({ draft, isNew, form }),
+    })
+    controller.save(rangeQuery())
+    expect(withEditor.combineAsNew('merge', 'q1')!.name).toBe('Merge1')
+    expect(withEditor.combineAsNew('append', '@data-table:people')!.source).toEqual({ kind: 'data-table', tableId: 'people' })
+    expect(withEditor.combineAsNew('merge', 'missing')).toBeNull()
+    expect(opened.map((o) => [o.draft.source, o.isNew, o.form])).toEqual([[{ kind: 'query', queryId: 'q1' }, true, 'merge'], [{ kind: 'data-table', tableId: 'people' }, true, 'append']])
+    // Nothing is saved until the editor saves it.
+    expect(store.list('book').map((q) => q.id)).toEqual(['q1'])
+    withEditor.dispose()
+  })
+
+  it('the editor previews what a merge would match, and reports it when the merge step is selected', async () => {
+    const editor = new QueryEditor(controller, rangeQuery({ steps: [] }), true, () => {})
+    await editor.refreshPreview(false)
+    const body = { type: 'merge' as const, queryId: '@data-table:people', join: 'inner' as const, keys: [{ left: 'Rep', right: 'name' }], expand: [], match: { fuzzy: { threshold: 0.55 } } }
+    const report = await editor.previewMerge(body)
+    expect(report).toMatchObject({ leftRows: 3, leftMatched: 3, fuzzy: { total: 1, pairs: [{ left: 'cy', right: 'Cara' }] } })
+    expect(editor.state.draft.steps).toEqual([])
+    expect(await editor.previewMerge({ ...body, keys: [{ left: 'Nope', right: 'name' }] })).toMatch(/Column "Nope" not found/)
+    editor.addStep(body)
+    await editor.refreshPreview(false)
+    expect(editor.state.mergeReport).toMatchObject({ leftMatched: 3 })
+    editor.close()
   })
 })

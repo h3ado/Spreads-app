@@ -235,6 +235,13 @@
 .qe-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .qe-hint { color: var(--sa-muted); font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
 .qe-error { color: var(--sa-danger); }
+/* Merge: match options, the live match count and the fuzzy pairs. */
+.qe-fieldset { border: 1px solid var(--sa-border); border-radius: 4px; padding: 6px 10px 8px; margin: 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.qe-fieldset > legend { color: var(--sa-muted); font-size: 12px; padding: 0 4px; }
+.qe-fieldset input[type=number] { width: 72px; }
+.qe-match { padding: 6px 10px; border-radius: 4px; background: var(--sa-surface); min-height: 1.6em; }
+.qe-match__summary { display: flex; flex-direction: column; gap: 4px; }
+.qe-match__pairs { margin: 2px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
 .qe-dialog .qe-chip { padding: 0 6px; margin: 1px 3px 1px 0; border-radius: 9px; font-size: 11px; }
 
 /* ---- side panel */

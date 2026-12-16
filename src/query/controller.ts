@@ -19,10 +19,11 @@ import type { QueryResult } from '../data/db/rows'
 import { type CellScalar, type Column, isoDate, tableNameProblem } from '../data/model'
 import type { QueryBackend } from './backend'
 import { type CategoryRule, rulesFromRows } from './bank-steps'
-import type { CompiledQuery, SourceRows } from './compile'
+import type { CompiledQuery, MergeReport, SourceRows } from './compile'
 import { connectionsOf, directDependents, queriesInCycles, refreshOrder } from './deps'
 import {
-  type CellArea, newQueryId, newStepId, type Query, type QueryDestination, type QuerySource, referencedQueries, type Step, type StepBody, uniqueQueryName,
+  type CellArea, combineRefs, type CombineRef, newQueryId, newStepId, type Query, type QueryDestination, type QuerySource, referencedQueries, refSource, sourceRef, type Step, type StepBody,
+  type StepType, uniqueQueryName,
 } from './model'
 import type { QueryStore } from './store'
 
@@ -47,8 +48,8 @@ export interface QueryControllerOptions {
   confirm?: (message: string) => boolean
   notify?: (text: string, kind: 'success' | 'info' | 'warning' | 'error') => void
   now?: () => Date
-  /** Opens the editor for a draft (the app's dialog; tests leave it out). */
-  openEditor?: (draft: Query, isNew: boolean) => void
+  /** Opens the editor for a draft (the app's dialog; tests leave it out), optionally with a step's form open. */
+  openEditor?: (draft: Query, isNew: boolean, form?: StepType) => void
   /** Opens the Queries & Connections panel. */
   openPanel?: () => void
 }
@@ -227,6 +228,58 @@ export class QueryController {
         return `${sheet ? `${sheet.name}!` : '(deleted sheet) '}${a1(a.row, a.column)}:${a1(a.row + a.rows - 1, a.column + a.columns - 1)}`
       }
     }
+  }
+
+  /** The name of what a merge or append reads: a query's name, or a table's. */
+  refName(ref: CombineRef): string {
+    const source = refSource(ref)
+    return source ? this.defaultName(source) : this.get(ref)?.name ?? '(deleted query)'
+  }
+
+  /** What the current query can be merged with or appended: other queries, then data tables, sheet tables and connections. */
+  async combineTargets(excludeId?: string): Promise<Array<{ ref: CombineRef; name: string; group: 'Queries' | 'Data tables' | 'Tables' | 'Connections' }>> {
+    const unitId = this.activeUnitId()
+    if (!unitId) return []
+    const out: Array<{ ref: CombineRef; name: string; group: 'Queries' | 'Data tables' | 'Tables' | 'Connections' }> = []
+    for (const q of this.list()) if (q.id !== excludeId) out.push({ ref: q.id, name: q.name, group: 'Queries' })
+    for (const t of await this.dataTables().catch(() => [])) out.push({ ref: sourceRef({ kind: 'data-table', tableId: t.id }), name: t.name, group: 'Data tables' })
+    const manager = tableManager(this.injector)
+    for (const sheet of this.workbook(unitId)?.getSheets() ?? []) {
+      for (const table of manager?.getTablesBySubunitId(unitId, sheet.getSheetId()) ?? []) {
+        out.push({ ref: sourceRef({ kind: 'sheet-table', tableId: table.getId() }), name: table.getDisplayName(), group: 'Tables' })
+      }
+    }
+    for (const c of this.connections()) out.push({ ref: sourceRef({ kind: 'connection', connectionId: c.id }), name: c.name, group: 'Connections' })
+    return out
+  }
+
+  /** Columns of what a merge or append reads (a query's result, or a table's columns); empty when it cannot be read. */
+  async refColumns(ref: CombineRef): Promise<Column[]> {
+    const source = refSource(ref)
+    const query = source ? { id: ref, name: this.refName(ref), source, steps: [], destination: { kind: 'none' as const } } : this.get(ref)
+    if (!query) return []
+    try {
+      const compiled = await this.compile(query)
+      return (source ? compiled.sourceColumns : compiled.columns) ?? []
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * Merge as New / Append as New: a new query that starts from `first` (a query or a table) and
+   * opens in the editor with the merge or append form, so the current query is not changed.
+   */
+  combineAsNew(kind: 'merge' | 'append', first: CombineRef): Query | null {
+    const source: QuerySource | null = refSource(first) ?? (this.get(first) ? { kind: 'query', queryId: first } : null)
+    if (!source) return null
+    const taken = this.list().map((q) => q.name)
+    const base = kind === 'merge' ? 'Merge' : 'Append'
+    let name = `${base}1`
+    for (let n = 2; taken.some((t) => t.toLowerCase() === name.toLowerCase()); n++) name = `${base}${n}`
+    const draft: Query = { id: newQueryId(), name, source, steps: [], destination: { kind: 'none' } }
+    this.options.openEditor?.(draft, true, kind)
+    return draft
   }
 
   destinationLabel(destination: QueryDestination): string {
@@ -534,6 +587,10 @@ export class QueryController {
       if (seen.has(q.id)) return
       seen.add(q.id)
       if (q.source.kind !== 'query') needed.set(sourceKey(q.source), q.source)
+      for (const ref of combineRefs(q)) {
+        const source = refSource(ref)
+        if (source) needed.set(sourceKey(source), source)
+      }
       for (const id of referencedQueries(q)) {
         const other = byId.get(id)
         if (other) visit(other)
@@ -568,7 +625,29 @@ export class QueryController {
       source: (q) => sources.get(sourceKey(q.source)) ?? 'The source could not be read.',
       query: (id) => (id === query.id ? query : all.find((q) => q.id === id) ?? null),
       categoryRules: (name) => this.categoryRules(unitId, name),
+      refName: (ref) => this.refName(ref),
     })
+  }
+
+  /** What the merge step at `at` matched (row counts, approximate pairs of a fuzzy merge), or why it cannot say. */
+  async mergeReport(compiled: CompiledQuery, at: number): Promise<MergeReport | string> {
+    const unitId = this.activeUnitId()
+    const statements = compiled.mergeReport(at)
+    if (!unitId) return 'No workbook is open.'
+    if (!statements) return compiled.steps[at]?.error ?? compiled.error ?? 'The merge cannot run yet.'
+    try {
+      const stats = (await this.options.backend.query(unitId, statements.stats)).rows[0] ?? []
+      const fuzzy = statements.fuzzy ? (await this.options.backend.query(unitId, statements.fuzzy)).rows : null
+      return {
+        leftRows: Number(stats[0] ?? 0),
+        leftMatched: Number(stats[1] ?? 0),
+        rightRows: Number(stats[2] ?? 0),
+        rightMatched: Number(stats[3] ?? 0),
+        fuzzy: fuzzy ? { pairs: fuzzy.map((r) => ({ left: String(r[0] ?? ''), right: String(r[1] ?? ''), score: Number(r[2]) })), total: Number(fuzzy[0]?.[3] ?? 0) } : null,
+      }
+    } catch (error) {
+      return messageOf(error)
+    }
   }
 
   /** The rows of a sheet table (found by name, without case) as category rules, for Categorise steps. */

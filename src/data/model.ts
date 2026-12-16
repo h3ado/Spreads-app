@@ -12,6 +12,8 @@ export interface Column {
   /** DuckDB type name, e.g. `BIGINT`, `VARCHAR`, `DATE`. */
   type: string
   kind: ColumnKind
+  /** A nested-table column (a query merge's result before it is expanded): the columns of its rows. */
+  fields?: Column[]
 }
 
 export type SourceFormat = 'csv' | 'tsv' | 'parquet' | 'json' | 'ndjson'

@@ -26,7 +26,7 @@ import { asNumber, asText, cleanSql, compileExpression, type ExprType, exprTypeO
 import { duckFormat, patternProblem } from './date-pattern'
 import { amountTextSql, type CategoryRule, categoriseSql, orderedRules, signedAmountSql } from './bank-steps'
 import {
-  type Aggregate, DEFAULT_LOCALE, type FilterCondition, type FilterGroup, type ParseLocale, type Query, type Scalar, type Step, stepName, type TargetType,
+  type Aggregate, DEFAULT_LOCALE, type FilterCondition, type FilterGroup, type FuzzyMethod, type ParseLocale, type Query, refSource, type Scalar, type Step, stepName, type TargetType,
 } from './model'
 
 /** The hidden row-order column every CTE carries. */
@@ -46,6 +46,18 @@ export interface CompileContext {
   query(id: string): Query | null
   /** Rules of a categorise step's rules table (a sheet table, by name), or why they cannot be read. */
   categoryRules?(table: string): CategoryRule[] | string
+  /** The name of a table a merge or append reads (`@data-table:<id>`…), for column prefixes. */
+  refName?(ref: string): string | null
+}
+
+/** What a merge matched (rows as numbers), and for a fuzzy merge the key pairs matched only approximately. */
+export interface MergeReport {
+  leftRows: number
+  leftMatched: number
+  rightRows: number
+  rightMatched: number
+  /** Fuzzy merges: distinct pairs of keys that matched without being equal (the best 50), and how many there are. */
+  fuzzy: { pairs: Array<{ left: string; right: string; score: number }>; total: number } | null
 }
 
 export interface StepResult {
@@ -105,6 +117,53 @@ function valueFor(column: Column, value: Scalar): Sql {
 }
 
 const textOf = (column: Column) => (column.kind === 'text' ? ident(column.name) : sql`CAST(${ident(column.name)} AS VARCHAR)`)
+
+// ------------------------------------------------------------------ merge keys
+
+/** One key pair of a merge, as the expressions compared on each side ("l" and "r"). */
+interface MergeKey {
+  l: Sql
+  r: Sql
+  /** Both are text (fuzzy matching applies). */
+  text: boolean
+}
+
+/**
+ * The compared value of each key pair. Same kinds compare as they are; text can be trimmed and
+ * lower-cased (always, for fuzzy merges); a number against text compares the text read as a
+ * number when it is one (" 42" = 42), the text itself otherwise; other mixes compare as text.
+ */
+function mergeKeys(step: Extract<Step, { type: 'merge' }>, left: readonly Column[], right: readonly Column[]): MergeKey[] {
+  const m = step.match ?? {}
+  const fuzzy = !!m.fuzzy
+  const norm = (t: Sql) => {
+    let x = t
+    if (m.trim || fuzzy) x = sql`trim(${x})`
+    if (m.ignoreCase || fuzzy) x = sql`lower(${x})`
+    return x
+  }
+  const canonical = (n: Sql) => asText({ sql: n, type: 'number' })
+  const numberKey = (ref: Sql) => canonical(sql`CAST(${ref} AS DOUBLE)`)
+  const textAsNumber = (ref: Sql) => sql`coalesce(${canonical(sql`TRY_CAST(trim(${ref}) AS DOUBLE)`)}, ${norm(ref)})`
+  return step.keys.map((k) => {
+    const lc = need(left, k.left)
+    const rc = need(right, k.right)
+    const lr = sql`"l".${ident(lc.name)}`
+    const rr = sql`"r".${ident(rc.name)}`
+    if (lc.kind === 'text' && rc.kind === 'text') return { l: norm(lr), r: norm(rr), text: true }
+    if (lc.kind === rc.kind && lc.kind !== 'other') return { l: lr, r: rr, text: false }
+    if (lc.kind === 'number' && rc.kind === 'text') return { l: numberKey(lr), r: textAsNumber(rr), text: false }
+    if (lc.kind === 'text' && rc.kind === 'number') return { l: textAsNumber(lr), r: numberKey(rr), text: false }
+    return { l: norm(sql`CAST(${lr} AS VARCHAR)`), r: norm(sql`CAST(${rr} AS VARCHAR)`), text: false }
+  })
+}
+
+/** Similarity of two texts from 0 to 1: Jaro-Winkler, or the share of distinct words (letters and digits) they have in common. */
+function similaritySql(a: Sql, b: Sql, method: FuzzyMethod = 'jaroWinkler'): Sql {
+  if (method === 'jaroWinkler') return sql`jaro_winkler_similarity(${a}, ${b})`
+  const words = (t: Sql) => sql`list_distinct(regexp_extract_all(${t}, '[\\pL\\pN]+'))`
+  return sql`(CAST(len(list_intersect(${words(a)}, ${words(b)})) AS DOUBLE) / greatest(len(list_distinct(list_concat(${words(a)}, ${words(b)}))), 1))`
+}
 
 // ------------------------------------------------------------------ filters
 
@@ -287,6 +346,8 @@ interface StepOut {
   columns: Column[]
   /** Change type: rows that failed to convert, per change (SELECT list over the previous CTE). */
   errorCounts?: Sql
+  /** Merge: statements (over the CTEs up to this step) reporting what it matched. */
+  report?: { stats: Sql; fuzzy: Sql | null }
 }
 
 export interface CompiledQuery {
@@ -311,6 +372,8 @@ export interface CompiledQuery {
   errorCounts(at: number): Sql | null
   /** Distinct values (as text) of a column after step `at`, for pivot and filter pickers. */
   distinct(at: number, column: string, limit?: number): Sql | null
+  /** For a merge step: one row (left_rows, left_matched, right_rows, right_matched), and for a fuzzy merge the approximate pairs (lk, rk, score, pairs). */
+  mergeReport(at: number): { stats: Sql; fuzzy: Sql | null } | null
 }
 
 class Builder {
@@ -341,7 +404,10 @@ class Builder {
       if (known.error) throw new StepError(known.error)
       return known
     }
-    const query = this.ctx.query(id)
+    const source = refSource(id)
+    const query: Query | null = source
+      ? { id, name: this.ctx.refName?.(id) ?? 'Table', source, steps: [], destination: { kind: 'none' } }
+      : this.ctx.query(id)
     if (!query) throw new StepError('The query it refers to was deleted.')
     const result = this.compile(query, [...stack, id], null)
     const compiled: Compiled = { last: result.last, columns: result.columns, error: result.error ? `Query "${query.name}" has an error: ${result.error}` : null }
@@ -390,7 +456,7 @@ class Builder {
           continue
         }
         last = this.add(prefix, out.body)
-        record?.step(step, out.columns, null, false, this.ctes.length, out.errorCounts)
+        record?.step(step, out.columns, null, false, this.ctes.length, out.errorCounts, out.report)
         columns = out.columns
       } catch (error) {
         if (!(error instanceof StepError)) throw error
@@ -591,31 +657,30 @@ class Builder {
         return { body: sql`SELECT * FROM ${from} ORDER BY ${ORD_ID} ${step.mode === 'top' ? sql`ASC` : sql`DESC`} LIMIT ${int(step.count)}`, columns }
       }
 
-      case 'merge': {
-        const other = this.reference(step.queryId, stack)
-        if (!step.keys.length) throw new StepError('Choose at least one pair of matching columns.')
-        const pairs = step.keys.map((k) => ({ l: need(columns, k.left), r: need(other.columns, k.right) }))
-        const cond = and(pairs.map(({ l, r }) => (l.kind === r.kind
-          ? sql`"l".${ident(l.name)} IS NOT DISTINCT FROM "r".${ident(r.name)}`
-          : sql`CAST("l".${ident(l.name)} AS VARCHAR) IS NOT DISTINCT FROM CAST("r".${ident(r.name)} AS VARCHAR)`)))
-        const left = sql`${from} AS "l"`
-        const right = sql`${ident(other.last)} AS "r"`
-        const leftSelect = columns.map((c) => sql`"l".${ident(c.name)}`)
-        if (step.join === 'anti') return { body: sql`SELECT ${join(leftSelect)}, "l".${ORD_ID} FROM ${left} ANTI JOIN ${right} ON ${cond}`, columns }
-        const taken = new Set(columns.map((c) => lower(c.name)))
-        const prefix = step.prefix?.trim() || this.ctx.query(step.queryId)?.name || 'Merged'
-        const expanded = step.expand.map((name) => {
-          const c = need(other.columns, name)
-          let as = c.name
-          if (taken.has(lower(as))) as = `${prefix}.${c.name}`
+      case 'merge': return this.merge(step, from, columns, this.reference(step.queryId, stack))
+
+      case 'expand': {
+        const target = need(columns, step.column)
+        if (!target.fields) throw new StepError(`"${target.name}" is not a table column: Expand opens the column a merge adds.`)
+        if (!step.columns.length) throw new StepError('Choose at least one column to expand.')
+        const picked = step.columns.map((name) => need(target.fields!, name))
+        const taken = new Set(columns.filter((c) => c !== target).map((c) => lower(c.name)))
+        const prefix = step.prefix?.trim()
+        const named = picked.map((f) => {
+          let as = prefix ? `${prefix}.${f.name}` : f.name
+          if (taken.has(lower(as))) as = `${target.name}.${f.name}`
           taken.add(lower(as))
-          return { c, as }
+          return { f, as }
         })
-        const out = [...columns, ...expanded.map(({ c, as }) => ({ ...c, name: as }))]
-        const kind = step.join === 'left' ? sql`LEFT JOIN` : step.join === 'right' ? sql`RIGHT JOIN` : step.join === 'full' ? sql`FULL JOIN` : sql`JOIN`
-        const select = [...leftSelect, ...expanded.map(({ c, as }) => sql`"r".${ident(c.name)} AS ${ident(as)}`)]
+        const out = columns.flatMap((c) => (c === target ? named.map(({ f, as }) => ({ ...f, name: as })) : [c]))
+        const x = ident(target.name)
+        // An empty (or missing) table still gives its row once, with blanks, like Power Query's expand.
+        const rows = sql`(CASE WHEN ${x} IS NULL OR len(${x}) = 0 THEN [NULL] ELSE ${x} END)`
+        const select = columns.flatMap((c) => (c === target
+          ? named.map(({ f, as }) => sql`"__sa_x"."__sa_e".${ident(f.name)} AS ${ident(as)}`)
+          : [sql`"__sa_x".${ident(c.name)}`]))
         return {
-          body: sql`SELECT ${join(select)}, row_number() OVER (ORDER BY "l".${ORD_ID} NULLS LAST, "r".${ORD_ID}) AS ${ORD_ID} FROM ${left} ${kind} ${right} ON ${cond}`,
+          body: sql`SELECT ${join(select)}, row_number() OVER (ORDER BY "__sa_x".${ORD_ID}, "__sa_x"."__sa_i") AS ${ORD_ID} FROM (SELECT *, unnest(${rows}) AS "__sa_e", generate_subscripts(${rows}, 1) AS "__sa_i" FROM ${from}) AS "__sa_x"`,
           columns: out,
         }
       }
@@ -685,17 +750,28 @@ class Builder {
       }
 
       case 'append': {
-        if (!step.queryIds.length) throw new StepError('Choose a query to append.')
+        if (!step.queryIds.length) throw new StepError('Choose a query or table to append.')
         const parts = [{ last: prev, columns }, ...step.queryIds.map((id) => this.reference(id, stack))]
+        // By name: every name once, in order of first appearance. By position: the first table's names (later ones for extra columns).
+        const at = (part: { columns: Column[] }, t: Column, i: number) => (step.byPosition ? part.columns[i] : part.columns.find((x) => lower(x.name) === lower(t.name)))
         const target: Column[] = []
-        for (const part of parts) for (const c of part.columns) if (!target.some((t) => lower(t.name) === lower(c.name))) target.push(c)
-        const out = target.map((t) => {
-          const present = parts.map((p) => findColumn(p.columns, t.name)).filter((c): c is Column => !!c)
-          return { ...t, type: commonType(present).type, kind: kindOfType(commonType(present).type) }
+        if (step.byPosition) {
+          const width = Math.max(...parts.map((p) => p.columns.length))
+          for (let i = 0; i < width; i++) {
+            const name = parts.find((p) => p.columns[i])!.columns[i].name
+            target.push({ ...parts.find((p) => p.columns[i])!.columns[i], name: target.some((t) => lower(t.name) === lower(name)) ? `Column${i + 1}` : name })
+          }
+        } else {
+          for (const part of parts) for (const c of part.columns) if (!target.some((t) => lower(t.name) === lower(c.name))) target.push(c)
+        }
+        const out = target.map((t, i) => {
+          const present = parts.map((p) => at(p, t, i)).filter((c): c is Column => !!c)
+          const type = commonType(present).type
+          return { name: t.name, type, kind: kindOfType(type) }
         })
         const selects = parts.map((part, i) => {
-          const fields = out.map((t) => {
-            const c = part.columns.find((x) => lower(x.name) === lower(t.name))
+          const fields = out.map((t, k) => {
+            const c = at(part, t, k)
             if (!c) return sql`CAST(NULL AS ${castTypeOf(t)}) AS ${ident(t.name)}`
             if (c.type === t.type) return sql`${ident(c.name)} AS ${ident(t.name)}`
             return sql`${commonType([t, c]).cast(c)} AS ${ident(t.name)}`
@@ -705,6 +781,92 @@ class Builder {
         return { body: sql`SELECT ${list(out)}, row_number() OVER (ORDER BY "__sa_src", ${ORD_ID}) AS ${ORD_ID} FROM (${join(selects, sql` UNION ALL `)}) AS a`, columns: out }
       }
     }
+  }
+
+  /**
+   * Merge (src/query/README.md, "Merge and append"): a join of the rows so far ("l") with another
+   * query or table ("r") on key pairs, compared null-safely (null keys match null keys, as in Power
+   * Query). The chosen columns are added directly, or every matching row goes into a nested-table
+   * column (a list of structs) for an Expand step. Also builds the match report the editor shows.
+   */
+  private merge(step: Extract<Step, { type: 'merge' }>, from: Sql, columns: Column[], other: Compiled): StepOut {
+    if (!step.keys.length) throw new StepError('Choose at least one pair of matching columns.')
+    const keys = mergeKeys(step, columns, other.columns)
+    const right = ident(other.last)
+    const l = (c: Column) => sql`"l".${ident(c.name)}`
+    const fuzzy = step.match?.fuzzy
+    const textPairs = keys.filter((k) => k.text)
+    if (fuzzy && !textPairs.length) throw new StepError('Fuzzy matching compares text: choose at least one pair of text columns.')
+    const exact = (k: MergeKey) => sql`${k.l} IS NOT DISTINCT FROM ${k.r}`
+    const scores = fuzzy ? textPairs.map((k) => sql`(CASE WHEN ${exact(k)} THEN 1.0 ELSE coalesce(${similaritySql(k.l, k.r, fuzzy.method)}, 0.0) END)`) : []
+    const score = scores.length === 1 ? scores[0] : scores.length ? sql`least(${join(scores)})` : sql`1.0`
+    const exactCond = and(keys.map(exact))
+    const cond = fuzzy
+      ? and([...keys.filter((k) => !k.text).map(exact), sql`${score} >= CAST(${fuzzy.threshold} AS DOUBLE)`])
+      : exactCond
+
+    const anti = step.join === 'anti' || step.join === 'rightAnti'
+    const kind = step.join === 'left' || step.join === 'anti' ? sql`LEFT JOIN`
+      : step.join === 'right' || step.join === 'rightAnti' ? sql`RIGHT JOIN`
+        : step.join === 'full' ? sql`FULL JOIN` : sql`JOIN`
+    const where = step.join === 'anti' ? sql` WHERE "r".${ORD_ID} IS NULL` : step.join === 'rightAnti' ? sql` WHERE "l".${ORD_ID} IS NULL` : sql``
+    const qualify = fuzzy?.maxMatches && !anti
+      ? sql` QUALIFY "l".${ORD_ID} IS NULL OR "r".${ORD_ID} IS NULL OR row_number() OVER (PARTITION BY "l".${ORD_ID} ORDER BY ${score} DESC, "r".${ORD_ID}) <= ${int(fuzzy.maxMatches)}`
+      : sql``
+    const joined = sql`${from} AS "l" ${kind} ${right} AS "r" ON ${cond}${where}${qualify}`
+    const leftSelect = columns.map((c) => sql`${l(c)} AS ${ident(c.name)}`)
+    const order = sql`ORDER BY "l".${ORD_ID} NULLS LAST, "r".${ORD_ID}`
+
+    // What it matched: rows of each side with a match, and for fuzzy merges the pairs that matched only approximately.
+    const rawKeys = (side: 'l' | 'r') => join(step.keys.map((k) => {
+      const c = side === 'l' ? need(columns, k.left) : need(other.columns, k.right)
+      return sql`CAST(${side === 'l' ? sql`"l"` : sql`"r"`}.${ident(c.name)} AS VARCHAR)`
+    }))
+    const report = {
+      stats: sql`SELECT CAST((SELECT count(*) FROM ${from}) AS DOUBLE) AS left_rows,
+        CAST((SELECT count(*) FROM ${from} AS "l" WHERE EXISTS (SELECT 1 FROM ${right} AS "r" WHERE ${cond})) AS DOUBLE) AS left_matched,
+        CAST((SELECT count(*) FROM ${right}) AS DOUBLE) AS right_rows,
+        CAST((SELECT count(*) FROM ${right} AS "r" WHERE EXISTS (SELECT 1 FROM ${from} AS "l" WHERE ${cond})) AS DOUBLE) AS right_matched`,
+      fuzzy: fuzzy
+        ? sql`SELECT lk, rk, score, CAST(count(*) OVER () AS DOUBLE) AS pairs FROM (SELECT DISTINCT concat_ws(' | ', ${rawKeys('l')}) AS lk, concat_ws(' | ', ${rawKeys('r')}) AS rk, round(${score}, 3) AS score FROM ${from} AS "l" JOIN ${right} AS "r" ON ${cond} WHERE NOT coalesce(${exactCond}, FALSE)) AS p ORDER BY score DESC, lk, rk LIMIT 50`
+        : null,
+    }
+
+    if (step.join === 'anti' && !step.nested) {
+      // Left anti, columns added directly: only the first table's columns (the second's would all be blank).
+      return { body: sql`SELECT ${join(leftSelect)}, row_number() OVER (ORDER BY "l".${ORD_ID}) AS ${ORD_ID} FROM ${joined}`, columns, report }
+    }
+
+    const name = this.ctx.query(step.queryId)?.name ?? this.ctx.refName?.(step.queryId) ?? (refSource(step.queryId) ? 'Table' : 'Merged')
+    if (step.nested) {
+      // One row per row of the first table (and per unmatched row of the second for right and full
+      // joins), with the matching rows of the second as a list of structs, in their order.
+      const fields = other.columns
+      const hidden = fields.map((_, i) => ident(`__sa_m${i}`))
+      const inner = sql`SELECT ${join([...leftSelect, ...fields.map((f, i) => sql`"r".${ident(f.name)} AS ${hidden[i]}`)])}, "l".${ORD_ID} AS "__sa_l", "r".${ORD_ID} AS "__sa_r" FROM ${joined}`
+      const struct = sql`struct_pack(${join(fields.map((f, i) => sql`${ident(f.name)} := ${hidden[i]}`))})`
+      const nested: Column = { name: step.nested, type: 'TABLE', kind: 'other', fields: fields.map((f) => ({ ...f })) }
+      const out = [...columns, nested]
+      assertUnique(out)
+      return {
+        body: sql`SELECT ${join(columns.map((c) => sql`any_value(${ident(c.name)}) AS ${ident(c.name)}`))}, coalesce(list(${struct} ORDER BY "__sa_r") FILTER (WHERE "__sa_r" IS NOT NULL), []) AS ${ident(step.nested)}, row_number() OVER (ORDER BY "__sa_l" NULLS LAST, min("__sa_r")) AS ${ORD_ID} FROM (${inner}) AS j GROUP BY "__sa_l", CASE WHEN "__sa_l" IS NULL THEN "__sa_r" END`,
+        columns: out,
+        report,
+      }
+    }
+
+    const taken = new Set(columns.map((c) => lower(c.name)))
+    const prefix = step.prefix?.trim() || name
+    const expanded = step.expand.map((field) => {
+      const c = need(other.columns, field)
+      let as = c.name
+      if (taken.has(lower(as))) as = `${prefix}.${c.name}`
+      taken.add(lower(as))
+      return { c, as }
+    })
+    const out = [...columns, ...expanded.map(({ c, as }) => ({ ...c, name: as }))]
+    const select = [...leftSelect, ...expanded.map(({ c, as }) => sql`"r".${ident(c.name)} AS ${ident(as)}`)]
+    return { body: sql`SELECT ${join(select)}, row_number() OVER (${order}) AS ${ORD_ID} FROM ${joined}`, columns: out, report }
   }
 
   private replaced(step: Extract<Step, { type: 'replace' }>, c: Column): Sql {
@@ -913,7 +1075,7 @@ class Recorder {
   sourceError: string | null = null
   sourceColumns: Column[] | null = null
   sourceCtes = 0
-  readonly steps: Array<StepResult & { ctes: number; errorCounts?: Sql }> = []
+  readonly steps: Array<StepResult & { ctes: number; errorCounts?: Sql; report?: StepOut['report'] }> = []
 
   source(columns: Column[], ctes: number): void {
     this.sourceColumns = columns
@@ -924,9 +1086,16 @@ class Recorder {
     this.sourceError = message
   }
 
-  step(step: Step, columns: Column[] | null, error: string | null, blocked: boolean, ctes: number, errorCounts?: Sql): void {
-    this.steps.push({ id: step.id, name: stepName(step), columns, error, blocked, ctes, ...(errorCounts ? { errorCounts } : {}) })
+  step(step: Step, columns: Column[] | null, error: string | null, blocked: boolean, ctes: number, errorCounts?: Sql, report?: StepOut['report']): void {
+    this.steps.push({ id: step.id, name: stepName(step), columns, error, blocked, ctes, ...(errorCounts ? { errorCounts } : {}), ...(report ? { report } : {}) })
   }
+}
+
+/** A result column as rows are read: a nested-table column shows as "Table (n rows)", as Power Query shows "Table". */
+function shown(c: Column): Sql {
+  const x = ident(c.name)
+  if (!c.fields) return x
+  return sql`(CASE WHEN ${x} IS NULL THEN NULL WHEN len(${x}) = 1 THEN 'Table (1 row)' ELSE 'Table (' || len(${x}) || ' rows)' END) AS ${x}`
 }
 
 /** Compiles a query (and the queries it uses) into statements. Never throws for a bad step: errors are reported per step. */
@@ -954,7 +1123,7 @@ export function compileQuery(query: Query, ctx: CompileContext): CompiledQuery {
     query,
     sourceError: record.sourceError,
     sourceColumns: record.sourceColumns,
-    steps: record.steps.map(({ ctes: _c, errorCounts: _e, ...rest }) => rest),
+    steps: record.steps.map(({ ctes: _c, errorCounts: _e, report: _r, ...rest }) => rest),
     columns: result.error ? null : result.columns,
     error: record.sourceError ? `Source: ${record.sourceError}` : result.error,
     firstError,
@@ -962,7 +1131,7 @@ export function compileQuery(query: Query, ctx: CompileContext): CompiledQuery {
       const p = point(at)
       if (!p) return null
       const limit = options.limit !== undefined ? sql` LIMIT ${int(options.limit)}` : sql``
-      return sql`WITH ${p.with} SELECT ${list(p.columns)} FROM ${ident(p.name)} ORDER BY ${ORD_ID}${limit}`
+      return sql`WITH ${p.with} SELECT ${join(p.columns.map(shown))} FROM ${ident(p.name)} ORDER BY ${ORD_ID}${limit}`
     },
     count(at) {
       const p = point(at)
@@ -980,6 +1149,12 @@ export function compileQuery(query: Query, ctx: CompileContext): CompiledQuery {
       const c = findColumn(p.columns, column)
       if (!c) return null
       return sql`WITH ${p.with} SELECT DISTINCT CAST(${ident(c.name)} AS VARCHAR) AS v FROM ${ident(p.name)} WHERE ${ident(c.name)} IS NOT NULL ORDER BY v LIMIT ${int(limit)}`
+    },
+    mergeReport(at) {
+      const report = record.steps[at]?.report
+      const p = point(at)
+      if (!report || !p) return null
+      return { stats: sql`WITH ${p.with} ${report.stats}`, fuzzy: report.fuzzy ? sql`WITH ${p.with} ${report.fuzzy}` : null }
     },
   }
 }
