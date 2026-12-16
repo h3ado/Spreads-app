@@ -1,0 +1,118 @@
+/* Recognise Model Structure dialog (src/finance/recognise/ui). Colours come from the app's variables, so every theme applies. */
+
+.mdl-dialog {
+  width: min(900px, 96vw);
+}
+
+.mdl-dialog .wb-dialog__body {
+  max-height: 72vh;
+  overflow: auto;
+}
+
+.mdl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mdl-stack p,
+.mdl-stack h3 {
+  margin: 0;
+}
+
+.mdl-stack h3 {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mdl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.mdl-card legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.mdl-conf {
+  font-weight: 400;
+  color: var(--sa-muted);
+}
+
+.mdl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.mdl-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mdl-short {
+  width: 4em;
+}
+
+.mdl-date {
+  width: 8em;
+}
+
+.mdl-range {
+  width: 7em;
+}
+
+.mdl-small {
+  font-size: 12px;
+}
+
+.mdl-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mdl-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mdl-issues {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--sa-danger);
+  font-size: 12px;
+}
+
+.mdl-list {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mdl-columns {
+  columns: 2 280px;
+}
+
+/* Primary buttons as in the other finance dialogs: the focus colour passes contrast in every theme. */
+.wb-dialog button.mdl-primary {
+  border-color: var(--sa-focus);
+  background: var(--sa-focus);
+  color: var(--sa-bg);
+  font-weight: 600;
+}
+
+[data-layout='phone'] .mdl-dialog {
+  width: 100%;
+}
