@@ -146,12 +146,13 @@ export class HistoryController {
     this.root.render(<><CellHistoryPanel controller={this} /><ChangesPanel controller={this} /></>)
   }
 
-  /** The shared document open now, if any. */
+  /** The shared document open now on the collaboration server, if any. */
   shared(): { id: string; role: string; rev: number; waiting: number } | null {
     const collab = getCollab()
     const doc = collab?.state.doc
     const unitId = this.api.getActiveWorkbook()?.getId()
-    if (!doc || unitId !== `shared-${doc.id}`) return null
+    // Internet rooms have no server-side journal (the relay stores ciphertext only): history is this browser's own.
+    if (!doc || doc.internet || unitId !== `shared-${doc.id}`) return null
     return { id: doc.id, role: doc.role, rev: collab?.state.status?.rev ?? 0, waiting: collab?.state.status?.waiting ?? 0 }
   }
 

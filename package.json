@@ -20,7 +20,8 @@
     "desktop:pack": "vite build && node scripts/desktop-icon.mjs && electron-builder --mac --dir --publish never",
     "serve": "node server/index.mjs",
     "dev:lan": "vite --mode lan",
-    "serve:lan": "node server/index.mjs --lan"
+    "serve:lan": "node server/index.mjs --lan",
+    "relay": "node scripts/relay.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",

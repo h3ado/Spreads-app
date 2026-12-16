@@ -17,7 +17,9 @@ describe('QR encoder', () => {
     expect(versionFor(14)).toBe(1)
     expect(versionFor(15)).toBe(2)
     expect(versionFor(213)).toBe(10)
-    expect(versionFor(214)).toBeNull()
+    expect(versionFor(214)).toBe(11)
+    expect(versionFor(331)).toBe(13)
+    expect(versionFor(332)).toBeNull()
     const words = codewords(new TextEncoder().encode('hi'), 1)
     expect(words).toHaveLength(26)
     expect(words.slice(0, 6)).toEqual([0x40, 0x26, 0x86, 0x90, 0xec, 0x11])
@@ -36,6 +38,22 @@ describe('QR encoder', () => {
     for (let i = 8; i < size - 8; i++) expect(modules[6][i]).toBe(i % 2 === 0)
     expect(modules[size - 8][8]).toBe(true)
     expect(qrSvg(url)).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/)
-    expect(qrSvg('x'.repeat(300))).toBeNull()
+    expect(qrSvg('x'.repeat(400))).toBeNull()
+  })
+
+  it('versions 11–13 (internet links): sizes, the extra alignment patterns and every data module filled', () => {
+    for (const [length, version] of [[214, 11], [260, 12], [331, 13]] as const) {
+      const modules = encodeQr('a'.repeat(length))!
+      expect(modules.length).toBe(4 * version + 17)
+      // The centre alignment pattern: a dark module ringed by light ones.
+      const c = [6, 30, 54, 6, 32, 58, 6, 34, 62][(version - 11) * 3 + 1]
+      expect(modules[c][c]).toBe(true)
+      expect(modules[c][c + 1]).toBe(false)
+      expect(modules[c][c + 2]).toBe(true)
+    }
+    // Total codewords per version (ISO 18004 table 9): 404, 466, 532.
+    expect(codewords(new Uint8Array(10), 11)).toHaveLength(404)
+    expect(codewords(new Uint8Array(10), 12)).toHaveLength(466)
+    expect(codewords(new Uint8Array(10), 13)).toHaveLength(532)
   })
 })

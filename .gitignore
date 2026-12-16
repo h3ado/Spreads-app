@@ -9,3 +9,4 @@ test-results/
 playwright-report/
 .claude/worktrees/
 .collab-data/
+.relay-data/

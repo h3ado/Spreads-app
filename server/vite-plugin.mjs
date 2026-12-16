@@ -113,7 +113,7 @@ const VITE_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc'
  */
 export function devServerDeny(root, dataDir) {
   const abs = (/** @type {string} */ path) => path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return [...new Set([...VITE_DENY, '**/.collab-data/**', `${abs(dataDir)}/**`, `${abs(root)}/.claude/**`])]
+  return [...new Set([...VITE_DENY, '**/.collab-data/**', '**/.relay-data/**', `${abs(dataDir)}/**`, `${abs(root)}/.claude/**`])]
 }
 
 /**
