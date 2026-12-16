@@ -4,11 +4,19 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { Column } from '../../data/model'
+import type { MergeReport } from '../compile'
 import { compileExpression, FUNCTION_NAMES } from '../expr'
 import {
+  FUZZY_METHOD_LABELS, type FuzzyMethod,
   AGGREGATE_LABELS, AGGREGATES, type Aggregate, DEFAULT_LOCALE, FILTER_OP_LABELS, FILTER_OPS, type FilterCondition, type FilterGroup, JOIN_KINDS, JOIN_LABELS,
   EXTRACT_MODE_LABELS, EXTRACT_MODES, type ExtractMode, type Query, type Scalar, STEP_LABELS, type StepBody, type StepType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS,
 } from '../model'
+
+export interface CombineTarget {
+  ref: string
+  name: string
+  group: string
+}
 
 export interface StepFormProps {
   type: StepType
@@ -18,10 +26,12 @@ export interface StepFormProps {
   columns: Column[]
   /** Columns selected in the preview. */
   selected: string[]
-  /** Other queries of the workbook (merge, append). */
-  queries: Query[]
-  /** Columns of another query's result (merge keys). */
-  queryColumns(id: string): Promise<Column[]>
+  /** What can be merged or appended: other queries of the workbook, then tables. */
+  targets: CombineTarget[]
+  /** Columns of another query's result or a table (merge keys). */
+  queryColumns(ref: string): Promise<Column[]>
+  /** What a merge with these settings matches (shown while the form is open). */
+  matchPreview?(body: Extract<StepBody, { type: 'merge' }>): Promise<MergeReport | string>
   distinct(column: string): Promise<string[]>
   /** First preview rows, to suggest split parts. */
   sample: Array<Array<string | number | boolean | null>>
@@ -54,6 +64,10 @@ export function defaultBody(type: StepType, selected: string[], columns: Column[
     case 'keepRows': return { type, mode: 'top', count: 100 }
     case 'merge': return { type, queryId: '', join: 'left', keys: [{ left: first, right: '' }], expand: [] }
     case 'append': return { type, queryIds: [] }
+    case 'expand': {
+      const table = columns.find((c) => c.name === first && c.fields) ?? columns.find((c) => c.fields)
+      return { type, column: table?.name ?? first, columns: table?.fields?.map((f) => f.name) ?? [], prefix: table?.name }
+    }
     case 'extract': return { type, column: first, mode: 'after', delimiter: '-' }
     case 'affix': return { type, column: first, prefix: '', suffix: '' }
     case 'formatNumber': return { type, column: first, decimals: 2, thousands: false }
@@ -65,10 +79,10 @@ export function defaultBody(type: StepType, selected: string[], columns: Column[
   }
 }
 
-function ColumnSelect({ columns, value, onChange, allowEmpty }: { columns: Column[]; value: string; onChange(v: string): void; allowEmpty?: boolean }) {
+function ColumnSelect({ columns, value, onChange, allowEmpty, label }: { columns: Column[]; value: string; onChange(v: string): void; allowEmpty?: boolean; label?: string }) {
   const known = columns.some((c) => c.name === value)
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
       {(allowEmpty || !value) && <option value="">(choose)</option>}
       {!known && value && <option value={value}>{value} (not found)</option>}
       {columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
@@ -92,6 +106,26 @@ function ColumnChecks({ columns, value, onChange }: { columns: Column[]; value: 
         </label>
       ))}
       {missing.map((name) => <label key={name} className="qe-check qe-missing"><input type="checkbox" checked onChange={() => onChange(value.filter((v) => v !== name))} />{name} (not found)</label>)}
+    </div>
+  )
+}
+
+/** "4 of 5 rows matched", both ways, and the pairs a fuzzy merge matched approximately. */
+export function MatchSummary({ report, otherName }: { report: MergeReport; otherName: string }) {
+  const n = (x: number) => x.toLocaleString()
+  return (
+    <div className="qe-match__summary">
+      <div><strong>{n(report.leftMatched)} of {n(report.leftRows)}</strong> row{report.leftRows === 1 ? '' : 's'} matched{otherName ? `; ${n(report.rightMatched)} of ${n(report.rightRows)} rows of ${otherName} have a match` : ''}.</div>
+      {report.fuzzy && (
+        <div>
+          {report.fuzzy.total === 0 ? 'Fuzzy matching found no matches beyond the exact ones.' : `Fuzzy matching paired ${n(report.fuzzy.total)} key${report.fuzzy.total === 1 ? '' : 's'} that are not equal${report.fuzzy.total > report.fuzzy.pairs.length ? ` (the closest ${report.fuzzy.pairs.length} shown)` : ''}:`}
+          {report.fuzzy.pairs.length > 0 && (
+            <ul className="qe-match__pairs">
+              {report.fuzzy.pairs.slice(0, 12).map((p, i) => <li key={i}>"{p.left}" → "{p.right}" <span className="qe-muted">{p.score.toFixed(2)}</span></li>)}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -159,12 +193,26 @@ function FilterEditor({ group, columns, onChange, depth = 0 }: { group: FilterGr
 }
 
 export function StepForm(props: StepFormProps) {
-  const { type, columns, queries } = props
+  const { type, columns, targets } = props
   const [body, setBody] = useState<StepBody>(() => ({ ...defaultBody(type, props.selected, columns), ...(props.initial ?? {}) } as StepBody))
   const [otherColumns, setOtherColumns] = useState<Column[]>([])
   const [valuesText, setValuesText] = useState(() => (body.type === 'pivot' ? body.values.join('\n') : ''))
   const [loadingValues, setLoadingValues] = useState(false)
   const update = (patch: Partial<StepBody>) => setBody((b) => ({ ...b, ...patch } as StepBody))
+
+  const [report, setReport] = useState<MergeReport | string | null>(null)
+  const mergeKey = body.type === 'merge' ? JSON.stringify(body) : ''
+  useEffect(() => {
+    if (body.type !== 'merge' || !props.matchPreview || !body.queryId || !body.keys.length || body.keys.some((k) => !k.left || !k.right)) return setReport(null)
+    let live = true
+    const timer = setTimeout(() => {
+      void props.matchPreview!(body).then((r) => live && setReport(r), () => live && setReport(null))
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [mergeKey])
 
   const mergeQuery = body.type === 'merge' ? body.queryId : ''
   useEffect(() => {
@@ -208,7 +256,17 @@ export function StepForm(props: StepFormProps) {
     return most
   }, [body, columns, props.sample])
 
-  const others = queries
+  const targetOptions = (exclude: string[] = []) => {
+    const groups = [...new Set(targets.map((t) => t.group))]
+    return groups.map((group) => (
+      <optgroup key={group} label={group}>
+        {targets.filter((t) => t.group === group && !exclude.includes(t.ref)).map((t) => <option key={t.ref} value={t.ref}>{t.name}</option>)}
+      </optgroup>
+    ))
+  }
+  const targetName = (ref: string) => targets.find((t) => t.ref === ref)?.name ?? ref
+  const tableColumns = columns.filter((c) => c.fields)
+  const expandFields = body.type === 'expand' ? columns.find((c) => c.name === body.column)?.fields ?? [] : []
 
   return (
     <div className="qe-modal" role="dialog" aria-modal="true" aria-label={STEP_LABELS[type]} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
@@ -590,48 +648,123 @@ export function StepForm(props: StepFormProps) {
             </>
           )}
 
-          {body.type === 'merge' && (
+          {body.type === 'merge' && (() => {
+            const match = body.match ?? {}
+            const fuzzy = match.fuzzy
+            const setMatch = (patch: Partial<typeof match>) => {
+              const next = { ...match, ...patch }
+              for (const key of Object.keys(next) as Array<keyof typeof next>) if (next[key] === undefined || next[key] === false) delete next[key]
+              update({ match: Object.keys(next).length ? next : undefined })
+            }
+            const setFuzzy = (patch: Partial<NonNullable<typeof fuzzy>>) => setMatch({ fuzzy: { threshold: 0.8, ...fuzzy, ...patch } })
+            const otherName = targetName(body.queryId)
+            return (
+              <>
+                <Field label="Merge with">
+                  <select value={body.queryId} onChange={(e) => update({ queryId: e.target.value, expand: [], keys: body.keys.map((k) => ({ ...k, right: '' })) })}>
+                    <option value="">(choose a query or table)</option>
+                    {targetOptions()}
+                  </select>
+                </Field>
+                <Field label="Join kind">
+                  <select value={body.join} onChange={(e) => update({ join: e.target.value as typeof body.join })}>
+                    {JOIN_KINDS.map((k) => <option key={k} value={k}>{JOIN_LABELS[k]}</option>)}
+                  </select>
+                </Field>
+                <Field label="Matching columns (this query = the other)" wide>
+                  <div className="qe-list">
+                    {body.keys.map((k, i) => (
+                      <div key={i} className="qe-row">
+                        <ColumnSelect columns={columns} value={k.left} label={`Key ${i + 1} in this query`} onChange={(v) => update({ keys: body.keys.map((x, j) => (j === i ? { ...x, left: v } : x)) })} />
+                        <span>=</span>
+                        <ColumnSelect columns={otherColumns} value={k.right} label={`Key ${i + 1} in ${otherName || 'the other'}`} allowEmpty onChange={(v) => update({ keys: body.keys.map((x, j) => (j === i ? { ...x, right: v } : x)) })} />
+                        <button type="button" onClick={() => update({ keys: body.keys.filter((_, j) => j !== i) })} aria-label="Remove">×</button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => update({ keys: [...body.keys, { left: columns[0]?.name ?? '', right: '' }] })}>Add a pair</button>
+                  </div>
+                </Field>
+                <fieldset className="qe-fieldset qe-field--wide">
+                  <legend>Matching text keys</legend>
+                  <label className="qe-inline"><input type="checkbox" checked={!!match.ignoreCase || !!fuzzy} disabled={!!fuzzy} onChange={(e) => setMatch({ ignoreCase: e.target.checked || undefined })} />Ignore case</label>
+                  <label className="qe-inline"><input type="checkbox" checked={!!match.trim || !!fuzzy} disabled={!!fuzzy} onChange={(e) => setMatch({ trim: e.target.checked || undefined })} />Ignore spaces before and after</label>
+                  <label className="qe-inline"><input type="checkbox" checked={!!fuzzy} onChange={(e) => setMatch({ fuzzy: e.target.checked ? { threshold: 0.8 } : undefined })} />Use fuzzy matching</label>
+                  {fuzzy && (
+                    <div className="qe-row">
+                      <label className="qe-inline">Similarity threshold
+                        <input type="number" min={0} max={1} step={0.05} value={fuzzy.threshold} aria-label="Similarity threshold" onChange={(e) => setFuzzy({ threshold: Math.max(0, Math.min(1, Number(e.target.value) || 0)) })} />
+                      </label>
+                      <select value={fuzzy.method ?? 'jaroWinkler'} aria-label="Similarity method" onChange={(e) => setFuzzy({ method: e.target.value === 'tokens' ? 'tokens' : undefined })}>
+                        {(Object.keys(FUZZY_METHOD_LABELS) as FuzzyMethod[]).map((m) => <option key={m} value={m}>{FUZZY_METHOD_LABELS[m]}</option>)}
+                      </select>
+                      <label className="qe-inline">Matches per row
+                        <input type="number" min={1} max={1000} value={fuzzy.maxMatches ?? ''} placeholder="all" aria-label="Maximum matches per row" onChange={(e) => setFuzzy({ maxMatches: e.target.value ? Math.max(1, Math.min(1000, Math.floor(Number(e.target.value) || 1))) : undefined })} />
+                      </label>
+                    </div>
+                  )}
+                  {fuzzy && <small className="qe-hint">Text keys are compared trimmed and in lower case; 1 means identical. Fuzzy merges compare every pair of rows, so they are slower on big tables.</small>}
+                </fieldset>
+                <div className="qe-match qe-field--wide" role="status" aria-live="polite" data-testid="merge-match">
+                  {typeof report === 'string' ? <span className="qe-error">{report}</span> : report ? <MatchSummary report={report} otherName={otherName} /> : <span className="qe-muted">Choose the matching columns to see how many rows match.</span>}
+                </div>
+                <fieldset className="qe-fieldset qe-field--wide">
+                  <legend>Result</legend>
+                  <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested === undefined} onChange={() => update({ nested: undefined })} />Add chosen columns now</label>
+                  <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested !== undefined} onChange={() => update({ nested: (otherName || 'Merged').slice(0, 100), expand: [] })} />As a table column, to expand later</label>
+                  {body.nested !== undefined
+                    ? <Field label="Table column name"><input value={body.nested} onChange={(e) => update({ nested: e.target.value })} /></Field>
+                    : body.join === 'anti'
+                      ? <small className="qe-hint">A left anti join keeps only this query's columns (the other table's would all be blank).</small>
+                      : (
+                        <>
+                          <Field label="Columns to add from it" wide><ColumnChecks columns={otherColumns} value={body.expand} onChange={(v) => update({ expand: v })} /></Field>
+                          <Field label="Prefix for names already used"><input value={body.prefix ?? ''} placeholder={otherName || 'Merged'} onChange={(e) => update({ prefix: e.target.value || undefined })} /></Field>
+                        </>
+                      )}
+                </fieldset>
+              </>
+            )
+          })()}
+
+          {body.type === 'append' && (
             <>
-              <Field label="Merge with query">
-                <select value={body.queryId} onChange={(e) => update({ queryId: e.target.value, expand: [] })}>
-                  <option value="">(choose)</option>
-                  {others.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Join kind">
-                <select value={body.join} onChange={(e) => update({ join: e.target.value as typeof body.join })}>
-                  {JOIN_KINDS.map((k) => <option key={k} value={k}>{JOIN_LABELS[k]}</option>)}
-                </select>
-              </Field>
-              <Field label="Matching columns" wide>
+              <Field label="Tables to append (rows added below, in this order)" wide>
                 <div className="qe-list">
-                  {body.keys.map((k, i) => (
-                    <div key={i} className="qe-row">
-                      <ColumnSelect columns={columns} value={k.left} onChange={(v) => update({ keys: body.keys.map((x, j) => (j === i ? { ...x, left: v } : x)) })} />
-                      <span>=</span>
-                      <ColumnSelect columns={otherColumns} value={k.right} allowEmpty onChange={(v) => update({ keys: body.keys.map((x, j) => (j === i ? { ...x, right: v } : x)) })} />
-                      <button type="button" onClick={() => update({ keys: body.keys.filter((_, j) => j !== i) })} aria-label="Remove">×</button>
+                  {body.queryIds.map((ref, i) => (
+                    <div key={ref} className="qe-row">
+                      <span className="qe-grow">{targetName(ref)}</span>
+                      <button type="button" disabled={i === 0} onClick={() => { const c = [...body.queryIds]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; update({ queryIds: c }) }} aria-label="Move up">↑</button>
+                      <button type="button" disabled={i === body.queryIds.length - 1} onClick={() => { const c = [...body.queryIds]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; update({ queryIds: c }) }} aria-label="Move down">↓</button>
+                      <button type="button" onClick={() => update({ queryIds: body.queryIds.filter((x) => x !== ref) })} aria-label={`Remove ${targetName(ref)}`}>×</button>
                     </div>
                   ))}
-                  <button type="button" onClick={() => update({ keys: [...body.keys, { left: columns[0]?.name ?? '', right: '' }] })}>Add a pair</button>
+                  {targets.length === 0 && <span className="qe-hint">There are no other queries or tables yet. Create one first.</span>}
+                  <select value="" aria-label="Add a table to append" onChange={(e) => e.target.value && update({ queryIds: [...body.queryIds, e.target.value] })}>
+                    <option value="">Add a query or table…</option>
+                    {targetOptions(body.queryIds)}
+                  </select>
                 </div>
               </Field>
-              {body.join !== 'anti' && <Field label="Columns to add from it" wide><ColumnChecks columns={otherColumns} value={body.expand} onChange={(v) => update({ expand: v })} /></Field>}
+              <label className="qe-inline"><input type="checkbox" checked={!!body.byPosition} onChange={(e) => update({ byPosition: e.target.checked || undefined })} />Match columns by position (names from this query)</label>
+              <small className="qe-hint">{body.byPosition ? 'The first column goes under the first, and so on; a table with fewer columns leaves the rest blank.' : 'Columns are matched by name (without case); a column missing from a table is blank for its rows.'}</small>
             </>
           )}
 
-          {body.type === 'append' && (
-            <Field label="Queries to append (rows added below, matched by column name)" wide>
-              <div className="qe-checks">
-                {others.length === 0 && <span className="qe-hint">There are no other queries yet. Create one first.</span>}
-                {others.map((q) => (
-                  <label key={q.id} className="qe-check">
-                    <input type="checkbox" checked={body.queryIds.includes(q.id)} onChange={(e) => update({ queryIds: e.target.checked ? [...body.queryIds, q.id] : body.queryIds.filter((id) => id !== q.id) })} />
-                    {q.name}
-                  </label>
-                ))}
-              </div>
-            </Field>
+          {body.type === 'expand' && (
+            <>
+              <Field label="Table column">
+                <select value={body.column} onChange={(e) => {
+                  const table = tableColumns.find((c) => c.name === e.target.value)
+                  update({ column: e.target.value, columns: table?.fields?.map((f) => f.name) ?? [], prefix: body.prefix ? e.target.value : undefined })
+                }}>
+                  {!tableColumns.some((c) => c.name === body.column) && <option value={body.column}>{body.column} (not a table column)</option>}
+                  {tableColumns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Columns to expand" wide><ColumnChecks columns={expandFields} value={body.columns} onChange={(v) => update({ columns: v })} /></Field>
+              <label className="qe-inline"><input type="checkbox" checked={!!body.prefix} onChange={(e) => update({ prefix: e.target.checked ? body.column : undefined })} />Use the column name as prefix</label>
+              {!!body.prefix && <Field label="Prefix"><input value={body.prefix} onChange={(e) => update({ prefix: e.target.value })} /></Field>}
+            </>
           )}
         </div>
         <div className="qe-form__buttons">

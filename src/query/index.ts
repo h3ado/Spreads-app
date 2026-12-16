@@ -7,7 +7,7 @@ import { loadDataController } from '../data'
 import { dataBackend, type DataControllerLike } from './backend'
 import { QueryController } from './controller'
 import { setQueryController } from './current'
-import type { Query } from './model'
+import type { Query, StepType } from './model'
 import { QueryStore } from './store'
 import { testHooks } from '../app/test-hooks'
 
@@ -53,8 +53,8 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
     backend: dataBackend(() => loadDataController() as unknown as Promise<DataControllerLike>),
     connections: () => connectionsController(),
     openPanel: openSidebar,
-    openEditor: (draft: Query, isNew: boolean) => {
-      void loadHost().then((module) => module.openEditor(controller, draft, isNew))
+    openEditor: (draft: Query, isNew: boolean, form?: StepType) => {
+      void loadHost().then((module) => module.openEditor(controller, draft, isNew, form))
     },
   })
   setQueryController(controller)
@@ -140,6 +140,9 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
     }
   })
   const refreshAll = register('query.refresh-all', () => controller.refreshAll({ interactive: true }))
+  // Get Data › Merge Queries… / Append Queries… (Excel's Combine Queries): a new query, from a first table picked in a dialog.
+  const mergeQueries = register('query.merge-queries', async () => (await loadHost()).openCombine(controller, 'merge'))
+  const appendQueries = register('query.append-queries', async () => (await loadHost()).openCombine(controller, 'append'))
 
   const button = (id: string, order: number, title: string, tooltip: string, icon?: string) => ({
     [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title, tooltip, icon }) },
@@ -150,6 +153,10 @@ export function installQueries(engine: { univer: Univer; univerAPI: FUniver }): 
         ...button(fromTable, 10, 'From Table/Range', 'Make a query from the selected cells or table, to clean and reshape them in the Query Editor', 'query-icon-table'),
         ...button(fromConnection, 11, 'From Connection', 'Make a query from a data connection\'s result', 'query-icon-connection'),
         ...button(cleanByExample, 11.5, 'Clean by Example', 'Clean the selected column by typing what a few rows should look like: a query with the steps that do it', 'query-icon-example'),
+        'connections.menu.get-data': {
+          ...button(mergeQueries, 20, 'Combine: Merge Queries…', 'A new query joining two queries or tables on matching columns (left, right, full, inner, anti; exact or fuzzy)'),
+          ...button(appendQueries, 21, 'Combine: Append Queries…', 'A new query stacking the rows of two or more queries or tables, columns matched by name or position'),
+        },
       },
       'ribbon.data.queries': {
         order: -0.5,

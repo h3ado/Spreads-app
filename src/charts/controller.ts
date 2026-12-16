@@ -22,9 +22,10 @@ import { formatValue } from './format'
 import {
   CHART_COMPONENT_KEY, type CellRange, type ChartSpec, type ChartType, changeType, createSpec, migrateSpec, tableOptionsOf,
 } from './model'
-import { type ChartTheme, setChartTheme } from './options/common'
+import { type ChartTheme, resolveTitle, setChartTheme } from './options/common'
 import { type ChartThemeSetting, resolveTheme } from './theme'
 import { guessTotals } from './options/waterfall'
+import { guessStockSubtype, stockAltText } from './options/stock'
 import { loadMap, mapState, type MapState, registerMapData } from './maps/load'
 import { guessMap, type MapId } from './maps/regions'
 import {
@@ -720,7 +721,7 @@ export class ChartController {
     let spec = createSpec({ id, type: 'column', source: { sheetId, range: { startRow, endRow, startColumn, endColumn } }, extraRanges })
     const { table } = this.read(unitId, spec)
     const picked = choice ?? recommendChart(table)
-    spec = changeType(spec, picked.type, picked.subtype)
+    spec = changeType(spec, picked.type, picked.subtype ?? (picked.type === 'stock' ? guessStockSubtype(table) : undefined))
     if (spec.type === 'map' && !choice?.subtype) spec = { ...spec, subtype: guessMap(table.categories) }
     if (spec.type === 'waterfall') {
       spec.options.totals = guessTotals(table.categories)
@@ -728,10 +729,12 @@ export class ChartController {
     }
 
     const position = this.placement(fSheet.getSheet(), { startRow, endRow, startColumn, endColumn })
+    // Stock charts describe their prices in the alt text (src/charts/alt-text.ts moves it onto the drawing).
+    const data = spec.type === 'stock' ? { spec, altText: stockAltText(spec, table, resolveTitle(spec, table)) } : payload(spec)
     const result = fSheet.addFloatDomToPosition({
       componentKey: CHART_COMPONENT_KEY,
       initPosition: position,
-      data: payload(spec),
+      data: data as ISheetFloatDom['data'],
       allowTransform: true,
     }, id)
     if (!result) return null

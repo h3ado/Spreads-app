@@ -260,15 +260,26 @@ function seriesOf(group: Element, secondary: boolean, theme: readonly string[]):
 }
 
 /** Type and subtype from the chart groups of a classic chart. */
-function kindOf(groups: Element[], list: SeriesIn[], ctx: ImportContext, name: string): { type: ChartType; subtype: string } {
+function kindOf(groups: Element[], list: SeriesIn[], ctx: ImportContext, name: string): { type: ChartType; subtype: string; legacyVolume?: boolean } {
   const main = groups[0]
   const kinds = new Set(groups.map((g) => g.localName.replace('3D', '')))
   const grouping = val(child(main, 'grouping'))
   if (groups.some((g) => g.localName.includes('3D'))) ctx.report.approximated(PART, `Chart "${name}": 3-D effects are drawn as a flat chart`)
   if (kinds.has('stockChart')) {
-    if (kinds.size > 1) ctx.report.approximated(PART, `Chart "${name}": the volume bars of a stock chart are drawn by the stock chart's own volume option`)
-    const stockSeries = list.filter((s) => s.group === 'stockChart').length
-    return { type: 'stock', subtype: stockSeries >= 4 ? 'ohlc' : 'hlc' }
+    // Excel's volume stock charts are a bar chart (the volume) plus the stock chart (the prices).
+    const volume = kinds.has('barChart') && list.filter((s) => s.group === 'barChart').length === 1
+    if (kinds.size > (volume ? 2 : 1)) ctx.report.approximated(PART, `Chart "${name}": only the stock chart and its volume columns are drawn`)
+    const open = list.filter((s) => s.group === 'stockChart').length >= 4
+    // Volume after the prices in the sheet (how this app wrote volume panels before the volume
+    // subtypes): Excel's order puts it first, so the chart keeps its prices subtype with the volume panel.
+    const at = (s: SeriesIn | undefined) => {
+      const ref = s ? refOf(s.val, '') : null
+      // The column (or, for series in rows, the row) holding the series.
+      return !ref ? -1 : ref.range.startColumn === ref.range.endColumn ? ref.range.startColumn : ref.range.startRow
+    }
+    const prices = list.filter((s) => s.group === 'stockChart')
+    if (volume && at(list.find((s) => s.group === 'barChart')) > at(prices[prices.length - 1])) return { type: 'stock', subtype: open ? 'ohlc' : 'hlc', legacyVolume: true }
+    return { type: 'stock', subtype: volume ? (open ? 'vohlc' : 'vhlc') : open ? 'ohlc' : 'hlc' }
   }
   if (kinds.size > 1 || list.some((s) => s.secondary)) return { type: 'combo', subtype: 'default' }
   switch (main.localName.replace('3D', '')) {
@@ -381,7 +392,7 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
     return seriesOf(group, secondary, ctx.theme)
   })
   if (!list.length) return null
-  const { type, subtype } = kindOf(groups, list, ctx, name)
+  const { type, subtype, legacyVolume } = kindOf(groups, list, ctx, name)
   const xy = type === 'scatter' || type === 'bubble'
   const layout = layoutOf(ctx, sheet, list, xy)
   if (!layout) {
@@ -391,6 +402,7 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   for (const note of layout.approximations) ctx.report.approximated(PART, `Chart "${name}": ${note}`)
 
   const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range } })
+  if (legacyVolume) spec.options.volume = true
   spec.orientation = layout.orientation
   spec.headers = layout.headers
   spec.categories = layout.categories
@@ -426,6 +438,8 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
     }
     if (s.labels !== null && s.labels !== spec.dataLabels) override.labels = s.labels
     if (s.el) Object.assign(override, seriesDetails(s.el, type, index, s.color, ctx.theme))
+    // A stock chart draws its own marks (the close tick of high-low-close is a dash marker in Excel).
+    if (type === 'stock') delete override.marker
     if (Object.keys(override).length) spec.series[String(index)] = override
   })
   // Legend entries deleted in Excel: the series stay drawn but leave the legend.
@@ -486,8 +500,22 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   const hole = numAttr(child(groups[0], 'holeSize'), 'val')
   if (type === 'pie' && subtype === 'doughnut' && hole) spec.options.holeSize = Math.min(90, Math.max(10, hole))
   if ((subtype === 'stacked' || subtype === 'percent') && descendants(plotArea, 'errBars').length) ctx.report.approximated(PART, `Chart "${name}": error bars on a stacked chart are not drawn`)
-  if (type === 'stock' && descendants(plotArea, 'upDownBars').length === 0 && subtype === 'ohlc') {
-    ctx.report.approximated(PART, `Chart "${name}": drawn as candlesticks`)
+  if (type === 'stock') {
+    if (descendants(plotArea, 'upDownBars').length === 0 && (subtype === 'ohlc' || subtype === 'vohlc')) ctx.report.approximated(PART, `Chart "${name}": drawn as candlesticks`)
+    // Volume charts keep the volume on Excel's primary axis and the prices on the secondary one; the app's y is the price axis.
+    if (subtype === 'vhlc' || subtype === 'vohlc' || legacyVolume) [spec.axes.y, spec.axes.y2] = [{ ...spec.axes.y2, crossesAt: null }, { ...spec.axes.y, crossesAt: null }]
+    // Candle colours other than Excel's white up / black down bars.
+    const barColor = (tag: string) => readColor(child(path(plotArea, 'stockChart', 'upDownBars', tag, 'spPr'), 'solidFill'))
+    const up = barColor('upBars')
+    const down = barColor('downBars')
+    const stock: NonNullable<typeof spec.options.stock> = {}
+    if (up && up.toUpperCase() !== '#FFFFFF') stock.up = up
+    if (down && down.toUpperCase() !== '#000000') stock.down = down
+    if (subtype === 'hlc' || subtype === 'vhlc') {
+      const lineColor = readColor(path(plotArea, 'stockChart', 'hiLowLines', 'spPr', 'ln', 'solidFill'))
+      if (lineColor && lineColor.toUpperCase() !== '#000000') stock.up = lineColor
+    }
+    if (Object.keys(stock).length) spec.options.stock = stock
   }
   return spec
 }

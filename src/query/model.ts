@@ -89,14 +89,59 @@ export const AGGREGATE_LABELS: Record<Aggregate, string> = {
   countRows: 'Count rows', count: 'Count values', countDistinct: 'Count distinct', sum: 'Sum', avg: 'Average', min: 'Min', max: 'Max',
 }
 
-export type JoinKind = 'left' | 'right' | 'inner' | 'full' | 'anti'
-export const JOIN_KINDS: JoinKind[] = ['left', 'right', 'inner', 'full', 'anti']
+/** `anti` is the left anti join (kept under its first name so saved queries still read). */
+export type JoinKind = 'left' | 'right' | 'full' | 'inner' | 'anti' | 'rightAnti'
+export const JOIN_KINDS: JoinKind[] = ['left', 'right', 'full', 'inner', 'anti', 'rightAnti']
 export const JOIN_LABELS: Record<JoinKind, string> = {
   left: 'Left outer (all from first, matching from second)',
   right: 'Right outer (all from second, matching from first)',
-  inner: 'Inner (only matching rows)',
   full: 'Full outer (all rows from both)',
+  inner: 'Inner (only matching rows)',
   anti: 'Left anti (rows only in first)',
+  rightAnti: 'Right anti (rows only in second)',
+}
+
+/** How fuzzy merge scores two text keys: Jaro-Winkler on the characters, or the share of words in common (Jaccard). */
+export type FuzzyMethod = 'jaroWinkler' | 'tokens'
+export const FUZZY_METHOD_LABELS: Record<FuzzyMethod, string> = {
+  jaroWinkler: 'Similar spelling (Jaro-Winkler)',
+  tokens: 'Words in common, any order (token Jaccard)',
+}
+
+/**
+ * How the keys of a merge are compared. Text keys can ignore case and surrounding spaces.
+ * With `fuzzy`, text key pairs also match when their similarity (0-1, on the keys trimmed and
+ * in lower case) reaches `threshold`; `maxMatches` keeps only the best matches of each row.
+ */
+export interface MergeMatch {
+  ignoreCase?: boolean
+  trim?: boolean
+  fuzzy?: { threshold: number; method?: FuzzyMethod; maxMatches?: number }
+}
+
+/**
+ * What a merge or append reads besides the query being edited: another query's id, or a
+ * table written as `@data-table:<id>`, `@sheet-table:<id>` or `@connection:<id>`.
+ */
+export type CombineRef = string
+
+/** The source a table reference reads, or null for a query id. */
+export function refSource(ref: CombineRef): QuerySource | null {
+  const m = /^@(data-table|sheet-table|connection):(.+)$/.exec(ref)
+  if (!m) return null
+  if (m[1] === 'connection') return { kind: 'connection', connectionId: m[2] }
+  return { kind: m[1] as 'data-table' | 'sheet-table', tableId: m[2] }
+}
+
+/** The reference to a source (a query source becomes its query id). */
+export function sourceRef(source: QuerySource): CombineRef {
+  switch (source.kind) {
+    case 'query': return source.queryId
+    case 'connection': return `@connection:${source.connectionId}`
+    case 'data-table': return `@data-table:${source.tableId}`
+    case 'sheet-table': return `@sheet-table:${source.tableId}`
+    case 'range': return ''
+  }
 }
 
 export type TextTransform = 'trim' | 'clean' | 'collapse' | 'upper' | 'lower' | 'proper'
@@ -155,8 +200,17 @@ export type StepBody =
   | { type: 'addColumn'; name: string; expression: string }
   | { type: 'sort'; keys: Array<{ column: string; descending?: boolean }> }
   | { type: 'keepRows'; mode: 'top' | 'bottom'; count: number }
-  | { type: 'merge'; queryId: string; join: JoinKind; keys: Array<{ left: string; right: string }>; expand: string[]; prefix?: string }
-  | { type: 'append'; queryIds: string[] }
+  /**
+   * Joins another query or table (`queryId`, a CombineRef) on key pairs. The chosen `expand`
+   * columns are added directly (named `prefix.column` when the name is taken), or, with
+   * `nested`, all of its matching rows go into one nested-table column of that name, for an
+   * Expand step to open. Null keys match null keys, as in Power Query.
+   */
+  | { type: 'merge'; queryId: CombineRef; join: JoinKind; keys: Array<{ left: string; right: string }>; expand: string[]; prefix?: string; nested?: string; match?: MergeMatch }
+  /** Rows of other queries or tables below, columns matched by name (or by position), missing ones blank. */
+  | { type: 'append'; queryIds: CombineRef[]; byPosition?: boolean }
+  /** A nested-table column (from a merge) opened into the chosen columns; a row per nested row, one blank row for an empty table. */
+  | { type: 'expand'; column: string; columns: string[]; prefix?: string }
   | {
     type: 'extract'
     column: string
@@ -210,7 +264,7 @@ export const STEP_LABELS: Record<StepType, string> = {
   rename: 'Renamed columns', changeType: 'Changed type', split: 'Split column', mergeColumns: 'Merged columns',
   unpivot: 'Unpivoted columns', pivot: 'Pivoted column', groupBy: 'Grouped rows', removeDuplicates: 'Removed duplicates',
   fill: 'Filled', replace: 'Replaced value', transform: 'Transformed text', addColumn: 'Added custom column',
-  sort: 'Sorted rows', keepRows: 'Kept rows', merge: 'Merged queries', append: 'Appended queries',
+  sort: 'Sorted rows', keepRows: 'Kept rows', merge: 'Merged queries', append: 'Appended queries', expand: 'Expanded table column',
   extract: 'Extracted text', affix: 'Added prefix/suffix', formatNumber: 'Formatted number', formatDate: 'Formatted date',
   mapValues: 'Mapped values', mask: 'Applied digit pattern', amount: 'Parsed amount', categorise: 'Categorised',
 }
@@ -316,6 +370,21 @@ function readGroup(raw: unknown, depth = 0): FilterGroup {
   return { join: g.join === 'or' ? 'or' : 'and', items }
 }
 
+function readMatch(raw: unknown): MergeMatch | null {
+  if (!isObject(raw)) return null
+  const out: MergeMatch = {}
+  if (raw.ignoreCase === true) out.ignoreCase = true
+  if (raw.trim === true) out.trim = true
+  if (isObject(raw.fuzzy)) {
+    const t = typeof raw.fuzzy.threshold === 'number' && Number.isFinite(raw.fuzzy.threshold) ? Math.min(1, Math.max(0, raw.fuzzy.threshold)) : 0.8
+    const fuzzy: NonNullable<MergeMatch['fuzzy']> = { threshold: t }
+    if (raw.fuzzy.method === 'tokens') fuzzy.method = 'tokens'
+    if (raw.fuzzy.maxMatches !== undefined) fuzzy.maxMatches = int(raw.fuzzy.maxMatches, 1, 1, 1000)
+    out.fuzzy = fuzzy
+  }
+  return Object.keys(out).length ? out : null
+}
+
 /** One step's settings from stored JSON, with anything unknown dropped. Null when it cannot be one. */
 export function readStepBody(raw: Record<string, unknown>): StepBody | null {
   switch (raw.type) {
@@ -390,12 +459,28 @@ export function readStepBody(raw: Record<string, unknown>): StepBody | null {
       const queryId = str(raw.queryId)
       if (!queryId) return null
       const keys = Array.isArray(raw.keys) ? raw.keys.filter(isObject).map((k) => ({ left: str(k.left) ?? '', right: str(k.right) ?? '' })).filter((k) => k.left && k.right) : []
-      const out: StepBody = { type: 'merge', queryId, join: oneOf(raw.join, JOIN_KINDS, 'left'), keys, expand: names(raw.expand) }
+      const out: Extract<StepBody, { type: 'merge' }> = { type: 'merge', queryId, join: oneOf(raw.join, JOIN_KINDS, 'left'), keys, expand: names(raw.expand) }
+      const prefix = str(raw.prefix, 200)
+      if (prefix) out.prefix = prefix
+      const nested = str(raw.nested, 500)
+      if (nested) out.nested = nested
+      const match = readMatch(raw.match)
+      if (match) out.match = match
+      return out
+    }
+    case 'append': {
+      const out: Extract<StepBody, { type: 'append' }> = { type: 'append', queryIds: names(raw.queryIds, 50) }
+      if (raw.byPosition === true) out.byPosition = true
+      return out
+    }
+    case 'expand': {
+      const column = str(raw.column)
+      if (!column) return null
+      const out: Extract<StepBody, { type: 'expand' }> = { type: 'expand', column, columns: names(raw.columns) }
       const prefix = str(raw.prefix, 200)
       if (prefix) out.prefix = prefix
       return out
     }
-    case 'append': return { type: 'append', queryIds: names(raw.queryIds, 50) }
     case 'extract': {
       const column = str(raw.column)
       if (!column) return null
@@ -558,13 +643,20 @@ export function stepName(step: Step): string {
   return step.name?.trim() || STEP_LABELS[step.type]
 }
 
-/** The queries a query reads (its source and merge/append steps). */
-export function referencedQueries(query: Query): string[] {
+/** Everything the merge and append steps of a query read (query ids and table references). */
+export function combineRefs(query: Query): CombineRef[] {
   const out: string[] = []
-  if (query.source.kind === 'query') out.push(query.source.queryId)
   for (const step of query.steps) {
     if (step.type === 'merge') out.push(step.queryId)
     if (step.type === 'append') out.push(...step.queryIds)
   }
+  return [...new Set(out.filter(Boolean))]
+}
+
+/** The queries a query reads (its source and merge/append steps; tables they read are not queries). */
+export function referencedQueries(query: Query): string[] {
+  const out: string[] = []
+  if (query.source.kind === 'query') out.push(query.source.queryId)
+  for (const ref of combineRefs(query)) if (!refSource(ref)) out.push(ref)
   return [...new Set(out)]
 }

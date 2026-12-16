@@ -127,7 +127,7 @@ const data = {}
 const order = []
 families.forEach(([type, subtype], i) => {
   const id = `chart-${i + 1}`
-  const columns = type === 'stock' ? { startColumn: 0, endColumn: 4 } : type === 'scatter' || type === 'bubble' ? { startColumn: 1, endColumn: 3 } : type === 'pie' || type === 'waterfall' || type === 'funnel' || type === 'treemap' || type === 'sunburst' || type === 'histogram' ? { startColumn: 0, endColumn: 1 } : { startColumn: 0, endColumn: 2 }
+  const columns = type === 'stock' ? { startColumn: 0, endColumn: 3 } : type === 'scatter' || type === 'bubble' ? { startColumn: 1, endColumn: 3 } : type === 'pie' || type === 'waterfall' || type === 'funnel' || type === 'treemap' || type === 'sunburst' || type === 'histogram' ? { startColumn: 0, endColumn: 1 } : { startColumn: 0, endColumn: 2 }
   const spec = createSpec({ id, type, subtype, source: { sheetId: 's1', range: { startRow: 0, endRow: 5, ...columns } } })
   spec.title = `${type} / ${subtype}`
   if (type === 'combo') spec.series = { 1: { kind: 'line', secondary: true } }
@@ -1029,6 +1029,46 @@ await write('38-encrypted-password.xlsx', {
     'G3 (column): negative bars red, first bar purple, last bar orange, the horizontal axis shows; Hidden & Empty Cells says "Zero".',
     'G4 (win/loss): up/down blocks, losses red, axis shown.',
     'G5 (line): Axis > Plot Data Right-to-Left is ticked (the 2 is at the right end); high point green, low point red; Hidden & Empty Cells says "Connect data points with line".',
+  ])
+}
+
+{
+  // 42-45: Excel's four stock charts (src/charts/options/stock.ts, charts-export.ts stockGroupsXml).
+  // Ten trading days (2-15 Jan 2026, no weekends) with the columns in Excel's order for each.
+  const days = [46024, 46025, 46028, 46029, 46030, 46031, 46032, 46035, 46036, 46037]
+  const prices = days.map((date, i) => {
+    const open = 100 + Math.round(6 * Math.sin(i / 1.7))
+    const close = open + (i % 3 === 1 ? -3 : 4)
+    return { Date: date, Volume: 12000 + ((i * 3700) % 9000), Open: open, High: Math.max(open, close) + 3, Low: Math.min(open, close) - 2, Close: close }
+  })
+  const stockFile = async (file, subtype, headers, title, lines) => {
+    const cellData = cellsOf([headers, ...prices.map((p) => headers.map((h) => p[h]))])
+    for (let r = 1; r <= days.length; r++) cellData[r][0].s = 'date'
+    const spec = createSpec({ id: `stock-${subtype}`, type: 'stock', subtype, source: { sheetId: 's', range: { startRow: 0, endRow: days.length, startColumn: 0, endColumn: headers.length - 1 } } })
+    spec.title = title
+    if (subtype === 'ohlc') spec.options.stock = { up: '#2E9E5B', down: '#D64545' }
+    await write(file, {
+      styles: { date: { n: { pattern: 'd mmm' } } },
+      sheetOrder: ['s'],
+      sheets: { s: { id: 's', name: 'Stock', cellData, columnData: { 0: { w: 70 } } } },
+      resources: resourceList({ SHEET_DRAWING_PLUGIN: { s: { data: { [spec.id]: { subUnitId: 's', drawingId: spec.id, drawingType: 8, componentKey: 'sheet-chart', allowTransform: true, data: { spec }, transform: { left: 520, top: 20, width: 520, height: 320 } } }, order: [spec.id] } } }),
+    }, ['NOT YET OPENED IN EXCEL (added 2026-12-16 with the stock subtypes): check it opens without a repair prompt.', ...lines])
+  }
+  await stockFile('42-stock-hlc.xlsx', 'hlc', ['Date', 'High', 'Low', 'Close'], 'High-Low-Close', [
+    'Sheet "Stock": Date, High, Low, Close for ten trading days in A1:D11. One chart "High-Low-Close"; Change Chart Type shows Stock > High-Low-Close.',
+    'Each day is a black high-low line with the close as a short black dash; no up/down bars.',
+  ])
+  await stockFile('43-stock-ohlc.xlsx', 'ohlc', ['Date', 'Open', 'High', 'Low', 'Close'], 'Open-High-Low-Close', [
+    'Sheet "Stock": Date, Open, High, Low, Close in A1:E11. One chart "Open-High-Low-Close"; Change Chart Type shows Stock > Open-High-Low-Close.',
+    'Up bars (close above open) are green #2E9E5B, down bars red #D64545, both with a thin black outline; high-low lines are black.',
+  ])
+  await stockFile('44-stock-vhlc.xlsx', 'vhlc', ['Date', 'Volume', 'High', 'Low', 'Close'], 'Volume-High-Low-Close', [
+    'Sheet "Stock": Date, Volume, High, Low, Close in A1:E11. One chart "Volume-High-Low-Close"; Change Chart Type shows Stock > Volume-High-Low-Close.',
+    'Volume columns against the left axis (about 12,000-21,000), prices as high-low lines with close dashes against the right axis (about 92-112).',
+  ])
+  await stockFile('45-stock-vohlc.xlsx', 'vohlc', ['Date', 'Volume', 'Open', 'High', 'Low', 'Close'], 'Volume-Open-High-Low-Close', [
+    'Sheet "Stock": Date, Volume, Open, High, Low, Close in A1:F11. One chart "Volume-Open-High-Low-Close"; Change Chart Type shows Stock > Volume-Open-High-Low-Close.',
+    'Volume columns on the left axis; white up bars and black down bars with high-low lines on the right axis.',
   ])
 }
 

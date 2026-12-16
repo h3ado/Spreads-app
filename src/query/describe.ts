@@ -49,8 +49,18 @@ export function describeStep(step: Step, queryName: (id: string) => string = (id
     case 'addColumn': return `${col(step.name)} = ${step.expression}`
     case 'sort': return `Sort by ${step.keys.map((k) => `${col(k.column)} ${k.descending ? 'descending' : 'ascending'}`).join(', ')}`
     case 'keepRows': return `Keep ${step.mode} ${step.count} rows`
-    case 'merge': return `Merge with "${queryName(step.queryId)}" (${JOIN_LABELS[step.join].split(' (')[0]}) on ${step.keys.map((k) => `${col(k.left)} = ${col(k.right)}`).join(' and ')}${step.expand.length ? `, adding ${cols(step.expand)}` : ''}`
-    case 'append': return `Append ${step.queryIds.map((id) => `"${queryName(id)}"`).join(', ')}`
+    case 'merge': {
+      const m = step.match
+      const how = [
+        m?.ignoreCase && 'ignoring case',
+        m?.trim && 'trimmed',
+        m?.fuzzy && `fuzzy ≥ ${m.fuzzy.threshold} (${m.fuzzy.method === 'tokens' ? 'words' : 'Jaro-Winkler'}${m.fuzzy.maxMatches ? `, best ${m.fuzzy.maxMatches}` : ''})`,
+      ].filter(Boolean).join(', ')
+      const result = step.nested ? `, as table column ${col(step.nested)}` : step.expand.length ? `, adding ${cols(step.expand)}` : ''
+      return `Merge with "${queryName(step.queryId)}" (${JOIN_LABELS[step.join].split(' (')[0]}) on ${step.keys.map((k) => `${col(k.left)} = ${col(k.right)}`).join(' and ')}${how ? ` (${how})` : ''}${result}`
+    }
+    case 'append': return `Append ${step.queryIds.map((id) => `"${queryName(id)}"`).join(', ')}${step.byPosition ? ' (columns by position)' : ''}`
+    case 'expand': return `Expand ${col(step.column)}: ${cols(step.columns)}${step.prefix ? ` with prefix "${step.prefix}"` : ''}`
     case 'extract': return `${col(step.column)}: ${describeExtract(step)}`
     case 'affix': return `${col(step.column)}: ${describeAffix(step)}`
     case 'formatNumber': return `${col(step.column)}: number with ${step.decimals} decimal${step.decimals === 1 ? '' : 's'}${step.thousands ? ' and thousands separators' : ''}`

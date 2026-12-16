@@ -22,7 +22,8 @@ import { type CategoryRule, rulesFromRows } from './bank-steps'
 import type { CompiledQuery, SourceRows } from './compile'
 import { connectionsOf, directDependents, queriesInCycles, refreshOrder } from './deps'
 import {
-  type CellArea, newQueryId, newStepId, type Query, type QueryDestination, type QuerySource, referencedQueries, type Step, type StepBody, uniqueQueryName,
+  type CellArea, combineRefs, type CombineRef, newQueryId, newStepId, type Query, type QueryDestination, type QuerySource, referencedQueries, refSource, type Step, type StepBody,
+  type StepType, uniqueQueryName,
 } from './model'
 import type { QueryStore } from './store'
 
@@ -47,8 +48,8 @@ export interface QueryControllerOptions {
   confirm?: (message: string) => boolean
   notify?: (text: string, kind: 'success' | 'info' | 'warning' | 'error') => void
   now?: () => Date
-  /** Opens the editor for a draft (the app's dialog; tests leave it out). */
-  openEditor?: (draft: Query, isNew: boolean) => void
+  /** Opens the editor for a draft (the app's dialog; tests leave it out), optionally with a step's form open. */
+  openEditor?: (draft: Query, isNew: boolean, form?: StepType) => void
   /** Opens the Queries & Connections panel. */
   openPanel?: () => void
 }
@@ -71,7 +72,7 @@ export interface Preview {
   error: string | null
 }
 
-const messageOf = (error: unknown) => {
+export const messageOf = (error: unknown) => {
   const raw = error instanceof Error ? error.message : String(error)
   const firstLine = raw.split('\n').find((line) => line.trim()) ?? raw
   return firstLine.replace(/^(Invalid Input Error|Binder Error|Parser Error|Catalog Error|Conversion Error|Out of Range Error|IO Error|Error):\s*/i, '').slice(0, 300)
@@ -106,7 +107,7 @@ export class QueryController {
   private readonly sources = new Map<string, Promise<SourceRows | string>>()
   private hooked: ConnectionsLike | null = null
 
-  constructor(private readonly engine: Engine, readonly store: QueryStore, private readonly options: QueryControllerOptions) {
+  constructor(readonly engine: Engine, readonly store: QueryStore, readonly options: QueryControllerOptions) {
     this.stops.push(store.subscribe((event) => {
       // A collaborator's new or changed query must not run here before the user allows refresh again.
       if (event.type === 'changed' && event.remote && event.definitionChanged) this.options.connections?.()?.remoteChange?.(event.unitId, 'query', event.id)
@@ -205,7 +206,7 @@ export class QueryController {
     return (this.options.confirm ?? ((text: string) => window.confirm(text)))(message)
   }
 
-  private workbook(unitId: string): Workbook | null {
+  workbook(unitId: string): Workbook | null {
     return this.injector.get(IUniverInstanceService).getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET) ?? null
   }
 
@@ -229,6 +230,12 @@ export class QueryController {
     }
   }
 
+  /** The name of what a merge or append reads: a query's name, or a table's. */
+  refName(ref: CombineRef): string {
+    const source = refSource(ref)
+    return source ? this.defaultName(source) : this.get(ref)?.name ?? '(deleted query)'
+  }
+
   destinationLabel(destination: QueryDestination): string {
     if (destination.kind === 'none') return 'Connection only'
     if (destination.kind === 'duckdb') return `Data table "${destination.table}"`
@@ -244,7 +251,7 @@ export class QueryController {
     return { id: newQueryId(), name: uniqueQueryName(name ?? this.defaultName(source), taken), source, steps: [], destination: { kind: 'none' } }
   }
 
-  private defaultName(source: QuerySource): string {
+  defaultName(source: QuerySource): string {
     switch (source.kind) {
       case 'connection': return this.connections().find((c) => c.id === source.connectionId)?.name ?? 'Query'
       case 'data-table': return (this.activeUnitId() && this.options.backend.dataTableName(this.activeUnitId()!, source.tableId)) || 'Query'
@@ -534,6 +541,10 @@ export class QueryController {
       if (seen.has(q.id)) return
       seen.add(q.id)
       if (q.source.kind !== 'query') needed.set(sourceKey(q.source), q.source)
+      for (const ref of combineRefs(q)) {
+        const source = refSource(ref)
+        if (source) needed.set(sourceKey(source), source)
+      }
       for (const id of referencedQueries(q)) {
         const other = byId.get(id)
         if (other) visit(other)
@@ -568,6 +579,7 @@ export class QueryController {
       source: (q) => sources.get(sourceKey(q.source)) ?? 'The source could not be read.',
       query: (id) => (id === query.id ? query : all.find((q) => q.id === id) ?? null),
       categoryRules: (name) => this.categoryRules(unitId, name),
+      refName: (ref) => this.refName(ref),
     })
   }
 

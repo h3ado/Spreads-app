@@ -37,10 +37,12 @@ describe('chartEx and stock edge cases', () => {
     expect(book.report.items.some((i) => /Rings|sunburst/i.test(i.message) && i.severity === 'dropped')).toBe(false)
   })
 
-  it("exports a stock chart with volume as Excel's volume stock chart and reads it back", async () => {
+  it("exports an older stock chart's volume panel as Excel's volume stock chart and reads it back", async () => {
     const cellData: Record<number, Record<number, { v: string | number; t: number }>> = { 0: { 0: { v: 'Day', t: 1 }, 1: { v: 'Open', t: 1 }, 2: { v: 'High', t: 1 }, 3: { v: 'Low', t: 1 }, 4: { v: 'Close', t: 1 }, 5: { v: 'Volume', t: 1 } } }
     for (let r = 1; r <= 5; r++) cellData[r] = { 0: { v: `D${r}`, t: 1 }, 1: { v: 10 + r, t: 2 }, 2: { v: 14 + r, t: 2 }, 3: { v: 8 + r, t: 2 }, 4: { v: 12 + r, t: 2 }, 5: { v: 1000 * r, t: 2 } }
+    // A chart saved before the volume subtypes: open-high-low-close with a trailing Volume column drawn in a panel.
     const spec = createSpec({ id: 'st', type: 'stock', subtype: 'ohlc', source: { sheetId: 's', range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 5 } } })
+    spec.options.volume = true
     const data = { st: { subUnitId: 's', drawingId: 'st', drawingType: 8, componentKey: 'sheet-chart', data: { spec }, transform: { left: 400, top: 20, width: 420, height: 250 } } }
     const book = { sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Data', cellData } }, resources: [{ name: RESOURCE, data: JSON.stringify({ s: { data, order: ['st'] } }) }] } as unknown as IWorkbookData
     const bytes = await exportWorkbook(book)

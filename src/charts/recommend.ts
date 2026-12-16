@@ -1,6 +1,7 @@
 /** The chart offered when the user inserts one without choosing a type, picked from the shape of the data. */
 import type { ChartTable } from './data'
 import type { ChartType } from './model'
+import { guessStockSubtype } from './options/stock'
 
 export interface Recommendation {
   type: ChartType
@@ -16,7 +17,7 @@ export function recommendChart(table: ChartTable): Recommendation {
 
   // Price columns named as such are a stock chart, whatever else is true of the data.
   if (has('high') && has('low') && has('clos')) {
-    return { type: 'stock', subtype: has('open') ? 'ohlc' : 'hlc' }
+    return { type: 'stock', subtype: guessStockSubtype(table) }
   }
 
   // Dates (or years) down the side are a trend over time.
