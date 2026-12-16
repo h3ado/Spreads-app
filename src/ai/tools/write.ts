@@ -461,7 +461,9 @@ function applyOne(ctx: ToolContext, change: Change): Promise<string | void> | st
       const cf = sheet as unknown as { newConditionalFormattingRule?: () => any; addConditionalFormattingRule?: (rule: unknown) => unknown }
       if (!cf.newConditionalFormattingRule || !cf.addConditionalFormattingRule) throw new ToolError('Conditional formatting is not available here.')
       const ranges = [{ startRow: range.startRow, endRow: range.endRow, startColumn: range.startColumn, endColumn: range.endColumn }]
-      let builder = cf.newConditionalFormattingRule().setRanges(ranges)
+      // Univer 1.6.3: the generic builder (newConditionalFormattingRule()) has no setRanges; the
+      // typed builder its rule methods return (colour scale, data bar, highlight) does. Ranges go last.
+      let builder = cf.newConditionalFormattingRule()
       const value = Number(input.value)
       switch (input.rule) {
         case 'color_scale':
@@ -486,7 +488,8 @@ function applyOne(ctx: ToolContext, change: Change): Promise<string | void> | st
           if (input.font_color || !input.fill_color) builder = builder.setFontColor(input.font_color ?? '#9c0006')
         }
       }
-      cf.addConditionalFormattingRule(builder.build())
+      if (typeof builder.setRanges !== 'function') throw new ToolError('Conditional formatting is not available here.')
+      cf.addConditionalFormattingRule(builder.setRanges(ranges).build())
       return
     }
     case 'create_chart': {

@@ -1,6 +1,6 @@
 import type { ICellData, Injector, IWorkbookData } from '@univerjs/presets'
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
-import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+import { createUniver, LocaleType, mergeLocales, type Plugin, type PluginCtor } from '@univerjs/presets'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import { ImageFormulaCellInterceptorController, UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import sheetsEnUS from '@univerjs/sheets/locale/en-US'
@@ -52,6 +52,8 @@ export interface HeadlessEngineOptions {
   /** Set to false to register Univer's own SUMIFS/XLOOKUP/… instead of the fast versions (src/functions/fast). */
   fast?: boolean
   workbook?: Partial<IWorkbookData>
+  /** More Univer plugins, registered after the formula ones (import their facade in the test too). */
+  plugins?: Array<PluginCtor<Plugin> | [PluginCtor<Plugin>, unknown]>
 }
 
 /**
@@ -83,6 +85,7 @@ export function createHeadlessEngine(options: HeadlessEngineOptions = {}): Headl
       UniverSheetsPlugin,
       [UniverFormulaEnginePlugin, { function: extensions ? formulaFunctions({ fast: options.fast !== false }) : [] }],
       UniverSheetsFormulaPlugin,
+      ...(options.plugins ?? []),
     ],
   })
   if (extensions) installFormulaExtensions({ univerAPI, thread: 'worker', perf: options.perf !== false })
