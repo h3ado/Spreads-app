@@ -64,7 +64,7 @@ function same(a, b) {
 }
 
 /**
- * Whether a request carries the page's token: the header (or, for a WebSocket
+ * Whether a request carries the page's token: the header (or, only for a WebSocket
  * upgrade, the query parameter) equals the cookie.
  * @param {{ url?: string, headers: Record<string, string | string[] | undefined> }} req
  */
@@ -73,7 +73,9 @@ export function hasPageToken(req) {
   if (!cookie) return false
   let sent = req.headers[PAGE_HEADER]
   if (Array.isArray(sent)) sent = sent[0]
-  if (!sent) {
+  // The query form only for a WebSocket handshake (browsers cannot add headers to one): a token in a
+  // REST URL would end up in history, logs and Referer headers.
+  if (!sent && isWebSocketUpgrade(req)) {
     try {
       sent = new URL(req.url ?? '/', 'http://localhost').searchParams.get(PAGE_QUERY) ?? undefined
     } catch {
@@ -81,6 +83,12 @@ export function hasPageToken(req) {
     }
   }
   return typeof sent === 'string' && TOKEN.test(sent) && same(sent, cookie)
+}
+
+/** Whether a request is a WebSocket handshake. @param {{ headers: Record<string, string | string[] | undefined> }} req */
+function isWebSocketUpgrade(req) {
+  const upgrade = req.headers.upgrade
+  return typeof upgrade === 'string' && upgrade.toLowerCase() === 'websocket'
 }
 
 /** Whether the request came over TLS (LAN mode with a certificate): the cookie is then Secure. @param {import('node:http').IncomingMessage} req */

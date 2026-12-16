@@ -375,6 +375,52 @@ function contentSecurityPolicy(origin, options = {}) {
   ].join('; ')
 }
 
+/**
+ * The Content-Security-Policy header values for one response from the local server. The shell's
+ * policy is always added; a policy the server sent is kept beside it (browsers enforce every
+ * policy, so the stricter rule of each wins). Only the script sandbox worker keeps the server's
+ * policy alone, because it needs run-time compilation the shell's policy does not allow
+ * (server/sandbox-csp.mjs, which also forbids its connections unless the user allowed them).
+ * @param {string} url the response URL
+ * @param {Record<string, string[] | string | undefined>} headers the response headers
+ * @param {string} policy contentSecurityPolicy(origin)
+ * @returns {Record<string, string[]>} the headers with Content-Security-Policy set
+ */
+function withShellCsp(url, headers, policy) {
+  /** @type {Record<string, string[]>} */
+  const out = {}
+  /** @type {string[]} */
+  let server = []
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    if (value === undefined) continue
+    const list = Array.isArray(value) ? value : [value]
+    if (key.toLowerCase() === 'content-security-policy') server = server.concat(list)
+    else out[key] = list
+  }
+  let pathname = ''
+  try {
+    pathname = new URL(url).pathname
+  } catch {
+    pathname = ''
+  }
+  const sandbox = /\/script-sandbox[^/]*$/.test(pathname)
+  out['Content-Security-Policy'] = sandbox && server.length ? server : [...server, policy]
+  return out
+}
+
+/** Permissions a page of the app may have: the clipboard (copy/paste) and full screen. Nothing else. */
+const ALLOWED_PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen'])
+
+/**
+ * Whether a permission request or check is allowed: only the app's own pages, only the permissions
+ * above. Used for both Electron handlers: without a check handler Electron answers every synchronous
+ * permission check (navigator.permissions.query, device APIs) with "granted".
+ * @param {unknown} permission @param {unknown} url the requesting frame or origin @param {string} origin the app's origin
+ */
+function permissionAllowed(permission, url, origin) {
+  return typeof permission === 'string' && ALLOWED_PERMISSIONS.has(permission) && typeof url === 'string' && isAppUrl(url, origin)
+}
+
 /** Variables the local server reads from `.env.local` (same set as server/env.mjs). */
 const SERVER_ENV = /^\s*(?:export\s+)?((?:ANTHROPIC|AI|MARKET|CONN|COLLAB)_[A-Z0-9_]+|FX_PROVIDER|SEC_USER_AGENT)\s*=\s*(.*?)\s*$/
 
@@ -627,6 +673,8 @@ module.exports = {
   acceleratorFor,
   buildCommandMenus,
   contentSecurityPolicy,
+  withShellCsp,
+  permissionAllowed,
   BACKUP_ROOT,
   MAX_BACKUP_READ,
   validBackupSegment,

@@ -17,6 +17,7 @@ import { createChecker } from '../../audit/errors/rules'
 import { parseFormula, type Node, walk } from '../../audit/formula/parse'
 import { DEFAULT_RULES, type RuleId } from '../../audit/store'
 import { cellAddress, columnLetters, quoteSheet } from '../a1'
+import { promptJson } from '../prompt-safe'
 import { circularOf, evaluateIn, injectorOf, precedentEdges, scalarOf } from '../tools/engine'
 import { checkFormula, supportedFunctionNames } from '../tools/functions'
 import type { ToolContext } from '../tools/read'
@@ -117,7 +118,7 @@ export async function gatherErrorContext(ctx: ToolContext, ref: string): Promise
   }
   if (!formula) {
     context.note = 'The cell holds the error as a typed value, not a formula.'
-    return { cell: where, problem, block: `<error_context>\n${JSON.stringify(context)}\n</error_context>` }
+    return { cell: where, problem, block: `<error_context>\n${promptJson(context)}\n</error_context>` }
   }
 
   // Direct precedents with values and types.
@@ -227,7 +228,7 @@ export async function gatherErrorContext(ctx: ToolContext, ref: string): Promise
       causes.push('Step through the formula: an argument is out of range or of the wrong kind.')
   }
   context.likely_cause = causes
-  return { cell: where, problem, block: `<error_context>\n${JSON.stringify(context)}\n</error_context>` }
+  return { cell: where, problem, block: `<error_context>\n${promptJson(context)}\n</error_context>` }
 }
 
 // ------------------------------------------------------------------ formula from a description
@@ -329,6 +330,6 @@ export function gatherFormulaContext(ctx: ToolContext, target: { sheet: FWorkshe
     }
   }
   context.near_target = near
-  return `<sheet_context>\n${JSON.stringify(context)}\n</sheet_context>`
+  return `<sheet_context>\n${promptJson(context)}\n</sheet_context>`
 }
 

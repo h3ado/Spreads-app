@@ -1,0 +1,40 @@
+# Security review, December 2026 (Phase 7 wave T)
+
+Scope: `server/` (index, page-token, local-only, validate, csp, sandbox-csp, env, ai-proxy,
+market-proxy + `market/`, `edgar/`, `connections/`, `collab/`), the Electron shell
+(`electron/*.cjs`) and the AI tools (`src/ai/tools/`, prompts and the proposal loop).
+Fixes are tested in `tests/server/security-review.test.ts` (SR-nn below), plus
+`tests/app/page-token.test.ts`.
+
+Threat model as before (CLAUDE.md, Wave 4c): the server binds to 127.0.0.1; other web sites,
+the same-origin script sandbox, other devices in LAN mode, and text inside workbooks are not
+trusted.
+
+## Findings
+
+| ID | Area | Issue | Severity | Fixed in commit / reason left |
+|---|---|---|---|---|
+| SR-01 | SSRF guard (`connections/net.mjs`) | `isPrivateAddress` let through IPv6 forms that carry or lead to an IPv4 address: SIIT `::ffff:0:a.b.c.d`, Teredo `2001:0::/32`, local-use NAT64 `64:ff9b:1::/48`; also 6to4 relay `192.88.99.0/24`. Decimal, octal, hex, short (`127.1`), `0`, `0.0.0.0` and `::ffff:127.0.0.1` were already refused (WHATWG URL normalises them) and are now tested. | Low | 908e6b6 |
+| SR-02 | Page token (`page-token.mjs`) | The `?page=` form was accepted on every `/api/*` request, not only the WebSocket handshake, so a token in a REST URL could reach history, logs or Referer headers. Now only with `Upgrade: websocket`. | Low | 908e6b6 |
+| SR-03 | Page CSP (`csp.mjs`, `index.mjs`) | Production pages had the policy only as a `<meta>` tag: no `frame-ancestors` (another site could frame `localhost:4173`, clickjacking), no `X-Frame-Options`; `connect-src` allowed any `https:`/`ws:`/`wss:` host; no `object-src`/`base-uri` in the production policy. Now: `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`; production pages also get the policy as a header with `frame-ancestors 'self'`, plus `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin` on every file; the dev policy has `frame-ancestors 'self'`. Static serving moved to `server/static.mjs` (path traversal, NUL and bad encodings tested). | Medium | 908e6b6 |
+| SR-04 | Both servers | An `/api/` path no endpoint answered fell through to the app shell with 200 (Vite: page fallback). Now a JSON 404. | Info | 908e6b6 |
+| SR-05 | AI proxy errors (`ai-proxy.mjs`) | `describeError` passed SDK/API error text to the page unscrubbed. Now the configured `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`, `key=`/`token=` query values and `sk-ant-…` strings are redacted, capped at 2,000 characters. No case of a key in a message was found; this is defence in depth. | Low | 908e6b6 |
+| SR-06 | Electron session (`main.cjs`, `core.cjs`) | No `setPermissionCheckHandler`: Electron then answers every synchronous permission check (`navigator.permissions.query`, device APIs) as granted. Requests and checks now share `core.permissionAllowed` (app origin; clipboard and full screen only), and `setDevicePermissionHandler` refuses USB/HID/serial/Bluetooth. | Medium | 2910754 |
+| SR-07 | Electron CSP (`main.cjs`) | The shell skipped its own policy whenever the server sent one; with SR-03 that would have dropped the shell's stricter `form-action 'none'` / `frame-src` on pages. The shell's policy is now added beside the server's (`core.withShellCsp`); only the script sandbox worker keeps its own alone (it needs `'unsafe-eval'`). | Low | 2910754 |
+| SR-08 | AI prompt framing (`src/ai/request.ts`, `actions/context.ts`, `agent/runner.ts`) | Workbook text went into tagged blocks (`<workbook_context>`, `<sheet_context>`, `<error_context>`, task-mode JSON, `=AI()` `<input>`) through `JSON.stringify`, which leaves `<` and `>` alone: a cell or sheet name containing `</sheet_context>` could close the untrusted block and write text outside it. Now `promptJson` (`<`/`>`, same JSON value) and `promptText` (look-alike ‹ ›) in `src/ai/prompt-safe.ts`. `<explain_payload>` and `<variance_payload>` already escaped. | Medium | 258cca8 |
+| SR-09 | Body size and input validation | Body caps checked: AI 4 MB, connections 256 KB, market (`MAX_MARKET_BODY_BYTES`), collab 4–16 KB per route and `MAX_UPLOAD_BYTES` for shares and the socket, EDGAR is GET only. Strict field allow-lists in `validate.mjs`, `connections/validate.mjs`, `market/validate.mjs`, `edgar/validate.mjs`. | – | No issue |
+| SR-10 | Route guards | Every `/api/*` route passes `guardPageToken` first (both servers); AI, market, EDGAR and connections also require a loopback peer and `checkOrigin` (Host + Origin + Sec-Fetch-Site); collab REST checks Origin/Host per request and the socket checks Origin, page token and session. | – | No issue |
+| SR-11 | Bind address | Default bind is 127.0.0.1 (prod) / Vite's localhost (dev); 0.0.0.0 only with an explicit `COLLAB_BIND` in LAN mode or `HOST`. A non-loopback `HOST` now prints a warning; the API still refuses foreign Host headers. Desktop forces `HOST=127.0.0.1` and strips `*_ALLOWED_HOSTS`. | Info | 908e6b6 (warning) |
+| SR-12 | Redirects and DNS rebinding | `guardedFetch` resolves, checks every address, pins the socket to the checked address, re-checks each redirect (max 5; market 3 with a host allow-list), drops secret headers across origins. Private addresses are refused unless `CONN_ALLOW_PRIVATE=1` (deliberate, documented). | – | No issue |
+| SR-13 | Path traversal | Production static files stay inside `dist/` (tested); collab document folders need `^[A-Za-z0-9_-]{16,64}$` ids; desktop backup segments are validated and real paths kept inside the chosen folder (`electron/backup.cjs`); desktop Save writes only `.sheet` files the window opened or saved through a dialog. | – | No issue |
+| SR-14 | Header injection | Outgoing headers come from fixed code, validated `.env.local` values (`CONN_*_HEADERS` names checked, CR/LF refused; `SEC_USER_AGENT` printable ASCII) or `URLSearchParams`. No request input is written into a response header. | – | No issue |
+| SR-15 | ReDoS | Server and shell regexes are anchored and linear; the two with nested `[\s\S]*?` are in the AI_FAKE stand-ins (dev only, input from the local page). | – | No issue |
+| SR-16 | Secrets in logs | Market and EDGAR errors go through `scrubSecrets`; connections through `scrub(source)`; unexpected errors log only the error class; `.env` loading logs variable names only; collab logs no tokens (hashes stored). | – | No issue |
+| SR-17 | Script / plugin sandbox CSP | `sandbox-csp.mjs`: `default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'` unless the workbook's scripts were allowed the network, and never for another device. The only iframe is the print frame (about:blank, same-origin, escaped HTML, inherits the page CSP). | – | No issue |
+| SR-18 | AI write tools | All 21 write tools (`WRITE_TOOLS`) go through `prepareChange` → `previewChange` (no workbook writes; a query preview runs the query read-only) → a proposal the user approves (`AssistantSession.propose`), applied as one undo group. Auto-apply is a per-session switch the user ticks in the panel, never read from a workbook. Task mode caps one applied proposal per step. Control tools exist only in task/audit modes and are answered by app code. | – | No issue |
+| SR-19 | AI tool reach | Read tools read the workbook, the reference graph and DuckDB. `query_data_table` uses the same guarded SELECT as `=SQL()` (`src/data/db/guard.ts`: lexical + DuckDB-AST checks, no file/URL table functions, extension autoload off). Query tools take sources only from a range, a saved query or a data table. No tool calls `fetch`, storage or the file system. | – | No issue |
+| SR-20 | Known gap kept | Cookies are not port-scoped, so another localhost site could overwrite `sa_page` (a `__Host-` cookie needs HTTPS). Unchanged from Wave 4c. | Low | Left: needs HTTPS on localhost |
+| SR-21 | Login rate limit | Collab sign-in is rate-limited only for other devices in LAN mode; local clients are trusted. | Info | Left: by design (this Mac only by default) |
+
+Severity: Medium = a realistic path to the owner's data or session given another bug or a
+hostile workbook; Low = defence in depth; Info = correctness/hygiene.

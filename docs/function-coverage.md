@@ -203,9 +203,13 @@ Kept as they are; they do not collide with Excel names. 17 of 17 are implemented
 
 ## Known differences from Excel
 
-None recorded yet.
+Found by the parity suite (`tests/parity/`), which keeps each of these as an expected failure so it stays visible.
 
-The parity suite has 1039 cases with Excel's documented or closed-form results; 1039 match
+| Formula | Excel | This app | Note |
+|---|---|---|---|
+| `=MATCH(40,{25,38,40,41},-1)` | #N/A | 3 | Microsoft's MATCH example: match_type -1 needs data in descending order, and on ascending data Excel's binary search misses 40. Univer scans the whole array and finds it. Excel's exact search order on unsorted data is not documented, so it is not imitated; sorted data gives the same answer either way. |
+
+The parity suite has 1281 cases with Excel's documented or closed-form results; 1280 match
 (relative tolerance 1e-9, or 1e-7 for the iterative IRR, XIRR, RATE, YIELD, ODDFYIELD and ODDLYIELD). `node scripts/parity-diff.mjs --stock` shows
 what stock Univer gets wrong without the corrections in `src/functions`.
 

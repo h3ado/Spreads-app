@@ -2,6 +2,7 @@ import type { ArrayValueObject, BaseFunction, BaseValueObject } from '@univerjs/
 import type { Position } from './lookup-index'
 import { ErrorType, ErrorValueObject, NumberValueObject, stripErrorMargin } from '@univerjs/engine-formula'
 import { builtin } from '../builtin'
+import { Xmatch as CorrectedXmatch } from '../xmatch'
 import { isWildcard } from './criteria-text'
 import { findExact } from './lookup-index'
 
@@ -64,7 +65,8 @@ export class Xlookup extends XlookupBase {
   }
 }
 
-const XmatchBase = stockClass('XMATCH')
+// Extends the corrected XMATCH (search mode -2, src/functions/xmatch.ts), not Univer's directly.
+const XmatchBase = CorrectedXmatch as unknown as InternalsClass
 export class Xmatch extends XmatchBase {
   _getResult(lookupValue: BaseValueObject, lookupArray: BaseValueObject, matchMode: number, searchMode: number) {
     if (matchMode === 0 && (searchMode === 1 || searchMode === -1) && equalsSearchable(lookupValue)) {

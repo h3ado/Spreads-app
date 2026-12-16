@@ -130,3 +130,13 @@
 [data-u-comp='status-bar-statistic-picker'][aria-expanded='true'] {
   color: var(--sa-text) !important;
 }
+
+/*
+ * Stealth (src/workbook/darkmode.ts STEALTH_PRIMARY): Univer draws the selected ribbon tab's label
+ * in `dark:text-primary-300`, which Stealth's greyscale scale makes #3d3d3d on black (1.93:1).
+ * The app's text colour (#a6a6a6, 8.6:1) keeps it readable; the tab's underline stays the accent.
+ */
+:root[data-variant='stealth'] .univer-border-primary-600.univer-text-primary-700,
+:root[data-variant='stealth'] [role='tab'][aria-selected='true'].univer-border-primary-600 {
+  color: var(--sa-text) !important;
+}

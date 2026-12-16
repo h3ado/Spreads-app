@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "formula": "=MATCH(40,{25,38,40,41},-1)",
+    "excel": "#N/A",
+    "actual": 3,
+    "note": "Microsoft's MATCH example: match_type -1 needs data in descending order, and on ascending data Excel's binary search misses 40. Univer scans the whole array and finds it. Excel's exact search order on unsorted data is not documented, so it is not imitated; sorted data gives the same answer either way."
+  }
+]

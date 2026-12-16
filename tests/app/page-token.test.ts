@@ -56,7 +56,7 @@ describe('page token (server side)', () => {
   })
 
   it('reads the WebSocket form (query parameter) and only well-formed values', () => {
-    expect(hasPageToken({ url: `/api/collab?page=${TOKEN}`, headers: { cookie: `x=1; sa_page=${TOKEN}` } })).toBe(true)
+    expect(hasPageToken({ url: `/api/collab?page=${TOKEN}`, headers: { cookie: `x=1; sa_page=${TOKEN}`, upgrade: 'websocket' } })).toBe(true)
     expect(hasPageToken({ url: '/api/collab', headers: { cookie: `sa_page=${TOKEN}` } })).toBe(false)
     expect(hasPageToken({ url: '/api/collab?page=short', headers: { cookie: 'sa_page=short' } })).toBe(false)
     expect(readPageCookie('sa_page=bad value')).toBeNull()

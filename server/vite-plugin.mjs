@@ -10,7 +10,8 @@ import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 import { createEdgarProxy, edgarClientFromEnv } from './edgar/proxy.mjs'
 import { DEV_CSP, isDocumentRequest } from './csp.mjs'
-import { guardPageToken } from './page-token.mjs'
+import { guardPageToken, isApiPath } from './page-token.mjs'
+import { API_NOT_FOUND_HEADERS } from './static.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
 
 /**
@@ -70,7 +71,10 @@ export function aiProxyPlugin() {
     })
     server.middlewares.use((req, res, next) => {
       proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
-        if (!handled) next()
+        if (handled) return
+        // An /api/ path no endpoint answered: a 404, not Vite's page fallback.
+        if (isApiPath(req.url)) res.writeHead(404, API_NOT_FOUND_HEADERS).end('{"error":"Not found."}')
+        else next()
       }, (error) => {
         console.error('[ai]', error instanceof Error ? error.message : error)
         if (!res.headersSent) res.statusCode = 500

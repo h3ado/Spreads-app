@@ -40,6 +40,7 @@ function privateV4([a, b, c]) {
     || (a === 192 && b === 168)
     || (a === 192 && b === 0 && c === 0) // IETF protocol assignments
     || (a === 192 && b === 0 && c === 2) // documentation
+    || (a === 192 && b === 88 && c === 99) // 6to4 relay anycast (deprecated)
     || (a === 198 && (b === 18 || b === 19)) // benchmarking
     || (a === 198 && b === 51 && c === 100)
     || (a === 203 && b === 0 && c === 113)
@@ -84,8 +85,11 @@ export function isPrivateAddress(ip) {
   if (g.every((x) => x === 0)) return true // ::
   if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true // ::1
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return embedded(g[6], g[7]) // ::ffff:a.b.c.d
+  if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0) return true // ::ffff:0:a.b.c.d (SIIT translated)
   if (g.slice(0, 6).every((x) => x === 0)) return true // ::a.b.c.d (deprecated compatible form)
-  if (g[0] === 0x64 && g[1] === 0xff9b) return embedded(g[6], g[7]) // NAT64
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return embedded(g[6], g[7]) // NAT64 (well-known prefix)
+  if (g[0] === 0x64 && g[1] === 0xff9b) return true // 64:ff9b:1::/48 local-use NAT64: where it leads is the network's choice
+  if (g[0] === 0x2001 && g[1] === 0) return true // Teredo: the IPv4 address inside is obfuscated and tunnelled
   if (g[0] === 0x2002) return embedded(g[1], g[2]) // 6to4
   if ((g[0] & 0xfe00) === 0xfc00) return true // unique local
   if ((g[0] & 0xffc0) === 0xfe80) return true // link-local

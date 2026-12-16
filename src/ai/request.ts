@@ -11,6 +11,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { TOOLS } from './tools/schemas'
+import { promptJson, promptText } from './prompt-safe'
 
 export type Effort = 'low' | 'medium' | 'high'
 
@@ -45,7 +46,7 @@ export interface WorkbookContext {
 }
 
 export function contextBlock(context: WorkbookContext): string {
-  return `<workbook_context>\n${JSON.stringify({
+  return `<workbook_context>\n${promptJson({
     active_sheet: context.activeSheet,
     selection: context.selection,
     active_sheet_used_range: context.usedRange,
@@ -114,7 +115,7 @@ export function buildRequest(messages: Anthropic.Beta.BetaMessageParam[], effort
 /** A single-turn request for =AI(): no tools, low effort, a short answer. */
 export function buildFormulaRequest(prompt: string, context: string[]): AiRequestBody {
   const parts = [`Task: ${prompt}`]
-  context.forEach((value, i) => parts.push(`<input index="${i + 1}">\n${value}\n</input>`))
+  context.forEach((value, i) => parts.push(`<input index="${i + 1}">\n${promptText(value)}\n</input>`))
   return {
     max_tokens: 1024,
     thinking: { type: 'adaptive' },

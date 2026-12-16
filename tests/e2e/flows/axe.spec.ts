@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { expect, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
+import { expect, openApp, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -571,6 +571,52 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(panel.getByLabel('Audit report')).toBeVisible({ timeout: 30_000 })
       const report = await scan(page)
       expect({ explain, proposal, report }).toEqual({ explain: [], proposal: [], report: [] })
+    })
+  })
+}
+
+// The other themes (Customise › Theme; src/app/ui-settings.ts COLOR_SCHEMES): Blackout and Stealth
+// are dark variants, Paper a light one, each with its own palette (src/workbook/darkmode.ts). The
+// ribbon (every tab, so each selected tab label), a dialog, and the status bar with a range selected.
+for (const variant of ['blackout', 'paper', 'stealth'] as const) {
+  test.describe(`${variant} theme`, () => {
+    test(`axe: ${variant} ribbon tabs, a dialog and the status bar`, async ({ page, problems }) => {
+      void problems
+      await page.addInitScript((theme) => {
+        const stored = JSON.parse(localStorage.getItem('spreadsheet.ui') ?? '{}') as Record<string, unknown>
+        localStorage.setItem('spreadsheet.ui', JSON.stringify({ ...stored, theme }))
+      }, variant)
+      await openApp(page)
+      await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
+      const found: string[] = []
+      for (const tab of ['Start', 'Insert', 'Page Layout', 'Formulas', 'Data', 'View', 'Finance', 'Review', 'Developer', 'Help']) {
+        await ribbonTab(page, tab)
+        // Measure the selected tab's label as it rests, not in its hover colour.
+        await page.mouse.move(5, 600)
+        found.push(...(await scan(page)).map((v) => `${tab}: ${v}`))
+      }
+      await ribbonTab(page, 'Start')
+
+      await page.getByRole('button', { name: /^Export/ }).click()
+      await page.getByRole('menuitem', { name: 'Excel workbook with password (.xlsx)…' }).click()
+      const encrypt = page.getByRole('dialog', { name: 'Encrypt with password' })
+      await encrypt.getByLabel('Password', { exact: true }).fill('abc')
+      await encrypt.getByLabel('Confirm password').fill('abd')
+      await encrypt.getByLabel('Confirm password').blur()
+      await expect(encrypt.getByRole('alert')).toBeVisible()
+      found.push(...(await scan(page)).map((v) => `dialog: ${v}`))
+      await encrypt.getByRole('button', { name: 'Cancel' }).click()
+
+      await setValues(page, 'A1', [[10, 20], [30, 40], [50, 60]])
+      await select(page, 'A1:B3')
+      const picker = page.locator('[data-u-comp=status-bar-statistic-picker]')
+      await expect(picker).toContainText('210')
+      found.push(...(await scan(page)).map((v) => `status bar: ${v}`))
+      await picker.click()
+      await expect(page.locator('[data-slot=popover-content]')).toBeVisible()
+      found.push(...(await scan(page)).map((v) => `status menu: ${v}`))
+      await page.keyboard.press('Escape')
+      expect([...new Set(found)]).toEqual([])
     })
   })
 }
