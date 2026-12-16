@@ -4,6 +4,7 @@
  * one rule failing never stops the others.
  */
 import { createContext, type RawFinding } from './context'
+import { blockChecks } from './rules/block-checks'
 import { circularNoBreaker } from './rules/circular'
 import { forecastHardcode } from './rules/forecast-hardcode'
 import { inconsistentPeriodicity } from './rules/periodicity'
@@ -23,6 +24,7 @@ export const RULE_FUNCTIONS: Record<IntegrityRuleId, (ctx: RuleContext) => void>
   'totals-tie': totalsTie,
   'circular-no-breaker': circularNoBreaker,
   'inconsistent-periodicity': inconsistentPeriodicity,
+  'block-checks': blockChecks,
 }
 
 /** Findings kept at most (the counts stop there too). */

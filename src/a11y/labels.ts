@@ -86,9 +86,25 @@ function repairUniver(doc: Document): void {
   }
 }
 
+/**
+ * Menu items with a `title` tooltip and visible text (any menu not built with src/app/menu-item.tsx):
+ * some accessibility tools name a button by its title, so the visible text is made the name and
+ * the tooltip its description (WCAG 2.5.3).
+ */
+function nameMenuItems(doc: Document): void {
+  for (const el of doc.querySelectorAll('[role^=menuitem][title]:not([aria-label])')) {
+    const visible = squash(el.textContent ?? '')
+    const title = squash(el.getAttribute('title') ?? '')
+    if (!visible || !title || containsWords(title, visible)) continue
+    el.setAttribute('aria-label', visible)
+    if (!el.hasAttribute('aria-description')) el.setAttribute('aria-description', title)
+  }
+}
+
 /** One labelling pass over the document (exported for tests). */
 export function labelDocument(doc: Document): void {
   repairUniver(doc)
+  nameMenuItems(doc)
   for (const [selector, names] of NAMES) {
     doc.querySelectorAll(selector).forEach((el, i) => {
       const name = names[Math.min(i, names.length - 1)]

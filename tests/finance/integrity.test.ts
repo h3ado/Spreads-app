@@ -506,7 +506,24 @@ describe('settings', () => {
   })
 
   it('every rule has a label and a default severity', () => {
-    expect(INTEGRITY_RULES).toHaveLength(6)
+    expect(INTEGRITY_RULES).toHaveLength(7)
+  })
+})
+
+// ------------------------------------------------------------------- block-checks
+
+describe('block-checks', () => {
+  const spec = (balance: number[], mismatch: number[], extra: PlainWorkbook['names'] = []): PlainWorkbook => ({
+    sheets: { W: { A1: 'Group balance check', B1: balance[0], C1: balance[1], A2: 'Largest intercompany mismatch', B2: mismatch[0], C2: mismatch[1], A3: 'Tolerance', B3: 1, A4: 'My check', B4: 5 } },
+    names: [{ name: 'Cons_Check_Balance', ref: 'W!$B$1:$C$1' }, { name: 'Cons_IC_Mismatch', ref: 'W!$B$2:$C$2' }, { name: 'Cons_Tolerance', ref: 'W!$B$3' }, { name: 'My_Check', ref: 'W!$B$4' }, ...extra],
+  })
+  it('flags a block check that is not 0 and a mismatch above the tolerance; ignores names it did not write', () => {
+    expect(cells(spec([0, 0], [0.5, 1]), 'block-checks')).toEqual([])
+    const result = run(spec([0, 12], [0, 3]), 'block-checks')
+    expect(result.findings.map((f) => `${at(f)} ${f.severity}`)).toEqual(['W!C1 error', 'W!C2 warning'])
+    expect(result.findings[0].message).toMatch(/Cons_Check_Balance\) is 12: the group balance sheet does not balance/)
+    expect(result.findings[1].message).toMatch(/differs from its counterparty's by 3 .* tolerance 1/)
+    expect(cells(spec([0, 0], [0, 0], [{ name: 'Dep_Check', ref: 'W!$B$4' }]), 'block-checks')).toEqual(['W!B4'])
   })
 })
 

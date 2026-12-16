@@ -19,6 +19,7 @@ import { readGrid, runCommand, setCells, transaction, formulaCell, valueCell, ty
 import { analyseBlock, type BlockAnalysis, MAX_BLOCK_CELLS, totalsRow } from './logic'
 import { dismissFor, isDismissed, onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from './settings'
 import './suggest.css'
+import { MenuItem } from '../app/menu-item'
 
 const BUTTON_COMPONENT = 'sheet-suggestions-button'
 const TOGGLE_COMMAND = 'suggestions.toggle'
@@ -234,9 +235,7 @@ function SuggestionButton({ suggestions }: { suggestions: Suggestions }) {
           {ACTIONS.map((action) => {
             const disabled = noNumbers && (action.id === 'totals' || action.id === 'chart')
             return (
-              <button key={action.id} type="button" role="menuitem" className="sg-menu__item" disabled={disabled} title={action.hint} onClick={() => { setOpen(false); void suggestions.run(action.id) }}>
-                {action.label}
-              </button>
+              <MenuItem key={action.id} className="sg-menu__item" disabled={disabled} label={action.label} description={action.hint} onClick={() => { setOpen(false); void suggestions.run(action.id) }} />
             )
           })}
           <div className="sg-menu__sep" role="separator" />

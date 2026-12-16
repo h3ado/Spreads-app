@@ -33,6 +33,7 @@ import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
 import { getLayout, subscribeLayout } from '../phone/layout'
 import type { PhoneExport } from '../phone/ui/PhoneShell'
+import { MenuItem } from './menu-item'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
@@ -648,18 +649,18 @@ export function App() {
             </button>
             {exportOpen && (
               <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
-                <button type="button" role="menuitem" onClick={() => void handleExport('xlsx')}>Excel workbook (.xlsx)</button>
-                <button type="button" role="menuitem" title="Encrypt with Password: Excel asks for the password to open the file" onClick={() => void handleExport('xlsx-password')}>Excel workbook with password (.xlsx)…</button>
-                <button type="button" role="menuitem" title="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')}>Excel macro-enabled workbook (.xlsm)</button>
-                <button type="button" role="menuitem" title="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')}>OpenDocument spreadsheet (.ods)</button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>Current sheet as CSV</button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('md')}>Current sheet as Markdown (.md)</button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('md-all')}>All sheets as Markdown (.md)</button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('html')}>Web page (.html)</button>
-                <button type="button" role="menuitem" title="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')}>Parquet (.parquet)…</button>
-                <button type="button" role="menuitem" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }}>PDF…</button>
-                <button type="button" role="menuitem" title="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }}>PowerPoint (.pptx)…</button>
-                <button type="button" role="menuitem" title="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }}>Word (.docx)…</button>
+                <MenuItem label="Excel workbook (.xlsx)" onClick={() => void handleExport('xlsx')} />
+                <MenuItem label="Excel workbook with password (.xlsx)…" description="Encrypt with Password: Excel asks for the password to open the file" onClick={() => void handleExport('xlsx-password')} />
+                <MenuItem label="Excel macro-enabled workbook (.xlsm)" description="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')} />
+                <MenuItem label="OpenDocument spreadsheet (.ods)" description="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')} />
+                <MenuItem label="Current sheet as CSV" onClick={() => void handleExport('csv')} />
+                <MenuItem label="Current sheet as Markdown (.md)" onClick={() => void handleExport('md')} />
+                <MenuItem label="All sheets as Markdown (.md)" onClick={() => void handleExport('md-all')} />
+                <MenuItem label="Web page (.html)" onClick={() => void handleExport('html')} />
+                <MenuItem label="Parquet (.parquet)…" description="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')} />
+                <MenuItem label="PDF…" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }} />
+                <MenuItem label="PowerPoint (.pptx)…" description="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }} />
+                <MenuItem label="Word (.docx)…" description="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }} />
               </div>
             )}
           </div>

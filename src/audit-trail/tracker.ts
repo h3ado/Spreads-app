@@ -25,6 +25,8 @@ import { type CellChange, compaction, type Counts, type InputEdit, isTracking, M
 import type { AuditTrailStore } from './store'
 
 export const SET_RANGE_VALUES = 'sheet.mutation.set-range-values'
+/** Sheet ids of the Change Report sheets (apply-report.ts). */
+export const REPORT_SHEET_PREFIX = 'audit-report-'
 const UNDO = 'univer.command.undo'
 const REDO = 'univer.command.redo'
 const STRUCTURE = new Set([
@@ -200,7 +202,9 @@ export class InputTracker {
       this.indexes.delete(unitId)
       if (STRUCTURE.has(info.id) && !execution?.fromCollab && !this.mode.length && unitId && isTracking(this.store.get(unitId))) {
         const sheetId = isObject(info.params) && typeof info.params.subUnitId === 'string' ? info.params.subUnitId : isObject(info.params) && isObject(info.params.sheet) && typeof info.params.sheet.id === 'string' ? info.params.sheet.id : ''
-        if (sheetId) this.count(unitId, sheetId, 'structure')
+        // The Change Report sheets are this feature's own output (left out of content hashes too):
+        // writing, or deleting, one is not a structure change of the model.
+        if (sheetId && !this.suspended && !this.isReportSheet(unitId, sheetId)) this.count(unitId, sheetId, 'structure')
       }
     }
     if (info.id !== SET_RANGE_VALUES) return
@@ -282,6 +286,10 @@ export class InputTracker {
       this.store.set(unitId, `edit:${edit.id}`, next)
       return
     }
+  }
+
+  private isReportSheet(unitId: string, sheetId: string): boolean {
+    return sheetId.startsWith(REPORT_SHEET_PREFIX) || this.store.get(unitId).settings.reportSheets.includes(sheetId)
   }
 
   private count(unitId: string, sheetId: string, field: 'formulas' | 'structure', sheetName?: string): void {

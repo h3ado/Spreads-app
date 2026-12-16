@@ -29,6 +29,17 @@ export const BUILD_WATERFALL_COMMAND = 'finance.build.waterfall'
 export const BUILD_DCF_COMMAND = 'finance.build.dcf'
 export const BUILD_COMPS_COMMAND = 'finance.build.comps'
 export const BUILD_LBO_COMMAND = 'finance.build.lbo'
+/** Finance › Build Model › Consolidation… (src/finance/consolidation). */
+export const BUILD_CONSOLIDATION_COMMAND = 'finance.build.consolidation'
+/** Finance › Build Model › Schedules ▸: the app's menu of the four schedules. */
+export const SCHEDULES_MENU_COMMAND = 'finance.menu.schedules'
+/** Finance › Build Model › Schedules ▸ … (src/finance/schedules): command id → builder id. */
+export const SCHEDULE_COMMANDS = [
+  ['finance.build.depreciation', 'depreciation', 'Depreciation…', 'Asset register (cost, in-service date, life, salvage; straight line, declining balance, double declining with a switch to straight line, sum of the years’ digits; full, mid-period or half-year convention): depreciation and net book value per period and a capex roll-forward'],
+  ['finance.build.lease', 'lease', 'Leases…', 'IFRS 16 or ASC 842 lease: payment schedule, lease liability (interest, payments, current and non-current), right-of-use asset; ASC 842 operating leases as one straight-line cost'],
+  ['finance.build.deferred-revenue', 'deferred-revenue', 'Deferred Revenue…', 'Contracts billed and recognised straight-line by day or month: revenue per period and the deferred revenue roll-forward'],
+  ['finance.build.cap-table', 'cap-table', 'Cap Table…', 'Founders, option pool, priced rounds and SAFEs or convertible notes (cap and discount): shares and fully diluted ownership after each round, and an exit waterfall for 1x non-participating preferred'],
+] as const
 
 let launcher: ((id: string) => void) | null = null
 

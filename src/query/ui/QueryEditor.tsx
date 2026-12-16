@@ -12,6 +12,7 @@ import { type QueryDestination, type Step, type StepBody, stepName, type StepTyp
 import { ByExamplePanel } from './ByExample'
 import { StepForm } from './StepForm'
 import { useEscapeToClose } from '../../app/use-escape'
+import { MenuItem } from '../../app/menu-item'
 
 function typeIcon(column: Column): { label: string; title: string } {
   switch (column.kind) {
@@ -353,7 +354,7 @@ function ColumnMenu({ menu, columns, onClose, add, form, byExample }: { menu: Me
   const [sub, setSub] = useState<'type' | 'transform' | null>(null)
   const one = columns.length === 1
   const label = one ? `"${columns[0]}"` : `${columns.length} columns`
-  const item = (text: string, run: () => void, title?: string): ReactNode => <button type="button" role="menuitem" title={title} onClick={(e) => { e.stopPropagation(); run() }}>{text}</button>
+  const item = (text: string, run: () => void, title?: string): ReactNode => <MenuItem label={text} description={title} onClick={(e) => { e.stopPropagation(); run() }} />
   const style = { left: Math.min(menu.x, window.innerWidth - 240), top: Math.min(menu.y, window.innerHeight - 420) }
   return (
     <div className="qe-menu" role="menu" style={style} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>

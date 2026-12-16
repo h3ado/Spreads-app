@@ -5,6 +5,9 @@ import { buildInputIndex } from '../../src/audit-trail/inputs'
 import { AUDIT_MUTATION, editList, type InputEdit, isTracking, type Who } from '../../src/audit-trail/model'
 import { AuditTrailStore } from '../../src/audit-trail/store'
 import { InputTracker } from '../../src/audit-trail/tracker'
+import { writeReport } from '../../src/audit-trail/apply-report'
+import type { ReportLayout } from '../../src/audit-trail/report'
+import { IUniverInstanceService as Instances, UniverInstanceType, type Workbook } from '@univerjs/presets'
 import { readIntegrityView } from '../../src/finance/integrity/view'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
 
@@ -138,5 +141,33 @@ describe('input change log (real engine)', () => {
     ctx.store.set('book', 'settings', { ...ctx.store.get('book').settings, tracking: true })
     await ctx.injector.get(ICommandService).executeCommand('sheet.command.insert-row', { unitId: 'book', subUnitId: 's1', direction: 0, range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 19 } })
     expect(ctx.store.get('book').counts.local.sheets.s1.structure).toBeGreaterThanOrEqual(1)
+  })
+
+  it('does not count creating or deleting a Change Report sheet as a structure change; writes its numbers as numbers', async () => {
+    ctx = setup()
+    await ctx.engine.set({ B1: 1 })
+    ctx.store.set('book', 'settings', { ...ctx.store.get('book').settings, tracking: true })
+    const layout: ReportLayout = {
+      rows: [['Change Report'], [], ['Inputs changed (1)'], ['Sheet', 'Cell', 'Old', 'New'], ['Model', 'B1', 0.05, 'text'], ['Out', 'B6', 840, 1284, 444, 0.5]],
+      headings: [0, 2], headers: [3], sections: { 'Inputs changed': { start: 2, end: 4 } }, columns: 6, formats: { 5: { 5: '0.0%' } },
+    }
+    // As the app writes it (suspended), and as an unsuspended write (collab replay, a script): neither counts.
+    const first = ctx.tracker.suspend(() => writeReport(ctx!.injector, 'book', layout))
+    const second = writeReport(ctx.injector, 'book', layout)
+    ctx.store.set('book', 'settings', { ...ctx.store.get('book').settings, reportSheets: [first.sheetId, second.sheetId] })
+    const counts = () => Object.values(ctx!.store.get('book').counts).reduce((n, c) => n + Object.values(c.sheets).reduce((m, s) => m + s.structure, 0), 0)
+    expect(counts()).toBe(0)
+    const sheet = ctx.injector.get(Instances).getUnit<Workbook>('book', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId(first.sheetId)!
+    expect(sheet.getCellRaw(4, 2)).toMatchObject({ v: 0.05, t: 2 })
+    expect(sheet.getCellRaw(4, 3)).toMatchObject({ v: 'text', t: 1 })
+    expect(sheet.getCellRaw(5, 4)).toMatchObject({ v: 444, t: 2 })
+    const style = sheet.getCellRaw(5, 5)?.s as { n?: { pattern: string } }
+    expect(style.n?.pattern).toBe('0.0%')
+    await ctx.injector.get(ICommandService).executeCommand('sheet.command.remove-sheet', { unitId: 'book', subUnitId: second.sheetId })
+    expect(ctx.injector.get(Instances).getUnit<Workbook>('book', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId(second.sheetId)).toBeFalsy()
+    expect(counts()).toBe(0)
+    // A model sheet still counts.
+    await ctx.injector.get(ICommandService).executeCommand('sheet.command.insert-row', { unitId: 'book', subUnitId: 's1', direction: 0, range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 19 } })
+    expect(counts()).toBeGreaterThanOrEqual(1)
   })
 })

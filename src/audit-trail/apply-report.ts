@@ -12,6 +12,7 @@ import { newBlock, newNotebook } from '../notebook/model'
 import { SET_NOTEBOOK_MUTATION } from '../notebook/store'
 import { quoteSheet } from '../refs/mover'
 import type { ReportLayout } from './report'
+import { REPORT_SHEET_PREFIX } from './tracker'
 
 const WIDTHS = [150, 80, 140, 140, 110, 150, 260]
 
@@ -32,7 +33,7 @@ export function writeReport(injector: Injector, unitId: string, layout: ReportLa
   if (!workbook) throw new Error('No workbook is open.')
   const commands = injector.get(ICommandService)
   const undo = injector.get(IUndoRedoService)
-  const sheetId = `audit-report-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const sheetId = `${REPORT_SHEET_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
   const sheetName = freeName(workbook, 'Change Report')
   const headings = new Set(layout.headings)
   const headers = new Set(layout.headers)
@@ -43,7 +44,8 @@ export function writeReport(injector: Injector, unitId: string, layout: ReportLa
       const style = r === 0 ? { bl: 1, fs: 16 } : headings.has(r) ? { bl: 1, fs: 12 } : headers.has(r) ? { bl: 1, bg: { rgb: '#EEF2F7' } } : undefined
       // Strings are typed as text (t: 1), so "=…" from a workbook stays text.
       const cell: ICellData = typeof value === 'number' ? { v: value, t: 2 } : { v: value, t: 1 }
-      if (style) cell.s = style as ICellData['s']
+      const format = layout.formats?.[r]?.[c]
+      if (style || format) cell.s = { ...(style ?? {}), ...(format ? { n: { pattern: format } } : {}) } as ICellData['s']
       ;(cellData[r] ??= {})[c] = cell
     })
   })
