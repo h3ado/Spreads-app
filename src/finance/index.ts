@@ -2,7 +2,7 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IConfigService } from '@univerjs/presets'
 import { createElement } from 'react'
-import { FINANCE_FORMATS } from './format'
+import { FINANCE_FORMATS, FORMAT_PRESETS } from './format'
 import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
@@ -18,6 +18,8 @@ type Controller = import('./runtime').FinanceController
 
 /** Finance › Market Data…: the providers dialog. */
 export const MARKET_DATA_COMMAND = 'finance.market-data'
+/** Finance › Number Format › Presentation Style. */
+export const PRESENTATION_STYLE_COMMAND = 'finance.presentation-style'
 /** Data › Get Data › Company Financials (SEC)…: statements from SEC EDGAR (src/finance/edgar). */
 export const EDGAR_IMPORT_COMMAND = 'finance.edgar-import'
 
@@ -138,6 +140,16 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   const integrityChip = register(INTEGRITY_STATUS_COMMAND, (c) => c.openModelCheck())
   const colour = register('finance.colour-by-type', (c) => c.colourByType())
   const formats = FINANCE_FORMATS.map((format) => register(`finance.format.${format.id}`, (c) => c.applyFormat(format.id)))
+  // More Formats: presentation presets (scaled K/M/B, parentheses, multiples, bps, signed %, ISO currency).
+  const presets = FORMAT_PRESETS.map((format) => register(`finance.format.${format.id}`, (c) => c.applyFormat(format.id)))
+  const presentation = register(PRESENTATION_STYLE_COMMAND, (c) => c.presentationStyle())
+  icon('finance-icon-presets', glyph('K M'))
+  icon('finance-icon-presentation', () => svg(
+    createElement('path', { key: 'a', d: 'M2 2.5h12v11H2z' }),
+    createElement('path', { key: 'b', d: 'M2.6 3.1h10.8v2.2H2.6z', fill: 'currentColor', stroke: 'none', opacity: 0.35 }),
+    createElement('path', { key: 'c', d: 'M4 8h8M4 10.5h8', strokeWidth: 0.9 }),
+    createElement('path', { key: 'd', d: 'M8.5 12.2h3.5M8.5 13h3.5', strokeWidth: 0.6 }),
+  ))
   // Guided model builders (Finance › Build Model): a dialog that writes into the open workbook (lazy chunk).
   type BuilderHost = import('./templates/ui/host').ModelBuilderHost
   let builder: BuilderHost | null = null
@@ -247,6 +259,12 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
           order: 3,
           title: 'Number format',
           ...Object.assign({}, ...formats.map((id, i) => button(id, i, FINANCE_FORMATS[i].label, FINANCE_FORMATS[i].tooltip, `finance-icon-format-${FINANCE_FORMATS[i].id}`))),
+          'finance.menu.format-presets': {
+            order: 20,
+            menuItemFactory: () => ({ id: 'finance.menu.format-presets', type: MenuItemType.SUBITEMS, title: 'More Formats', tooltip: 'Presentation number formats: thousands and millions, negatives in parentheses (red or black), multiples, basis points, signed percentages, currency with its ISO code', icon: 'finance-icon-presets' }),
+            ...Object.assign({}, ...presets.map((id, i) => button(id, i, `${FORMAT_PRESETS[i].group}: ${FORMAT_PRESETS[i].label}`, FORMAT_PRESETS[i].tooltip))),
+          },
+          ...button(presentation, 21, 'Presentation Style', 'Board-ready look for the selection in one step: one font, shaded header, totals underlined, numbers with parentheses, no gridlines, print area set', 'finance-icon-presentation'),
         },
       },
     },

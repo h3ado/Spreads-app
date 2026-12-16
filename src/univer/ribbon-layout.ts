@@ -312,7 +312,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, columns: [
         [S('finance.format.accounting', 'Accounting $'), S('finance.format.accounting-plain', 'Accounting'), S('finance.format.percent', 'Percent 0.0%')],
         [S('finance.format.thousands', 'Thousands (K)'), S('finance.format.millions', 'Millions (M)'), S('finance.format.multiple', 'Multiple (x)')],
-        [S('finance.format.negative-parens', 'Negatives (1,234)')],
+        [S('finance.format.negative-parens', 'Negatives (1,234)'), S('finance.menu.format-presets', 'More Formats'), S('finance.presentation-style', 'Presentation Style')],
       ] },
     ],
   },

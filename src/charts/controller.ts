@@ -819,6 +819,16 @@ export class ChartController {
     return true
   }
 
+  /** The chart as drawn, as a PNG data URL at 2× (Copy as picture, PowerPoint/Word export); null when it is not on screen. */
+  pngDataUrl(chartId: string): string | null {
+    const instance = this.instances.get(chartId)
+    try {
+      return instance ? instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' }) : null
+    } catch {
+      return null
+    }
+  }
+
   attachInstance(chartId: string, instance: ChartInstance): void {
     this.instances.set(chartId, instance)
   }

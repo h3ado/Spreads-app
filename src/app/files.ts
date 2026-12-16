@@ -68,8 +68,8 @@ declare global {
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const isDesktop = Boolean(desktop)
 
-/** Formats this app writes: the workbook formats, plus PDF from Print, Parquet from the data engine and problem reports (.zip). */
-export type SaveFormat = ExportFormat | 'pdf' | 'parquet' | 'zip'
+/** Formats this app writes: the workbook formats, plus PDF from Print, Parquet from the data engine, problem reports (.zip) and presentation output (.pptx, .docx). */
+export type SaveFormat = ExportFormat | 'pdf' | 'parquet' | 'zip' | 'pptx' | 'docx'
 
 const MIME: Record<SaveFormat, string> = {
   sheet: 'application/json',
@@ -82,13 +82,15 @@ const MIME: Record<SaveFormat, string> = {
   html: 'text/html',
   parquet: 'application/vnd.apache.parquet',
   zip: 'application/zip',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 }
 const EXTENSION: Record<SaveFormat, string> = {
-  sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet', zip: '.zip',
+  sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet', zip: '.zip', pptx: '.pptx', docx: '.docx',
 }
 const LABEL: Record<SaveFormat, string> = {
   sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
-  ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file', zip: 'Zip archive',
+  ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file', zip: 'Zip archive', pptx: 'PowerPoint presentation', docx: 'Word document',
 }
 const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']
 

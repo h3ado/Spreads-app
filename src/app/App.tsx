@@ -10,6 +10,7 @@ import { type FileReportView, ReportPanel } from '../io/ui/ReportPanel'
 import { getCollab } from '../collab/current'
 import { CollabBar } from '../collab/ui/CollabUI'
 import { getPrintActions } from '../print/current'
+import { getPresentActions } from '../present/sources'
 import { startFormulaWorker } from '../univer/formula-worker'
 import type { SpreadsheetEngine } from '../univer/setup'
 import { getWorkbookActions } from '../workbook/current'
@@ -657,6 +658,8 @@ export function App() {
                 <button type="button" role="menuitem" onClick={() => void handleExport('html')}>Web page (.html)</button>
                 <button type="button" role="menuitem" title="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')}>Parquet (.parquet)…</button>
                 <button type="button" role="menuitem" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }}>PDF…</button>
+                <button type="button" role="menuitem" title="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }}>PowerPoint (.pptx)…</button>
+                <button type="button" role="menuitem" title="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }}>Word (.docx)…</button>
               </div>
             )}
           </div>

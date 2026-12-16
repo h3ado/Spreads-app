@@ -22,6 +22,7 @@
  *
  * @returns a function that removes everything this installed.
  */
+import { setNotebookSource } from '../present/sources'
 import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
@@ -110,6 +111,13 @@ export function installNotebook(engine: { univer: Univer; univerAPI: FUniver }):
   }) })
 
   const tab = mountSheetBarTab(ui)
+
+  // Export › PowerPoint / Word (src/present) lists notebooks and exports one without opening it.
+  setNotebookSource({
+    list: () => store.get(unitId()).notebooks.map((n) => ({ id: n.id, title: n.title })),
+    snapshot: async (id) => (await load()).ensureController(engine, store, ui).snapshot(id),
+  })
+  disposables.push({ dispose: () => setNotebookSource(null) })
 
   if (import.meta.env.DEV) {
     ;(window as unknown as { __notebook?: unknown }).__notebook = {

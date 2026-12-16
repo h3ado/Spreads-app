@@ -5,6 +5,7 @@
  */
 import type { FUniver, Univer } from '@univerjs/presets'
 import { saveFileAs } from '../app/files'
+import { getPresentActions } from '../present/sources'
 import { getController as getChartController, loadCharts } from '../charts/current'
 import type { ChartSpec } from '../charts/model'
 import { buildOption, emptyOption } from '../charts/options'
@@ -274,8 +275,8 @@ export class NotebookController {
   }
 
   /** The notebook in view as a static snapshot of its current values. */
-  async snapshot(): Promise<NotebookSnapshot | null> {
-    const notebook = this.current()
+  async snapshot(notebookId?: string): Promise<NotebookSnapshot | null> {
+    const notebook = notebookId ? this.notebooks().find((n) => n.id === notebookId) ?? null : this.current()
     const fWorkbook = this.api.getActiveWorkbook()
     if (!notebook || !fWorkbook) return null
     if (notebook.blocks.some((b) => b.type === 'chart')) await this.ensureCharts()
@@ -310,6 +311,29 @@ export class NotebookController {
       this.notify(`Export failed: ${error instanceof Error ? error.message : String(error)}`, 'error')
       return false
     }
+  }
+
+  /** Export › PowerPoint / Word: one slide (or heading) per section, through src/present. */
+  async exportOffice(kind: 'pptx' | 'docx'): Promise<boolean> {
+    try {
+      const actions = getPresentActions()
+      if (!actions) throw new Error('Presentation output is not available.')
+      const saved = await actions.exportNotebook(kind, () => this.snapshot())
+      if (saved) this.notify(`Exported ${saved}.`)
+      return !!saved
+    } catch (error) {
+      this.notify(`Export failed: ${error instanceof Error ? error.message : String(error)}`, 'error')
+      return false
+    }
+  }
+
+  /** Export › Board pack…: the cover-page dialog, then a PDF or Word board pack of the notebook in view. */
+  openBoardPack(format: 'pdf' | 'docx'): void {
+    const notebook = this.current()
+    const actions = getPresentActions()
+    if (!notebook || !actions) return
+    const workbook = document.querySelector('.app-bar__name')?.textContent?.trim().replace(/\.(sheet|xlsx|xlsm|xls|csv|ods)$/i, '') ?? ''
+    actions.openBoardPack(format, () => this.snapshot(notebook.id), { title: notebook.title, company: workbook })
   }
 
   // ------------------------------------------------------------------ AI draft (a proposal; nothing changes until the user uses it)

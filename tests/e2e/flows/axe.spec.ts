@@ -110,6 +110,29 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ exportDialog, openDialog }).toEqual({ exportDialog: [], openDialog: [] })
     })
 
+    test('axe: Export to PowerPoint and Board pack dialogs (presentation output)', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Region', 'Sales'], ['East', 1200]])
+      // One cell: with a range selected Univer's status-bar Sum menu fails contrast (known, unrelated).
+      await select(page, 'A1')
+      await page.getByRole('button', { name: /^Export/ }).click()
+      await page.getByRole('menuitem', { name: 'PowerPoint (.pptx)…' }).click()
+      const exportDialog = page.getByRole('dialog', { name: 'Export to PowerPoint (.pptx)' })
+      await expect(exportDialog.getByRole('radio').first()).toBeChecked()
+      const exportScan = await scan(page)
+      await exportDialog.getByRole('button', { name: 'Cancel' }).click()
+      await page.evaluate(() => {
+        const nb = (window as unknown as { __notebook: { create(title: string, blocks: unknown[]): string; open(id: string): void } }).__notebook
+        nb.open(nb.create('Pack', [{ id: 'a', type: 'text', text: '# One\n\nText.' }]))
+      })
+      await page.getByRole('button', { name: 'Export notebook ▾' }).click()
+      await page.getByRole('menuitem', { name: 'Board pack (PDF)…' }).click()
+      const pack = page.getByRole('dialog', { name: 'Board pack (PDF)' })
+      await expect(pack.getByLabel('Title', { exact: true })).toBeFocused()
+      const packScan = await scan(page)
+      await pack.getByRole('button', { name: 'Cancel' }).click()
+      expect({ exportScan, packScan }).toEqual({ exportScan: [], packScan: [] })
+    })
+
     test('axe: Query Editor with Clean by example (examples, ambiguity hint, proposed steps)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Code', 'Qty'], ['10-20-30', 1], ['40-50-60-70', 2], ['1-2-3', 3]])
       await select(page, 'A2')
