@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 import { expect, openApp, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
+import { openFixture } from './model-helpers'
 import { addSections, budgetModel, rollingModel } from './planning-helpers'
 
 /**
@@ -490,6 +491,28 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(drivers.getByRole('checkbox', { name: 'Apply the proposal for Revenue' })).toBeVisible()
       const proposals = await scan(page)
       expect({ empty, preview, proposals }).toEqual({ empty: [], preview: [], proposals: [] })
+    })
+
+    test('axe: Recognise Model Structure dialog (an imported three-statement model)', async ({ app: page }) => {
+      await openFixture(page, 'three-statement.xlsx')
+      await ribbonMenu(page, 'Finance', 'finance.menu.model', 'Recognise Model Structure…')
+      const dialog = page.getByRole('dialog', { name: 'Recognise Model Structure' })
+      await expect(dialog.getByLabel('Range of MDL_BS')).toBeVisible()
+      await dialog.getByText(/single-cell inputs/).click()
+      await expect(dialog.getByRole('checkbox', { name: /MDL_Tax_rate/ })).toBeVisible()
+      expect(await scan(page)).toEqual([])
+    })
+
+    test('axe: Convert VBA Macros dialog (source with dangerous lines, then the draft)', async ({ app: page }) => {
+      await openFixture(page, 'macros.xlsm')
+      await ribbonMenu(page, 'Developer', 'scripts.menu.macros', 'Convert VBA Macros…')
+      const dialog = page.getByRole('dialog', { name: 'Convert VBA Macros' })
+      await expect(dialog.getByLabel('VBA source of Module1')).toContainText('Sub FillSquares()')
+      const source = await scan(page)
+      await dialog.getByRole('tab', { name: 'Converted draft' }).click()
+      await expect(dialog.getByLabel('Converted draft of Module1')).toContainText('async function FillSquares()')
+      const draft = await scan(page)
+      expect({ source, draft }).toEqual({ source: [], draft: [] })
     })
 
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {
