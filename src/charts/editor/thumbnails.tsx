@@ -87,12 +87,15 @@ function draw(type: ChartType, subtype: string): ReactNode {
       const candle = (x: number, high: number, low: number, top: number, bottom: number, color: string) => (
         <g key={x}>
           <line x1={x} y1={high} x2={x} y2={low} stroke={color} strokeWidth={1.2} />
-          {subtype === 'hlc'
+          {subtype === 'hlc' || subtype === 'vhlc'
             ? <line x1={x} y1={bottom} x2={x + 3} y2={bottom} stroke={color} strokeWidth={1.4} />
             : <rect x={x - 2.5} y={top} width={5} height={bottom - top} fill={color} />}
         </g>
       )
-      return [candle(8, 6, 22, 10, 18, A), candle(18, 9, 26, 13, 22, RED), candle(28, 4, 18, 7, 14, A), candle(38, 8, 20, 11, 17, RED)]
+      const volume = subtype === 'vhlc' || subtype === 'vohlc'
+        ? [[8, 4], [18, 7], [28, 3], [38, 5]].map(([x, h]) => <rect key={`v${x}`} x={x - 3} y={30 - h} width={6} height={h} fill={GREY} opacity={0.6} />)
+        : []
+      return [...volume, candle(8, 6, 22, 10, 18, A), candle(18, 9, 26, 13, 22, RED), candle(28, 4, 18, 7, 14, A), candle(38, 8, 20, 11, 17, RED)]
     }
     case 'waterfall':
       return [

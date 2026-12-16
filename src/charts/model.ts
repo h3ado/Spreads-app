@@ -26,7 +26,7 @@ export const CHART_SUBTYPES: Record<ChartType, readonly string[]> = {
   scatter: ['markers', 'lines'],
   bubble: ['default'],
   radar: ['line', 'filled'],
-  stock: ['ohlc', 'hlc'],
+  stock: ['ohlc', 'hlc', 'vhlc', 'vohlc'],
   waterfall: ['default'],
   funnel: ['default'],
   treemap: ['default'],
@@ -167,8 +167,14 @@ export interface ChartOptions {
   outliers: boolean
   /** Category indexes drawn as totals (from zero) in a waterfall. */
   totals: number[]
-  /** Volume bars under a stock chart, when the data has a volume column. */
+  /**
+   * Stock charts saved before the volume subtypes: also draw a trailing Volume column (in a panel
+   * under the prices). New charts and charts whose type is changed have it off; the volume
+   * subtypes (vhlc, vohlc) draw volume whatever it says.
+   */
   volume: boolean
+  /** Stock charts: candle colours (absent: Excel's hollow up / filled down in the theme's ink) and where volume goes. */
+  stock?: StockOptions
   gaugeMin: number
   /** `null` picks a round maximum above the value. */
   gaugeMax: number | null
@@ -191,6 +197,13 @@ export interface ChartOptions {
    * Favourable / Unfavourable in blue / orange). Absent: the theme's colours and Increase / Decrease / Total.
    */
   waterfallSteps?: WaterfallSteps
+}
+
+export interface StockOptions {
+  up?: string
+  down?: string
+  /** Volume columns on a secondary axis behind the prices (Excel), or in a panel under them. */
+  volumeAxis?: 'secondary' | 'panel'
 }
 
 export type WaterfallStepKind = 'increase' | 'decrease' | 'total'
@@ -304,7 +317,7 @@ export function defaultOptions(): ChartOptions {
     quartiles: 'exclusive',
     outliers: true,
     totals: [],
-    volume: true,
+    volume: false,
     gaugeMin: 0,
     gaugeMax: null,
     binClosed: 'right',
@@ -365,7 +378,9 @@ export function changeType(spec: ChartSpec, type: ChartType, subtype?: string): 
     if (!['column', 'bar', 'line', 'area', 'combo'].includes(type)) delete kept.stack
     if (Object.keys(kept).length) series[key] = kept
   }
-  return { ...spec, type, subtype: nextSubtype, series }
+  // A stock subtype chosen now says whether there is volume; the old "volume if present" switch goes.
+  const options = type === 'stock' && spec.options.volume ? { ...spec.options, volume: false } : spec.options
+  return { ...spec, type, subtype: nextSubtype, series, options }
 }
 
 type Json = Record<string, unknown>
@@ -632,6 +647,7 @@ export function migrateSpec(input: unknown): ChartSpec | null {
       mapScale: options.mapScale === 'diverging' ? 'diverging' : 'sequential',
       mapMid: finite(options.mapMid) ? options.mapMid : null,
       ...migrateWaterfallSteps(options.waterfallSteps),
+      ...migrateStockOptions(options.stock),
     },
     titleRef: typeof raw.titleRef === 'string' && raw.titleRef.trim() ? raw.titleRef.trim() : null,
     chartArea: migrateFill(raw.chartArea),
@@ -640,6 +656,18 @@ export function migrateSpec(input: unknown): ChartSpec | null {
     extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
     ...(raw.includeHidden === true ? { includeHidden: true } : {}),
   }
+}
+
+/** Stored stock chart options: safe CSS colours only. */
+function migrateStockOptions(raw: unknown): { stock?: StockOptions } {
+  if (!isObject(raw)) return {}
+  const out: StockOptions = {}
+  const up = safeCssColor(raw.up)
+  const down = safeCssColor(raw.down)
+  if (up) out.up = up
+  if (down) out.down = down
+  if (raw.volumeAxis === 'secondary' || raw.volumeAxis === 'panel') out.volumeAxis = raw.volumeAxis
+  return Object.keys(out).length ? { stock: out } : {}
 }
 
 /** Stored waterfall step styles: safe CSS colours and short labels only. */
@@ -680,6 +708,8 @@ export const SUBTYPE_LABELS: Record<string, string> = {
   'radar/filled': 'Filled radar',
   'stock/ohlc': 'Open-high-low-close',
   'stock/hlc': 'High-low-close',
+  'stock/vhlc': 'Volume-high-low-close',
+  'stock/vohlc': 'Volume-open-high-low-close',
   'waterfall/default': 'Waterfall',
   'funnel/default': 'Funnel',
   'treemap/default': 'Treemap',

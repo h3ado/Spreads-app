@@ -11,6 +11,9 @@ type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').ChartController
 
 const ICON_KEY = 'sheet-chart-icon'
+const STOCK_MENU: Array<[string, string]> = [
+  ['hlc', 'Stock: High-Low-Close'], ['ohlc', 'Stock: Open-High-Low-Close'], ['vhlc', 'Stock: Volume-High-Low-Close'], ['vohlc', 'Stock: Volume-Open-High-Low-Close'],
+]
 /** Name of Univer's drawing resource in a workbook snapshot; charts are stored there as floating DOM drawings. */
 const DRAWING_RESOURCE = 'SHEET_DRAWING_PLUGIN'
 
@@ -66,8 +69,8 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
   // Menu icons are looked up in the icon registry, not among the registered components.
   disposables.push(injector.get(IconManager).register(ICON_KEY, ChartIcon))
 
-  const insert = (type?: ChartType) => {
-    void load().then(() => controller?.insertChart(type ? { type } : undefined))
+  const insert = (type?: ChartType, subtype?: string) => {
+    void load().then(() => controller?.insertChart(type ? { type, subtype } : undefined))
   }
 
   /**
@@ -81,20 +84,24 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
   disposables.push(installChartAltText(commands))
   const dropdown = (prefix: string, title: string) => {
     const children: Record<string, unknown> = {}
-    const add = (key: string, label: string, order: number, type?: ChartType) => {
+    const add = (key: string, label: string, order: number, type?: ChartType, subtype?: string) => {
       const id = `${prefix}.${key}`
       disposables.push(commands.registerCommand({
         id,
         type: CommandType.COMMAND,
         handler: () => {
-          insert(type)
+          insert(type, subtype)
           return true
         },
       }))
       children[id] = { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title: label }) }
     }
     add('recommended', 'Recommended chart', 0)
-    CHART_TYPES.forEach((type, i) => add(type, CHART_LABELS[type], i + 1, type))
+    CHART_TYPES.forEach((type, i) => {
+      add(type, CHART_LABELS[type], i + 1, type)
+      // Excel's four stock charts, each needing its columns in Excel's order (Stock alone picks one from the headers).
+      if (type === 'stock') STOCK_MENU.forEach(([subtype, label], k) => add(`stock-${subtype}`, label, i + 1 + (k + 1) / 10, type, subtype))
+    })
     return {
       [prefix]: {
         order: 20,

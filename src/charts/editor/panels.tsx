@@ -8,6 +8,7 @@ import {
 import { comboKind } from '../options/cartesian'
 import { PALETTE_LABELS, PALETTES, seriesColor, visibleSeries } from '../options/common'
 import { guessTotals, totalIndexes } from '../options/waterfall'
+import { stockColors, stockLayout } from '../options/stock'
 import { formatSourceRef, parseSourceRef } from '../ranges'
 import { Checkbox, ColorField, NUMBER_FORMATS, NumberField, Section, Select, Slider, TextField } from './fields'
 import { Thumbnail } from './thumbnails'
@@ -31,7 +32,7 @@ const GALLERY: Array<{ label: string; items: Array<[ChartType, string]> }> = [
   { label: 'Pie', items: [['pie', 'pie'], ['pie', 'doughnut']] },
   { label: 'Scatter', items: [['scatter', 'markers'], ['scatter', 'lines'], ['bubble', 'default']] },
   { label: 'Radar', items: [['radar', 'line'], ['radar', 'filled']] },
-  { label: 'Stock', items: [['stock', 'ohlc'], ['stock', 'hlc']] },
+  { label: 'Stock', items: [['stock', 'hlc'], ['stock', 'ohlc'], ['stock', 'vhlc'], ['stock', 'vohlc']] },
   { label: 'Statistical', items: [['histogram', 'histogram'], ['histogram', 'pareto'], ['boxplot', 'default']] },
   { label: 'Other', items: [['combo', 'default'], ['waterfall', 'default'], ['funnel', 'default'], ['treemap', 'default'], ['sunburst', 'default'], ['heatmap', 'default'], ['gauge', 'default']] },
   { label: 'Map', items: [['map', 'world'], ['map', 'us']] },
@@ -174,9 +175,39 @@ function TypeOptions({ chart, table, update }: Omit<PanelProps, 'controller'>) {
     )
   }
   if (spec.type === 'stock') {
+    const stock = options.stock ?? {}
+    const colors = stockColors(spec)
+    const layout = stockLayout(spec, table)
+    const candles = spec.subtype === 'ohlc' || spec.subtype === 'vohlc'
+    const withVolume = spec.subtype === 'vhlc' || spec.subtype === 'vohlc'
+    const setStock = (patch: Partial<NonNullable<typeof options.stock>>) => update((current) => {
+      const next = { ...current.options.stock, ...patch }
+      for (const key of Object.keys(next) as Array<keyof typeof next>) if (next[key] === undefined) delete next[key]
+      return { ...current, options: { ...current.options, stock: Object.keys(next).length ? next : undefined } }
+    })
     return (
       <Section title={title}>
-        <Checkbox label="Volume bars (when the data has a volume column)" checked={options.volume} onChange={(volume) => update(withOptions({ volume }))} />
+        {'error' in layout && <p className="sc-editor__note" role="alert">{layout.error}</p>}
+        <ColorField label={candles ? 'Up candles (close above open)' : 'High-low lines'} value={stock.up ?? (candles ? colors.up.fill : colors.line)} onCommit={(up) => setStock({ up })} />
+        {candles && <ColorField label="Down candles (close below open)" value={stock.down ?? colors.down.fill} onCommit={(down) => setStock({ down })} />}
+        {(stock.up || stock.down) && <button type="button" className="sc-button" onClick={() => setStock({ up: undefined, down: undefined })}>Excel's black and white</button>}
+        {withVolume && (
+          <Select<'secondary' | 'panel'>
+            label="Volume axis"
+            value={stock.volumeAxis ?? 'secondary'}
+            options={[{ value: 'secondary', label: 'Secondary axis, behind the prices (Excel)' }, { value: 'panel', label: 'Panel under the prices' }]}
+            onChange={(volumeAxis) => setStock({ volumeAxis: volumeAxis === 'secondary' ? undefined : volumeAxis })}
+          />
+        )}
+        {!withVolume && options.volume && (
+          <Checkbox label="Volume panel (a Volume column after the prices, from an older version of this chart)" checked={options.volume} onChange={(volume) => update(withOptions({ volume }))} />
+        )}
+        <Select<'text' | 'date'>
+          label="Date axis"
+          value={spec.axes.x.kind === 'date' ? 'date' : 'text'}
+          options={[{ value: 'text', label: 'Trading days side by side (no gaps)' }, { value: 'date', label: 'Calendar dates (gaps for non-trading days)' }]}
+          onChange={(kind) => update(withAxis('x', { kind }))}
+        />
       </Section>
     )
   }

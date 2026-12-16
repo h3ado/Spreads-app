@@ -19,6 +19,7 @@ import {
   scalingXml as scalingOf, ticksXml, trendlineXml,
 } from './chart-series-xml'
 import { usesDateAxis } from '../../charts/options/cartesian'
+import { stockLayout } from '../../charts/options/stock'
 import { parseSourceRef } from '../../charts/ranges'
 
 /**
@@ -252,6 +253,46 @@ function serXml(o: SerOptions): string {
   }
 }
 
+/**
+ * A stock chart's groups (Excel's c:stockChart, with c:hiLowLines and, with an open price,
+ * c:upDownBars in the candle colours), and for the volume subtypes the volume as a c:barChart
+ * before it. Series go in Excel's order: volume, open, high, low, close. Null (reported) when the
+ * columns are not in the order the subtype needs: Excel would refuse that chart too.
+ */
+function stockGroupsXml(spec: ChartSpec, refs: DataRefs, shown: SeriesRef[], ctx: ExportContext, name: string): { groups: string[]; volume: boolean } | null {
+  const layout = stockLayout(spec, refs.table)
+  if ('error' in layout) {
+    ctx.report.approximated(PART, `Chart "${name}" was not exported: ${layout.error}`)
+    return null
+  }
+  const refOf = (index: number) => shown.find((r) => r.index === index) ?? null
+  const { open, high, low, close, volume } = layout.columns
+  const prices = [open, high, low, close].flatMap((s) => (s ? [refOf(s.index)!] : []))
+  const volumeRef = volume ? refOf(volume.index) : null
+  if (layout.legacyVolume) ctx.report.approximated(PART, `Chart "${name}": the volume panel was exported as Excel's volume stock chart (volume behind the prices)`)
+  const stock = spec.options.stock ?? {}
+  const line = `<c:spPr><a:ln w="9525">${stock.up && !open ? `<a:solidFill>${colorXml(stock.up)}</a:solidFill>` : '<a:solidFill><a:srgbClr val="000000"/></a:solidFill>'}</a:ln></c:spPr>`
+  const fill = (color: string | undefined, fallback: string) => `<a:solidFill>${color ? colorXml(color) : `<a:srgbClr val="${fallback}"/>`}</a:solidFill>`
+  const border = '<a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>'
+  const bars = open
+    ? `<c:upDownBars><c:gapWidth val="150"/><c:upBars><c:spPr>${fill(stock.up, 'FFFFFF')}${border}</c:spPr></c:upBars><c:downBars><c:spPr>${fill(stock.down, '000000')}${border}</c:spPr></c:downBars></c:upDownBars>`
+    : ''
+  const first = volumeRef ? 1 : 0
+  const sers = prices.map((ref, i) => {
+    // High-low-close: the close is a short dash marker beside the high-low line, as Excel draws it.
+    const closeTick = !open && i === prices.length - 1
+    const marker = closeTick ? '<c:marker><c:symbol val="dash"/><c:size val="5"/><c:spPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>' : '<c:marker><c:symbol val="none"/></c:marker>'
+    return `<c:ser><c:idx val="${first + i}"/><c:order val="${first + i}"/>${txXml(spec, ref)}<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>${marker}${catXml(refs, 'cat')}${valXml(ref, 'val')}<c:smooth val="0"/></c:ser>`
+  }).join('')
+  const groups: string[] = []
+  if (volumeRef) {
+    groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${serXml({ idx: 0, spec, ref: volumeRef, refs, kind: 'bar' })}<c:gapWidth val="150"/><c:axId val="111"/><c:axId val="222"/></c:barChart>`)
+  }
+  const axes = volumeRef ? '<c:axId val="333"/><c:axId val="444"/>' : '<c:axId val="111"/><c:axId val="222"/>'
+  groups.push(`<c:stockChart>${sers}<c:hiLowLines>${line}</c:hiLowLines>${bars}${axes}</c:stockChart>`)
+  return { groups, volume: !!volumeRef }
+}
+
 function axisTitle(axis: AxisSpec): string {
   return axis.title ? `<c:title><c:tx>${rich(axis.title, 1000)}</c:tx><c:overlay val="0"/></c:title>` : ''
 }
@@ -361,7 +402,8 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
   const resolve = (text: string) => absoluteRef(ctx, spec, text)
   const stacked = grouping !== null
   const sers = (kind: SerOptions['kind'], list = shown, extra: Partial<SerOptions> = {}) => list.map((ref, i) => serXml({ idx: i, spec, ref, refs, kind, stacked, resolve, ...extra })).join('')
-  const dateAxis = usesDateAxis(spec, refs.table)
+  // Stock charts put trading days side by side unless their x axis is set to a date axis (gaps for non-trading days).
+  const dateAxis = usesDateAxis(spec, refs.table) && (spec.type !== 'stock' || spec.axes.x.kind === 'date')
   const crossY = spec.axes.y.crossesAt
 
   switch (type) {
@@ -414,24 +456,15 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
       axes.push(catAxXml(111, 222, 'b', spec.axes.x), valAxXml(222, 111, 'l', spec.axes.y, 'autoZero', 'between'))
       break
     case 'stock': {
-      const needed = subtype === 'ohlc' ? 4 : 3
-      if (shown.length < needed) return null
-      const prices = shown.slice(0, needed)
-      const bars = subtype === 'ohlc' ? '<c:upDownBars><c:gapWidth val="150"/><c:upBars><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr></c:upBars><c:downBars><c:spPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill></c:spPr></c:downBars></c:upDownBars>' : ''
-      const volume = shown.length > needed && spec.options.volume ? shown[needed] : null
-      if (volume) {
-        // Excel's Volume-High-Low-Close / Volume-Open-High-Low-Close: volume columns on the primary
-        // axes, the prices as a stock group on secondary axes (Excel draws both in one plot, not two panels).
-        groups.push(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${serXml({ idx: 0, spec, ref: volume, refs, kind: 'bar' })}<c:gapWidth val="150"/>${primary}</c:barChart>`)
-        groups.push(`<c:stockChart>${prices.map((ref, i) => serXml({ idx: i + 1, spec, ref, refs, kind: 'stock' })).join('')}<c:hiLowLines/>${bars}${secondary}</c:stockChart>`)
-        categoryAxes()
-        axes.push(catAxXml(333, 444, 'b', spec.axes.x, true), valAxXml(444, 333, 'r', spec.axes.y, 'max'))
-        ctx.report.approximated(PART, `Chart "${name}": the volume is drawn behind the prices in one plot (Excel's volume stock chart) instead of in a panel below`)
-      } else {
-        if (shown.length > needed) ctx.report.approximated(PART, `Chart "${name}": the volume column was not exported because the volume panel is off`)
-        groups.push(`<c:stockChart>${sers('stock', prices)}<c:hiLowLines/>${bars}${primary}</c:stockChart>`)
-        categoryAxes()
-      }
+      const xml = stockGroupsXml(spec, refs, shown, ctx, name)
+      if (!xml) return null
+      groups.push(...xml.groups)
+      if (xml.volume) {
+        // Excel's volume stock charts: the volume columns on the primary axes (left), the prices on
+        // the secondary ones (right, crossing at the maximum), sharing one hidden category axis.
+        axes.push(catAxXml(111, 222, 'b', spec.axes.x, false, null, dateAxis), valAxXml(222, 111, 'l', spec.axes.y2))
+        axes.push(catAxXml(333, 444, 'b', spec.axes.x, true, null, dateAxis), valAxXml(444, 333, 'r', spec.axes.y, 'max'))
+      } else categoryAxes()
       break
     }
     case 'combo': {
