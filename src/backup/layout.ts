@@ -26,13 +26,14 @@ export const README_FILE = 'README.txt'
 export const SHEET_EXTENSION = '.sheet'
 
 /** How a version came about, as written in file names and index.json. */
-export type BackupKind = 'autosave' | 'save' | 'recovery'
-export const BACKUP_KINDS: readonly BackupKind[] = ['autosave', 'save', 'recovery']
+/** `signed`: a version signed off in Review › Sign Off (src/audit-trail); never pruned. */
+export type BackupKind = 'autosave' | 'save' | 'recovery' | 'signed'
+export const BACKUP_KINDS: readonly BackupKind[] = ['autosave', 'save', 'recovery', 'signed']
 
 /** Version history's kinds (src/workbook/versions) ↔ backup kinds. "Before restore" copies are kept as `recovery`. */
-export type HistoryKind = 'auto' | 'save' | 'before-restore'
-export const backupKindOf = (kind: HistoryKind): BackupKind => (kind === 'save' ? 'save' : kind === 'auto' ? 'autosave' : 'recovery')
-export const historyKindOf = (kind: BackupKind): HistoryKind => (kind === 'save' ? 'save' : kind === 'autosave' ? 'auto' : 'before-restore')
+export type HistoryKind = 'auto' | 'save' | 'before-restore' | 'signoff'
+export const backupKindOf = (kind: HistoryKind): BackupKind => (kind === 'save' ? 'save' : kind === 'auto' ? 'autosave' : kind === 'signoff' ? 'signed' : 'recovery')
+export const historyKindOf = (kind: BackupKind): HistoryKind => (kind === 'save' ? 'save' : kind === 'autosave' ? 'auto' : kind === 'signed' ? 'signoff' : 'before-restore')
 
 /** Longest workbook name kept in a folder name (code points). */
 export const MAX_NAME_CHARS = 48
@@ -105,7 +106,7 @@ export function versionFileName(savedAt: number, kind: BackupKind, taken: Readon
 
 /** What a version file's name says about it (with the branch name, cleaned, for branch versions), or null for any other file. */
 export function parseVersionFileName(file: string): { savedAt: number; kind: BackupKind; branch?: string } | null {
-  const match = /^(.+?)--(autosave|save|recovery)(?:--(.+?))?(?:-\d{1,4})?\.sheet$/.exec(file)
+  const match = /^(.+?)--(autosave|save|recovery|signed)(?:--(.+?))?(?:-\d{1,4})?\.sheet$/.exec(file)
   if (!match) return null
   const savedAt = parseFileTimestamp(match[1])
   if (savedAt === null) return null

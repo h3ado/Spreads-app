@@ -120,7 +120,8 @@ export class BranchVersions {
   async repin(docKey: string, needed: ReadonlySet<string>): Promise<number> {
     let changed = 0
     for (const record of await this.storage.all(docKey).catch(() => [] as VersionRecord[])) {
-      if (!record.pinned || needed.has(record.id)) continue
+      // Signed-off versions (src/audit-trail) stay pinned whatever the branches need.
+      if (!record.pinned || needed.has(record.id) || record.kind === 'signoff') continue
       const { pinned: _pinned, ...rest } = record
       void _pinned
       await this.storage.put(rest)

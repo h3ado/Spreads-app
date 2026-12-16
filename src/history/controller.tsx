@@ -252,7 +252,7 @@ export class HistoryController {
     const versions = await this.versions()
     if (!versions.length) return { entries: [], footer: 'No saved versions of this workbook yet. Autosave (Version History) keeps them; the cell history is read from them.' }
     const history = localCellHistory(workbook.save() as unknown as Snapshot, versions, target.sheetId, target.row, target.col)
-    const kindLabel: Record<string, string> = { auto: 'Autosaved', save: 'Saved', 'before-restore': 'Before a restore' }
+    const kindLabel: Record<string, string> = { auto: 'Autosaved', save: 'Saved', 'before-restore': 'Before a restore', signoff: 'Signed off' }
     const entries: HistoryEntry[] = history.entries.map((entry) => ({
       id: entry.versionId,
       time: entry.time,
