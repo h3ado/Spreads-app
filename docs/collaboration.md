@@ -1,6 +1,6 @@
 # Live collaboration
 
-Several people (browser tabs or windows on this Mac, or, opt-in, other devices on your network: see "Using it on your network") edit one workbook at the same time. Built on open-source Univer only: the sync, transforms, presence, accounts and share links are in this repo (`src/collab/`, `server/collab/`). Nothing from `@univerjs-pro`.
+Several people (browser tabs or windows on this Mac, or, opt-in, other devices on your network: see "Using it on your network", or anyone through a relay server you run yourself: see "Over the internet: your own relay") edit one workbook at the same time. Built on open-source Univer only: the sync, transforms, presence, accounts and share links are in this repo (`src/collab/`, `server/collab/`). Nothing from `@univerjs-pro`.
 
 ## Using it
 
@@ -179,7 +179,45 @@ Stop the server (Ctrl+C) and start it with `npm run dev` / `npm run serve`; remo
 - The server is meant for a home or small office network, not the internet; do not forward its port on your router.
 - Sign-in passwords are protected by scrypt and rate limits, but guest names are not verified: anyone with a guest-enabled link can call themselves anything.
 
-## Hosting on the internet (not built)
+## Over the internet: your own relay
+
+Off by default. Share… › **Internet (your own relay server)** shares the workbook through a
+small relay you run on a machine you control (`npm run relay`; set-up, settings and TLS in
+`server/relay/README.md`). Nobody else hosts anything.
+
+- **Turn it on:** enter the relay's address (`wss://…`; `ws://` only for a relay on this
+  computer) and Save. The address is kept by this computer's own server
+  (`COLLAB_DATA_DIR/relay-settings.json`), which is the only thing allowed to connect to it.
+  Then name the workbook, give the room-creation token if your relay needs one, optionally a
+  passphrase, and Share on the internet.
+- **Links:** one edit link and one view-only link, shown in Share… with a QR code. Each
+  carries the relay address, the room id, an access token and the room key, all in the
+  `#fragment`, which browsers never send to any server. With a passphrase the key in the
+  link is wrapped (PBKDF2, 600,000 iterations), so the link alone opens nothing. The link is
+  for the app: open it in your copy of the app, or paste it into Open Shared… › Internet link.
+  A relay this computer has not used before is confirmed first.
+- **Encryption:** the workbook, every change, names and cursors are encrypted in the browser
+  (AES-256-GCM, fresh IV per message, bound to room, kind and position). The relay stores
+  and forwards ciphertext only; changed, replayed or reordered messages are refused. The
+  Share dialog says "End-to-end encrypted; the relay cannot read this workbook".
+- **People:** names are what each person typed, marked "not verified". The relay knows who
+  holds which kind of token (owner, edit, view) and enforces view-only links.
+- **Rotate link** (owner): new room, new key, new tokens; people connected now are moved
+  (each gets their role's new link, encrypted, sent to them only); the old links stop working.
+  **Stop sharing** (owner): deletes the room on the relay and disconnects everyone; the
+  workbook stays open as a local copy. The owner's tokens are kept in this browser
+  (localStorage); people who joined keep the room for their tab only (sessionStorage).
+- **What works:** everything that syncs through the collaboration server (cells, structure,
+  finance features, scenarios, sign-off, timelines, undo of your own edits, presence), since
+  internet mode is only another transport under the same client (`src/collab/relay/adapter.ts`).
+  Not in internet mode: @mention notifications (they were server-side), cell history from
+  the server (the relay keeps only ciphertext; history falls back to this browser's own), and
+  view/edit link expiry or per-link revocation (rotate instead).
+- **The page's CSP is unchanged** (`connect-src 'self'`): the page connects to its own
+  server, which pipes frames to the saved relay (`server/collab/relay-proxy.mjs`, this
+  computer only). Why, in `server/relay/README.md`. The desktop app works the same way.
+
+## Hosting the collaboration server on the internet (not built)
 
 By default the server binds 127.0.0.1 (`npm run serve`; `vite` dev likewise) and accepts only `localhost`/`127.0.0.1`/`[::1]` hosts; LAN mode (above) adds one private address. Nothing trusts the network: access always needs a session and ownership or a link grant. To host on a LAN or the internet later:
 
