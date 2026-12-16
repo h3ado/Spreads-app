@@ -28,8 +28,7 @@ import { INPUT_FONT } from '../convention'
 import { shiftFormula } from '../integrity/refs'
 import { cellStyle } from '../templates/builder'
 import { getTimeline, listTimelines, type ResolvedTimeline, updateTimeline } from '../timeline/api'
-import { HEADER_HEIGHT } from '../timeline/header'
-import { timelineForCell } from '../timeline/model'
+import { headerHeightOf, timelineForCell } from '../timeline/model'
 import { inferType, matchLabels, profitSign } from '../variance/model'
 import {
   accuracyPoints, ARCHIVE_COL, ARCHIVE_HEADER_ROW, ARCHIVE_HEADERS, ARCHIVE_SHEET, type ArchiveRow, growthPattern, MAX_ROLLS,
@@ -198,7 +197,7 @@ export class RollingService {
     for (const sheet of this.scopeSheets(unitId, t)) {
       const last = sheet.getLastRowWithContent()
       for (let row = this.firstRow(t, sheet); row <= last; row++) {
-        if (sheet.getSheetId() === t.timeline.sheetId && row >= t.timeline.anchor.row && row < t.timeline.anchor.row + HEADER_HEIGHT) continue
+        if (sheet.getSheetId() === t.timeline.sheetId && row >= t.timeline.anchor.row && row < t.timeline.anchor.row + headerHeightOf(t.timeline)) continue
         const label = sheet.getCellRaw(row, labelColumn)?.v
         if (typeof label !== 'string' || !label.trim()) continue
         const cell = sheet.getCellRaw(row, column)
@@ -443,7 +442,7 @@ export class RollingService {
       }
       const grid: CellGrid = {}
       for (let row = this.firstRow(t, sheet); row <= last; row++) {
-        if (own && row >= t.timeline.anchor.row && row < t.timeline.anchor.row + HEADER_HEIGHT) continue
+        if (own && row >= t.timeline.anchor.row && row < t.timeline.anchor.row + headerHeightOf(t.timeline)) continue
         const cell = sheet.getCellRaw(row, oldLast)
         if (!cell) continue
         const formula = cell.f || cell.si ? this.formulaAt(unitId, sheetId, row, oldLast) : ''

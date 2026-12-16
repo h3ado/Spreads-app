@@ -21,7 +21,7 @@ import { moveCell } from '../../refs/mover'
 import { KeyedResourceStore, type SetItemParams } from '../../util/keyed-resource'
 import { HEADER_HEIGHT, headerCells, headerNames } from './header'
 import {
-  byName, firstColumn, lastColumn, MAX_COLUMN, MAX_PERIODS, newTimelineId, readTimeline, SET_TIMELINE_MUTATION, type Timeline,
+  byName, firstColumn, headerHeightOf, lastColumn, MAX_COLUMN, MAX_PERIODS, newTimelineId, readTimeline, SET_TIMELINE_MUTATION, type Timeline,
   timelineDefinition, type TimelineInput, TIMELINE_NAME, TIMELINE_RESOURCE,
 } from './model'
 import { periodProblem } from './periods'
@@ -126,9 +126,9 @@ export class TimelineService {
     const problem = periodProblem(input)
     if (problem) return problem
     if (input.anchor.column + input.count > MAX_COLUMN) return 'The timeline runs past the last column of the sheet.'
-    const block = { top: input.anchor.row, bottom: input.anchor.row + HEADER_HEIGHT - 1, left: input.anchor.column, right: input.anchor.column + input.count }
+    const block = { top: input.anchor.row, bottom: input.anchor.row + headerHeightOf(input) - 1, left: input.anchor.column, right: input.anchor.column + input.count }
     const overlap = this.list(unitId).find((t) => t.id !== id && t.sheetId === input.sheetId
-      && t.anchor.row <= block.bottom && t.anchor.row + HEADER_HEIGHT - 1 >= block.top && t.anchor.column <= block.right && lastColumn(t) >= block.left)
+      && t.anchor.row <= block.bottom && t.anchor.row + headerHeightOf(t) - 1 >= block.top && t.anchor.column <= block.right && lastColumn(t) >= block.left)
     if (overlap) return `This would overlap the header of the timeline ${overlap.name}.`
     return null
   }
@@ -141,7 +141,9 @@ export class TimelineService {
     if (problem) throw new Error(problem)
     const timeline: Timeline = { ...clean(input), id: newTimelineId(), columnsPerPeriod: 1 }
     await this.step(unitId, () => {
-      this.store.set(unitId, timeline.id, timeline, { label: `Insert timeline ${timeline.name}` })
+      this.store.set(unitId, timeline.id, timeline, { label: timeline.adopted ? `Recognise timeline ${timeline.name}` : `Insert timeline ${timeline.name}` })
+      // An adopted timeline keeps the workbook's own header: nothing is written over it.
+      if (timeline.adopted) return
       this.writeBlock(unitId, timeline)
       this.writeNames(unitId, timeline, null)
     })
@@ -155,7 +157,7 @@ export class TimelineService {
   async update(unitId: string, id: string, input: Partial<TimelineInput>, options: UpdateOptions = {}): Promise<Timeline> {
     const old = this.store.get(unitId, id)
     if (!old) throw new Error('That timeline no longer exists.')
-    const merged = { ...old, ...input, sheetId: old.sheetId, anchor: old.anchor }
+    const merged = { ...old, ...input, sheetId: old.sheetId, anchor: old.anchor, ...(old.adopted ? { adopted: true as const } : {}) }
     for (const key of ['stubStart', 'stubEnd', 'actualsThrough'] as const) if (key in input && !input[key]) delete merged[key]
     const next: Timeline = { ...clean(merged), id, columnsPerPeriod: 1 }
     const problem = this.problem(unitId, next, id)
@@ -164,6 +166,8 @@ export class TimelineService {
     await this.step(unitId, async () => {
       this.store.set(unitId, id, next, { label: `Edit timeline ${next.name}` })
       const subUnitId = old.sheetId
+      // The workbook's own header stays as it is; only the definition changes.
+      if (old.adopted) return
       if (delta !== 0 && options.shiftColumns) {
         const commands = this.injector.get(ICommandService)
         const rowCount = this.sheet(unitId, subUnitId).getRowCount()
@@ -191,6 +195,7 @@ export class TimelineService {
     if (!old) return false
     await this.step(unitId, () => {
       this.store.set(unitId, id, null, { label: `Delete timeline ${old.name}` })
+      if (old.adopted) return
       if (options.clearHeader && this.workbook(unitId).getSheetBySheetId(old.sheetId)) this.clearCells(unitId, old.sheetId, old.anchor.row, old.anchor.column, lastColumn(old))
       this.writeNames(unitId, null, old)
     })
@@ -291,6 +296,7 @@ function clean(input: TimelineInput): Omit<Timeline, 'id' | 'columnsPerPeriod'> 
   if (input.stubStart) out.stubStart = input.stubStart
   if (input.stubEnd) out.stubEnd = input.stubEnd
   if (input.actualsThrough) out.actualsThrough = input.actualsThrough
+  if (input.adopted) out.adopted = true
   return out
 }
 
