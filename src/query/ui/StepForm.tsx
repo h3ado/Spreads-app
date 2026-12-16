@@ -707,21 +707,21 @@ export function StepForm(props: StepFormProps) {
                 <div className="qe-match qe-field--wide" role="status" aria-live="polite" data-testid="merge-match">
                   {typeof report === 'string' ? <span className="qe-error">{report}</span> : report ? <MatchSummary report={report} otherName={otherName} /> : <span className="qe-muted">Choose the matching columns to see how many rows match.</span>}
                 </div>
-                {body.join !== 'anti' || body.nested !== undefined ? (
-                  <fieldset className="qe-fieldset qe-field--wide">
-                    <legend>Result</legend>
-                    <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested === undefined} onChange={() => update({ nested: undefined })} />Add chosen columns now</label>
-                    <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested !== undefined} onChange={() => update({ nested: (otherName || 'Merged').slice(0, 100), expand: [] })} />As a table column, to expand later</label>
-                    {body.nested !== undefined
-                      ? <Field label="Table column name"><input value={body.nested} onChange={(e) => update({ nested: e.target.value })} /></Field>
+                <fieldset className="qe-fieldset qe-field--wide">
+                  <legend>Result</legend>
+                  <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested === undefined} onChange={() => update({ nested: undefined })} />Add chosen columns now</label>
+                  <label className="qe-inline"><input type="radio" name="merge-result" checked={body.nested !== undefined} onChange={() => update({ nested: (otherName || 'Merged').slice(0, 100), expand: [] })} />As a table column, to expand later</label>
+                  {body.nested !== undefined
+                    ? <Field label="Table column name"><input value={body.nested} onChange={(e) => update({ nested: e.target.value })} /></Field>
+                    : body.join === 'anti'
+                      ? <small className="qe-hint">A left anti join keeps only this query's columns (the other table's would all be blank).</small>
                       : (
                         <>
                           <Field label="Columns to add from it" wide><ColumnChecks columns={otherColumns} value={body.expand} onChange={(v) => update({ expand: v })} /></Field>
                           <Field label="Prefix for names already used"><input value={body.prefix ?? ''} placeholder={otherName || 'Merged'} onChange={(e) => update({ prefix: e.target.value || undefined })} /></Field>
                         </>
                       )}
-                  </fieldset>
-                ) : <small className="qe-hint">A left anti join keeps only this query's columns. Choose "As a table column" in the result to keep an (empty) table column too.</small>}
+                </fieldset>
               </>
             )
           })()}

@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useEscapeToClose } from '../../app/use-escape'
+import { combineAsNew, combineTargets } from '../combine'
 import type { QueryController } from '../controller'
 import type { CombineTarget } from './StepForm'
 
@@ -16,7 +17,7 @@ export function CombineDialog({ controller, kind, onClose }: { controller: Query
 
   useEffect(() => {
     let live = true
-    void controller.combineTargets().then((t) => {
+    void combineTargets(controller).then((t) => {
       if (!live) return
       setTargets(t)
       setFirst(t[0]?.ref ?? '')
@@ -36,7 +37,7 @@ export function CombineDialog({ controller, kind, onClose }: { controller: Query
           e.preventDefault()
           if (!first) return
           onClose()
-          controller.combineAsNew(kind, first)
+          combineAsNew(controller, kind, first)
         }}>
           <h3>{title}</h3>
           <div className="qe-form__body">

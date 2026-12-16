@@ -7,6 +7,7 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type CellScalar, type Column, isoDate, isoDateTime } from '../../data/model'
 import { describeStep } from '../describe'
+import { combineTargets, refColumns } from '../combine'
 import type { QueryEditor } from '../editor'
 import { type QueryDestination, type Step, type StepBody, stepName, type StepType, type TargetType, TARGET_TYPE_LABELS, TARGET_TYPES, TEXT_TRANSFORM_LABELS, TEXT_TRANSFORMS } from '../model'
 import { ByExamplePanel } from './ByExample'
@@ -68,7 +69,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
   useEffect(() => {
     if (formType !== 'merge' && formType !== 'append') return
     let live = true
-    void controller.combineTargets(draft.id).then((t) => live && setTargets(t), () => live && setTargets([]))
+    void combineTargets(controller, draft.id).then((t) => live && setTargets(t), () => live && setTargets([]))
     return () => {
       live = false
     }
@@ -351,7 +352,7 @@ export function QueryEditorView({ editor }: { editor: QueryEditor }) {
             columns={editor.columnsBefore(state.form.stepId)}
             selected={picked}
             targets={targets}
-            queryColumns={(ref) => controller.refColumns(ref)}
+            queryColumns={(ref) => refColumns(controller, ref)}
             matchPreview={(body) => editor.previewMerge(body, state.form?.stepId)}
             distinct={(column) => editor.distinct(column)}
             sample={preview?.rows ?? []}

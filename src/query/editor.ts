@@ -5,6 +5,7 @@
  */
 import type { CellScalar, Column } from '../data/model'
 import type { ByExampleResult } from './by-example'
+import { combineAsNew, mergeReport as reportMerge } from './combine'
 import type { CompiledQuery, MergeReport } from './compile'
 import type { Preview, QueryController } from './controller'
 import { newStepId, type Query, type QueryDestination, type Step, type StepBody, type StepType } from './model'
@@ -363,7 +364,7 @@ export class QueryEditor {
         const [rowCount, conversionErrors, mergeReport] = await Promise.all([
           this.controller.count(preview.compiled, preview.at),
           type === 'changeType' ? this.controller.conversionErrors(preview.compiled, preview.at) : Promise.resolve(null),
-          type === 'merge' ? this.controller.mergeReport(preview.compiled, preview.at) : Promise.resolve(null),
+          type === 'merge' ? reportMerge(this.controller, preview.compiled, preview.at) : Promise.resolve(null),
         ])
         if (seq === this.previewSeq && !this.closed) this.set({ rowCount, conversionErrors, mergeReport })
       }
@@ -397,7 +398,7 @@ export class QueryEditor {
     const query = { ...this.state.draft, steps: steps.slice(0, at + 1) }
     try {
       const compiled = await this.controller.compile(query)
-      return await this.controller.mergeReport(compiled, at)
+      return await reportMerge(this.controller, compiled, at)
     } catch (error) {
       return error instanceof Error ? error.message : String(error)
     }
@@ -415,7 +416,7 @@ export class QueryEditor {
     }
     const id = this.state.draft.id
     this.close()
-    return this.controller.combineAsNew(kind, id) !== null
+    return combineAsNew(this.controller, kind, id) !== null
   }
 
   // ------------------------------------------------------------ finishing

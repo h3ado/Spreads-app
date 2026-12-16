@@ -9,6 +9,7 @@ import { tableRows } from '../../src/query/compile'
 import { type ConnectionsLike, QueryController } from '../../src/query/controller'
 import type { Query } from '../../src/query/model'
 import { QueryEditor } from '../../src/query/editor'
+import { combineAsNew, combineTargets, mergeReport, refColumns } from '../../src/query/combine'
 import { QueryStore, SET_QUERY_MUTATION } from '../../src/query/store'
 import { openTestDb, type TestDb } from '../data/helpers'
 import { createHeadlessEngine, type HeadlessEngine } from '../parity/engine'
@@ -291,10 +292,10 @@ describe('query controller', () => {
       steps: [step({ type: 'merge', queryId: '@data-table:people', join: 'left', keys: [{ left: 'Rep', right: 'name' }], expand: ['city'], match: { ignoreCase: true, trim: true } })],
     })
     expect(controller.refName('@data-table:people')).toBe('people')
-    expect((await controller.refColumns('@data-table:people')).map((c) => c.name)).toEqual(['id', 'name', 'city', 'amount', 'joined', 'code'])
-    expect((await controller.combineTargets('q1')).map((t) => `${t.group}:${t.name}`)).toEqual(['Data tables:people', 'Connections:Feed'])
+    expect((await refColumns(controller, '@data-table:people')).map((c) => c.name)).toEqual(['id', 'name', 'city', 'amount', 'joined', 'code'])
+    expect((await combineTargets(controller, 'q1')).map((t) => `${t.group}:${t.name}`)).toEqual(['Data tables:people', 'Connections:Feed'])
     const compiled = await controller.compile(merged)
-    expect(await controller.mergeReport(compiled, 0)).toEqual({ leftRows: 3, leftMatched: 2, rightRows: 5, rightMatched: 3, fuzzy: null })
+    expect(await mergeReport(controller, compiled, 0)).toEqual({ leftRows: 3, leftMatched: 2, rightRows: 5, rightMatched: 3, fuzzy: null })
     expect(controller.save(merged)).toBeNull()
     expect(await controller.refresh('q1')).toBe(true)
     expect([0, 1, 2, 3, 4].map((r) => [cell('s2', `A${r + 1}`), cell('s2', `C${r + 1}`), cell('s2', `D${r + 1}`)])).toEqual([
@@ -317,9 +318,9 @@ describe('query controller', () => {
       openEditor: (draft, isNew, form) => opened.push({ draft, isNew, form }),
     })
     controller.save(rangeQuery())
-    expect(withEditor.combineAsNew('merge', 'q1')!.name).toBe('Merge1')
-    expect(withEditor.combineAsNew('append', '@data-table:people')!.source).toEqual({ kind: 'data-table', tableId: 'people' })
-    expect(withEditor.combineAsNew('merge', 'missing')).toBeNull()
+    expect(combineAsNew(withEditor, 'merge', 'q1')!.name).toBe('Merge1')
+    expect(combineAsNew(withEditor, 'append', '@data-table:people')!.source).toEqual({ kind: 'data-table', tableId: 'people' })
+    expect(combineAsNew(withEditor, 'merge', 'missing')).toBeNull()
     expect(opened.map((o) => [o.draft.source, o.isNew, o.form])).toEqual([[{ kind: 'query', queryId: 'q1' }, true, 'merge'], [{ kind: 'data-table', tableId: 'people' }, true, 'append']])
     // Nothing is saved until the editor saves it.
     expect(store.list('book').map((q) => q.id)).toEqual(['q1'])

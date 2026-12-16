@@ -9,7 +9,9 @@
   --sc-border: var(--univer-gray-200, #e3e5ea);
   --sc-fill: var(--univer-gray-100, #eeeff1);
   --sc-text: var(--univer-gray-900, #1b1c1f);
-  --sc-muted: var(--univer-gray-400, #7d8698);
+  /* Univer's gray-400 (#7d8698) is 3.6:1 on white; the app's light muted ink passes AA for small text. */
+  --sc-muted: #646a73;
+  --sc-secondary: var(--univer-gray-500, #4e5565);
   --sc-danger: var(--univer-red-500, #f05252);
   --sc-surface: #fff;
 
@@ -62,7 +64,7 @@
   margin: 0 0 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
+  color: var(--sc-secondary);
 }
 
 /* Tabs */
@@ -83,7 +85,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
+  color: var(--sc-secondary);
   font: inherit;
   cursor: pointer;
 }
@@ -158,7 +160,7 @@
 .sc-field__label {
   display: flex;
   justify-content: space-between;
-  color: var(--univer-gray-500, var(--dk-text-4e5565, #4e5565));
+  color: var(--sc-secondary);
 }
 
 .sc-field__value {
@@ -418,6 +420,7 @@
   --sc-fill: #2a2a2a;
   --sc-text: #efefef;
   --sc-muted: #9c9c9c;
+  --sc-secondary: #b4b4b4;
   --sc-danger: #ff7b7b;
   --sc-surface: #191919;
   background: var(--sc-surface);

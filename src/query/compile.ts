@@ -784,9 +784,10 @@ class Builder {
   }
 
   /**
-   * Merge (src/query/README.md, "Merge and append"): a join of the rows so far ("l") with another
-   * query or table ("r") on key pairs, compared null-safely (null keys match null keys, as in Power
-   * Query). The chosen columns are added directly, or every matching row goes into a nested-table
+   * Merge: a join of the rows so far ("l") with another query or table ("r") on key pairs,
+   * compared null-safely: a null key matches a null key (IS NOT DISTINCT FROM), as Power Query's
+   * merges do, so blank keys pair up rather than dropping out. Fuzzy merges keep that rule (an
+   * exact match, nulls included, scores 1). The chosen columns are added directly, or every matching row goes into a nested-table
    * column (a list of structs) for an Expand step. Also builds the match report the editor shows.
    */
   private merge(step: Extract<Step, { type: 'merge' }>, from: Sql, columns: Column[], other: Compiled): StepOut {
