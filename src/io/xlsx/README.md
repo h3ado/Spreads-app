@@ -34,7 +34,7 @@ the app.
 | `risk.ts` | Monte Carlo set-up and RISK.* formulas <-> custom XML part `urn:spreadsheet-app:risk` (Excel sees the mean values) |
 | `linked.ts` | linked data types (Stocks, Geography): cells exported as text, dot syntax `A2.Price` <-> Excel's `_FV(A2,"Price")` |
 | `extras.ts` | the resources that keep Excel settings Univer has no model for |
-| `app-parts.ts`, `app-data.ts` | app-only data in custom XML parts `urn:spreadsheet-app:{plugins,schedules,alerts,branches}` (one part per feature; Excel keeps and ignores them). Scripts, notebooks, tests, connections, queries and risk have their own modules with the same layout |
+| `app-parts.ts`, `app-data.ts` | app-only data in custom XML parts `urn:spreadsheet-app:{plugins,schedules,alerts,branches,timelines,audit-trail}` (one part per feature; Excel keeps and ignores them). Scripts, notebooks, tests, connections, queries and risk have their own modules with the same layout |
 
 `../legacy.ts` reads .xls/.ods/.xlsb with SheetJS and hands an in-memory .xlsx to this
 importer; `../crypto.ts` decrypts password-protected packages (Agile and Standard).
@@ -130,6 +130,11 @@ App feature resources (read through their own modules' types):
   plain cells, INDEX/MATCH formulas, a list validation and defined names.
 - `SHEET_BRANCHES_PLUGIN` (src/branches/model.ts): the branch list only; snapshots stay in
   .sheet files and Version History.
+- `SHEET_AUDIT_TRAIL_PLUGIN` (src/audit-trail/model.ts): `{ settings, signoffs: { [id]: { at,
+  label, reviewer, role, note, sha256, contentSha, size, versionId, docName, prev? } }, edits:
+  { [id]: { at, sheetId, sheetName, who, cells: [{ row, col, a1, old, new, newFormula? }],
+  reason?, undone? } }, counts, archive }`; in .xlsx the part `urn:spreadsheet-app:audit-trail`
+  names sheets by name. Signed snapshots stay in Version History only.
 - `SHEET_WHATIF_PLUGIN` (src/whatif/state.ts): `{ version: 1, tables: { [sheetId]: [{
   id, range, rowInput?, columnInput? }] }, scenarios: { [sheetId]: [{ id, name, cells:
   [{ row, column, value }], comment, createdAt, modifiedAt }] } }`.
