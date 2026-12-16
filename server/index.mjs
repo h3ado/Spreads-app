@@ -70,7 +70,7 @@ const app = (req, res) => {
       res.writeHead(404).end('Not found. Run `npm run build` first.')
       return
     }
-    const headers = staticHeaders(file, req.url, { local: isLoopbackRequest(req) })
+    const headers = staticHeaders(file, req.url, { local: isLoopbackRequest(req) }, dist)
     res.writeHead(200, headers)
     if (req.method === 'HEAD') res.end()
     else createReadStream(file).pipe(res)

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Draws the installable app's icons in code (no downloads, no image tools):
- * public/icons/icon.svg plus PNGs at 192 and 512 px and a 512 px maskable
- * one (full-bleed background, artwork inside the 80% safe zone). The design
+ * public/icons/icon.svg plus PNGs at 32, 180 (Apple touch icon), 192 and 512 px and a
+ * 512 px maskable one (full-bleed background, artwork inside the 80% safe zone). The design
  * is the app's letter mark: a white "S" on a blue rounded square.
  *
  * Usage: node scripts/pwa-icons.mjs
@@ -132,6 +132,8 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
 </svg>
 `
 writeFileSync(join(OUT, 'icon.svg'), svg)
+writeFileSync(join(OUT, 'icon-32.png'), png(32, { maskable: false }))
+writeFileSync(join(OUT, 'apple-touch-icon-180.png'), png(180, { maskable: true }))
 writeFileSync(join(OUT, 'icon-192.png'), png(192, { maskable: false }))
 writeFileSync(join(OUT, 'icon-512.png'), png(512, { maskable: false }))
 writeFileSync(join(OUT, 'icon-maskable-512.png'), png(512, { maskable: true }))

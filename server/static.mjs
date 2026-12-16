@@ -47,16 +47,41 @@ export function fileIn(dist, pathname) {
 }
 
 /**
+ * The service worker script's own policy (a worker's CSP comes from its script's response): it
+ * runs no other scripts and talks only to this origin.
+ */
+export const SW_CSP = "default-src 'none'; connect-src 'self'"
+
+/**
+ * How long browsers may keep a file:
+ * - the service worker script, the page and the manifest: `no-cache` (always revalidated), so an
+ *   update is seen at once and an old worker is never kept by the HTTP cache;
+ * - content-hashed build files (`assets/name-AbCd1234.js`): a year, `immutable`;
+ * - anything else: no header (the browser's heuristics).
+ * @param {string} file @param {string} dist
+ */
+export function cacheControl(file, dist) {
+  const rel = file.startsWith(dist) ? file.slice(dist.length).split(sep).join('/').replace(/^\/+/, '') : ''
+  if (rel === 'sw.js' || extname(file) === '.html' || extname(file) === '.webmanifest') return 'no-cache'
+  if (/^assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/.test(rel)) return 'public, max-age=31536000, immutable'
+  return null
+}
+
+/**
  * Response headers for a file: its type, nosniff / framing / referrer rules, and a
- * Content-Security-Policy for pages (APP_CSP plus frame-ancestors) and for the script sandbox
- * worker (its own, server/sandbox-csp.mjs).
- * @param {string} file @param {string | undefined} requestUrl @param {{ local: boolean }} client
+ * Content-Security-Policy for pages (APP_CSP plus frame-ancestors), for the script sandbox
+ * worker (its own, server/sandbox-csp.mjs) and for the service worker (SW_CSP); `cache-control`
+ * when `dist` is given (cacheControl).
+ * @param {string} file @param {string | undefined} requestUrl @param {{ local: boolean }} client @param {string} [dist]
  * @returns {Record<string, string>}
  */
-export function staticHeaders(file, requestUrl, client) {
+export function staticHeaders(file, requestUrl, client, dist) {
   /** @type {Record<string, string>} */
   const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', ...PAGE_HEADERS }
-  const csp = sandboxCsp(requestUrl, { local: client.local }) ?? (extname(file) === '.html' ? APP_CSP_HEADER : null)
+  const isServiceWorker = dist !== undefined && file === join(dist, 'sw.js')
+  const csp = sandboxCsp(requestUrl, { local: client.local }) ?? (extname(file) === '.html' ? APP_CSP_HEADER : isServiceWorker ? SW_CSP : null)
   if (csp) headers['content-security-policy'] = csp
+  const cache = dist !== undefined ? cacheControl(file, dist) : null
+  if (cache) headers['cache-control'] = cache
   return headers
 }

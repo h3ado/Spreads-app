@@ -4,6 +4,7 @@
  * server; nothing is trusted as markup or code). Errors come back as `{ code, message }` with the
  * server's own message (never SEC's raw text).
  */
+import { serverErrorMessage } from '../../app/offline'
 import type { Company, CompanyFacts, ConceptFacts, Fact } from './types'
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
@@ -88,8 +89,8 @@ async function get<T>(fetcher: Fetcher, url: string, read: (data: unknown) => T 
         message: typeof body?.error?.message === 'string' ? body.error.message.slice(0, 400) : `The request failed (${response.status}).`,
       },
     }
-  } catch {
-    return { ok: false, error: { code: 'unavailable', message: 'Could not reach the app\'s server.' } }
+  } catch (error) {
+    return { ok: false, error: { code: 'unavailable', message: serverErrorMessage(error, 'Could not reach the app\'s server.') } }
   }
 }
 
@@ -99,8 +100,8 @@ export async function edgarStatus(fetcher: Fetcher = fetch): Promise<EdgarStatus
     const body = await response.json().catch(() => null) as Record<string, unknown> | null
     if (!response.ok || !body || typeof body.configured !== 'boolean') return { code: 'unavailable', message: `The app's server did not report the SEC EDGAR status (${response.status}).` }
     return { configured: body.configured, fake: body.fake === true, message: text(body.message, 400) }
-  } catch {
-    return { code: 'unavailable', message: 'Could not reach the app\'s server.' }
+  } catch (error) {
+    return { code: 'unavailable', message: serverErrorMessage(error, 'Could not reach the app\'s server.') }
   }
 }
 

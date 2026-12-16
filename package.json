@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:e2e": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test",
     "test:perf": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test -c playwright.perf.config.ts",
+    "test:offline": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 PERF_MATCH=offline.spec.ts playwright test -c playwright.perf.config.ts",
     "test:perf:large": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 PERF_MATCH=perf-large.spec.ts playwright test -c playwright.perf.config.ts",
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",

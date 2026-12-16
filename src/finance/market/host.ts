@@ -8,6 +8,7 @@
  * values offline. Only Refresh Market Data (all, or the selected cells) asks the
  * server again.
  */
+import { serverErrorMessage } from '../../app/offline'
 import type { MarketCellUse, MarketHost, MarketWorkerLink } from './functions'
 import { isEntryData, type MarketEntry, type MarketErrorCode, type MarketRequest, NOT_CONFIGURED_MESSAGE, requestOfKey } from './protocol'
 import type { FinanceStore } from '../store'
@@ -41,8 +42,8 @@ export async function fetchMarket(request: MarketRequest, fetcher: Fetcher = fet
       cache: 'no-store',
       body: JSON.stringify(body),
     })
-  } catch {
-    return { state: 'error', code: 'unavailable', message: 'Could not reach the app\'s server for market data.' }
+  } catch (error) {
+    return { state: 'error', code: 'unavailable', message: serverErrorMessage(error, 'Could not reach the app\'s server for market data.') }
   }
   type Reply = { ok?: boolean; data?: unknown; error?: { code?: string; message?: string } }
   const parsed = await response.json().catch(() => null) as Reply | null

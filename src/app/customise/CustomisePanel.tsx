@@ -12,7 +12,9 @@ import { getBackupSettings, getBackupStatus, subscribeBackupSettings, subscribeB
 import { LINT_RULE_INFO, LINT_RULES } from '../../lint/rules'
 import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
 import { ACCENT_PRESETS } from '../accent'
-import { PrefIcon } from '../bar-icons'
+import { BarIcon, PrefIcon } from '../bar-icons'
+import { OFFLINE_SUMMARY } from '../offline'
+import { installAvailable, offlineReadyNow, offlineUnavailableReason, onInstallAvailability, onServiceWorkerChange, promptInstall } from '../pwa'
 import { setColorSchemeSetting } from '../theme'
 import { type BarLabels, type ColorSchemeSetting, getUiSettings, type LayoutSetting, PHONE_ZOOMS, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
@@ -61,6 +63,52 @@ function Toggle({ icon, label, hint, checked, onChange }: { icon: ReactNode; lab
       </span>
       <input type="checkbox" role="switch" className="cz-switch" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
     </label>
+  )
+}
+
+/** Safari (macOS, iOS, iPadOS) has no install prompt: it installs from its own menus. */
+function isSafari(): boolean {
+  return typeof navigator !== 'undefined' && /safari/i.test(navigator.userAgent) && !/chrome|chromium|crios|fxios|edg|android/i.test(navigator.userAgent)
+}
+
+function installedAsApp(): boolean {
+  return typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)
+}
+
+/** Customise › App: install the app, and whether it opens offline. */
+function AppSection() {
+  const installable = useSyncExternalStore(onInstallAvailability, installAvailable)
+  const ready = useSyncExternalStore(onServiceWorkerChange, offlineReadyNow)
+  const unavailable = offlineUnavailableReason()
+  const installHint = installedAsApp() ? 'Installed: you are using the app in its own window'
+    : installable ? 'Opens in its own window, from the Dock or Start menu, and works offline'
+      : isSafari() ? 'In Safari: File › Add to Dock on a Mac; Share › Add to Home Screen on iPhone and iPad'
+        : unavailable === 'desktop app' ? 'This is the desktop app'
+          : 'Your browser does not offer to install this app here (Chrome and Edge do over https or localhost)'
+  return (
+    <section className="cz-section" aria-labelledby="cz-app">
+      <h3 id="cz-app" className="cz-section__title"><BarIcon.Install /> App</h3>
+      <div className="cz-row">
+        <span className="cz-row__icon"><BarIcon.Install /></span>
+        <span className="cz-row__text">
+          <span className="cz-row__label">Install app</span>
+          <span className="cz-row__hint">{installHint}</span>
+        </span>
+        {installable && <button type="button" className="cz-button" onClick={() => void promptInstall()}>Install…</button>}
+      </div>
+      <div className="cz-row" data-testid="offline-status">
+        <span className="cz-row__icon"><PrefIcon.Backup /></span>
+        <span className="cz-row__text">
+          <span className="cz-row__label">Offline use</span>
+          <span className="cz-row__hint" title={OFFLINE_SUMMARY}>
+            {unavailable === 'desktop app' ? 'The desktop app keeps its files on this computer'
+              : unavailable ? `Not available: ${unavailable}`
+                : ready ? 'Ready: the app opens and saves without a connection (AI, market data, SEC filings, sharing and connections need one)'
+                  : 'Preparing: the app is being kept for offline use'}
+          </span>
+        </span>
+      </div>
+    </section>
   )
 }
 
@@ -269,6 +317,8 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
           <button type="button" className="cz-button" onClick={() => { onClose(); openBackupDialog('restore') }}>Restore…</button>
         </div>
       </section>
+
+      <AppSection />
 
       <div className="cz-foot">
         <button

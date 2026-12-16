@@ -393,6 +393,13 @@ export function AssistantPanel() {
     <div className="ai-panel">
       {status === 'loading' && <div className="ai-empty">Checking the connection…</div>}
       {status === 'error' && <Setup controller={controller} error />}
+      {status === 'offline' && (
+        <div className="ai-setup" role="status">
+          <p><strong>You're offline.</strong></p>
+          <p>The assistant needs a connection to the app's server. Everything else keeps working; the assistant comes back when you are online again.</p>
+          <button type="button" onClick={() => void controller.refreshStatus()}>Check again</button>
+        </div>
+      )}
       {typeof status === 'object' && !status.configured && <Setup controller={controller} error={false} />}
       {typeof status === 'object' && status.configured && <Chat controller={controller} fake={status.fake} />}
     </div>

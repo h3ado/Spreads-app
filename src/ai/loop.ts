@@ -14,6 +14,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIError } from '@anthropic-ai/sdk/error'
+import { isOfflineError } from '../app/offline'
 import { ACTIONS, type ActionId, type ActionSpec } from './actions'
 import { buildRequest, type Effort, type RequestMode, userMessage, type WorkbookContext } from './request'
 import { CELL_STYLE_NAMES } from './tools/build'
@@ -346,6 +347,11 @@ export class AssistantSession {
       }
       if (error instanceof ProxyError || error instanceof APIError) {
         this.notice('error', this.explain(error))
+        return null
+      }
+      // Offline or the server stopped (src/app/offline.ts): say so, no retry.
+      if (isOfflineError(error)) {
+        this.notice('error', error.message)
         return null
       }
       // The request is sent again: drop what the broken attempt showed so it does not appear twice.

@@ -17,7 +17,8 @@ import { getWorkbookActions } from '../workbook/current'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
-import { handleLaunchedFiles, installAvailable, onInstallAvailability, promptInstall, registerServiceWorkerWhenIdle } from './pwa'
+import { isOnline, OFFLINE_SUMMARY, onConnectivityChange } from './offline'
+import { applyUpdate, handleLaunchedFiles, installAvailable, onInstallAvailability, onServiceWorkerChange, promptInstall, registerServiceWorkerWhenIdle, updateAvailable } from './pwa'
 import { AppLogo, BarIcon } from './bar-icons'
 import { AutoHideBar } from './auto-hide'
 import { getUiSettings, onOpenCustomise, subscribeUiSettings } from './ui-settings'
@@ -99,6 +100,11 @@ export function App() {
   const [status, setStatus] = useState<Status>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [installable, setInstallable] = useState(installAvailable)
+  // Offline: the file bar says so (src/app/offline.ts); a downloaded new version waits for "Reload" (src/app/pwa.ts).
+  const [online, setOnline] = useState(isOnline)
+  const [updateReady, setUpdateReady] = useState(updateAvailable)
+  const [updateDismissed, setUpdateDismissed] = useState(false)
+  const reloadingForUpdateRef = useRef(false)
   // What the last import or export could not carry over exactly.
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
@@ -435,6 +441,22 @@ export function App() {
     return onInstallAvailability(() => setInstallable(installAvailable()))
   }, [confirmDiscard, openDecoded])
 
+  useEffect(() => {
+    const stopConnectivity = onConnectivityChange(setOnline)
+    const stopWorker = onServiceWorkerChange(() => setUpdateReady(updateAvailable()))
+    return () => {
+      stopConnectivity()
+      stopWorker()
+    }
+  }, [])
+
+  /** The update toast's Reload: asks first when there are unsaved changes, then lets the new version take over. */
+  const reloadForUpdate = useCallback(() => {
+    if (docRef.current.dirty && !window.confirm('You have unsaved changes. Reload now to start the new version? Changes since the last autosave could be lost; choose Cancel to save first.')) return
+    reloadingForUpdateRef.current = true
+    if (!applyUpdate()) reloadingForUpdateRef.current = false
+  }, [])
+
   // Keyboard shortcuts on the web. The desktop app uses its native menu instead.
   useEffect(() => {
     if (desktop) return
@@ -515,7 +537,10 @@ export function App() {
     document.title = `${doc.dirty ? '• ' : ''}${doc.name} – Spreadsheet`
     desktop?.setDocumentState({ title: doc.name, dirty: doc.dirty, path: doc.ref?.kind === 'desktop' ? doc.ref.path : null })
     if (!doc.dirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const warn = (event: BeforeUnloadEvent) => {
+      // The user already agreed to reload for an update (reloadForUpdate asked about unsaved changes).
+      if (!reloadingForUpdateRef.current) event.preventDefault()
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [doc.name, doc.dirty, doc.ref])
@@ -691,6 +716,11 @@ export function App() {
             {circularity.text}{circularity.suggestBreak ? ' — break?' : ''}
           </button>
         )}
+        {!online && (
+          <span className="app-bar__offline" role="status" title={OFFLINE_SUMMARY}>
+            Offline
+          </span>
+        )}
         {backupStatus.state === 'paused' && (
           <button type="button" className="app-bar__backup" title="The browser needs your permission again to write to the backup folder" onClick={() => void reconnectBackup()}>
             Backup paused — click to reconnect
@@ -705,6 +735,18 @@ export function App() {
           <BarIcon.Settings />
         </button>
       </header>
+      {((updateReady && !updateDismissed) || !online) && (
+        <div className="sa-sw-toasts">
+          {updateReady && !updateDismissed && (
+            <div className="sa-sw-toast" role="status" aria-label="Update available">
+              <span>Update available</span>
+              <button type="button" className="sa-sw-toast__primary" onClick={reloadForUpdate}>Reload</button>
+              <button type="button" aria-label="Not now" title="Not now: the new version starts the next time the app opens" onClick={() => setUpdateDismissed(true)}>✕</button>
+            </div>
+          )}
+          {!online && <div className="sa-sw-toast sa-sw-toast--phone-offline" role="status">Offline: {OFFLINE_SUMMARY}</div>}
+        </div>
+      )}
       {customiseOpen && (
         <Suspense fallback={null}>
           <CustomisePanel

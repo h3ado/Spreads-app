@@ -8,6 +8,7 @@
  * `.env.local`, read by the server (docs/market-data.md). Nothing the server sends is trusted as
  * markup; it is all rendered as text.
  */
+import { serverErrorMessage } from '../../../app/offline'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
@@ -76,8 +77,8 @@ export async function loadStatus(fetcher: Fetcher = fetch): Promise<MarketStatus
     const response = await fetcher('/api/market/status', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
     const status = readStatus(await response.json().catch(() => null))
     return status ?? { error: `The app's server did not report a market-data status (${response.status}).` }
-  } catch {
-    return { error: 'Could not reach the app\'s server.' }
+  } catch (error) {
+    return { error: serverErrorMessage(error, 'Could not reach the app\'s server.') }
   }
 }
 
@@ -96,8 +97,8 @@ export async function testConnection(fetcher: Fetcher = fetch): Promise<TestResu
       code: typeof parsed?.error?.code === 'string' ? parsed.error.code : 'upstream',
       message: typeof parsed?.error?.message === 'string' ? parsed.error.message.slice(0, 300) : `The test failed (${response.status}).`,
     }
-  } catch {
-    return { ok: false, code: 'unavailable', message: 'Could not reach the app\'s server.' }
+  } catch (error) {
+    return { ok: false, code: 'unavailable', message: serverErrorMessage(error, 'Could not reach the app\'s server.') }
   }
 }
 
