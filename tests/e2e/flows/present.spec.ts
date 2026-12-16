@@ -47,7 +47,15 @@ test('present: Millions preset, copy as table for PowerPoint/Word, export select
 
   // Export › PowerPoint (.pptx)…: the selection as a native table.
   await page.getByRole('button', { name: /^Export/ }).click()
-  await page.getByRole('menuitem', { name: 'PowerPoint (.pptx)…' }).click()
+  // Label in name (WCAG 2.5.3): each item is named by its visible text; the description is extra.
+  const pptxItem = page.getByRole('menuitem', { name: 'PowerPoint (.pptx)…', exact: true })
+  await expect(pptxItem).toHaveAccessibleName('PowerPoint (.pptx)…')
+  await expect(pptxItem).toHaveAccessibleDescription('The selection as a native table, a chart or a notebook as 16:9 slides')
+  await expect(pptxItem).toHaveAttribute('aria-label', 'PowerPoint (.pptx)…')
+  const items = await page.locator('.app-bar__popup [role=menuitem]').evaluateAll((els) => els.map((el) => ({ text: (el.textContent ?? '').trim(), label: el.getAttribute('aria-label') })))
+  expect(items.length).toBeGreaterThan(8)
+  for (const item of items) expect(item.label).toBe(item.text)
+  await pptxItem.click()
   const pptxDialog = page.getByRole('dialog', { name: 'Export to PowerPoint (.pptx)' })
   await expect(pptxDialog.getByRole('radio', { name: /Selected cells \(.+!A1:B3\)/ })).toBeChecked()
   const pptx = await download(page, () => pptxDialog.getByRole('button', { name: 'Export' }).click(), testInfo, 'out.pptx')

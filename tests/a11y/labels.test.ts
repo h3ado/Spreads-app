@@ -15,3 +15,15 @@ describe('ribbon labels: visible text as whole words of the accessible name', ()
     expect(containsWords('Data validation', 'Data Validation (x)')).toBe(false)
   })
 })
+
+describe('app menu items: the visible label is the accessible name (WCAG 2.5.3)', () => {
+  it('names a menu item by its label and keeps the description as aria-description and title', async () => {
+    const { menuItemProps } = await import('../../src/app/menu-item')
+    expect(menuItemProps('PowerPoint (.pptx)…', 'The selection as a native table, a chart or a notebook as 16:9 slides')).toEqual({
+      'aria-label': 'PowerPoint (.pptx)…',
+      'aria-description': 'The selection as a native table, a chart or a notebook as 16:9 slides',
+      title: 'The selection as a native table, a chart or a notebook as 16:9 slides',
+    })
+    expect(menuItemProps('PDF…')).toEqual({ 'aria-label': 'PDF…' })
+  })
+})
