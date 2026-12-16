@@ -2,6 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { loadConfig } from '@anthropic-ai/sdk/lib/credentials'
 import { isLoopbackRequest, LOCAL_ONLY_MESSAGE } from './local-only.mjs'
+import { scrubSecrets } from './market/provider.mjs'
 import { checkOrigin, MAX_BODY_BYTES, validateMessagesRequest } from './validate.mjs'
 
 /**
@@ -68,6 +69,14 @@ function readBody(req) {
  * @param {unknown} error
  */
 export function describeError(error) {
+  const described = describeRaw(error)
+  // Messages from the SDK or the API can quote request details; the credentials never reach the page.
+  const secrets = [process.env.ANTHROPIC_API_KEY, process.env.ANTHROPIC_AUTH_TOKEN]
+  return { ...described, message: scrubSecrets(described.message, secrets).replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, '[redacted]').slice(0, 2000) }
+}
+
+/** @param {unknown} error */
+function describeRaw(error) {
   if (error instanceof Anthropic.AuthenticationError) return { status: 401, type: 'authentication_error', message: 'The API credentials were rejected. Sign in again with `ant auth login` or check ANTHROPIC_API_KEY.' }
   if (error instanceof Anthropic.PermissionDeniedError) return { status: 403, type: 'permission_error', message: 'This account is not allowed to use this model.' }
   if (error instanceof Anthropic.NotFoundError) return { status: 404, type: 'not_found_error', message: 'The model was not found for this account.' }
