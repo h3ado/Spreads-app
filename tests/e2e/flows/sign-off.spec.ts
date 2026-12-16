@@ -22,7 +22,7 @@ async function signOff(page: Page, reviewer: string, role: 'Preparer' | 'Reviewe
 const reportText = (page: Page) => page.evaluate(() => {
   const sheet = window.__sheet!.getActiveWorkbook()!.getSheetByName('Change Report')
   if (!sheet) return ''
-  const values = sheet.getRange(0, 0, 60, 7).getValues() as unknown[][]
+  const values = (sheet.getRange(0, 0, 60, 7) as unknown as { getDisplayValues(): unknown[][] }).getDisplayValues()
   return values.map((row) => row.filter((v) => v !== null && v !== '').join(' | ')).filter(Boolean).join('\n')
 })
 
@@ -72,6 +72,22 @@ test('sign-off: preparer, input change with reason, formula change, reviewer, ch
   expect(text).toMatch(/DCF_ValuePerShare \| Sheet1!B4 \| 840 \| 1070 \| 230 \| \+27\.4%/)
   expect(text).toMatch(/Preparer \| Ann .* \| Superseded/)
   expect(text).toMatch(/Reviewer \| Bob .* \| Signed|Reviewer \| Bob .* \| Verified/)
+  // Numbers are stored as numbers (no number-stored-as-text triangles), text as text.
+  const kinds = await page.evaluate(() => {
+    const sheet = window.__sheet!.getActiveWorkbook()!.getSheetByName('Change Report')!
+    const values = sheet.getRange(0, 0, 60, 7).getValues() as unknown[][]
+    const input = values.find((row) => row[0] === 'Sheet1' && row[1] === 'B1')!
+    const output = values.find((row) => row[0] === 'DCF_ValuePerShare')!
+    return { input: input.slice(2, 4).map((v) => typeof v), output: output.slice(2, 6).map((v) => typeof v), who: typeof input[4] }
+  })
+  expect(kinds).toEqual({ input: ['number', 'number'], output: ['number', 'number', 'number', 'number'], who: 'string' })
+  // Creating the report sheet is not a structure change of the model.
+  const structureCount = await page.evaluate(() => {
+    const state = (window as unknown as { __auditTrail: { state(): { counts: Record<string, { sheets: Record<string, { structure: number }> }> } } }).__auditTrail.state()
+    return Object.values(state.counts).reduce((n, c) => n + Object.values(c.sheets).reduce((m, s) => m + s.structure, 0), 0)
+  })
+  expect(structureCount).toBe(0)
+  await expect(panel).not.toContainText(/[1-9]\d* structure change/)
   // One undo step for the report.
   const labels = await page.evaluate(async () => (await (window as unknown as { __undoHistory: { rows(): Promise<Array<{ label: string }>> } }).__undoHistory.rows()).map((r) => r.label))
   expect(labels).toContain('Change report')
