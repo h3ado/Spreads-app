@@ -25,6 +25,7 @@ import { READ_TOOLS } from '../tools/schemas'
 import type { Change } from '../tools/write'
 import type { AiTransport } from '../transport'
 import { EMPTY_USAGE, type UsageTotals } from '../usage'
+import { promptJson, promptText } from '../prompt-safe'
 import { type BudgetKind, budgetMessage, exceeded, type Limits, normalizeLimits, NO_USE, raise, tokensOf, type Used } from './budget'
 import { type Plan, type PlanStep, stepTools, validateFixStep, validatePlan } from './plan'
 import { nameUndoEntry } from '../../history/undo/recorder'
@@ -536,8 +537,8 @@ export class TaskRunner {
     return [
       `Task:\n<task>\n${this.state.description}\n</task>`,
       `<plan>\n${this.planOverview(index)}\n</plan>`,
-      `<task_step>\n${JSON.stringify(info)}\n</task_step>`,
-      ...(previous.length ? [`<previous_steps>\n${JSON.stringify(previous)}\n</previous_steps>`] : []),
+      `<task_step>\n${promptJson(info)}\n</task_step>`,
+      ...(previous.length ? [`<previous_steps>\n${promptJson(previous)}\n</previous_steps>`] : []),
       `Do step ${index + 1} now${step.tools.length ? '' : ' (it only reads: answer in text)'}.`,
     ].join('\n\n')
   }
@@ -547,8 +548,8 @@ export class TaskRunner {
     return [
       `Task:\n<task>\n${this.state.description}\n</task>`,
       `<plan>\n${this.planOverview(index)}\n</plan>`,
-      `<self_check step="${index + 1}" title="${run.step.title.replace(/"/g, "'")}">\n${JSON.stringify(run.verification ? verificationForPrompt(run.verification) : {})}\n</self_check>`,
-      `<step_changes>\n${JSON.stringify(run.applied.map((c) => c.summary))}\n</step_changes>`,
+      `<self_check step="${index + 1}" title="${promptText(run.step.title).replace(/"/g, "'")}">\n${promptJson(run.verification ? verificationForPrompt(run.verification) : {})}\n</self_check>`,
+      `<step_changes>\n${promptJson(run.applied.map((c) => c.summary))}\n</step_changes>`,
       `The self-check after step ${index + 1} found problems. Find the cause, explain it in one or two sentences, and call propose_fix_step.`,
     ].join('\n\n')
   }
