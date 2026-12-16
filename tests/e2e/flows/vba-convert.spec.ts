@@ -19,7 +19,7 @@ test('convert VBA macros into a draft script, see nothing run, then run the draf
   const source = dialog.getByLabel('VBA source of Module1')
   await expect(source).toContainText('Sub FillSquares()')
   await expect(source).toContainText('Shell "cmd /c del *.*"')
-  expect(await source.evaluate((el) => el.isContentEditable || el.tagName === 'TEXTAREA')).toBe(false)
+  expect(await source.evaluate((el) => (el as HTMLElement).isContentEditable || el.tagName === 'TEXTAREA')).toBe(false)
   const dangers = dialog.getByRole('region', { name: 'Potentially dangerous lines' })
   await expect(dangers).toContainText('Shell in Module1, line 19: starts another program')
   await expect(dangers).toContainText('Kill in Module1, line 20: deletes files')
