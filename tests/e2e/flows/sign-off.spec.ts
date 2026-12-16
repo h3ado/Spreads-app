@@ -28,7 +28,7 @@ const reportText = (page: Page) => page.evaluate(() => {
 
 test('sign-off: preparer, input change with reason, formula change, reviewer, change report, verify', async ({ app: page }) => {
   await setValues(page, 'A1', [['Growth', 0.05], ['Revenue', 100], ['Forecast', '=B2*(1+B1)'], ['Value', '=B3*8']])
-  await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.insertDefinedName('DCF_ValuePerShare', 'Sheet1!$B$4'))
+  await page.evaluate(() => (window.__sheet!.getActiveWorkbook() as unknown as { insertDefinedName(name: string, ref: string): unknown }).insertDefinedName('DCF_ValuePerShare', 'Sheet1!$B$4'))
   await expectCell(page, 'B4', 840)
 
   await signOff(page, 'Ann', 'Preparer')
