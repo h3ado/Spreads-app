@@ -6,6 +6,7 @@
  * (docs/market-data.md). Without one every request fails with the
  * "not configured" message and no cell is changed.
  */
+import { serverErrorMessage } from '../app/offline'
 import type { LinkedEntity } from './model'
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
@@ -45,8 +46,8 @@ async function getJson(url: string, fetcher: Fetcher): Promise<{ ok: true; data:
   let response: Response
   try {
     response = await fetcher(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
-  } catch {
-    return { ok: false, code: 'unavailable', message: 'Could not reach the app\'s server for market data.' }
+  } catch (error) {
+    return { ok: false, code: 'unavailable', message: serverErrorMessage(error, 'Could not reach the app\'s server for market data.') }
   }
   const parsed = await response.json().catch(() => null) as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string } } | null
   if (response.ok && parsed?.ok) return { ok: true, data: parsed.data }

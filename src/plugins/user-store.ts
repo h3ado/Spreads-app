@@ -11,10 +11,26 @@ export const USER_PLUGINS_COUNT_KEY = 'spreadsheet.plugins.user'
 const DB_NAME = 'spreadsheet-plugins'
 const STORE = 'plugins'
 
+/**
+ * Where an installed plugin came from, shown in the manager: the app's own directory (checked
+ * against the bundled index's SHA-256), a file signed by a trusted publisher, or an unverified file.
+ */
+export type PluginOrigin = { kind: 'directory' } | { kind: 'signed'; publisher: string } | { kind: 'file' }
+
 export interface UserPlugin {
   manifest: PluginManifest
   enabled: boolean
   installedAt: number
+  origin?: PluginOrigin
+}
+
+function readOrigin(value: unknown): PluginOrigin | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const kind = (value as { kind?: unknown }).kind
+  if (kind === 'directory' || kind === 'file') return { kind }
+  const publisher = (value as { publisher?: unknown }).publisher
+  if (kind === 'signed' && typeof publisher === 'string' && publisher.length <= 80 && !/[<>]/.test(publisher)) return { kind, publisher }
+  return undefined
 }
 
 export interface UserPluginStore {
@@ -47,7 +63,8 @@ function checked(entries: unknown[]): UserPlugin[] {
     if (!entry || typeof entry !== 'object') continue
     const result = validateManifest((entry as { manifest?: unknown }).manifest)
     if (!result.ok) continue
-    out.push({ manifest: result.manifest, enabled: (entry as { enabled?: unknown }).enabled !== false, installedAt: Number((entry as { installedAt?: unknown }).installedAt) || 0 })
+    const origin = readOrigin((entry as { origin?: unknown }).origin)
+    out.push({ manifest: result.manifest, enabled: (entry as { enabled?: unknown }).enabled !== false, installedAt: Number((entry as { installedAt?: unknown }).installedAt) || 0, ...(origin ? { origin } : {}) })
   }
   return out.sort((a, b) => a.installedAt - b.installedAt)
 }

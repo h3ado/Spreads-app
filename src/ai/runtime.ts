@@ -28,6 +28,7 @@ import { describeProvenance, provenanceOf } from '../security/provenance'
 import { hideNotice, showNotice } from '../security/notice'
 import { SET_NOTEBOOK_MUTATION, type SetNotebookParams } from '../notebook/store'
 import { nameUndoEntry } from '../history/undo/recorder'
+import { isOfflineError, onConnectivityChange } from '../app/offline'
 
 export const PANEL_COMPONENT_KEY = 'ai-assistant-panel'
 const SIDEBAR_ID = 'ai-assistant-sidebar'
@@ -46,7 +47,7 @@ export class AssistantController {
   private waiting = new Map<string, (decision: Decision) => void>()
   private previews = new Map<string, IDisposable[]>()
   private statusListeners = new Set<() => void>()
-  private status: AiStatus | 'loading' | 'error' = 'loading'
+  private status: AiStatus | 'loading' | 'error' | 'offline' = 'loading'
   focusInput: (() => void) | null = null
   /** Prefilled text for the input (quick actions). */
   draft = ''
@@ -89,11 +90,13 @@ export class AssistantController {
       })
     })
     void this.refreshStatus()
+    // Back online (or just gone offline): check the connection again so the panel follows.
+    onConnectivityChange(() => void this.refreshStatus())
   }
 
   // ---------------------------------------------------------------- status
 
-  getStatus = (): AiStatus | 'loading' | 'error' => this.status
+  getStatus = (): AiStatus | 'loading' | 'error' | 'offline' => this.status
 
   subscribeStatus = (listener: () => void): (() => void) => {
     this.statusListeners.add(listener)
@@ -103,8 +106,9 @@ export class AssistantController {
   async refreshStatus(): Promise<void> {
     try {
       this.status = await this.transport.status()
-    } catch {
-      this.status = 'error'
+    } catch (error) {
+      // Offline (src/app/offline.ts): the panel says so instead of showing the setup steps.
+      this.status = isOfflineError(error) && error.reason === 'offline' ? 'offline' : 'error'
     }
     this.statusListeners.forEach((listener) => listener())
   }

@@ -676,12 +676,16 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: Plugins manager (consent, installed list) and a plugin panel', async ({ app: page }) => {
       await setValues(page, 'A1', [['some words here'], ['more']])
-      await ribbon(page, 'Developer', 'plugins.open-manager')
+      await ribbonMenu(page, 'Developer', 'plugins.menu', 'Manage Plugins…')
       const manager = page.getByRole('dialog', { name: 'Plugins' })
       const empty = await scan(page)
       const chooser = page.waitForEvent('filechooser')
       await manager.getByRole('button', { name: 'Install from file…' }).click()
       await (await chooser).setFiles(fileURLToPath(new URL('../../../examples/plugins/text-tools.saplugin.json', import.meta.url)))
+      await expect(manager.getByRole('heading', { name: '“Text tools” is not verified' })).toBeVisible()
+      const unverified = await scan(page)
+      await manager.getByLabel('I trust where this file came from').check()
+      await manager.getByRole('button', { name: 'Continue' }).click()
       await expect(manager.getByRole('heading', { name: /Install “Text tools”/ })).toBeVisible()
       const consent = await scan(page)
       await manager.getByRole('button', { name: 'Install', exact: true }).click()
@@ -690,7 +694,23 @@ for (const theme of ['light', 'dark'] as const) {
       await manager.getByRole('button', { name: 'Open Word Count' }).click()
       await expect(page.getByRole('complementary', { name: 'Word Count' }).getByRole('table')).toBeVisible()
       const panel = await scan(page)
-      expect({ empty, consent, list, panel }).toEqual({ empty: [], consent: [], list: [], panel: [] })
+      expect({ empty, unverified, consent, list, panel }).toEqual({ empty: [], unverified: [], consent: [], list: [], panel: [] })
+    })
+
+    test('axe: Browse Plugins (list, details, consent for a directory install)', async ({ app: page }) => {
+      await ribbonMenu(page, 'Developer', 'plugins.menu', 'Browse Plugins…')
+      const browse = page.getByRole('dialog', { name: 'Browse Plugins' })
+      await expect(browse.locator('[data-directory-plugin]')).toHaveCount(6)
+      const list = await scan(page)
+      const loan = browse.locator('[data-directory-plugin="com.spreadsheetapp.loancalc"]')
+      await loan.getByRole('button', { name: 'Details' }).click()
+      await expect(loan.locator('.pl-facts')).toContainText('LOANCALC.PAYMENT')
+      const details = await scan(page)
+      await loan.getByRole('button', { name: 'Install Loan Quick-Calc' }).click()
+      await expect(browse.getByRole('heading', { name: /Install “Loan Quick-Calc”/ })).toBeVisible()
+      const consent = await scan(page)
+      await browse.getByRole('button', { name: 'Cancel' }).click()
+      expect({ list, details, consent }).toEqual({ list: [], details: [], consent: [] })
     })
 
     test('axe: data model window (measures with the formula editor and suggestions, date tables)', async ({ app: page }) => {

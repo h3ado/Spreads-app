@@ -347,7 +347,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
       { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
-      { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, columns: [L('plugins.open-manager', 'Plugins')] },
+      { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, columns: [L('plugins.menu', 'Plugins')] },
     ],
   },
   {

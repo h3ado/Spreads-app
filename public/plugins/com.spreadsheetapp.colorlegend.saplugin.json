@@ -1,0 +1,25 @@
+{
+  "format": "spreadsheet-app-plugin",
+  "formatVersion": 1,
+  "id": "com.spreadsheetapp.colorlegend",
+  "name": "Cell Colour Legend",
+  "version": "1.0.0",
+  "description": "Finds the fill colours used in the selection, lets you name each one, and writes a legend (swatch, meaning, number of cells) next to it, so colour is never the only way a sheet says something.",
+  "permissions": [
+    "read-workbook",
+    "write-workbook",
+    "ui"
+  ],
+  "contributes": {
+    "functions": [],
+    "commands": [],
+    "panels": [
+      {
+        "id": "legend",
+        "title": "Colour Legend"
+      }
+    ]
+  },
+  "author": "Spreadsheet App examples",
+  "source": "// Cell colour legend: a directory example plugin for Spreadsheet App (docs/plugins.md).\n// A panel that finds the fill colours used in the selection, lets you name each one, and writes\n// a legend (a filled swatch cell, its name and how many cells use it) next to the selection.\n\nconst MAX_CELLS = 2000\n\nasync function scan(workbook) {\n  const range = workbook.getSelectedRange()\n  const [address, rowCount, columnCount] = await Promise.all([range.getAddress(), range.getRowCount(), range.getColumnCount()])\n  const rows = Math.min(rowCount, Math.max(1, Math.floor(MAX_CELLS / Math.max(1, columnCount))))\n  const counts = new Map()\n  const reads = []\n  for (let r = 0; r < rows; r++) for (let c = 0; c < columnCount; c++) reads.push(range.getCell(r, c).getFormat())\n  for (const format of await Promise.all(reads)) {\n    if (!format.fill) continue\n    const key = format.fill.toLowerCase()\n    counts.set(key, (counts.get(key) ?? 0) + 1)\n  }\n  const colours = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([fill, count]) => ({ fill, count }))\n  return { address, colours, truncated: rows < rowCount, columnCount, rowCount }\n}\n\nfunction panelUi(found, labels, message) {\n  const body = [{ type: 'button', id: 'scan', label: 'Scan the selection', variant: found ? 'default' : 'primary' }]\n  if (found) {\n    if (!found.colours.length) body.push({ type: 'text', text: `No filled cells in ${found.address}.`, tone: 'muted' })\n    else {\n      body.push({ type: 'text', text: `${found.colours.length} fill colour(s) in ${found.address}${found.truncated ? ` (first ${MAX_CELLS} cells)` : ''}:` })\n      body.push({ type: 'table', caption: 'Colours', columns: ['Colour', 'Cells'], rows: found.colours.map((c) => [c.fill, c.count]) })\n      found.colours.forEach((c, i) => body.push({ type: 'input', id: `label${i}`, label: `Name for ${c.fill}`, value: labels[i] ?? '', placeholder: 'e.g. Input, Check, Estimate' }))\n      body.push({ type: 'button', id: 'insert', label: 'Insert legend to the right', variant: 'primary' })\n    }\n  } else body.push({ type: 'text', text: 'Select a range with coloured cells, then scan it.', tone: 'muted' })\n  if (message) body.push({ type: 'text', text: message.text, tone: message.tone })\n  return { body }\n}\n\nlet last = null\n\nasync function insertLegend(workbook, labels) {\n  if (!last || !last.colours.length) return { text: 'Scan a selection first.', tone: 'error' }\n  const range = workbook.getSelectedRange()\n  // Two columns to the right of the selection, starting at its top row.\n  const start = range.getCell(0, 0).getOffsetRange(0, last.columnCount + 1)\n  const table = [['Colour', 'Meaning', 'Cells'], ...last.colours.map((c, i) => ['', labels[i] || c.fill, c.count])]\n  const target = start.getResizedRange(table.length - 1, 2)\n  await target.setValues(table.map((row) => row.map((v) => (typeof v === 'string' && v.startsWith('=') ? `'${v}` : v))))\n  await start.getResizedRange(0, 2).setFormat({ bold: true })\n  for (let i = 0; i < last.colours.length; i++) await start.getOffsetRange(i + 1, 0).setFormat({ fill: last.colours[i].fill })\n  return { text: `Legend written to ${await target.getAddress()}.`, tone: 'success' }\n}\n\nconst labelsFrom = (values) => (last ? last.colours.map((_, i) => String(values[`label${i}`] ?? '').slice(0, 80)) : [])\n\nplugin.onPanel('legend', {\n  open: async ({ panel }) => {\n    last = null\n    panel.show(panelUi(null, []))\n  },\n  event: async (event, { workbook, panel }) => {\n    if (event.id === 'scan') {\n      last = await scan(workbook)\n      return panel.show(panelUi(last, []))\n    }\n    const labels = labelsFrom(event.values)\n    const message = event.id === 'insert' ? await insertLegend(workbook, labels) : null\n    panel.show(panelUi(last, labels, message))\n  },\n})\n"
+}

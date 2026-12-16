@@ -1,0 +1,98 @@
+{
+  "format": "spreadsheet-app-plugin",
+  "formatVersion": 1,
+  "id": "com.spreadsheetapp.loancalc",
+  "name": "Loan Quick-Calc",
+  "version": "1.1.0",
+  "description": "Loan payment, total interest and balance at a glance, a balance chart, and a full amortisation schedule written at the active cell. Functions LOANCALC.PAYMENT, TOTALINTEREST and BALANCE.",
+  "permissions": [
+    "write-workbook",
+    "ui"
+  ],
+  "contributes": {
+    "functions": [
+      {
+        "name": "PAYMENT",
+        "description": "The level payment per period.",
+        "params": [
+          {
+            "name": "principal",
+            "description": "The amount borrowed."
+          },
+          {
+            "name": "rate",
+            "description": "Interest rate a year, e.g. 5%."
+          },
+          {
+            "name": "years",
+            "description": "The term in years."
+          },
+          {
+            "name": "perYear",
+            "description": "Payments a year (default 12).",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "TOTALINTEREST",
+        "description": "Interest paid over the whole term.",
+        "params": [
+          {
+            "name": "principal",
+            "description": "The amount borrowed."
+          },
+          {
+            "name": "rate",
+            "description": "Interest rate a year."
+          },
+          {
+            "name": "years",
+            "description": "The term in years."
+          },
+          {
+            "name": "perYear",
+            "description": "Payments a year (default 12).",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "BALANCE",
+        "description": "The balance left after a number of payments.",
+        "params": [
+          {
+            "name": "principal",
+            "description": "The amount borrowed."
+          },
+          {
+            "name": "rate",
+            "description": "Interest rate a year."
+          },
+          {
+            "name": "years",
+            "description": "The term in years."
+          },
+          {
+            "name": "after",
+            "description": "Payments made."
+          },
+          {
+            "name": "perYear",
+            "description": "Payments a year (default 12).",
+            "optional": true
+          }
+        ]
+      }
+    ],
+    "commands": [],
+    "panels": [
+      {
+        "id": "loan",
+        "title": "Loan Quick-Calc"
+      }
+    ]
+  },
+  "author": "Spreadsheet App examples",
+  "source": "// Loan quick-calc: a directory example plugin for Spreadsheet App (docs/plugins.md).\n// =LOANCALC.PAYMENT / TOTALINTEREST / BALANCE, and a panel that shows the payment, the total\n// interest and the balance by year, and writes a full amortisation schedule at the active cell.\n\n/** Level payment per period (like PMT, as a positive number). */\nfunction payment(principal, annualRate, years, perYear) {\n  const n = Math.round(years * perYear)\n  if (!(principal > 0) || !(n > 0)) throw new Error('Principal and term must be positive.')\n  const r = annualRate / perYear\n  return r === 0 ? principal / n : principal * r / (1 - Math.pow(1 + r, -n))\n}\n\nfunction schedule(principal, annualRate, years, perYear) {\n  const n = Math.round(years * perYear)\n  const pay = payment(principal, annualRate, years, perYear)\n  const r = annualRate / perYear\n  const rows = []\n  let balance = principal\n  for (let k = 1; k <= n; k++) {\n    const interest = balance * r\n    const repaid = k === n ? balance : pay - interest\n    balance = Math.max(0, balance - repaid)\n    rows.push({ period: k, payment: k === n ? repaid + interest : pay, interest, principal: repaid, balance })\n  }\n  return rows\n}\n\nconst num = (value, name) => {\n  const n = Number(value)\n  if (!Number.isFinite(n)) throw new Error(`${name} must be a number.`)\n  return n\n}\nconst cents = (n) => Math.round(n * 100) / 100\n\n// =LOANCALC.PAYMENT(250000, 5%, 25, [12])\nplugin.registerFunction('PAYMENT', (principal, rate, years, perYear) => cents(payment(num(principal, 'principal'), num(rate, 'rate'), num(years, 'years'), perYear == null ? 12 : num(perYear, 'periods per year'))))\n// =LOANCALC.TOTALINTEREST(250000, 5%, 25, [12])\nplugin.registerFunction('TOTALINTEREST', (principal, rate, years, perYear) => cents(schedule(num(principal, 'principal'), num(rate, 'rate'), num(years, 'years'), perYear == null ? 12 : num(perYear, 'periods per year')).reduce((s, row) => s + row.interest, 0)))\n// =LOANCALC.BALANCE(250000, 5%, 25, 60, [12]): the balance after 60 payments.\nplugin.registerFunction('BALANCE', (principal, rate, years, after, perYear) => {\n  const rows = schedule(num(principal, 'principal'), num(rate, 'rate'), num(years, 'years'), perYear == null ? 12 : num(perYear, 'periods per year'))\n  const k = Math.max(0, Math.min(rows.length, Math.floor(num(after, 'payments made'))))\n  return cents(k === 0 ? num(principal, 'principal') : rows[k - 1].balance)\n})\n\nconst money = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })\n\nfunction read(values) {\n  const principal = typeof values.principal === 'number' && values.principal > 0 ? values.principal : 250000\n  const rate = typeof values.rate === 'number' && values.rate >= 0 ? values.rate : 5\n  const years = typeof values.years === 'number' && values.years > 0 ? Math.min(values.years, 50) : 25\n  const perYear = values.frequency === 'quarterly' ? 4 : values.frequency === 'yearly' ? 1 : 12\n  return { principal, rate, years, perYear, frequency: values.frequency === 'quarterly' || values.frequency === 'yearly' ? values.frequency : 'monthly' }\n}\n\nfunction panelUi(o, message) {\n  const rows = schedule(o.principal, o.rate / 100, o.years, o.perYear)\n  const totalInterest = rows.reduce((s, row) => s + row.interest, 0)\n  const byYear = []\n  for (let y = 1; y <= Math.ceil(rows.length / o.perYear); y++) byYear.push([`Y${y}`, cents(rows[Math.min(rows.length, y * o.perYear) - 1].balance)])\n  return {\n    body: [\n      { type: 'row', children: [\n        { type: 'number', id: 'principal', label: 'Amount', value: o.principal, min: 1 },\n        { type: 'number', id: 'rate', label: 'Rate % a year', value: o.rate, min: 0, max: 100, step: 0.05 },\n      ] },\n      { type: 'row', children: [\n        { type: 'number', id: 'years', label: 'Years', value: o.years, min: 1, max: 50 },\n        { type: 'select', id: 'frequency', label: 'Payments', value: o.frequency, options: [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'yearly', label: 'Yearly' }] },\n      ] },\n      { type: 'button', id: 'calc', label: 'Calculate' },\n      { type: 'table', caption: 'Summary', columns: ['Item', 'Amount'], rows: [['Payment', money(rows[0].payment)], ['Number of payments', rows.length], ['Total interest', money(totalInterest)], ['Total paid', money(o.principal + totalInterest)]] },\n      { type: 'chart', chartType: 'line', title: 'Balance at the end of each year', data: [['Year', 'Balance'], ...byYear.slice(0, 50)] },\n      { type: 'button', id: 'insert', label: 'Insert schedule at the active cell', variant: 'primary' },\n      ...(message ? [{ type: 'text', text: message.text, tone: message.tone }] : []),\n    ],\n  }\n}\n\nasync function insertSchedule(workbook, o) {\n  const rows = schedule(o.principal, o.rate / 100, o.years, o.perYear)\n  const table = [['Period', 'Payment', 'Interest', 'Principal', 'Balance'], ...rows.map((r) => [r.period, cents(r.payment), cents(r.interest), cents(r.principal), cents(r.balance)])]\n  const start = workbook.getActiveCell()\n  const target = start.getResizedRange(table.length - 1, 4)\n  await target.setValues(table)\n  await start.getResizedRange(0, 4).setFormat({ bold: true })\n  await start.getOffsetRange(1, 1).getResizedRange(table.length - 2, 3).setFormat({ numberFormat: '#,##0.00' })\n  return { text: `Schedule of ${rows.length} payments written to ${await target.getAddress()}.`, tone: 'success' }\n}\n\nplugin.onPanel('loan', {\n  open: async ({ panel }) => panel.show(panelUi(read({}))),\n  event: async (event, { workbook, panel }) => {\n    const o = read(event.values)\n    const message = event.id === 'insert' ? await insertSchedule(workbook, o) : null\n    panel.show(panelUi(o, message))\n  },\n})\n"
+}

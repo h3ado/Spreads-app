@@ -68,7 +68,7 @@ export function FormulaBox({ onClose }: { onClose: () => void }) {
       </div>
       {!configured && (
         <div className="ai-fx__note">
-          {status === 'loading' ? 'Checking the connection…' : 'Claude is not connected. Open the Assistant panel for the setup steps.'}
+          {status === 'loading' ? 'Checking the connection…' : status === 'offline' ? 'You\'re offline: the assistant needs a connection to the app\'s server.' : 'Claude is not connected. Open the Assistant panel for the setup steps.'}
         </div>
       )}
       {configured && typeof status === 'object' && status.fake && <div className="ai-fx__note">Development stand-in (AI_FAKE=1): scripted, not Claude.</div>}

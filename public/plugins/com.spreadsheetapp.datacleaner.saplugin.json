@@ -1,0 +1,72 @@
+{
+  "format": "spreadsheet-app-plugin",
+  "formatVersion": 1,
+  "id": "com.spreadsheetapp.datacleaner",
+  "name": "Data Cleaner",
+  "version": "1.0.0",
+  "description": "Tidies the text cells of the selection: trims and collapses spaces (non-breaking ones too), and changes case to UPPER, lower, Proper or Sentence. Formulas and numbers are left alone; each use is one undo step.",
+  "permissions": [
+    "read-workbook",
+    "write-workbook",
+    "ui"
+  ],
+  "contributes": {
+    "functions": [
+      {
+        "name": "CLEAN",
+        "description": "Tidies text: trim (default), upper, lower, proper or sentence.",
+        "params": [
+          {
+            "name": "text",
+            "description": "The text to tidy."
+          },
+          {
+            "name": "mode",
+            "description": "trim, upper, lower, proper or sentence.",
+            "optional": true
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "trim",
+        "title": "Trim Spaces",
+        "shortName": "Trim",
+        "tooltip": "Remove spaces at the ends and runs of spaces inside the selected text cells",
+        "icon": "M2 8h12M2 5v6M14 5v6"
+      },
+      {
+        "id": "upper",
+        "title": "UPPER CASE",
+        "shortName": "UPPER",
+        "tooltip": "Change the selected text cells to upper case",
+        "icon": "M2 12l3-8 3 8M3.2 9h3.6M10 4h4M12 4v8"
+      },
+      {
+        "id": "lower",
+        "title": "lower case",
+        "shortName": "lower",
+        "tooltip": "Change the selected text cells to lower case",
+        "icon": "M3 12V6M3 8a2 2 0 0 1 4 0v4M10 12V4"
+      },
+      {
+        "id": "proper",
+        "title": "Proper Case",
+        "shortName": "Proper",
+        "tooltip": "Capitalise the first letter of every word in the selected text cells",
+        "icon": "M2 12V4h3a2 2 0 0 1 0 4H2M9 12V8M9 9a2 2 0 0 1 3-1"
+      },
+      {
+        "id": "sentence",
+        "title": "Sentence case",
+        "shortName": "Sentence",
+        "tooltip": "Capitalise the first letter of each sentence in the selected text cells",
+        "icon": "M2 4h8M2 7h12M2 10h10M2 13h6"
+      }
+    ],
+    "panels": []
+  },
+  "author": "Spreadsheet App examples",
+  "source": "// Data cleaner: a directory example plugin for Spreadsheet App (docs/plugins.md).\n// Ribbon buttons that tidy the text cells of the selection (one undo step each), and\n// =DATACLEANER.CLEAN(text) for formulas.\n\n/** Trims, collapses runs of spaces, turns non-breaking and other odd spaces into plain ones, drops control characters. */\nfunction tidy(text) {\n  return String(text ?? '')\n    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, '')\n    .replace(/[  -​  　﻿]/g, ' ')\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/ *\\n */g, '\\n')\n    .trim()\n}\n\nfunction properCase(text) {\n  return text.toLowerCase().replace(/(^|[\\s\\-([\"'/])(\\p{L})/gu, (_m, before, letter) => before + letter.toUpperCase())\n}\n\nfunction sentenceCase(text) {\n  const lower = text.toLowerCase()\n  return lower.replace(/(^\\s*|[.!?]\\s+)(\\p{L})/gu, (_m, before, letter) => before + letter.toUpperCase())\n}\n\nconst ACTIONS = {\n  trim: (t) => tidy(t),\n  upper: (t) => tidy(t).toUpperCase(),\n  lower: (t) => tidy(t).toLowerCase(),\n  proper: (t) => properCase(tidy(t)),\n  sentence: (t) => sentenceCase(tidy(t)),\n}\n\n/** Applies `fn` to the text cells of the selection (formulas, numbers and empty cells are left alone). */\nasync function cleanSelection(workbook, fn, label) {\n  const range = workbook.getSelectedRange()\n  const formulas = await range.getFormulas()\n  let changed = 0\n  const next = formulas.map((row) => row.map((cell) => {\n    if (typeof cell !== 'string' || cell === '' || cell.startsWith('=')) return cell\n    const cleaned = fn(cell)\n    if (cleaned !== cell) changed++\n    // Text that now looks like a formula stays text.\n    return cleaned.startsWith('=') ? `'${cleaned}` : cleaned\n  }))\n  if (changed) await range.setValues(next)\n  console.log(`${label}: ${changed} cell(s) changed`)\n}\n\nplugin.onCommand('trim', ({ workbook }) => cleanSelection(workbook, ACTIONS.trim, 'Trim spaces'))\nplugin.onCommand('upper', ({ workbook }) => cleanSelection(workbook, ACTIONS.upper, 'UPPER CASE'))\nplugin.onCommand('lower', ({ workbook }) => cleanSelection(workbook, ACTIONS.lower, 'lower case'))\nplugin.onCommand('proper', ({ workbook }) => cleanSelection(workbook, ACTIONS.proper, 'Proper Case'))\nplugin.onCommand('sentence', ({ workbook }) => cleanSelection(workbook, ACTIONS.sentence, 'Sentence case'))\n\n// =DATACLEANER.CLEAN(A1, [\"trim\"|\"upper\"|\"lower\"|\"proper\"|\"sentence\"])\nplugin.registerFunction('CLEAN', (text, mode) => {\n  const fn = ACTIONS[String(mode ?? 'trim').toLowerCase()]\n  if (!fn) throw new Error('Mode must be trim, upper, lower, proper or sentence.')\n  return fn(text)\n})\n"
+}

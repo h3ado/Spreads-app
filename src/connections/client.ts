@@ -3,6 +3,7 @@
  * browser never fetches a connection's data itself: it asks the app's own
  * server, which applies the SSRF guard and holds any credentials.
  */
+import { isOfflineError } from '../app/offline'
 import type { Column, Scalar } from './model'
 
 export interface FetchedTable {
@@ -39,6 +40,7 @@ export async function fetchConnectionTable(request: Record<string, unknown>, opt
     })
   } catch (error) {
     if ((error as DOMException)?.name === 'AbortError') throw error
+    if (isOfflineError(error) && error.reason === 'offline') throw new ConnectionFetchError(error.message, 'offline', 0)
     throw new ConnectionFetchError('The app\'s server could not be reached. Data connections need the local server (npm run dev or npm run serve).', 'offline', 0)
   }
   let body: { ok?: boolean; columns?: Column[]; rows?: Scalar[][]; truncated?: boolean; error?: { code?: string; message?: string } }

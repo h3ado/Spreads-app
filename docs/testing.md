@@ -58,3 +58,14 @@ Look at the new images (and the diff images Playwright writes to `test-results/`
 - App shortcuts are pressed with `Control` (the test browser identifies as Windows); the browser's own paste is `ControlOrMeta+V`. The app's extra Excel shortcuts are bound about 3 s after the grid renders: call `waitForShortcuts(page)` before pressing one of them.
 - Univer's toasts sit over the ribbon tabs; the fixture lets clicks pass through them.
 - Two users: `openUser(browser, 'http://127.0.0.1:5310', path)` gives a second context on the other origin (different cookies), with the same network guard.
+
+## Offline (service worker) tests
+
+`npm run build && npm run test:offline` runs `tests/e2e/offline.spec.ts` against the production
+build (playwright.perf.config.ts; the dev server has no service worker). The first test starts
+its own production server, visits once, waits until the worker has precached the shell and
+warmed the rest of the app's code, then stops the server and sets the page offline (Playwright's
+offline emulation does not cover the worker's own requests, so a stopped server is what makes
+it real); the app must load, take edits, recover the autosave, save a file and open it again;
+`/api/*` must never come from the worker or a cache. The second rewrites `dist/sw.js` with
+another version string (and restores it) to check the "Update available — Reload" flow.

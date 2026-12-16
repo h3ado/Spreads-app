@@ -1,0 +1,147 @@
+{
+  "format": "spreadsheet-app-plugin-directory",
+  "formatVersion": 1,
+  "plugins": [
+    {
+      "id": "com.spreadsheetapp.unitconvert",
+      "name": "Unit Converter",
+      "version": "1.0.0",
+      "author": "Spreadsheet App examples",
+      "description": "Converts lengths, masses, volumes, areas, speeds, data sizes, times and temperatures: a panel for a number or the selected cells, and UNITCONVERT.CONVERT(value, from, to).",
+      "category": "Utilities",
+      "permissions": [
+        "read-workbook",
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [
+        "CONVERT",
+        "UNITS"
+      ],
+      "commands": [],
+      "panels": [
+        "Unit Converter"
+      ],
+      "package": "plugins/com.spreadsheetapp.unitconvert.saplugin.json",
+      "size": 6890,
+      "sha256": "bcf18bb431e4bb6142a464e5094c1cc670c4c1648c619b48ed32d5302611a89b"
+    },
+    {
+      "id": "com.spreadsheetapp.datacleaner",
+      "name": "Data Cleaner",
+      "version": "1.0.0",
+      "author": "Spreadsheet App examples",
+      "description": "Tidies the text cells of the selection: trims and collapses spaces (non-breaking ones too), and changes case to UPPER, lower, Proper or Sentence. Formulas and numbers are left alone; each use is one undo step.",
+      "category": "Data",
+      "permissions": [
+        "read-workbook",
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [
+        "CLEAN"
+      ],
+      "commands": [
+        "Trim Spaces",
+        "UPPER CASE",
+        "lower case",
+        "Proper Case",
+        "Sentence case"
+      ],
+      "panels": [],
+      "package": "plugins/com.spreadsheetapp.datacleaner.saplugin.json",
+      "size": 4889,
+      "sha256": "572f0775cf236e00e94571c278c51b00978b95efaa1861ffbb5f48477fbf13c2"
+    },
+    {
+      "id": "com.spreadsheetapp.randomsample",
+      "name": "Random Sample",
+      "version": "1.0.0",
+      "author": "Spreadsheet App examples",
+      "description": "Copies a random sample of the selected rows (keeping the header) to a new sheet; a seed makes the sample repeatable. Also RANDOMSAMPLE.SEEDED(seed, n) for repeatable random numbers.",
+      "category": "Data",
+      "permissions": [
+        "read-workbook",
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [
+        "SEEDED"
+      ],
+      "commands": [],
+      "panels": [
+        "Random Sample"
+      ],
+      "package": "plugins/com.spreadsheetapp.randomsample.saplugin.json",
+      "size": 5147,
+      "sha256": "b844abd76dd2f791652797a6495e44602b1802497eefa425bf8e58685c664e65"
+    },
+    {
+      "id": "com.spreadsheetapp.loancalc",
+      "name": "Loan Quick-Calc",
+      "version": "1.1.0",
+      "author": "Spreadsheet App examples",
+      "description": "Loan payment, total interest and balance at a glance, a balance chart, and a full amortisation schedule written at the active cell. Functions LOANCALC.PAYMENT, TOTALINTEREST and BALANCE.",
+      "category": "Finance",
+      "permissions": [
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [
+        "PAYMENT",
+        "TOTALINTEREST",
+        "BALANCE"
+      ],
+      "commands": [],
+      "panels": [
+        "Loan Quick-Calc"
+      ],
+      "package": "plugins/com.spreadsheetapp.loancalc.saplugin.json",
+      "size": 8353,
+      "sha256": "12fa9afe248e4e40240fe6d704b8ae5fc807963a86d746f2c154f7056f2c50e5"
+    },
+    {
+      "id": "com.spreadsheetapp.colorlegend",
+      "name": "Cell Colour Legend",
+      "version": "1.0.0",
+      "author": "Spreadsheet App examples",
+      "description": "Finds the fill colours used in the selection, lets you name each one, and writes a legend (swatch, meaning, number of cells) next to it, so colour is never the only way a sheet says something.",
+      "category": "Formatting",
+      "permissions": [
+        "read-workbook",
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [],
+      "commands": [],
+      "panels": [
+        "Colour Legend"
+      ],
+      "package": "plugins/com.spreadsheetapp.colorlegend.saplugin.json",
+      "size": 4505,
+      "sha256": "4ddacb2ec034543bd846fe8de3d1b1623b624ffe9644052a24d3770639d62459"
+    },
+    {
+      "id": "com.spreadsheetapp.jsontable",
+      "name": "JSON to Table",
+      "version": "1.0.0",
+      "author": "Spreadsheet App examples",
+      "description": "Paste JSON, preview it as a table and write it at the active cell (nested keys become \"a.b\" columns). JSONTABLE.GET(json, path) reads one value out of JSON text. Nothing is fetched from the internet.",
+      "category": "Data",
+      "permissions": [
+        "write-workbook",
+        "ui"
+      ],
+      "functions": [
+        "GET"
+      ],
+      "commands": [],
+      "panels": [
+        "JSON to Table"
+      ],
+      "package": "plugins/com.spreadsheetapp.jsontable.saplugin.json",
+      "size": 6273,
+      "sha256": "114d19816c0348dd9931751a863d6be1f121023830c29c608d1c174097aede25"
+    }
+  ]
+}

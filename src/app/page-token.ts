@@ -10,6 +10,8 @@
  * /api/ add it as a query parameter (`pageTokenQuery`).
  */
 
+import { featureOfPath, isOnline, OfflineError } from './offline'
+
 export const PAGE_COOKIE = 'sa_page'
 export const PAGE_HEADER = 'x-sa-page'
 export const PAGE_TOKEN_PATH = '/api/page-token'
@@ -54,11 +56,23 @@ export function installPageToken(): void {
   const nativeFetch = window.fetch.bind(window)
   const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (!isOwnApi(url, location.href) || new URL(url, location.href).pathname === PAGE_TOKEN_PATH) return nativeFetch(input, init)
+    if (!isOwnApi(url, location.href)) return nativeFetch(input, init)
+    // Offline: features that need the server get a clear "offline" error at once, never a
+    // half-made request or a generic "Failed to fetch" (src/app/offline.ts).
+    const feature = featureOfPath(new URL(url, location.href).pathname)
+    if (!isOnline()) throw new OfflineError(feature)
+    if (new URL(url, location.href).pathname === PAGE_TOKEN_PATH) return nativeFetch(input, init)
     const token = await ensureToken(nativeFetch)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     if (token) headers.set(PAGE_HEADER, token)
-    return nativeFetch(input, { ...init, headers })
+    try {
+      return await nativeFetch(input, { ...init, headers })
+    } catch (error) {
+      // The network went away during the request, or the server is not running (an abort is the
+      // caller's own doing; fetch rejects with a TypeError only when no answer came at all).
+      if (error instanceof TypeError) throw new OfflineError(feature, isOnline() ? 'unreachable' : 'offline')
+      throw error
+    }
   }
   window.fetch = wrapped as typeof fetch
 }
