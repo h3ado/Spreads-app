@@ -26,6 +26,8 @@ export const SCRIPT_COMMANDS = {
   relative: 'scripts.toggle-relative-references',
   run: 'scripts.run',
   stop: 'scripts.stop',
+  macros: 'scripts.menu.macros',
+  convertVba: 'scripts.convert-vba',
 } as const
 
 const icon = (...children: ReturnType<typeof createElement>[]) => () =>
@@ -38,6 +40,7 @@ const ICONS: Record<string, () => ReturnType<typeof createElement>> = {
   'scripts-stop-icon': icon(createElement('circle', { cx: 8, cy: 8, r: 5.5 }), path('M6 6h4v4H6z', { fill: 'currentColor' })),
   'scripts-relative-icon': icon(path('M2.5 2.5h4v4h-4z'), path('M9.5 9.5h4v4h-4z'), path('M6.5 6.5l3 3'), path('M9.5 7.5v2h-2')),
   'scripts-run-icon': icon(path('M5 3l8 5-8 5z', { fill: 'currentColor' })),
+  'scripts-macros-icon': icon(path('M2.5 3.5h7v9h-7z'), path('M4.5 6h3M4.5 8h3M4.5 10h2'), path('M11 6l2.5 2-2.5 2', { strokeWidth: 1.4 })),
 }
 
 let current: ScriptsController | null = null
@@ -94,6 +97,22 @@ export function installScripts(engine: { univer: Univer; univerAPI: FUniver }): 
     controller.stop()
     return true
   })
+  // Developer › Macros › Convert VBA Macros…: the dialog and the translator are a lazy chunk.
+  type ConvertHost = import('./vba/ui/ConvertDialog').ConvertVbaHost
+  let convertHost: ConvertHost | null = null
+  let convertLoading: Promise<ConvertHost | null> | null = null
+  const openConvert = () => {
+    convertLoading ??= import('./vba/ui/ConvertDialog').then((module) => {
+      if (!disposed) convertHost = new module.ConvertVbaHost(controller, (content, type = 'success') => univerAPI.showMessage({ content, type: type as never, duration: 8000 }))
+      return convertHost
+    })
+    return convertLoading.then((host) => host?.show())
+  }
+  disposables.push({ dispose: () => convertHost?.dispose() })
+  register(SCRIPT_COMMANDS.convertVba, () => {
+    void openConvert()
+    return true
+  })
 
   const relativeChanged = new Set<() => void>()
   const watch = <T,>(read: () => T, extra?: Set<() => void>) => new Observable<T>((subscriber) => {
@@ -125,6 +144,11 @@ export function installScripts(engine: { univer: Univer; univerAPI: FUniver }): 
           ...button(SCRIPT_COMMANDS.record, 'Record Macro', 'scripts-record-icon', 'Record what you do as a script', 2, { disabled$: watch(() => controller.recorder.recording) }),
           ...button(SCRIPT_COMMANDS.stopRecording, 'Stop Recording', 'scripts-stop-icon', 'Stop recording and open the new script', 3, { disabled$: watch(() => !controller.recorder.recording) }),
           ...button(SCRIPT_COMMANDS.relative, 'Use Relative References', 'scripts-relative-icon', 'Record ranges relative to the active cell (like Excel)', 4, { activated$: watch(() => relative, relativeChanged) }),
+          [SCRIPT_COMMANDS.macros]: {
+            order: 5,
+            menuItemFactory: () => ({ id: SCRIPT_COMMANDS.macros, type: MenuItemType.SUBITEMS, title: 'Macros', icon: 'scripts-macros-icon', tooltip: 'VBA macros from an Excel file (.xlsm): they never run here; convert them into draft scripts' }),
+            ...button(SCRIPT_COMMANDS.convertVba, 'Convert VBA Macros…', 'scripts-macros-icon', 'Show the VBA source read-only and turn each module into a draft JavaScript script to review; nothing runs until you run it', 0),
+          },
         },
       },
     },
@@ -157,6 +181,7 @@ export function installScripts(engine: { univer: Univer; univerAPI: FUniver }): 
       setAllowNetwork: (allow: boolean) => controller.setAllowNetwork(allow),
       output: () => controller.output.map((line) => `${line.level}: ${line.text}`),
       vba: () => controller.vba(),
+      convertVba: () => openConvert(),
     }
   }
 

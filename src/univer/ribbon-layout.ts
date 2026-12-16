@@ -343,6 +343,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.developer.code', caption: 'Code', order: 1, columns: [
         L('scripts.open-editor', 'Scripts'), L('scripts.run', 'Run Script'),
         [S('scripts.record-macro', 'Record Macro'), S('scripts.stop-recording', 'Stop Recording'), S('scripts.toggle-relative-references', 'Relative References')],
+        L('scripts.menu.macros', 'Macros'),
       ] },
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
       { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
