@@ -119,6 +119,7 @@ npm run build                 # also prints the build stats and checks the budge
 node scripts/build-stats.mjs --modules   # the biggest modules of the start-up chunks
 npm run test:perf             # cold start of dist/, 5 runs, median (PERF_RUNS=7 for more)
 PERF_CPU=4 npm run test:perf  # the same with the CPU slowed down 4×
+npm run test:perf:large       # large models (see "Large models" below)
 ```
 
 - `scripts/build-stats.mjs` is also a Vite plugin (`buildStats()` in vite.config.ts) that writes
@@ -130,6 +131,46 @@ PERF_CPU=4 npm run test:perf  # the same with the CPU slowed down 4×
   builds do). Results are printed and written to `test-results/perf/startup.json`
   (`startup-cpu4x.json` with `PERF_CPU=4`). `PERF_BUDGET_MS=1500` makes the test fail when the median
   time-to-editable is over that.
+
+## Large models (Phase 7 wave T, 2026-12-16)
+
+`npm run build && npm run test:perf:large` (`tests/e2e/perf-large.spec.ts`, same config and server as
+`test:perf`, chosen with `PERF_MATCH`; opt-in, so the default `test:perf` stays a start-up check). The page is
+opened with `?perf`, which in a production build also installs the `window.__finance`, `__risk`, `__bank`,
+`__query`, `__circularity`, `__scenarios`, `__timeline` and `__dataReady` handles (`src/app/test-hooks.ts`;
+dev builds always have them). `__finance.buildThreeStatement(overrides)` builds a model without the dialog.
+Times are wall clock on this MacBook (Apple silicon, CPU not throttled), production build, one worker;
+printed and written to `test-results/perf/large-models.json`. Budgets in the spec are several times these.
+
+| Scenario | Measured | Budget |
+|---|---|---|
+| a) Three-statement model, 120 monthly periods (12 actual), 8,959 formula cells: build (one undo step) until calculated | 0.68–0.89 s | 30 s |
+| a) Full recalculation after changing the first forecast month's revenue growth (every later month moves; balance and cash checks stay 0) | 0.19–0.21 s | 10 s |
+| a) Check Model (integrity, all rules, in the formula worker) | 64–85 ms (worker 59–77 ms) | 10 s |
+| b) 100,000-row bank CSV (4.8 MB): read + layout detection in the dialog | 0.45 s | — |
+| b) Import to the categorised table (raw data table + query with 8 steps, loaded into DuckDB since > 50k rows) | 2.0 s | 60 s |
+| b) Add 10 category rules and re-categorise all rows | 1.0–1.1 s | 60 s |
+| b) Duplicate review over 100k rows (2,558 groups) | 0.5–0.7 s | 30 s |
+| b) JS heap of the page after GC, before → after (DuckDB's own worker memory not included) | 30 → 35 MB | +600 MB |
+| c) Monte Carlo, 10,000 trials, 2 inputs, net income of month 120 | 60–64 s (157–166 trials/s) | 300 s |
+| c) Main-thread long tasks during the run / longest gap between frames / a cell write during the run | 0 / 11 ms / 4 ms | none > 200 ms |
+| d) Interest on the average balance, 120 periods (240 cells in the loop): first calculation | 0.21 s, 4 iterations | 20 s |
+| d) Recalculation after a rate change | 51–59 ms, 4 iterations | 20 s |
+
+Findings:
+
+- No main-thread hotspot: the Monte Carlo run stays in the formula worker in batches and the grid keeps
+  answering (no long task at all). Its cost is the engine evaluating the ~9,000 formulas that feed month 120's
+  net income for every trial (≈ 1.5 M formula evaluations a second, the same per-formula rate as the loan
+  template's ~200 trials/s); it scales with the model's size, not quadratically. Faster trials would need a
+  compiled evaluator instead of Univer's interpreter.
+- The measurement did expose a correctness bug: on a monthly model Check Model listed 110 false
+  `totals-tie` errors ("Cash on the balance sheet differs from the cash flow's Ending cash at CF!C26"), because
+  the statement sheets' period header is the fiscal year, repeated over twelve months, and every month was
+  matched with the first month of its year on the other sheet. Header keys now count repeats
+  (`2020`, `2020#2`, …; `distinctKeys` in `src/finance/integrity/structure.ts`), so sheets laid out alike match
+  month for month. 110 findings → 0; tests in `tests/finance/integrity.test.ts` and the monthly case in
+  `tests/finance/three-statement.test.ts`.
 
 ## Size budget
 

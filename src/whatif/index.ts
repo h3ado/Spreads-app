@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { RiskStore } from '../risk/store'
 import { WhatIfStore } from './store'
 import { setWhatIfLoader } from './current'
+import { testHooks } from '../app/test-hooks'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').WhatIfController
@@ -129,7 +130,7 @@ export function installWhatIf(engine: { univer: Univer; univerAPI: FUniver }): (
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
   // Every property is a function that loads the tools first, so it works before any menu is used.
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     (window as unknown as { __whatif?: unknown }).__whatif = new Proxy({}, {
       get: (_target, name: string) => async (...args: unknown[]) => {
         const loaded = await load()

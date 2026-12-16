@@ -6,6 +6,7 @@ import { BehaviorSubject } from 'rxjs'
 import { rangeOfRefersTo } from '../../audit/names/logic'
 import { BLOCK_NAMES } from './model'
 import { ScenarioStore } from './store'
+import { testHooks } from '../../app/test-hooks'
 
 type Controller = import('./runtime').ScenarioController
 export type ScenarioDialogKind = 'manager' | 'compare' | 'tornado' | 'grid'
@@ -194,7 +195,7 @@ export function installScenarios(engine: { univer: Univer; univerAPI: FUniver })
     },
   })
 
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     (window as unknown as { __scenarios?: unknown }).__scenarios = new Proxy({}, {
       get: (_target, name: string) => async (...args: unknown[]) => {
         const loaded = await load()
@@ -212,6 +213,6 @@ export function installScenarios(engine: { univer: Univer; univerAPI: FUniver })
     controller = null
     disposables.forEach((d) => d.dispose())
     store.dispose()
-    if (import.meta.env.DEV) delete (window as unknown as { __scenarios?: unknown }).__scenarios
+    if (testHooks()) delete (window as unknown as { __scenarios?: unknown }).__scenarios
   }
 }

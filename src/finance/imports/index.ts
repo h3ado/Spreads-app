@@ -3,6 +3,7 @@ import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { createBankStore } from './store'
+import { testHooks } from '../../app/test-hooks'
 
 type Runtime = ReturnType<typeof import('./runtime').startBank>
 
@@ -124,7 +125,7 @@ export function installBankImports(engine: { univer: Univer; univerAPI: FUniver 
   })
 
   // Handle for automated tests and console use in development builds, next to `window.__sheet`.
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     ;(window as unknown as { __bank?: unknown }).__bank = {
       store,
       ready: async () => (await load())?.service ?? null,
@@ -136,6 +137,6 @@ export function installBankImports(engine: { univer: Univer; univerAPI: FUniver 
     disposed = true
     runtime?.host.dispose()
     disposables.forEach((d) => d.dispose())
-    if (import.meta.env.DEV) delete (window as unknown as { __bank?: unknown }).__bank
+    if (testHooks()) delete (window as unknown as { __bank?: unknown }).__bank
   }
 }

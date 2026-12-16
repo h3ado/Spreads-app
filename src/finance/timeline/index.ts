@@ -21,6 +21,7 @@ import { getTimeline, setTimelineService, timelineService } from './api'
 import { setTimelines, TIMELINE_CACHE_MESSAGE } from './functions'
 import type { TimelineInput } from './model'
 import { TimelineService, type UpdateOptions } from './service'
+import { testHooks } from '../../app/test-hooks'
 
 export const INSERT_TIMELINE_COMMAND = 'finance.timeline.insert'
 export const EDIT_TIMELINE_COMMAND = 'finance.timeline.edit'
@@ -114,7 +115,7 @@ export function installTimeline(engine: { univer: Univer; univerAPI: FUniver }):
     },
   })
 
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     const unit = () => {
       const id = univerAPI.getActiveWorkbook()?.getId()
       if (!id) throw new Error('No workbook is open.')
@@ -144,6 +145,6 @@ export function installTimeline(engine: { univer: Univer; univerAPI: FUniver }):
     disposables.forEach((d) => d.dispose())
     if (timelineService() === service) setTimelineService(null)
     service.dispose()
-    if (import.meta.env.DEV) delete (window as unknown as { __timeline?: unknown }).__timeline
+    if (testHooks()) delete (window as unknown as { __timeline?: unknown }).__timeline
   }
 }

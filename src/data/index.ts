@@ -8,6 +8,7 @@ import { followStructure } from '../util/follow-structure'
 import { followPivots } from './pivot/follow'
 import { SLICER_COMPONENT_KEY } from './pivot/slicers'
 import { DataStore, MODEL_MUTATIONS, SET_DATA_SHEET_MUTATION, SET_PIVOT_MUTATION, SET_TABLE_MUTATION, type SetModelParams, type SetPivotParams, type SetTableParams } from './store'
+import { testHooks } from '../app/test-hooks'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').DataController
@@ -231,7 +232,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': button(actions[2], 21) } })
 
   // In development, a way for tests and the console to start the feature without clicking a menu.
-  if (import.meta.env.DEV) (window as unknown as { __dataReady?: unknown }).__dataReady = withController
+  if (testHooks()) (window as unknown as { __dataReady?: unknown }).__dataReady = withController
 
   return () => {
     disposed = true

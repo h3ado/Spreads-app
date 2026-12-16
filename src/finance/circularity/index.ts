@@ -17,6 +17,7 @@ import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { setCircularityChipAction } from './current'
 import { CircularityStatus } from './status'
+import { testHooks } from '../../app/test-hooks'
 
 type Controller = import('./runtime').CircularityController
 
@@ -92,7 +93,7 @@ export function installCircularityTools(engine: { univer: Univer; univerAPI: FUn
     },
   })
 
-  if (import.meta.env.DEV) {
+  if (testHooks()) {
     (window as unknown as { __circularity?: unknown }).__circularity = new Proxy({}, {
       get: (_target, name: string) => async (...args: unknown[]) => {
         if (name === 'state') return status.refresh()
@@ -110,6 +111,6 @@ export function installCircularityTools(engine: { univer: Univer; univerAPI: FUn
     controller?.dispose()
     controller = null
     disposables.forEach((d) => d.dispose())
-    if (import.meta.env.DEV) delete (window as unknown as { __circularity?: unknown }).__circularity
+    if (testHooks()) delete (window as unknown as { __circularity?: unknown }).__circularity
   }
 }
