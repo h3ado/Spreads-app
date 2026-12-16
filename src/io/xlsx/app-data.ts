@@ -4,6 +4,7 @@ import { fromPortable, toPortable } from '../../audit-trail/portable'
 import { BRANCHES_RESOURCE, isEmptyBranches, readBranches } from '../../branches/model'
 import { DATA_RESOURCE } from '../../data/db/persist'
 import { readTimeline, type Timeline, TIMELINE_RESOURCE } from '../../finance/timeline/model'
+import { exportPlanningParts, importPlanningParts } from '../../finance/budgets/planning-parts'
 import { PLUGINS_RESOURCE, readPlugins } from '../../plugins/state'
 import { parseKey, readSchedule, type Schedule, SCHEDULES_RESOURCE } from '../../schedule/model'
 import { readAppPart, writeAppPart } from './app-parts'
@@ -122,6 +123,9 @@ export async function exportAppData(ctx: ExportContext): Promise<void> {
     const logged = Object.keys(audit.edits).length
     ctx.report.info('Sign-off history', `The sign-off chain (${plural(signoffs, 'sign-off')}) and the input change log (${plural(logged, 'logged change')}) were saved for this app; Excel ignores them. The signed versions themselves stay in Version History on this computer. Sign-off history is complete only in .sheet files and in this app.`)
   }
+
+  // Budget collection and the rolling forecast (src/finance/budgets, src/finance/rolling).
+  await exportPlanningParts(ctx)
 }
 
 // ------------------------------------------------------------------ import
@@ -232,4 +236,7 @@ export async function importAppData(ctx: ImportContext): Promise<void> {
       ctx.report.info('Sign-off history', `${plural(Object.keys(audit.signoffs).length, 'sign-off')} and ${plural(Object.keys(audit.edits).length, 'logged input change')} read`)
     }
   }
+
+  // Budget collection and the rolling forecast (src/finance/budgets, src/finance/rolling).
+  await importPlanningParts(ctx)
 }

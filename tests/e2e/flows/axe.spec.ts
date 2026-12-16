@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 import { expect, openApp, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
+import { addSections, budgetModel, rollingModel } from './planning-helpers'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -434,6 +435,61 @@ for (const theme of ['light', 'dark'] as const) {
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialog).toBeHidden()
       expect({ matched, unmatched }).toEqual({ matched: [], unmatched: [] })
+    })
+
+    test('axe: budget dialogs (set up with sections, owner templates, an import preview, review)', async ({ app: page }) => {
+      await budgetModel(page)
+      await addSections(page)
+      const results: Record<string, string[]> = {}
+      results.setup = await scan(page)
+      await page.getByRole('dialog', { name: 'Budget: FY27 budget' }).getByRole('button', { name: 'Close' }).last().click()
+      await ribbonMenu(page, 'Finance', 'finance.budget.menu', 'Owner Templates…')
+      const templates = page.getByRole('dialog', { name: 'Owner Templates' })
+      results.templatesBefore = await scan(page)
+      await templates.getByRole('button', { name: 'Create templates' }).click()
+      await expect(templates.getByRole('button', { name: 'Save .sheet… for Alice' })).toBeVisible()
+      results.templatesReady = await scan(page)
+      await templates.getByRole('button', { name: 'Close' }).last().click()
+      // A returned file (Alice's template as it was) and one from elsewhere, through the import dialog.
+      await page.evaluate(async () => {
+        const b = (window as unknown as { __budgets: { templates(): Promise<Array<{ name: string; base64: string }>>; importBytes(files: Array<{ name: string; base64: string }>): Promise<unknown> } }).__budgets
+        const [alice] = await b.templates()
+        const json = JSON.parse(atob(alice.base64))
+        json.workbook.sheets[Object.keys(json.workbook.sheets)[0]].cellData[15][1].v = 999
+        await b.importBytes([{ name: 'alice.sheet', base64: btoa(JSON.stringify(json)) }, { name: 'other.sheet', base64: btoa(JSON.stringify({ ...json, workbook: { ...json.workbook, resources: [] } })) }])
+      })
+      const importer = page.getByRole('dialog', { name: 'Import Submissions' })
+      await expect(importer.getByRole('region', { name: 'Submission alice.sheet' })).toContainText('1 cell change')
+      await expect(importer.getByRole('region', { name: 'Submission other.sheet' })).toContainText('Refused')
+      results.import = await scan(page)
+      await importer.getByRole('button', { name: "Apply Alice's submission" }).click()
+      await importer.getByRole('button', { name: 'Close' }).last().click()
+      await ribbonMenu(page, 'Finance', 'finance.budget.menu', 'Review Sections…')
+      const review = page.getByRole('dialog', { name: 'Review Sections: FY27 budget' })
+      await review.getByRole('button', { name: 'Reject Sales' }).click()
+      await review.getByLabel(/Why/).fill('Too low')
+      results.review = await scan(page)
+      expect(results).toEqual({ setup: [], templatesBefore: [], templatesReady: [], import: [], review: [] })
+    })
+
+    test('axe: rolling-forecast dialogs (roll with a preview, driver proposals)', async ({ app: page }) => {
+      await rollingModel(page)
+      await ribbonMenu(page, 'Finance', 'finance.rolling.menu', 'Roll Forward One Period…')
+      const dialog = page.getByRole('dialog', { name: 'Roll Forward One Period' })
+      const empty = await scan(page)
+      await dialog.getByRole('radio', { name: 'Paste' }).check()
+      await dialog.getByLabel('One line per actual: label, then the number').fill('Revenue\t1100\nCOGS\t450\nOpex\t310')
+      await dialog.getByRole('button', { name: 'Preview' }).click()
+      await expect(dialog).toContainText('3 lines matched')
+      const preview = await scan(page)
+      await dialog.getByRole('button', { name: 'Roll forward' }).click()
+      await expect(dialog).toBeHidden()
+      await ribbonMenu(page, 'Finance', 'finance.rolling.menu', 'Re-forecast Drivers…')
+      const drivers = page.getByRole('dialog', { name: 'Re-forecast Drivers' })
+      await drivers.getByRole('button', { name: 'Find proposals' }).click()
+      await expect(drivers.getByRole('checkbox', { name: 'Apply the proposal for Revenue' })).toBeVisible()
+      const proposals = await scan(page)
+      expect({ empty, preview, proposals }).toEqual({ empty: [], preview: [], proposals: [] })
     })
 
     test('axe: formula check strip while editing a formula', async ({ app: page }) => {

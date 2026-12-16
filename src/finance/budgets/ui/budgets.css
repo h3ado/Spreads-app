@@ -1,0 +1,166 @@
+/* Budget dialogs (src/finance/budgets/ui). Colours come from the app's variables, so every theme applies. */
+
+.bud-dialog {
+  width: min(820px, 94vw);
+}
+
+.bud-dialog--wide {
+  width: min(1040px, 96vw);
+}
+
+.bud-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bud-stack p {
+  margin: 0;
+}
+
+.bud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.bud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bud-field label {
+  font-weight: 500;
+}
+
+.bud-inline {
+  display: flex;
+  gap: 6px;
+}
+
+.bud-hint {
+  font-size: 12px;
+}
+
+.bud-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.bud-fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.bud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bud-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bud-caption {
+  caption-side: top;
+  text-align: left;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.bud-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bud-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bud-scroll {
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.bud-import {
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.bud-import__title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bud-warn {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--sa-warn);
+  background: var(--sa-surface);
+}
+
+.bud-warn ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.bud-ok,
+.bud-saved {
+  color: var(--sa-good);
+}
+
+.bud-status {
+  font-weight: 600;
+}
+
+.bud-status--rejected {
+  color: var(--sa-danger);
+}
+
+.bud-status--approved,
+.bud-status--locked {
+  color: var(--sa-good);
+}
+
+.bud-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Primary buttons as in the scenario dialogs: the focus colour passes contrast in every theme. */
+.wb-dialog button.bud-primary {
+  border-color: var(--sa-focus);
+  background: var(--sa-focus);
+  color: var(--sa-bg);
+  font-weight: 600;
+}
+
+.wb-dialog button.bud-primary:hover {
+  background: var(--sa-focus);
+  filter: brightness(1.08);
+}
+
+[data-layout='phone'] .bud-dialog,
+[data-layout='phone'] .bud-dialog--wide {
+  width: 100%;
+}
