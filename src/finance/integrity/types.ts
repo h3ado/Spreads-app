@@ -78,6 +78,7 @@ export const INTEGRITY_RULES = [
   'totals-tie',
   'circular-no-breaker',
   'inconsistent-periodicity',
+  'block-checks',
 ] as const
 
 export type IntegrityRuleId = typeof INTEGRITY_RULES[number]
@@ -114,6 +115,11 @@ export const INTEGRITY_RULE_INFO: Record<IntegrityRuleId, { label: string; sever
     label: 'Period mix-up in a total',
     severity: 'warning',
     description: 'A total over period columns that mixes months and quarters, or skips or repeats a period of the year.',
+  },
+  'block-checks': {
+    label: 'Consolidation and schedule checks',
+    severity: 'error',
+    description: 'Check rows of the consolidation and schedule blocks: the group balance sheet balances, eliminations net to zero, intercompany mismatches within the tolerance, schedules that tie.',
   },
 }
 

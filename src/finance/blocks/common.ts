@@ -155,7 +155,7 @@ export interface BlockSite {
  * Resolves the timeline and the place of a block. `base` names a new sheet; a new timeline is
  * anchored at the block's sheet three rows under the title, and the block starts below it.
  */
-export function resolveSite(injector: Injector, workbook: Workbook, opts: { timeline: BlockTimeline; placement: BlockPlacement; base: string; runId: string }): BlockSite {
+export function resolveSite(injector: Injector, workbook: Workbook, opts: { timeline: BlockTimeline; placement: BlockPlacement; base: string; runId: string; /** Label column on a new sheet (default A); columns left of it are free for the block. */ labelColumn?: number }): BlockSite {
   const unitId = workbook.getUnitId()
   const problem = timelineProblem(opts.timeline)
   if (problem) throw new Error(problem)
@@ -183,7 +183,7 @@ export function resolveSite(injector: Injector, workbook: Workbook, opts: { time
   let name = t.name?.trim() || opts.base
   const stem = name
   for (let i = 2; byName(taken.map((n) => ({ name: n })), name); i++) name = `${stem}${i}`
-  const labelColumn = placement.kind === 'at' ? placement.column ?? 0 : 0
+  const labelColumn = placement.kind === 'at' ? placement.column ?? 0 : opts.labelColumn ?? 0
   const input: TimelineInput = {
     name, sheetId: sheet.id, anchor: { row: startRow + 3, column: labelColumn },
     firstPeriodStart: t.firstPeriodStart, periodicity: t.periodicity, count: t.count, fiscalYearEndMonth: t.fiscalYearEndMonth,
@@ -203,7 +203,7 @@ export function computedPeriods(timeline: ResolvedTimeline): number[] {
 
 // ------------------------------------------------------------------ the row planner
 
-export type Spec = { f: string } | { input: number | null } | { text: string }
+export type Spec = { f: string } | { input: number | null } | { text: string } | { inputText: string }
 
 export interface RowDef {
   key?: string
@@ -300,6 +300,8 @@ export class RowPlan {
         this.formulaCount++
       } else if ('text' in spec) {
         put(row, column, { v: spec.text, t: 1, s: styled('label') })
+      } else if ('inputText' in spec) {
+        put(row, column, { v: spec.inputText, t: 1, s: styled('input') })
       } else {
         put(row, column, spec.input === null ? { s: styled('input', def.format) } : { v: spec.input, t: 2, s: styled('input', def.format) })
       }
@@ -347,6 +349,10 @@ export interface BlockWrite {
   sheetShape?: { rowCount: number; columnCount: number; widths: Record<number, number>; freeze: { rows: number; columns: number } }
   /** Cells written on other sheets (linking into a model). */
   more?: Array<{ sheetId: string; cells: Record<number, Record<number, ICellData>> }>
+  /** More new sheets, inserted after the block's own (a consolidation's summary sheet). */
+  newSheets?: Array<{ id: string; name: string; cells: Record<number, Record<number, ICellData>>; shape: NonNullable<BlockWrite['sheetShape']> }>
+  /** The sheet to show when done (default the block's). */
+  activate?: string
   names: Array<{ name: string; ref: string; comment: string }>
   /** Spreadsheet tests: an `equals 0` rule per range. */
   tests?: Array<{ name: string; range: string; message: string }>
@@ -382,11 +388,10 @@ export async function writeBlock(api: FUniver, w: BlockWrite, deps: BlockDepende
   }
   let tests: string[] = []
   try {
-    if (site.sheet.isNew) {
-      const shape = w.sheetShape ?? { rowCount: 200, columnCount: 26, widths: {}, freeze: { rows: 0, columns: 0 } }
+    const insertSheet = (id: string, name: string, shape: NonNullable<BlockWrite['sheetShape']>) => {
       const snapshot = mergeWorksheetSnapshotWithDefault({
-        id: site.sheet.id,
-        name: site.sheet.name,
+        id,
+        name,
         rowCount: shape.rowCount,
         columnCount: shape.columnCount,
         columnData: Object.fromEntries(Object.entries(shape.widths).map(([c, width]) => [c, { w: width }])),
@@ -396,6 +401,7 @@ export async function writeBlock(api: FUniver, w: BlockWrite, deps: BlockDepende
       const params = { unitId, index: workbook.getSheets().length, sheet: snapshot }
       push([{ id: InsertSheetMutation.id, params }], [{ id: 'sheet.mutation.remove-sheet', params: InsertSheetUndoMutationFactory(injector, params) }])
     }
+    if (site.sheet.isNew) insertSheet(site.sheet.id, site.sheet.name, w.sheetShape ?? { rowCount: 200, columnCount: 26, widths: {}, freeze: { rows: 0, columns: 0 } })
     const writeCells = (sheetId: string, cells: Record<number, Record<number, ICellData>>) => {
       const params: ISetRangeValuesMutationParams = { unitId, subUnitId: sheetId, cellValue: cells as ISetRangeValuesMutationParams['cellValue'] }
       const undoParams = injector.invoke((accessor) => SetRangeValuesUndoMutationFactory(accessor, params))
@@ -404,6 +410,10 @@ export async function writeBlock(api: FUniver, w: BlockWrite, deps: BlockDepende
     // The block's cells first (this names the step), then a new timeline's header block above them.
     writeCells(site.sheet.id, w.cells)
     if (site.newTimeline) await insertTimeline(unitId, site.newTimeline)
+    for (const extra of w.newSheets ?? []) {
+      insertSheet(extra.id, extra.name, extra.shape)
+      writeCells(extra.id, extra.cells)
+    }
     for (const extra of w.more ?? []) writeCells(extra.sheetId, extra.cells)
     for (const def of w.names) {
       const params = { unitId, id: `blk-name-${run}-${Math.random().toString(36).slice(2, 10)}`, name: def.name, formulaOrRefString: def.ref, localSheetId: WORKBOOK_SCOPE, comment: def.comment, hidden: false }
@@ -426,7 +436,7 @@ export async function writeBlock(api: FUniver, w: BlockWrite, deps: BlockDepende
       store.set(unitId, readChecks({ ...state, rules: [...state.rules, ...rules] }))
       tests = rules.map((r) => r.id)
     }
-    commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: site.sheet.id })
+    commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: w.activate ?? site.sheet.id })
   } finally {
     group?.dispose()
   }
