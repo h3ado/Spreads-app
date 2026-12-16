@@ -1044,11 +1044,8 @@ function lockDownSession() {
   {
     const policy = core.contentSecurityPolicy(appOrigin, { dev: DEV })
     ses.webRequest.onHeadersReceived({ urls: [`${appOrigin}/*`] }, (details, callback) => {
-      const headers = { ...(details.responseHeaders ?? {}) }
-      const has = Object.keys(headers).some((key) => key.toLowerCase() === 'content-security-policy')
-      // The script sandbox worker (and, in --dev, Vite's page) already get their own policy from the server.
-      if (!has) headers['Content-Security-Policy'] = [policy]
-      callback({ responseHeaders: headers })
+      // The shell's policy beside the server's; the script sandbox worker keeps its own alone (core.withShellCsp).
+      callback({ responseHeaders: core.withShellCsp(details.url, details.responseHeaders ?? {}, policy) })
     })
   }
   // Nothing outside the app and its local server is loaded by the window itself.
@@ -1057,10 +1054,13 @@ function lockDownSession() {
     const allowed = core.isAppUrl(url, appOrigin) || url.startsWith(appOrigin.replace(/^http/, 'ws') + '/') || /^(data|blob|devtools|chrome-extension):/.test(url)
     callback({ cancel: !allowed })
   })
-  ses.setPermissionRequestHandler((webContents, permission, callback) => {
-    const ok = core.isAppUrl(webContents.getURL(), appOrigin) && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
-    callback(ok)
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    callback(core.permissionAllowed(permission, details?.requestingUrl || webContents.getURL(), appOrigin))
   })
+  // Without this Electron grants every synchronous permission check (navigator.permissions, device APIs).
+  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin) => core.permissionAllowed(permission, requestingOrigin || webContents?.getURL() || '', appOrigin))
+  // No USB, HID, serial or Bluetooth devices for the page.
+  ses.setDevicePermissionHandler(() => false)
   ses.on('will-download', (event, item) => {
     // Downloads from the page (blob: links) are allowed only for its own content.
     const url = item.getURL()
