@@ -1,0 +1,85 @@
+/* Rolling-forecast dialogs (src/finance/rolling/ui). Colours come from the app's variables, so every theme applies. */
+
+.roll-dialog {
+  width: min(820px, 94vw);
+}
+
+.roll-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roll-stack p {
+  margin: 0;
+}
+
+.roll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.roll-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.roll-field label {
+  font-weight: 500;
+}
+
+.roll-hint {
+  font-size: 12px;
+}
+
+.roll-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+}
+
+.roll-fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.roll-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.roll-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-scroll {
+  max-height: 46vh;
+  overflow: auto;
+}
+
+/* Primary buttons as in the scenario dialogs: the focus colour passes contrast in every theme. */
+.wb-dialog button.roll-primary {
+  border-color: var(--sa-focus);
+  background: var(--sa-focus);
+  color: var(--sa-bg);
+  font-weight: 600;
+}
+
+.wb-dialog button.roll-primary:hover {
+  background: var(--sa-focus);
+  filter: brightness(1.08);
+}
+
+[data-layout='phone'] .roll-dialog {
+  width: 100%;
+}
+

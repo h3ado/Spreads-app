@@ -246,3 +246,12 @@ describe('rolling forecast (real engine): a 12-month model rolled 3 times', () =
     expect(() => rolling.preview('book', { source: { kind: 'pairs', pairs: [] } })).toThrow(/already Actual/)
   })
 })
+
+describe('rolling forecast: pasted actuals', () => {
+  it('reads label / number lines in the usual shapes', async () => {
+    const { parsePastedActuals } = await import('../../src/finance/rolling/model')
+    expect(parsePastedActuals('Revenue\t1,100\nCOGS; (450)\nOpex,310\nNotes\n"Other income"\t-12.5\nTotal   $2,000')).toEqual([
+      { label: 'Revenue', value: 1100 }, { label: 'COGS', value: -450 }, { label: 'Opex', value: 310 }, { label: 'Other income', value: -12.5 }, { label: 'Total', value: 2000 },
+    ])
+  })
+})

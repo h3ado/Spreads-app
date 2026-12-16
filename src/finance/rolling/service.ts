@@ -20,7 +20,8 @@ import { ICommandService, IUniverInstanceService, UniverInstanceType } from '@un
 import { IDefinedNamesService } from '@univerjs/engine-formula'
 import { columnLabel, parseRef } from '../../audit/formula/parse'
 import { quoteSheet } from '../../refs/mover'
-import { KeyedResourceStore } from '../../util/keyed-resource'
+import type { KeyedResourceStore } from '../../util/keyed-resource'
+import { createRollingStore } from './store'
 import { type CellGrid, oneStep, type OneStep } from '../budgets/steps'
 import { freeSheetName } from '../blocks/common'
 import { INPUT_FONT } from '../convention'
@@ -31,8 +32,8 @@ import { HEADER_HEIGHT } from '../timeline/header'
 import { timelineForCell } from '../timeline/model'
 import { inferType, matchLabels, profitSign } from '../variance/model'
 import {
-  accuracyPoints, ARCHIVE_COL, ARCHIVE_HEADER_ROW, ARCHIVE_HEADERS, ARCHIVE_SHEET, type ArchiveRow, growthPattern, MAX_ROLLS, readSettings,
-  REPORT_SHEET, type RollingSettings, type RollRecord, ROLLING_RESOURCE, SET_ROLLING_MUTATION, trailingGrowth, VINTAGE_PERIODS,
+  accuracyPoints, ARCHIVE_COL, ARCHIVE_HEADER_ROW, ARCHIVE_HEADERS, ARCHIVE_SHEET, type ArchiveRow, growthPattern, MAX_ROLLS,
+  REPORT_SHEET, type RollingSettings, type RollRecord, trailingGrowth, VINTAGE_PERIODS,
 } from './model'
 
 const INSERT_COL = 'sheet.command.insert-col'
@@ -121,19 +122,16 @@ function stamp(ms: number): string {
 
 export class RollingService {
   readonly store: KeyedResourceStore<RollingSettings>
+  private readonly ownStore: boolean
 
-  constructor(private readonly injector: Injector, private readonly api: FUniver, private readonly options: { now?: () => number } = {}) {
-    this.store = new KeyedResourceStore<RollingSettings>(injector, {
-      resource: ROLLING_RESOURCE,
-      mutation: SET_ROLLING_MUTATION,
-      read: (raw, key) => readSettings(raw, key),
-      definition: (item) => JSON.stringify(item ? { keep: item.keepForecast } : null),
-      max: 100,
-    })
+  /** `store`: the eager one (./store.ts) when the app runs; tests let the service make its own. */
+  constructor(private readonly injector: Injector, private readonly api: FUniver, private readonly options: { now?: () => number; store?: KeyedResourceStore<RollingSettings> } = {}) {
+    this.ownStore = !options.store
+    this.store = options.store ?? createRollingStore(injector)
   }
 
   dispose(): void {
-    this.store.dispose()
+    if (this.ownStore) this.store.dispose()
   }
 
   private now(): number {

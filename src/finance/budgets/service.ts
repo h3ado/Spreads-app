@@ -11,7 +11,7 @@ import { ICommandService, IUniverInstanceService, UniverInstanceType } from '@un
 import { AUDIT_MUTATION, AUDIT_TRAIL_RESOURCE, isTracking, readAuditState } from '../../audit-trail/model'
 import { getCollab } from '../../collab/current'
 import { quoteSheet } from '../../refs/mover'
-import { KeyedResourceStore } from '../../util/keyed-resource'
+import type { KeyedResourceStore } from '../../util/keyed-resource'
 import { readResource } from '../../workbook/resources'
 import { emptySheet, protectionAttrs, type ProtectionState, readProtection } from '../../workbook/protection/model'
 import { freeSheetName } from '../blocks/common'
@@ -21,11 +21,12 @@ import { headerCells, HEADER_HEIGHT } from '../timeline/header'
 import { timelineForCell } from '../timeline/model'
 import {
   a1, type Area, areaA1, BUDGETS_RESOURCE, type BudgetInfo, type BudgetView, canApprove, canLock, canReject, canUnlock, checkSubmission, cleanText,
-  type IssuedTemplate, LIMITS, type Manifest, newBudgetId, newSectionId, newToken, NOT_SECURITY, parseAreaA1, planTemplate, progress, readItem,
-  type ReturnedFile, type Section, SET_BUDGETS_MUTATION, sha256, STATUS_SHEET, STATUS_TEXT, structureOf, subtractAreas, type SubmissionCheck,
+  type IssuedTemplate, LIMITS, type Manifest, newBudgetId, newSectionId, newToken, NOT_SECURITY, parseAreaA1, planTemplate, progress,
+  type ReturnedFile, type Section, sha256, STATUS_SHEET, STATUS_TEXT, structureOf, subtractAreas, type SubmissionCheck,
   type TemplateSectionSource, TEMPLATE_SHEET, WHOLE_SHEET, type Who,
 } from './model'
 import { type CellGrid, oneStep, type OneStep } from './steps'
+import { createBudgetStore } from './store'
 
 const PROTECTION_RESOURCE = 'SHEET_EXCEL_PROTECTION_PLUGIN'
 const SET_PROTECTION_MUTATION = 'workbook.mutation.set-protection'
@@ -67,19 +68,16 @@ const fileSafe = (text: string) => text.replace(/[^A-Za-z0-9 _.-]+/g, ' ').repla
 
 export class BudgetService {
   readonly store: KeyedResourceStore<unknown>
+  private readonly ownStore: boolean
 
-  constructor(private readonly injector: Injector, private readonly options: { who?: () => Who; now?: () => number } = {}) {
-    this.store = new KeyedResourceStore<unknown>(injector, {
-      resource: BUDGETS_RESOURCE,
-      mutation: SET_BUDGETS_MUTATION,
-      read: (raw, key) => readItem(raw, key),
-      definition: (item) => JSON.stringify(item),
-      max: LIMITS.sections + LIMITS.templates + 4,
-    })
+  /** `store`: the eager one (./store.ts) when the app runs; tests let the service make its own. */
+  constructor(private readonly injector: Injector, private readonly options: { who?: () => Who; now?: () => number; store?: KeyedResourceStore<unknown> } = {}) {
+    this.ownStore = !options.store
+    this.store = options.store ?? createBudgetStore(injector)
   }
 
   dispose(): void {
-    this.store.dispose()
+    if (this.ownStore) this.store.dispose()
   }
 
   private now(): number {

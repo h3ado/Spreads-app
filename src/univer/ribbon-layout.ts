@@ -308,6 +308,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('bank.rules', 'Category Rules')],
       ] },
       { key: 'ribbon.finance.analysis', caption: 'Analysis', order: 2.7, columns: [L('finance.variance.open', 'Variance Analysis'), [S('finance.variance.commentary', 'AI Commentary')]] },
+      { key: 'ribbon.finance.planning', caption: 'Planning', order: 2.8, columns: [L('finance.budget.menu', 'Budget'), L('finance.rolling.menu', 'Rolling Forecast')] },
       { key: 'ribbon.finance.templates', caption: 'Templates', order: 3, columns: [L('finance.menu.build', 'Build Model'), L('finance.menu.templates', 'Templates')] },
       { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, columns: [
         [S('finance.format.accounting', 'Accounting $'), S('finance.format.accounting-plain', 'Accounting'), S('finance.format.percent', 'Percent 0.0%')],

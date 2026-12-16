@@ -11,8 +11,6 @@
  *
  * Pure: no engine, no DOM.
  */
-import { tokenize } from '../../audit/formula/parse'
-
 export const ROLLING_RESOURCE = 'SHEET_FIN_ROLLING_PLUGIN' as const
 export const SET_ROLLING_MUTATION = 'finance.rolling.mutation.set'
 export const ARCHIVE_SHEET = 'Forecast archive'
@@ -186,7 +184,7 @@ export function growthPattern(formula: string, previous: string): GrowthPattern 
     if (!m) continue
     const [base, rate] = i === 0 ? [m[1], m[2]] : [m[2], m[1]]
     if (base.replace(/\$/g, '').toUpperCase() !== prev) continue
-    const kind = tokenize(`=${rate}`).some((t) => t.kind === 'ref') ? 'ref' : 'name'
+    const kind = new RegExp(`^${REF}$`, 'i').test(rate) ? 'ref' : 'name'
     if (kind === 'name' && /^(TRUE|FALSE)$/i.test(rate)) return null
     return { driver: rate, kind }
   }
@@ -208,4 +206,27 @@ export function trailingGrowth(actuals: ReadonlyArray<number | null>, n: number)
   const changes: number[] = []
   for (let i = 1; i < tail.length; i++) if (tail[i - 1] !== 0) changes.push(tail[i] / tail[i - 1] - 1)
   return changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : null
+}
+
+/**
+ * Pasted actuals, one line each: a label and a number separated by a tab, `;` or the last comma
+ * (`Revenue<TAB>1,100`, `COGS; (450)`, `Opex,310`). Parentheses and a leading minus are negative;
+ * thousands separators and currency signs are ignored. Lines without a number are skipped.
+ */
+export function parsePastedActuals(text: string): Array<{ label: string; value: number }> {
+  const out: Array<{ label: string; value: number }> = []
+  for (const raw of text.split(/\r?\n/).slice(0, 20_000)) {
+    const line = raw.trim()
+    if (!line) continue
+    const m = /^(.*?)[\t;]\s*([^\t;]+)$/.exec(line) ?? /^(.*?)\s{2,}(\S+)$/.exec(line) ?? /^(.*),\s*([-(]?[$€£¥]?\s*[\d.]+\)?%?)$/.exec(line)
+    if (!m) continue
+    const label = m[1].trim().replace(/^"|"$/g, '')
+    let token = m[2].trim().replace(/[$€£¥\s]/g, '')
+    const negative = /^\(.*\)$/.test(token) || token.startsWith('-')
+    token = token.replace(/[()-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '')
+    const value = Number(token)
+    if (!label || !token || !Number.isFinite(value)) continue
+    out.push({ label: label.slice(0, 200), value: negative ? -value : value })
+  }
+  return out
 }

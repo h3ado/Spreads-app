@@ -8,7 +8,7 @@ import type { ICellData, IDisposable, IMutationInfo, Injector, IWorksheetData, W
 import { ICommandService, IUndoRedoService, IUniverInstanceService, mergeWorksheetSnapshotWithDefault, UniverInstanceType } from '@univerjs/presets'
 import {
   InsertSheetMutation, InsertSheetUndoMutationFactory, type ISetRangeValuesMutationParams, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory,
-  SetWorksheetHideMutation,
+  SetWorksheetActiveOperation, SetWorksheetHideMutation,
 } from '@univerjs/sheets'
 import { nameUndoEntry } from '../../history/undo/recorder'
 
@@ -47,10 +47,13 @@ export class OneStep {
     this.push([{ id: SetRangeValuesMutation.id, params }], [{ id: SetRangeValuesMutation.id, params: undoParams }])
   }
 
+  /** Adds a sheet at the end; the sheet the user is on stays active. */
   insertSheet(sheet: Partial<IWorksheetData> & { id: string; name: string }, index?: number): void {
+    const active = this.workbook.getActiveSheet()?.getSheetId()
     const snapshot = mergeWorksheetSnapshotWithDefault(sheet as Partial<IWorksheetData>)
     const params = { unitId: this.unitId, index: index ?? this.workbook.getSheets().length, sheet: snapshot }
     this.push([{ id: InsertSheetMutation.id, params }], [{ id: 'sheet.mutation.remove-sheet', params: InsertSheetUndoMutationFactory(this.injector, params) }])
+    if (active && this.workbook.getActiveSheet()?.getSheetId() !== active) this.commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: this.unitId, subUnitId: active })
   }
 
   hideSheet(sheetId: string, hidden: boolean): void {
