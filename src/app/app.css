@@ -351,6 +351,15 @@ body {
 }
 
 /*
+ * A ribbon dropdown or context menu closed because a dialog opened (src/univer/menu-dialogs.ts):
+ * gone at once instead of fading out behind the dialog. Only while it is closing.
+ */
+[role='menu'][data-state='closed'][data-sa-dismissed] {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/*
  * Accessibility (src/a11y). A visible ring on whatever has keyboard focus in the app's own
  * panels and dialogs (Univer's controls draw their own ring; its hidden grid editor never shows one).
  */
