@@ -329,7 +329,10 @@ function runSmokeCheck(state) {
       const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
       const prefs = state.win.webContents.getLastWebPreferences()
       const flow = SMOKE === 'flow' ? await runFileFlow(state).catch((error) => ({ error: String(error) })) : undefined
-      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, errors })}`)
+      // The web app's service worker registers when the page is idle (at most 5 s after the grid); the desktop app must skip it.
+      await new Promise((resolve) => setTimeout(resolve, 6000))
+      const serviceWorkers = await state.win.webContents.executeJavaScript('navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((list) => list.length) : 0').catch((error) => String(error))
+      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, serviceWorkers, errors })}`)
       state.closeConfirmed = true
       quitConfirmed = true
       app.quit()

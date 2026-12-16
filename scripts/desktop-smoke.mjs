@@ -37,6 +37,7 @@ child.on('exit', () => {
   const need = ['openFile', 'saveFile', 'saveFileAs', 'setDocumentState', 'onMenu', 'onOpenFile', 'onSaveRequest']
   if (!report.page?.bridge || need.some((k) => !report.page.bridge.includes(k))) fail('preload bridge missing')
   if (report.page.node) fail('Node is reachable from the page')
+  if (report.serviceWorkers !== 0) fail(`the web app's service worker registered in the desktop app (${report.serviceWorkers})`)
   if (report.page.aiStatus !== 200) fail('the local server API did not answer')
   if (report.page.remoteFetch !== 'blocked') fail('the page could reach a remote site')
   if (!report.page.grid) fail('grid did not render')
