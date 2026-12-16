@@ -5,6 +5,7 @@
  * requests anchored to cells of that grid.
  */
 import { Grid, type Style } from '../analysis/toolpak/grid'
+import { altNumber } from '../charts/alt-text'
 import type { ChartType } from '../charts/catalog'
 import type { CellRange } from '../whatif/refs'
 import { describeDistribution, type Distribution, type Truncation } from './distributions'
@@ -38,6 +39,8 @@ export interface ReportChart {
   valueCrossesAt?: number
   /** Number format of the category / X axis. */
   categoryFormat?: string | null
+  /** Alt text for the accessibility checker (the drawing's description); a plain one from the type and title if left out. */
+  altText?: string
 }
 
 export interface Report {
@@ -124,6 +127,7 @@ export function tornadoReport({ outputLabel, outputFormat, base, rows, spider }:
       overlap: 100,
       legend: true,
       valueFormat: outputFormat ?? null,
+      altText: `Tornado chart of ${outputLabel}: for each of ${rows.length} input${rows.length === 1 ? '' : 's'}, the change in ${outputLabel} from the base value${typeof base === 'number' ? ` ${altNumber(base)}` : ''} with the input at its low and at its high, largest swing first.`,
     })
   }
 
@@ -151,6 +155,7 @@ export function tornadoReport({ outputLabel, outputFormat, base, rows, spider }:
       legend: true,
       valueFormat: outputFormat ?? null,
       categoryFormat: '0%',
+      altText: `Spider chart of ${outputLabel}: one line per input (${spider.inputs.join(', ')}) showing ${outputLabel} as that input changes by the same percentage, the others at their base values.`,
     })
   }
   return { name: 'Sensitivity', grid, charts, widths: [220, 90, 90, 90, 110, 110, 90, 110, 110, 30, 220, 100, 100] }
@@ -287,6 +292,7 @@ export function simulationReport(input: SimulationReportInput): Report {
       legend: false,
       valueFormat: '0%',
       categoryFormat: output.format ?? null,
+      altText: `Histogram of ${output.label} over ${sorted.length.toLocaleString('en-US')} Monte Carlo trials: the share of trials in each of ${bins.length} ranges of value${sorted.length ? `, from ${altNumber(sorted[0])} to ${altNumber(sorted[sorted.length - 1])}` : ''}.`,
     })
     charts.push({
       type: 'scatter',
@@ -301,6 +307,7 @@ export function simulationReport(input: SimulationReportInput): Report {
       legend: false,
       valueFormat: '0%',
       categoryFormat: output.format ?? null,
+      altText: `Cumulative distribution of ${output.label} over ${sorted.length.toLocaleString('en-US')} Monte Carlo trials: the probability of a value at or below each value of ${output.label}.`,
     })
     // Leave room for both charts before the next block.
     row = Math.max(row, blockTop + 27) + 1
@@ -348,6 +355,7 @@ export function scenarioChartBlock(top: number, scenarios: string[], results: Ar
       height: Math.max(260, 100 + scenarios.length * results.length * 22),
       legend: true,
       valueFormat: results[0]?.format ?? null,
+      altText: `Bar chart comparing ${results.map((r) => r.label).join(', ') || 'the result cells'} across ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'}: ${scenarios.join(', ')}.`,
     },
   }
 }

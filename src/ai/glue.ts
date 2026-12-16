@@ -5,6 +5,7 @@
  */
 import type { FUniver, ICommandService } from '@univerjs/presets'
 import { getController as getAudit } from '../audit/current'
+import { chartAltText, withChartAltText } from '../charts/alt-text'
 import type { ChartType } from '../charts/catalog'
 import { getController as getCharts } from '../charts/current'
 import { getController as getData } from '../data/current'
@@ -12,6 +13,7 @@ import type { Aggregate } from '../data/pivot/model'
 import { getQueryController } from '../query/current'
 import type { Features, SheetRange } from './tools/features'
 import { ToolError } from './tools/workbook'
+import { formatRange } from './a1'
 
 async function waitFor<T>(get: () => T | null | undefined, timeoutMs = 8000): Promise<T | null> {
   const start = Date.now()
@@ -94,14 +96,19 @@ export function appFeatures(api: FUniver, commands: ICommandService, restorePane
       selectRange(source)
       let controller = getCharts()
       let id: string | null = null
-      if (controller) id = controller.insertChart({ type: type as ChartType })
-      else {
-        // The chart chunk is not loaded yet: the menu command loads it and inserts the chart.
-        await commands.executeCommand(`sheet-chart.ribbon.${type}`)
-        controller = await waitFor(getCharts)
-        const charts = await waitFor(() => controller?.charts(unitId()).at(-1))
-        id = charts?.id ?? null
-      }
+      // Alt text for the accessibility checker (src/charts/alt-text.ts).
+      const sheetName = api.getActiveWorkbook()?.getSheetBySheetId(source.sheetId)?.getSheetName() ?? null
+      const altText = chartAltText(type as ChartType, title ?? '', `the data in ${formatRange({ ...source, sheet: sheetName })}.`)
+      await withChartAltText(altText, async () => {
+        if (controller) id = controller.insertChart({ type: type as ChartType })
+        else {
+          // The chart chunk is not loaded yet: the menu command loads it and inserts the chart.
+          await commands.executeCommand(`sheet-chart.ribbon.${type}`)
+          controller = await waitFor(getCharts)
+          const charts = await waitFor(() => controller?.charts(unitId()).at(-1))
+          id = charts?.id ?? null
+        }
+      })
       if (!controller || !id) throw new ToolError('The chart could not be inserted.')
       if (title) controller.updateChart(id, { title })
       controller.closeEditor()

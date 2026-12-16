@@ -191,19 +191,24 @@ export class AnalysisController {
     const a1 = `${cellName({ row: r0, column: c0 })}:${cellName({ row: run.range.startRow + endRow, column: run.range.startColumn + endColumn })}`
     sheet.getRange(a1).activate()
     const { getController } = await import('../charts/current')
+    const { chartAltText, withChartAltText } = await import('../charts/alt-text')
     let charts = getController()
     const before = new Set(charts?.charts(run.unitId).map((chart) => chart.id) ?? [])
     let id: string | null = null
-    if (charts) id = charts.insertChart({ type: request.type })
-    else {
-      // The first chart of a session loads the charts feature through its own command.
-      await this.univer.__getInjector().get(ICommandService).executeCommand(`sheet-chart.ribbon.${request.type}`)
-      for (let wait = 0; wait < 100 && !id; wait++) {
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        charts = getController()
-        id = charts?.charts(run.unitId).find((chart) => !before.has(chart.id))?.id ?? null
+    // Alt text for the accessibility checker (src/charts/alt-text.ts).
+    const about = request.xTitle && request.yTitle ? `${request.yTitle} by ${request.xTitle}.` : undefined
+    await withChartAltText(chartAltText(request.type, request.title, about), async () => {
+      if (charts) id = charts.insertChart({ type: request.type })
+      else {
+        // The first chart of a session loads the charts feature through its own command.
+        await this.univer.__getInjector().get(ICommandService).executeCommand(`sheet-chart.ribbon.${request.type}`)
+        for (let wait = 0; wait < 100 && !id; wait++) {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          charts = getController()
+          id = charts?.charts(run.unitId).find((chart) => !before.has(chart.id))?.id ?? null
+        }
       }
-    }
+    })
     if (!charts || !id) return
     charts.updateChart(id, (spec) => ({
       ...spec,

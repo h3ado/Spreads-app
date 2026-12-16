@@ -7,6 +7,8 @@
 import { IDialogService } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { ICommandService } from '@univerjs/presets'
+import { withChartAltText } from '../charts/alt-text'
+import { loadCharts } from '../charts/current'
 import { parseRange } from '../io/a1'
 import { DATA_TABLE_EDIT_MESSAGE, tableFormulaText } from './datatable'
 import { defaultForecastOptions, type ForecastOptions } from './forecast'
@@ -228,7 +230,14 @@ export class WhatIfController {
       workbook.setActiveSheet(sheet)
       // The chart command charts the selection.
       sheet.getRange(a1).activate()
-      if (chart) await this.univer.__getInjector().get(ICommandService).executeCommand(INSERT_LINE_CHART)
+      if (chart) {
+        // Through the charts controller so the chart gets alt text (src/charts/alt-text.ts); the menu command otherwise.
+        const charts = await loadCharts()
+        const bounds = options.bounds ? ` with its ${Math.round(options.confidence * 100)}% confidence bounds` : ''
+        const text = `Line chart of the forecast sheet: the history and ${options.periods} forecast period${options.periods === 1 ? '' : 's'}${bounds} (${options.method === 'ets' ? 'exponential smoothing' : 'linear trend'}).`
+        if (charts) await withChartAltText(text, () => charts.insertChart({ type: 'line' }))
+        else await this.univer.__getInjector().get(ICommandService).executeCommand(INSERT_LINE_CHART)
+      }
     }
     return { sheetId, range: a1 }
   }

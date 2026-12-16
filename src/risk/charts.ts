@@ -9,6 +9,7 @@
  * right of the base value. That is also exactly how it is written to xlsx.
  */
 import type { FUniver } from '@univerjs/presets'
+import { chartAltText } from '../charts/alt-text'
 import { CHART_COMPONENT_KEY } from '../charts/catalog'
 import { type ChartSpec, createSpec } from '../charts/model'
 import type { ReportChart } from './reports'
@@ -63,7 +64,8 @@ export function drawReportCharts(api: FUniver, unitId: string, sheetId: string, 
     const added = fSheet.addFloatDomToPosition({
       componentKey: CHART_COMPONENT_KEY,
       initPosition: { startX: x, endX: x + (chart.width ?? 480), startY: y, endY: y + (chart.height ?? 288) },
-      data: { spec: reportChartSpec(chart, sheetId, id) } as never,
+      // Alt text for the accessibility checker (src/charts/alt-text.ts moves it onto the drawing).
+      data: { spec: reportChartSpec(chart, sheetId, id), altText: chart.altText || chartAltText(chart.type, chart.title) } as never,
       allowTransform: true,
     }, id)
     if (added) ids.push(id)

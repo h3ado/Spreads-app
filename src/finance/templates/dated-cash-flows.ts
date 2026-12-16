@@ -118,6 +118,8 @@ export function buildDatedCashFlows() {
           drawingId: spec.id,
           drawingType: 8,
           componentKey: 'sheet-chart',
+          // Alt text (the accessibility checker reads the drawing's description).
+          description: 'Combo chart of the dated cash flows as columns and the cumulative cash position as a line, by date.',
           data: { spec },
           allowTransform: true,
           anchorType: '0',

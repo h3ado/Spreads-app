@@ -84,7 +84,8 @@ function marker(widths: Record<number, number>, x: number, y: number) {
   return { column, columnOffset: Math.round(gx), row: Math.floor(gy / ROW_HEIGHT), rowOffset: Math.round(gy % ROW_HEIGHT) }
 }
 
-function floating(sheetId: string, id: string, componentKey: string, data: unknown, widths: Record<number, number>, box: { left: number; top: number; width: number; height: number }) {
+/** A floating drawing; `description` is its alt text (the accessibility checker reads it). */
+function floating(sheetId: string, id: string, componentKey: string, data: unknown, widths: Record<number, number>, box: { left: number; top: number; width: number; height: number }, description: string) {
   const from = marker(widths, box.left, box.top)
   const to = marker(widths, box.left + box.width, box.top + box.height)
   return {
@@ -92,6 +93,7 @@ function floating(sheetId: string, id: string, componentKey: string, data: unkno
     drawingId: id,
     drawingType: 8,
     componentKey,
+    description,
     data,
     allowTransform: true,
     anchorType: '0',
@@ -210,10 +212,10 @@ export function salesDashboard(): Partial<IWorkbookData> {
   const drawings = {
     [DASH]: {
       data: {
-        'sales-chart-month': floating(DASH, 'sales-chart-month', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 420, height: 250 }),
-        'sales-chart-region': floating(DASH, 'sales-chart-region', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 262, width: 420, height: 250 }),
-        'sales-slicer-region': floating(DASH, 'sales-slicer-region', 'sheet-data-slicer', { slicer: slicer('sales-slicer-region', 'Region', TABLE, undefined, { columns: 2, style: 'blue' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 216, height: 130 }),
-        'sales-slicer-product': floating(DASH, 'sales-slicer-product', 'sheet-data-slicer', { slicer: slicer('sales-slicer-product', 'Product', TABLE, undefined, { style: 'green' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 142, width: 216, height: 120 }),
+        'sales-chart-month': floating(DASH, 'sales-chart-month', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 420, height: 250 }, 'Column chart of revenue by month, from the Sales table; follows the slicers.'),
+        'sales-chart-region': floating(DASH, 'sales-chart-region', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 262, width: 420, height: 250 }, 'Doughnut chart of each region’s share of revenue, from the Sales table; follows the slicers.'),
+        'sales-slicer-region': floating(DASH, 'sales-slicer-region', 'sheet-data-slicer', { slicer: slicer('sales-slicer-region', 'Region', TABLE, undefined, { columns: 2, style: 'blue' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 216, height: 130 }, 'Slicer that filters the Sales table and the charts by region.'),
+        'sales-slicer-product': floating(DASH, 'sales-slicer-product', 'sheet-data-slicer', { slicer: slicer('sales-slicer-product', 'Product', TABLE, undefined, { style: 'green' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 142, width: 216, height: 120 }, 'Slicer that filters the Sales table and the charts by product.'),
       },
       order: ['sales-chart-month', 'sales-chart-region', 'sales-slicer-region', 'sales-slicer-product'],
     },
@@ -289,10 +291,10 @@ export function budgetDashboard(): Partial<IWorkbookData> {
   const drawings = {
     [DASH]: {
       data: {
-        'budget-chart-dept': floating(DASH, 'budget-chart-dept', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 440, height: 260 }),
-        'budget-chart-variance': floating(DASH, 'budget-chart-variance', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 272, width: 440, height: 220 }),
-        'budget-slicer-dept': floating(DASH, 'budget-slicer-dept', 'sheet-data-slicer', { slicer: slicer('budget-slicer-dept', 'Department', TABLE, undefined, { style: 'purple' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 208, height: 170 }),
-        'budget-slicer-category': floating(DASH, 'budget-slicer-category', 'sheet-data-slicer', { slicer: slicer('budget-slicer-category', 'Category', TABLE, undefined, { style: 'orange' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 182, width: 208, height: 140 }),
+        'budget-chart-dept': floating(DASH, 'budget-chart-dept', 'sheet-chart', { spec: chart1 }, dashWidths, { left: left.left, top: left.top, width: 440, height: 260 }, 'Column chart comparing budget and actual spend for each department; follows the slicers.'),
+        'budget-chart-variance': floating(DASH, 'budget-chart-variance', 'sheet-chart', { spec: chart2 }, dashWidths, { left: left.left, top: left.top + 272, width: 440, height: 220 }, 'Bar chart of the variance for each category, under budget shown as positive; follows the slicers.'),
+        'budget-slicer-dept': floating(DASH, 'budget-slicer-dept', 'sheet-data-slicer', { slicer: slicer('budget-slicer-dept', 'Department', TABLE, undefined, { style: 'purple' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top, width: 208, height: 170 }, 'Slicer that filters the spend table and the charts by department.'),
+        'budget-slicer-category': floating(DASH, 'budget-slicer-category', 'sheet-data-slicer', { slicer: slicer('budget-slicer-category', 'Category', TABLE, undefined, { style: 'orange' }) }, dashWidths, { left: slicerAt.left + 12, top: slicerAt.top + 182, width: 208, height: 140 }, 'Slicer that filters the spend table and the charts by category.'),
       },
       order: ['budget-chart-dept', 'budget-chart-variance', 'budget-slicer-dept', 'budget-slicer-category'],
     },
