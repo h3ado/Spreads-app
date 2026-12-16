@@ -156,7 +156,7 @@ export async function writePdf(layouts: PageLayout[], options: PdfOptions = {}):
   const date = options.date ?? new Date()
   if (options.title) doc.setTitle(options.title)
   if (options.author) doc.setAuthor(options.author)
-  doc.setCreator('Spreadsheet')
+  doc.setCreator('Spreads')
   doc.setProducer('Spreadsheet (pdf-lib)')
   doc.setCreationDate(date)
   doc.setModificationDate(date)

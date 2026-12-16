@@ -11,12 +11,19 @@ const core = require('./core.cjs')
 const backup = require('./backup.cjs')
 const { startLocalServer } = require('./server.cjs')
 
+// The app was called "Spreadsheet" until 2026-12-16. Keep using that data folder (recent files,
+// backup settings, the page's own storage and autosaves) so the rename to "Spreads" loses nothing.
+{
+  const legacy = path.join(app.getPath('appData'), 'Spreadsheet')
+  if (fs.existsSync(legacy)) app.setPath('userData', legacy)
+}
+
 const DEV = process.argv.includes('--dev')
 /** Test runs only (scripts/desktop-smoke.mjs): '1' checks startup, 'flow' also opens, edits, saves and reverts a file. */
 const SMOKE = process.env.SPREADSHEET_SMOKE ?? ''
 const SMOKE_SAVE_PATH = SMOKE === 'flow' ? process.env.SPREADSHEET_SMOKE_SAVE_PATH ?? '' : ''
 const DEV_ORIGIN = 'http://localhost:5173'
-const APP_NAME = 'Spreadsheet'
+const APP_NAME = 'Spreads'
 const APP_ROOT = path.join(__dirname, '..')
 const isMac = process.platform === 'darwin'
 

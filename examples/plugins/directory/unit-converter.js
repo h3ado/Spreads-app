@@ -1,4 +1,4 @@
-// Unit converter: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// Unit converter: a directory example plugin for Spreads (docs/plugins.md).
 // =UNITCONVERT.CONVERT(value, from, to) and a panel that converts a number or the selected cells.
 
 const UNITS = {

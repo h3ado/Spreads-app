@@ -1,6 +1,6 @@
 {
-  "name": "Spreadsheet",
-  "short_name": "Spreadsheet",
+  "name": "Spreads",
+  "short_name": "Spreads",
   "description": "An Excel-class spreadsheet that also works offline.",
   "id": "./",
   "start_url": "./",

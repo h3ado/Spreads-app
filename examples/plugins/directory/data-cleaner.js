@@ -1,4 +1,4 @@
-// Data cleaner: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// Data cleaner: a directory example plugin for Spreads (docs/plugins.md).
 // Ribbon buttons that tidy the text cells of the selection (one undo step each), and
 // =DATACLEANER.CLEAN(text) for formulas.
 

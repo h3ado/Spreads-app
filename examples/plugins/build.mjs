@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
-const AUTHOR = 'Spreadsheet App examples'
+const AUTHOR = 'Spreads examples'
 
 export const textToolsManifest = (source) => ({
   format: 'spreadsheet-app-plugin',

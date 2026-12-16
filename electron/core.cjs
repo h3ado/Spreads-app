@@ -9,7 +9,7 @@ const path = require('node:path')
 
 /** Files the app opens, with how each is treated. Only `.sheet` is written back to; the rest are imported. */
 const FILE_TYPES = [
-  { ext: 'sheet', name: 'Spreadsheet', role: 'Editor', native: true, mime: 'application/json' },
+  { ext: 'sheet', name: 'Spreads workbook', role: 'Editor', native: true, mime: 'application/json' },
   { ext: 'xlsx', name: 'Excel workbook', role: 'Editor', native: false, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   { ext: 'xlsm', name: 'Excel macro-enabled workbook', role: 'Editor', native: false, mime: 'application/vnd.ms-excel.sheet.macroEnabled.12' },
   { ext: 'csv', name: 'CSV document', role: 'Editor', native: false, mime: 'text/csv' },
@@ -21,7 +21,7 @@ const OPEN_EXTENSIONS = FILE_TYPES.map((t) => t.ext)
 
 /** Formats the page may write through Save As / Export, with the dialog filter name. */
 const SAVE_TYPES = {
-  sheet: 'Spreadsheet',
+  sheet: 'Spreads workbook',
   xlsx: 'Excel workbook',
   xlsm: 'Excel macro-enabled workbook',
   csv: 'CSV',

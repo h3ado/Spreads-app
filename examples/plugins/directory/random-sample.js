@@ -1,4 +1,4 @@
-// Random sample: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// Random sample: a directory example plugin for Spreads (docs/plugins.md).
 // A panel that copies a random sample of the selected rows to a new sheet (a seed makes it
 // repeatable), and =RANDOMSAMPLE.SEEDED(seed, n) for repeatable random numbers.
 

@@ -22,7 +22,7 @@ import { child, fragment, insertOrdered, WORKSHEET_ORDER, xml } from './xml'
 
 const PART = 'scenarios'
 /** Comment that marks the Excel scenarios written for a live set (they are not imported into Scenario Manager again). */
-export const LIVE_SCENARIO_COMMENT = 'Live scenario: sets the Scenario_Active selector (Finance › Scenarios in Spreadsheet App)'
+export const LIVE_SCENARIO_COMMENT = 'Live scenario: sets the Scenario_Active selector (Finance › Scenarios in Spreads)'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 

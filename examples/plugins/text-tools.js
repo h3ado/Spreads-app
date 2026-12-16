@@ -1,4 +1,4 @@
-// Text tools: an example plugin for Spreadsheet App (see docs/plugins.md).
+// Text tools: an example plugin for Spreads (see docs/plugins.md).
 // This file is the plugin's source; `node examples/plugins/build.mjs` puts it into
 // text-tools.saplugin.json, the file you install from Developer › Plugins….
 

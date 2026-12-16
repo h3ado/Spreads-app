@@ -1,4 +1,6 @@
-# Spreadsheet App
+# Spreads
+
+The app is called **Spreads** (renamed from "Spreadsheet" on 2026-12-16): window/tab title, desktop app name (`productName`), web manifest, file metadata, `.sheet` type name "Spreads workbook". Internal ids stay as they were so nothing saved breaks: repo/folder `spreadsheet-app`, Electron `appId` `local.spreadsheet.desktop`, plugin ids `com.spreadsheetapp.*`, `urn:spreadsheet-app:*` xlsx parts, `sa-`/`--sa-*` prefixes. The desktop app keeps using the old `~/Library/Application Support/Spreadsheet` data folder when it exists (`electron/main.cjs`).
 
 An Excel-class spreadsheet for personal/internal use. Goal: match Excel's formulas and charts as deeply as possible, and beat it on AI, big-data speed, live collaboration, and finance features.
 

@@ -152,7 +152,7 @@ function SignInDialog({ controller }: { controller: CollabController }) {
 
 function ShareDialog({ controller, state }: { controller: CollabController; state: CollabState }) {
   const close = () => controller.openDialog(null)
-  const [name, setName] = useState(() => document.title.replace(/^• /, '').replace(/ – Spreadsheet$/, '') || 'Shared workbook')
+  const [name, setName] = useState(() => document.title.replace(/^• /, '').replace(/ – Spreads$/, '') || 'Shared workbook')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [links, setLinks] = useState<ShareLinkInfo[]>([])

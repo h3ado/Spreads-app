@@ -1,4 +1,4 @@
-// JSON to table: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// JSON to table: a directory example plugin for Spreads (docs/plugins.md).
 // Paste JSON into the panel, preview it as a table, and write it at the active cell; and
 // =JSONTABLE.GET(json, path) to read one value out of JSON text in a cell.
 

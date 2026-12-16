@@ -534,7 +534,7 @@ export function App() {
 
   // Window title and unsaved-changes warning.
   useEffect(() => {
-    document.title = `${doc.dirty ? '• ' : ''}${doc.name} – Spreadsheet`
+    document.title = `${doc.dirty ? '• ' : ''}${doc.name} – Spreads`
     desktop?.setDocumentState({ title: doc.name, dirty: doc.dirty, path: doc.ref?.kind === 'desktop' ? doc.ref.path : null })
     if (!doc.dirty) return
     const warn = (event: BeforeUnloadEvent) => {

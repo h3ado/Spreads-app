@@ -1,4 +1,4 @@
-// Loan quick-calc: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// Loan quick-calc: a directory example plugin for Spreads (docs/plugins.md).
 // =LOANCALC.PAYMENT / TOTALINTEREST / BALANCE, and a panel that shows the payment, the total
 // interest and the balance by year, and writes a full amortisation schedule at the active cell.
 

@@ -59,7 +59,7 @@ export const LOGO_S_PATH = 'M66 34C62 27 54 25 48 25 39 25 33 30 33 37 33 45 41 
 
 export function AppLogo() {
   return (
-    <svg className="app-bar__logo" viewBox="0 0 100 100" width="22" height="22" role="img" aria-label="Spreadsheet">
+    <svg className="app-bar__logo" viewBox="0 0 100 100" width="22" height="22" role="img" aria-label="Spreads">
       <rect x="4" y="4" width="92" height="92" rx="22" fill="var(--sa-accent, #3370ff)" />
       <path d={LOGO_S_PATH} fill="none" stroke="var(--sa-accent-text, #fff)" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
     </svg>

@@ -359,7 +359,7 @@ export async function workbookToOds(workbook: Partial<IWorkbookData>, report: Fi
 
   const now = new Date().toISOString().slice(0, 19)
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-meta ${NAMESPACES} office:version="1.3"><office:meta><meta:generator>Spreadsheet App</meta:generator><meta:creation-date>${now}</meta:creation-date><dc:date>${now}</dc:date>${workbook.name ? `<dc:title>${esc(workbook.name)}</dc:title>` : ''}</office:meta></office:document-meta>`
+<office:document-meta ${NAMESPACES} office:version="1.3"><office:meta><meta:generator>Spreads</meta:generator><meta:creation-date>${now}</meta:creation-date><dc:date>${now}</dc:date>${workbook.name ? `<dc:title>${esc(workbook.name)}</dc:title>` : ''}</office:meta></office:document-meta>`
 
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/></manifest:manifest>`

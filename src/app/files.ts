@@ -89,7 +89,7 @@ const EXTENSION: Record<SaveFormat, string> = {
   sheet: `.${NATIVE_EXTENSION}`, xlsx: '.xlsx', xlsm: '.xlsm', csv: '.csv', pdf: '.pdf', ods: '.ods', md: '.md', html: '.html', parquet: '.parquet', zip: '.zip', pptx: '.pptx', docx: '.docx',
 }
 const LABEL: Record<SaveFormat, string> = {
-  sheet: 'Spreadsheet', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
+  sheet: 'Spreads workbook', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
   ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file', zip: 'Zip archive', pptx: 'PowerPoint presentation', docx: 'Word document',
 }
 const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']

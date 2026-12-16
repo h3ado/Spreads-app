@@ -76,7 +76,7 @@
   },
   "build": {
     "appId": "local.spreadsheet.desktop",
-    "productName": "Spreadsheet",
+    "productName": "Spreads",
     "copyright": "Personal use",
     "directories": {
       "output": "release"
@@ -111,7 +111,7 @@
     "fileAssociations": [
       {
         "ext": "sheet",
-        "name": "Spreadsheet",
+        "name": "Spreads workbook",
         "role": "Editor",
         "rank": "Owner",
         "mimeType": "application/json"

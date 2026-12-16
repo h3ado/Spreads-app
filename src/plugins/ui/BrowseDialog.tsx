@@ -107,7 +107,7 @@ export function BrowseDialog({ manager }: { manager: PluginManager }) {
             <Consent manager={manager} manifest={pending.manifest} plans={pending.plans} origin={pending.origin} onDone={(message) => { setPending(null); setStatus(message) }} />
           ) : (
             <>
-              <p className="pl-note">Plugins made by Spreadsheet App and shipped with it. Each is checked against the app's own list (SHA-256) before it is installed, runs in its own sandbox and can do only what you allow.</p>
+              <p className="pl-note">Plugins made by Spreads and shipped with it. Each is checked against the app's own list (SHA-256) before it is installed, runs in its own sandbox and can do only what you allow.</p>
               <div className="pl-filters">
                 <label className="pl-search">
                   <span>Search</span>

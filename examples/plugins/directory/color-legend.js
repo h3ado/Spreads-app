@@ -1,4 +1,4 @@
-// Cell colour legend: a directory example plugin for Spreadsheet App (docs/plugins.md).
+// Cell colour legend: a directory example plugin for Spreads (docs/plugins.md).
 // A panel that finds the fill colours used in the selection, lets you name each one, and writes
 // a legend (a filled swatch cell, its name and how many cells use it) next to the selection.
 

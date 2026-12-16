@@ -42,7 +42,7 @@ describe('the bundled plugin directory', () => {
     ])
     for (const entry of entries) {
       const bytes = readFileSync(new URL(`${entry.id}.saplugin.json`, PUBLIC))
-      expect(entry.author).toBe('Spreadsheet App examples')
+      expect(entry.author).toBe('Spreads examples')
       expect(entry.size, entry.id).toBe(bytes.byteLength)
       expect(await sha256Hex(new Uint8Array(bytes)), entry.id).toBe(entry.sha256)
       const parsed = parseManifestText(bytes.toString('utf8'))
