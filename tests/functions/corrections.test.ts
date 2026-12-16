@@ -215,3 +215,23 @@ describe('corrections in the engine', () => {
     expect(await engine.evaluate('=MAP(B1:B3,C1:C2,SUM)')).toBe(ErrorType.VALUE)
   })
 })
+
+describe('XMATCH search mode -2 (binary search, descending)', () => {
+  for (const fast of [true, false]) {
+    it(`finds values in a descending array (fast lookups ${fast ? 'on' : 'off'})`, async () => {
+      const engine = createHeadlessEngine({ fast })
+      try {
+        await engine.set({ A1: 50, A2: 40, A3: 30, A4: 20, A5: 10 })
+        expect(await engine.evaluate('=XMATCH(30,{50,40,30,20,10},0,-2)')).toBe(3)
+        expect(await engine.evaluate('=XMATCH(30,A1:A5,0,-2)')).toBe(3)
+        expect(await engine.evaluate('=XMATCH(35,A1:A5,-1,-2)')).toBe(3) // next smaller: 30
+        expect(await engine.evaluate('=XMATCH(35,A1:A5,1,-2)')).toBe(2) // next larger: 40
+        expect(await engine.evaluate('=XMATCH(35,A1:A5,0,-2)')).toBe(ErrorType.NA)
+        expect(await engine.evaluate('=XMATCH(30,A1:A5,3,-2)')).toBe(ErrorType.VALUE)
+        expect(await engine.evaluate('=XMATCH(30,A1:A5,0,-3)')).toBe(ErrorType.VALUE)
+      } finally {
+        engine.dispose()
+      }
+    })
+  }
+})

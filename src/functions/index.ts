@@ -16,6 +16,7 @@ import { AnchorArray, anchorArrayDescription } from './anchor-array'
 import { Average } from './average'
 import { Db } from './db'
 import { Dollar } from './dollar'
+import { Xmatch } from './xmatch'
 import { installEngineGuard } from './engine-guard'
 import { fastFunctions } from './fast'
 import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
@@ -148,7 +149,8 @@ export const customFunctions: Array<[Ctor<BaseFunction>, IFunctionNames]> = [
 export function formulaFunctions({ fast = true }: { fast?: boolean } = {}): Array<[Ctor<BaseFunction>, IFunctionNames]> {
   if (fast) return customFunctions
   const replaced = new Set(fastFunctions.map(([ctor]) => ctor))
-  return customFunctions.filter(([ctor]) => !replaced.has(ctor))
+  // Corrections the fast versions extend stay in place without them (XMATCH search mode -2, src/functions/xmatch.ts).
+  return [...customFunctions.filter(([ctor]) => !replaced.has(ctor)), [Xmatch, 'XMATCH']]
 }
 
 /** Help text shown in formula autocomplete and the function picker (UI thread only). */

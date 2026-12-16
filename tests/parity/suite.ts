@@ -1,19 +1,23 @@
 import { aggregates } from './cases/aggregates'
 import { arrays } from './cases/arrays'
+import { arraysMore } from './cases/arrays-more'
 import { dates } from './cases/dates'
+import { datesMore } from './cases/dates-more'
 import { errors } from './cases/errors'
 import { finance } from './cases/finance'
 import { financeDetail } from './cases/finance-detail'
 import { lookup } from './cases/lookup'
+import { lookupMore } from './cases/lookup-more'
 import { rounding } from './cases/rounding'
 import { statistics } from './cases/statistics'
 import { text } from './cases/text'
+import { textFormat } from './cases/text-format'
 import { DEFAULT_TOLERANCE, FIXTURE, type ParityCase } from './cases/types'
 import { createHeadlessEngine, type CellValue } from './engine'
 
 /** The parity suite as data plus the code that runs it, shared by the test and scripts/parity-diff.mjs. */
 
-export const GROUPS: Record<string, ParityCase[]> = { finance, financeDetail, lookup, arrays, aggregates, statistics, dates, text, rounding, errors }
+export const GROUPS: Record<string, ParityCase[]> = { finance, financeDetail, lookup, lookupMore, arrays, arraysMore, aggregates, statistics, dates, datesMore, text, textFormat, rounding, errors }
 
 export type Result = CellValue | CellValue[][]
 
