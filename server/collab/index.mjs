@@ -35,6 +35,9 @@
  *   GET    /api/collab/network                   { lan, bind?, urls?, open, tls, you: { local, admin } }
  *   GET    /api/collab/sessions[?doc=]           every live connection with its device address (owner controls)
  *   POST   /api/collab/sessions/:id/kick         closes it, ends its sign-in and LAN pass (owner controls)
+ *   GET    /api/collab/relay/settings            internet relays the user entered (this computer only; relay-proxy.mjs)
+ *   POST   /api/collab/relay/settings            { add?, remove? }
+ *   WS     /api/collab/relay?relay=<url>         a pipe to one of those relays (this computer only)
  */
 import { resolve } from 'node:path'
 import { WebSocketServer } from 'ws'
@@ -44,6 +47,7 @@ import { checkOrigin } from '../validate.mjs'
 import { AuthError, cleanName, clearedSessionCookie, publicUser, readSessionCookie, sessionCookie, sha256, UserStore } from './auth.mjs'
 import { lanPassCookie, LanPasses, lanUrls, RateLimiter, readLanPassCookie, GATE_PAGE } from './lan.mjs'
 import { CollabHub } from './hub.mjs'
+import { createRelayProxy, RELAY_SOCKET_PATH } from './relay-proxy.mjs'
 import { DocStore, isDocId, isLinkRole, roleFor } from './store.mjs'
 
 export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024
@@ -129,6 +133,8 @@ export function createCollabServer(options = {}) {
   const windowMs = options.limits?.windowMs ?? 60_000
   const signInLimit = new RateLimiter({ limit: options.limits?.signIn ?? 10, windowMs })
   const linkLimit = new RateLimiter({ limit: options.limits?.links ?? 20, windowMs })
+  // Internet collaboration: a pipe to the user's own relay (relay-proxy.mjs), this computer only.
+  const relayProxy = createRelayProxy({ dataDir, log })
   const sweep = setInterval(() => hub.sweepExpired(), 30_000)
   sweep.unref?.()
 
@@ -260,6 +266,10 @@ export function createCollabServer(options = {}) {
   /** @param {Request} req @param {Response} res @param {string} method @param {string[]} parts */
   async function route(req, res, method, parts) {
     const [head, id, sub, linkId, action] = parts
+    if (head === 'relay') {
+      const answer = await relayProxy.route(req, method, parts.slice(1), isLocal(req), readJsonBody)
+      return sendJson(res, answer.status, answer.body)
+    }
     if (head === 'status' && method === 'GET') {
       const user = userOf(req)
       return sendJson(res, 200, { enabled: true, user: user ? publicUser(user) : null })
@@ -492,7 +502,7 @@ export function createCollabServer(options = {}) {
   function attach(httpServer) {
     httpServer.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
-      if (url.pathname !== SOCKET_PATH) return
+      if (url.pathname !== SOCKET_PATH && url.pathname !== RELAY_SOCKET_PATH) return
       const refuse = (/** @type {number} */ status, /** @type {string} */ text) => {
         socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
         socket.destroy()
@@ -505,6 +515,8 @@ export function createCollabServer(options = {}) {
       // REST calls are checked by the servers that mount this; the socket is checked here. `pageToken: false` only in tests.
       if (options.pageToken !== false && !hasPageToken(req)) return refuse(403, 'Forbidden')
       const local = isLocal(req)
+      // The relay pipe serves this computer's page only (no sign-in: internet names are self-declared).
+      if (url.pathname === RELAY_SOCKET_PATH) return local ? relayProxy.upgrade(req, socket, head, wss) : refuse(403, 'Forbidden')
       const passToken = readLanPassCookie(req.headers.cookie)
       if (lan && !local && !lan.open && !passOf(req)) return refuse(403, 'Forbidden')
       const token = readSessionCookie(req.headers.cookie)
@@ -541,8 +553,10 @@ export function createCollabServer(options = {}) {
     hub,
     users,
     store,
+    relayProxy,
     close() {
       clearInterval(sweep)
+      relayProxy.close()
       for (const client of wss.clients) client.terminate()
       wss.close()
     },

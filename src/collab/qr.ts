@@ -1,10 +1,10 @@
 /**
  * A small QR code encoder (ISO/IEC 18004) for share links: byte mode, error
- * correction level M, versions 1–10 (up to 213 bytes, plenty for a URL with a
- * share token). No dependency. `qrSvg` draws it as an SVG path.
+ * correction level M, versions 1–13 (up to 331 bytes: a URL with a share token, or an
+ * internet link with its relay, room, token and passphrase-wrapped key). No dependency. `qrSvg` draws it as an SVG path.
  */
 
-/** Data codewords per block and block counts at level M, versions 1–10: [ecPerBlock, [count, dataPerBlock], ...]. */
+/** Data codewords per block and block counts at level M, versions 1–13: [ecPerBlock, [count, dataPerBlock], ...]. */
 const BLOCKS_M: Array<[number, Array<[number, number]>]> = [
   [10, [[1, 16]]],
   [16, [[1, 28]]],
@@ -16,9 +16,13 @@ const BLOCKS_M: Array<[number, Array<[number, number]>]> = [
   [22, [[2, 38], [2, 39]]],
   [22, [[3, 36], [2, 37]]],
   [26, [[4, 43], [1, 44]]],
+  [30, [[1, 50], [4, 51]]],
+  [22, [[6, 36], [2, 37]]],
+  [22, [[8, 37], [1, 38]]],
 ]
+const MAX_VERSION = BLOCKS_M.length
 
-const ALIGNMENT: number[][] = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]]
+const ALIGNMENT: number[][] = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62]]
 
 /** Multiplication in GF(2^8) with the QR polynomial 0x11D. */
 export function gfMul(x: number, y: number): number {
@@ -110,9 +114,9 @@ export function codewords(bytes: Uint8Array, version: number): number[] {
   return out
 }
 
-/** The smallest version (1–10) that holds `length` bytes at level M, or null. */
+/** The smallest version (1–13) that holds `length` bytes at level M, or null. */
 export function versionFor(length: number): number | null {
-  for (let version = 1; version <= 10; version++) {
+  for (let version = 1; version <= MAX_VERSION; version++) {
     const capacity = BLOCKS_M[version - 1][1].reduce((sum, [count, size]) => sum + count * size, 0)
     if (4 + (version < 10 ? 8 : 16) + length * 8 <= capacity * 8) return version
   }

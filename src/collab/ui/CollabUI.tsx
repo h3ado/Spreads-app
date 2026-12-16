@@ -1,9 +1,10 @@
 /**
  * Collaboration UI in the app bar: connection status pill, avatars of the people
  * in the workbook (and which sheet they are on), mention notifications, the
- * signed-in user, and the Sign in / Share / Open Shared dialogs.
+ * signed-in user, and the Sign in / Share / Open Shared dialogs. Internet mode's
+ * parts (InternetUI.tsx) load only when shown.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import type { DocSummary, NetworkInfo, SessionInfo, ShareLinkInfo } from '../api'
 import { collabApi } from '../api'
 import type { Peer } from '../client'
@@ -11,6 +12,11 @@ import { getCollab, onCollabChange } from '../current'
 import { qrSvg } from '../qr'
 import type { CollabController, CollabState } from '../session'
 import './collab.css'
+
+const InternetShareForm = lazy(() => import('./InternetUI').then((m) => ({ default: m.InternetShareForm })))
+const InternetManage = lazy(() => import('./InternetUI').then((m) => ({ default: m.InternetManage })))
+const RelayJoinDialog = lazy(() => import('./InternetUI').then((m) => ({ default: m.RelayJoinDialog })))
+const loading = <p className="cb-muted">Loading…</p>
 
 const noop = () => () => {}
 const empty = (): CollabState | null => null
@@ -24,7 +30,7 @@ function useCollab(): [CollabController | null, CollabState | null] {
 const initial = (name: string) => name.trim().slice(0, 1).toUpperCase() || '?'
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-function Avatar({ name, color, title, small }: { name: string; color: string; title?: string; small?: boolean }) {
+export function Avatar({ name, color, title, small }: { name: string; color: string; title?: string; small?: boolean }) {
   return <span className={`cb-avatar${small ? ' cb-avatar--small' : ''}`} style={{ background: color }} title={title ?? name} aria-label={title ?? name}>{initial(name)}</span>
 }
 
@@ -53,7 +59,7 @@ export function CollabBar({ sheetNameOf }: { sheetNameOf: (sheetId: string) => s
         <span className="cb-avatars" aria-label="People in this workbook">
           {[...byUser.values()].map((peer) => {
             const sheet = peer.sheetId ? sheetNameOf(peer.sheetId) : null
-            return <Avatar key={peer.user.id} name={peer.user.name} color={peer.user.color} title={`${peer.user.name}${peer.role === 'view' ? ' (viewing)' : ''}${sheet ? ` — on ${sheet}` : ''}`} />
+            return <Avatar key={peer.user.id} name={peer.user.name} color={peer.user.color} title={`${peer.user.name}${state.doc?.internet ? ' (not verified)' : ''}${peer.role === 'view' ? ' (viewing)' : ''}${sheet ? ` — on ${sheet}` : ''}`} />
           })}
         </span>
       )}
@@ -95,11 +101,12 @@ export function CollabBar({ sheetNameOf }: { sheetNameOf: (sheetId: string) => s
       {state.dialog === 'signin' && <SignInDialog controller={controller} />}
       {state.dialog === 'share' && <ShareDialog controller={controller} state={state} />}
       {state.dialog === 'open' && <OpenDialog controller={controller} />}
+      {state.dialog === 'relay-join' && <Suspense fallback={null}><RelayJoinDialog controller={controller} state={state} /></Suspense>}
     </div>
   )
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="cb-modal" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className={`cb-modal__box${wide ? ' cb-modal__box--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
@@ -155,6 +162,7 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
   const [guests, setGuests] = useState(true)
   const [network, setNetwork] = useState<NetworkInfo | null>(null)
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null)
+  const [mode, setMode] = useState<'local' | 'internet'>('local')
   const doc = state.doc
   const owner = doc?.role === 'owner'
   const admin = !!network?.you.admin
@@ -174,18 +182,33 @@ function ShareDialog({ controller, state }: { controller: CollabController; stat
   }, [admin, doc?.id])
   if (!doc) {
     return (
-      <Modal title="Share workbook" onClose={close}>
-        <p className="cb-muted">Uploads this workbook to the collaboration server on this computer and opens it as a shared workbook. Others open it with a share link.</p>
-        <NetworkStatus network={network} />
-        <label className="cb-field">Name <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Shared workbook name" /></label>
-        {error && <p className="cb-error" role="alert">{error}</p>}
-        <div className="cb-actions">
-          <button type="button" onClick={close}>Cancel</button>
-          <button type="button" className="cb-primary" disabled={busy || !name.trim()} onClick={() => {
-            setBusy(true)
-            controller.share(name.trim()).then(() => controller.openDialog('share'), (err) => setError(message(err))).finally(() => setBusy(false))
-          }}>Share</button>
+      <Modal title="Share workbook" onClose={close} wide={mode === 'internet'}>
+        <div className="cb-tabs" role="tablist" aria-label="Where to share">
+          <button type="button" role="tab" aria-selected={mode === 'local'} className={mode === 'local' ? 'cb-tab cb-tab--on' : 'cb-tab'} onClick={() => setMode('local')}>This computer or network</button>
+          <button type="button" role="tab" aria-selected={mode === 'internet'} className={mode === 'internet' ? 'cb-tab cb-tab--on' : 'cb-tab'} onClick={() => setMode('internet')}>Internet (your own relay server)</button>
         </div>
+        {mode === 'internet' ? <Suspense fallback={loading}><InternetShareForm controller={controller} initialName={name} /></Suspense> : (
+          <>
+            <p className="cb-muted">Uploads this workbook to the collaboration server on this computer and opens it as a shared workbook. Others open it with a share link.</p>
+            <NetworkStatus network={network} />
+            <label className="cb-field">Name <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Shared workbook name" /></label>
+            {error && <p className="cb-error" role="alert">{error}</p>}
+            <div className="cb-actions">
+              <button type="button" onClick={close}>Cancel</button>
+              <button type="button" className="cb-primary" disabled={busy || !name.trim()} onClick={() => {
+                setBusy(true)
+                controller.share(name.trim()).then(() => controller.openDialog('share'), (err) => setError(message(err))).finally(() => setBusy(false))
+              }}>Share</button>
+            </div>
+          </>
+        )}
+      </Modal>
+    )
+  }
+  if (doc.internet) {
+    return (
+      <Modal title={`Share “${doc.name}”`} onClose={close} wide>
+        <Suspense fallback={loading}><InternetManage controller={controller} state={state} /></Suspense>
       </Modal>
     )
   }
@@ -267,7 +290,7 @@ function NetworkStatus({ network }: { network: NetworkInfo | null }) {
   )
 }
 
-function QrCode({ text }: { text: string }) {
+export function QrCode({ text }: { text: string }) {
   const svg = qrSvg(text)
   if (!svg) return null
   return <img className="cb-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} width={180} height={180} alt="QR code of the share link" data-testid="collab-qr" />
@@ -277,6 +300,7 @@ function OpenDialog({ controller }: { controller: CollabController }) {
   const close = () => controller.openDialog(null)
   const [docs, setDocs] = useState<DocSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [link, setLink] = useState('')
   useEffect(() => {
     collabApi.docs().then((r) => setDocs(r.docs), (err) => setError(message(err)))
   }, [])
@@ -298,6 +322,21 @@ function OpenDialog({ controller }: { controller: CollabController }) {
           </li>
         ))}
       </ul>
+      <h3>Internet link</h3>
+      <form className="cb-row" onSubmit={(e) => {
+        e.preventDefault()
+        const text = link.trim()
+        const hash = text.includes('#') ? text.slice(text.indexOf('#') + 1) : text
+        if (!new URLSearchParams(hash).has('relay')) {
+          setError('That is not an internet share link (it has no relay address).')
+          return
+        }
+        close()
+        void controller.afterSignIn({ relay: hash })
+      }}>
+        <input className="cb-grow" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a link someone sent you" aria-label="Internet share link" spellCheck={false} autoComplete="off" />
+        <button type="submit" disabled={!link.trim()}>Open link</button>
+      </form>
       {error && <p className="cb-error" role="alert">{error}</p>}
       <div className="cb-actions"><button type="button" onClick={close}>Close</button></div>
     </Modal>
