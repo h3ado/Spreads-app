@@ -56,7 +56,7 @@ export function CollabBar({ sheetNameOf }: { sheetNameOf: (sheetId: string) => s
       {state.doc && <span className="cb-shared" title={`Shared workbook (${state.doc.role})`}>{state.doc.role === 'view' ? 'View only' : 'Shared'}</span>}
       {pill && <button type="button" className={`cb-pill cb-pill--${pill.tone}`} title={pill.title} onClick={() => controller.reconnectNow()} data-testid="collab-status">{pill.text}</button>}
       {state.doc && (
-        <span className="cb-avatars" aria-label="People in this workbook">
+        <span className="cb-avatars" role="group" aria-label="People in this workbook">
           {[...byUser.values()].map((peer) => {
             const sheet = peer.sheetId ? sheetNameOf(peer.sheetId) : null
             return <Avatar key={peer.user.id} name={peer.user.name} color={peer.user.color} title={`${peer.user.name}${state.doc?.internet ? ' (not verified)' : ''}${peer.role === 'view' ? ' (viewing)' : ''}${sheet ? ` — on ${sheet}` : ''}`} />

@@ -1,6 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import { devices, type Page } from '@playwright/test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { relayConfig } from '../../../server/relay/config.mjs'
+import { createRelay } from '../../../server/relay/relay.mjs'
 import { expect, openApp, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
 import { openFixture } from './model-helpers'
 import { addSections, budgetModel, rollingModel } from './planning-helpers'
@@ -126,6 +131,38 @@ for (const theme of ['light', 'dark'] as const) {
       const openDialog = await scan(page)
       await prompt.getByRole('button', { name: 'Cancel' }).click()
       expect({ exportDialog, openDialog }).toEqual({ exportDialog: [], openDialog: [] })
+    })
+
+    test('axe: Share… › Internet (your own relay server): the form with its how-to, and the encrypted workbook’s link manager', async ({ app: page }) => {
+      test.setTimeout(120_000)
+      // A relay on loopback for this test only (server/relay/), reached through the app's own server.
+      const dataDir = mkdtempSync(join(tmpdir(), 'axe-relay-'))
+      const relay = createRelay(relayConfig({ RELAY_PORT: '0', RELAY_DATA_DIR: dataDir, RELAY_OPEN_ROOMS: '1' }), { log: () => {} })
+      const { port } = await relay.listen()
+      try {
+        await page.getByRole('button', { name: 'Share…' }).click()
+        const signIn = page.getByRole('dialog', { name: 'Sign in to collaborate' })
+        await signIn.getByLabel('Name').fill('Axe')
+        await signIn.getByRole('button', { name: 'Continue' }).click()
+        const dialog = page.getByRole('dialog', { name: 'Share workbook' })
+        await dialog.getByRole('tab', { name: 'Internet (your own relay server)' }).click()
+        await dialog.getByLabel('Relay server address').fill(`ws://127.0.0.1:${port}`)
+        await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+        await expect(dialog.getByLabel('Link passphrase')).toBeVisible()
+        await dialog.getByText('How to run your own relay server').click()
+        await expect(dialog.getByTestId('relay-howto')).toContainText('npm run relay')
+        const form = await scan(page)
+        await dialog.getByRole('button', { name: 'Share on the internet' }).click()
+        const manage = page.getByRole('dialog', { name: /^Share “/ })
+        await expect(manage.getByTestId('relay-connection')).toHaveText('Connected')
+        await expect(manage.getByRole('img', { name: 'QR code of the share link' })).toBeVisible()
+        const manager = await scan(page)
+        await manage.getByRole('button', { name: 'Done' }).click()
+        expect({ form, manager }).toEqual({ form: [], manager: [] })
+      } finally {
+        await relay.close()
+        rmSync(dataDir, { recursive: true, force: true })
+      }
     })
 
     test('axe: Export to PowerPoint and Board pack dialogs (presentation output)', async ({ app: page }) => {
