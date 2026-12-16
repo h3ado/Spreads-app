@@ -47,6 +47,12 @@ export interface Timeline {
   actualsThrough?: string
   /** Always 1 for now (two columns per period is a later extension). */
   columnsPerPeriod: 1
+  /**
+   * Registered over a header the workbook already had (Finance › Model › Recognise Model
+   * Structure): the anchor row is that header row; no header block or TL_ names are written,
+   * edited or cleared, and line items may start on the next row.
+   */
+  adopted?: true
 }
 
 /** What a caller supplies to create or change a timeline (id and anchor sheet aside). */
@@ -86,8 +92,12 @@ export function readTimeline(raw: unknown, id?: string): Timeline | null {
   if (isDate(raw.stubStart)) timeline.stubStart = raw.stubStart
   if (isDate(raw.stubEnd)) timeline.stubEnd = raw.stubEnd
   if (isDate(raw.actualsThrough)) timeline.actualsThrough = raw.actualsThrough
+  if (raw.adopted === true) timeline.adopted = true
   return timeline
 }
+
+/** Rows the timeline's header takes: the 7-row block, or the one adopted header row. */
+export const headerHeightOf = (timeline: Pick<Timeline, 'adopted'>): number => (timeline.adopted ? 1 : TIMELINE_HEADER_HEIGHT)
 
 export const timelineDefinition = (timeline: Timeline | null): string => (timeline ? JSON.stringify(timeline) : '')
 

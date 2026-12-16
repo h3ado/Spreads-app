@@ -33,8 +33,13 @@ interface Timeline {
   stubEnd?: string             // last period ends earlier (inside it)
   actualsThrough?: string      // periods ending on/before it are Actuals
   columnsPerPeriod: 1
+  adopted?: true               // over a header the workbook already had (Recognise Model Structure)
 }
 ```
+
+An **adopted** timeline (`src/finance/recognise`) is registered over an existing header row: the
+anchor is that row (the column left of the first period), no header block or `TL_` names are
+written, edited or cleared, and `firstFreeRow` is the next row (`headerHeightOf`).
 
 Stored in `SHEET_TIMELINE_PLUGIN` as `{ version: 1, items: { [id]: Timeline } }`, changed only
 by `timeline.mutation.set` (`{ unitId, id, value | null }`, keyed `timeline.` in collaboration).

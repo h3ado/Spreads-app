@@ -8,7 +8,7 @@
  */
 import { columnLabel } from '../../audit/formula/parse'
 import { HEADER_HEIGHT, headerName, type HeaderKey } from './header'
-import { columnOfPeriod, firstColumn, lastColumn, periodAtColumn, type Timeline, type TimelineInput, timelineForCell } from './model'
+import { columnOfPeriod, firstColumn, headerHeightOf, lastColumn, periodAtColumn, type Timeline, type TimelineInput, timelineForCell } from './model'
 import { computePeriods, isoOf, type Period } from './periods'
 import type { TimelineService, UpdateOptions } from './service'
 
@@ -54,7 +54,7 @@ export function resolveTimeline(timeline: Timeline): ResolvedTimeline {
     columns,
     firstColumn: firstColumn(timeline),
     lastColumn: lastColumn(timeline),
-    firstFreeRow: timeline.anchor.row + HEADER_HEIGHT,
+    firstFreeRow: timeline.anchor.row + (timeline.adopted ? headerHeightOf(timeline) : HEADER_HEIGHT),
     forecastColumns: columns.filter((_, i) => !periods[i].actual),
     actualColumns: columns.filter((_, i) => periods[i].actual),
     letter: (index) => columnLabel(columns[index]),

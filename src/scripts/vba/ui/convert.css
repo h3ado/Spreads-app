@@ -1,0 +1,196 @@
+/* Convert VBA Macros dialog (src/scripts/vba/ui). Colours come from the app's variables, so every theme applies. */
+
+.vbc-dialog {
+  width: min(980px, 96vw);
+}
+
+.vbc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vbc-stack p,
+.vbc-stack h3 {
+  margin: 0;
+}
+
+.vbc-stack h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vbc-note {
+  padding: 6px 10px;
+  border: 1px solid var(--sa-border);
+  border-left: 4px solid var(--sa-good);
+  border-radius: 4px;
+}
+
+.vbc-dangers {
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-left: 4px solid var(--sa-danger);
+  border-radius: 4px;
+  max-height: 22vh;
+  overflow: auto;
+}
+
+.vbc-dangers ul,
+.vbc-warnings ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.vbc-dangers code,
+.vbc-warnings code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.vbc-main {
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+}
+
+.vbc-modules {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 190px;
+  flex: none;
+  max-height: 52vh;
+  overflow: auto;
+}
+
+.vbc-module {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-text);
+}
+
+.vbc-module:hover {
+  background: var(--sa-hover);
+}
+
+.vbc-module[aria-pressed='true'] {
+  border-color: var(--sa-focus);
+  background: var(--sa-selected);
+}
+
+.vbc-kind {
+  font-size: 11px;
+  color: var(--sa-muted);
+}
+
+.vbc-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.vbc-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.vbc-tabs [role='tab'][aria-selected='true'] {
+  border-color: var(--sa-focus);
+  font-weight: 600;
+}
+
+.vbc-panel {
+  min-height: 0;
+}
+
+.vbc-code {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 6px 0;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-input-bg);
+  color: var(--sa-text);
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.vbc-line {
+  display: flex;
+  gap: 10px;
+  padding-right: 10px;
+}
+
+.vbc-ln {
+  flex: none;
+  width: 3.5em;
+  text-align: right;
+  color: var(--sa-muted);
+  user-select: none;
+}
+
+.vbc-kw {
+  color: var(--sa-accent-text);
+  font-weight: 600;
+}
+
+.vbc-str {
+  color: var(--sa-good);
+}
+
+.vbc-num {
+  color: var(--sa-warn);
+}
+
+.vbc-com {
+  color: var(--sa-muted);
+  font-style: italic;
+}
+
+.vbc-nc {
+  color: var(--sa-danger);
+  font-weight: 600;
+}
+
+.vbc-warnings {
+  max-height: 18vh;
+  overflow: auto;
+}
+
+.vbc-warn {
+  color: var(--sa-danger);
+}
+
+/* Primary buttons as in the other finance and developer dialogs: the focus colour passes contrast in every theme. */
+.wb-dialog button.vbc-primary {
+  border-color: var(--sa-focus);
+  background: var(--sa-focus);
+  color: var(--sa-bg);
+  font-weight: 600;
+}
+
+[data-layout='phone'] .vbc-dialog {
+  width: 100%;
+}
+
+[data-layout='phone'] .vbc-main {
+  flex-direction: column;
+}
+
+[data-layout='phone'] .vbc-modules {
+  width: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  max-height: none;
+}

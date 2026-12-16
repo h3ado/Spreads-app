@@ -295,7 +295,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
     key: 'ribbon.finance',
     groups: [
       { key: 'ribbon.finance.market', caption: 'Market Data', order: 0, columns: [L('finance.menu.refresh', 'Refresh Data'), L('finance.market-data', 'Market Data…')] },
-      { key: 'ribbon.finance.audit', caption: 'Model', order: 1, columns: [L('finance.model-check', 'Model Check'), L('finance.integrity-status', 'Check Model'), L('finance.colour-by-type', 'Colour by Type')] },
+      { key: 'ribbon.finance.audit', caption: 'Model', order: 1, columns: [L('finance.model-check', 'Model Check'), L('finance.integrity-status', 'Check Model'), [S('finance.colour-by-type', 'Colour by Type'), S('finance.menu.model', 'Model')]] },
       { key: 'ribbon.finance.circularity', caption: 'Circularity', order: 1.2, columns: [L('finance.circularity.panel', 'Circularity'), [S('finance.circularity.interest', 'Average Interest…'), S('finance.circularity.toggle-breaker', 'Toggle Breaker')]] },
       { key: 'ribbon.finance.timeline', caption: 'Timeline', order: 1.5, columns: [L('finance.timeline.insert', 'Insert Timeline'), L('finance.timeline.edit', 'Edit Timeline')] },
       { key: 'ribbon.finance.scenarios', caption: 'Scenarios', order: 2, columns: [
@@ -343,6 +343,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.developer.code', caption: 'Code', order: 1, columns: [
         L('scripts.open-editor', 'Scripts'), L('scripts.run', 'Run Script'),
         [S('scripts.record-macro', 'Record Macro'), S('scripts.stop-recording', 'Stop Recording'), S('scripts.toggle-relative-references', 'Relative References')],
+        L('scripts.menu.macros', 'Macros'),
       ] },
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
       { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },

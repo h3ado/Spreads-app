@@ -19,7 +19,7 @@ import { type LintCell, type LintContext, lintFormula, type LintProblem, type Li
 import { LINT_RULES } from './rules'
 import { periodsOf, timelinesOf } from '../finance/timeline/functions'
 import { headerForecastColumns } from '../finance/integrity/light'
-import { columnOfPeriod, periodAtColumn, TIMELINE_HEADER_HEIGHT, timelineForCell } from '../finance/timeline/model'
+import { columnOfPeriod, headerHeightOf, periodAtColumn, timelineForCell } from '../finance/timeline/model'
 
 /** Univer's operator names: registered as functions, never typed by users. */
 const INTERNAL = new Set(['COMPARE', 'DIVIDED', 'MINUS', 'MULTIPLY', 'PLUS', 'UNION', 'CUBE'])
@@ -116,7 +116,7 @@ export function lintContextFor(injector: Injector, at: CellAddress): LintContext
 function forecastColumns(at: CellAddress): LintContext['forecast'] {
   const timeline = timelineForCell(timelinesOf(at.unitId), at.sheetId, at.row, at.column)
   if (!timeline || periodAtColumn(timeline, at.column) === null) return undefined
-  if (timeline.sheetId === at.sheetId && at.row < timeline.anchor.row + TIMELINE_HEADER_HEIGHT) return undefined
+  if (timeline.sheetId === at.sheetId && at.row < timeline.anchor.row + headerHeightOf(timeline)) return undefined
   const columns = periodsOf(timeline).flatMap((p, i) => (p.actual ? [] : [columnOfPeriod(timeline, i)]))
   return columns.length ? { timeline: timeline.name, columns } : undefined
 }
