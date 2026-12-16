@@ -415,6 +415,32 @@ for (const theme of ['light', 'dark'] as const) {
       expect({ debtDefaults, debtChanged, waterfallDefaults, waterfallChanged }).toEqual({ debtDefaults: [], debtChanged: [], waterfallDefaults: [], waterfallChanged: [] })
     })
 
+    test('axe: Consolidation dialog (mapping open), the Schedules menu and the four schedule dialogs', async ({ app: page }) => {
+      await setValues(page, 'A1', [['Account', 'FY25', 'FY26'], ['Revenue', 500, 600], ['Cost of sales', -300, -350], ['Cash', 290, 530], ['Share capital', 600, 600]])
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Consolidation…')
+      const cons = page.getByRole('dialog', { name: 'Consolidation' })
+      await expect(cons.locator('.msb-preview')).not.toBeEmpty()
+      await cons.getByRole('group', { name: /Entity 1/ }).getByText(/^Mapping:/).click()
+      await cons.getByRole('group', { name: 'Entity 2' }).getByLabel('Functional currency').fill('EUR')
+      const consolidation = await scan(page)
+      await cons.getByRole('button', { name: 'Cancel' }).click()
+      await expect(cons).toBeHidden()
+      await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Schedules ▸')
+      await expect(page.getByRole('menu', { name: 'Schedules' }).getByRole('menuitem').first()).toBeFocused()
+      const menu = await scan(page)
+      const found: Record<string, string[]> = { consolidation, menu }
+      for (const [item, title] of [['Depreciation…', 'Depreciation Schedule'], ['Leases…', 'Lease Schedule'], ['Deferred Revenue…', 'Deferred Revenue Schedule'], ['Cap Table…', 'Cap Table']] as const) {
+        if (item !== 'Depreciation…') await ribbonMenu(page, 'Finance', 'finance.menu.build', 'Schedules ▸')
+        await page.getByRole('menu', { name: 'Schedules' }).getByRole('menuitem', { name: item, exact: true }).click()
+        const d = page.getByRole('dialog', { name: title })
+        await expect(d.locator('.msb-preview')).toContainText('One undo step')
+        found[title] = await scan(page)
+        await d.getByRole('button', { name: 'Cancel' }).click()
+        await expect(d).toBeHidden()
+      }
+      expect(found).toEqual({ consolidation: [], menu: [], 'Depreciation Schedule': [], 'Lease Schedule': [], 'Deferred Revenue Schedule': [], 'Cap Table': [] })
+    })
+
     test('axe: Variance Analysis dialog (matched, then an unmatched source and a third comparison)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Line', 'Actual', 'Budget'], ['Revenue', 120, 100], ['Cost of sales', 50, 40], ['Net income', '=B2-B3', '=C2-C3']])
       // One cell: the dialog takes the block around it.

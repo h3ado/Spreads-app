@@ -6,7 +6,7 @@ import { FINANCE_FORMATS, FORMAT_PRESETS } from './format'
 import { attachMarketWorker, type MarketWorkerLink, setLocalMarketHost } from './market/functions'
 import { MarketDataHost } from './market/host'
 import { FinanceStore } from './store'
-import { BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId, BUILD_COMPS_COMMAND, BUILD_DCF_COMMAND, BUILD_LBO_COMMAND } from './templates/catalog'
+import { BUILD_CONSOLIDATION_COMMAND, BUILD_DEBT_COMMAND, BUILD_THREE_STATEMENT_COMMAND, SCHEDULE_COMMANDS, SCHEDULES_MENU_COMMAND, BUILD_WATERFALL_COMMAND, BUILDER_TEMPLATES, setModelBuilderLauncher, TEMPLATE_CATALOG, templateCommandId, BUILD_COMPS_COMMAND, BUILD_DCF_COMMAND, BUILD_LBO_COMMAND } from './templates/catalog'
 import { installScenarios } from './scenarios'
 import { installCircularityTools } from './circularity'
 import { installVariance } from './variance'
@@ -201,7 +201,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
   disposables.push(commands.registerCommand({ id: BUILD_THREE_STATEMENT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('three-statement'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_DEBT_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('debt'), true) }))
   disposables.push(commands.registerCommand({ id: BUILD_WATERFALL_COMMAND, type: CommandType.COMMAND, handler: () => (openBuilder('waterfall'), true) }))
-  for (const [id, builderId] of [[BUILD_DCF_COMMAND, 'dcf'], [BUILD_COMPS_COMMAND, 'comps'], [BUILD_LBO_COMMAND, 'lbo']] as const) {
+  for (const [id, builderId] of [[BUILD_DCF_COMMAND, 'dcf'], [BUILD_COMPS_COMMAND, 'comps'], [BUILD_LBO_COMMAND, 'lbo'], [BUILD_CONSOLIDATION_COMMAND, 'consolidation'], [SCHEDULES_MENU_COMMAND, 'schedules'], ...SCHEDULE_COMMANDS.map(([cmd, b]) => [cmd, b] as const)] as const) {
     disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => (openBuilder(builderId), true) }))
   }
   icon('finance-icon-build', () => svg(
@@ -249,6 +249,9 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
             ...button(BUILD_DCF_COMMAND, 3, 'DCF…', 'Discounted cash flow valuation: free cash flow (own drivers or a three-statement model), WACC, Gordon and exit-multiple terminal values, value per share, sensitivity grids'),
             ...button(BUILD_COMPS_COMMAND, 4, 'Trading Comps…', 'Trading comparables: peer multiples (EV/Revenue, EV/EBITDA, P/E), their statistics without n.m. values, and a target’s implied value range'),
             ...button(BUILD_LBO_COMMAND, 5, 'LBO…', 'Leveraged buyout: sources and uses, debt with amortisation and cash sweep, exit, IRR (XIRR) and MOIC, credit statistics, entry × exit sensitivity'),
+            ...button(BUILD_CONSOLIDATION_COMMAND, 6, 'Consolidation…', 'Group consolidation of 2–10 entities on the same periods: lines mapped to a group chart of accounts, currency translation (closing, average and historical rates, translation reserve), intercompany and investment eliminations, non-controlling interests'),
+            // Univer 1.6.3 does not open a submenu inside a ribbon dropdown: "Schedules ▸" opens the app's own menu of the four.
+            ...button(SCHEDULES_MENU_COMMAND, 7, 'Schedules ▸', 'Supporting schedules on a timeline: depreciation, leases, deferred revenue, cap table'),
           },
           'finance.menu.templates': {
             order: 0,

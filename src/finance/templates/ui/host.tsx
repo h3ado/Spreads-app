@@ -7,7 +7,7 @@
  * registering scenario inputs, when ticked, is a second one.
  */
 import type { FUniver } from '@univerjs/presets'
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
 import { DebtDialog } from '../../blocks/ui/DebtDialog'
@@ -21,7 +21,17 @@ import {
   buildThreeStatement, defaultOptions, keyDrivers, MAX_SCENARIO_CELLS, previewProblem, type ThreeStatementOptions,
 } from '../three-statement'
 import { CompsDialog, DcfDialog, LboDialog } from './valuation-dialogs'
+import { MenuItem } from '../../../app/menu-item'
+import { SCHEDULE_COMMANDS } from '../catalog'
 import './model-builder.css'
+
+// Consolidation and the schedules: their own chunks, loaded when first opened.
+const ConsolidationDialog = lazy(() => import('../../consolidation/ui/ConsolidationDialog').then((m) => ({ default: m.ConsolidationDialog })))
+const schedules = () => import('../../schedules/ui/ScheduleDialogs')
+const DepreciationDialog = lazy(() => schedules().then((m) => ({ default: m.DepreciationDialog })))
+const LeaseDialog = lazy(() => schedules().then((m) => ({ default: m.LeaseDialog })))
+const DeferredRevenueDialog = lazy(() => schedules().then((m) => ({ default: m.DeferredRevenueDialog })))
+const CapTableDialog = lazy(() => schedules().then((m) => ({ default: m.CapTableDialog })))
 
 export class ModelBuilderHost {
   private root: Root | null = null
@@ -90,8 +100,46 @@ function Host({ host }: { host: ModelBuilderHost }) {
     case 'comps': return <CompsDialog key={host.session} host={host} />
     case 'lbo': return <LboDialog key={host.session} host={host} />
     case 'variance': return <VarianceDialog key={host.session} host={host} />
+    case 'schedules': return <SchedulesMenu key={host.session} host={host} />
+    case 'consolidation': return <Suspense fallback={null}><ConsolidationDialog key={host.session} host={host} /></Suspense>
+    case 'depreciation': return <Suspense fallback={null}><DepreciationDialog key={host.session} host={host} /></Suspense>
+    case 'lease': return <Suspense fallback={null}><LeaseDialog key={host.session} host={host} /></Suspense>
+    case 'deferred-revenue': return <Suspense fallback={null}><DeferredRevenueDialog key={host.session} host={host} /></Suspense>
+    case 'cap-table': return <Suspense fallback={null}><CapTableDialog key={host.session} host={host} /></Suspense>
     default: return <ThreeStatementDialog key={host.session} host={host} />
   }
+}
+
+/**
+ * Finance › Build Model › Schedules ▸: the four schedules as a menu next to the Build Model button
+ * (Univer's ribbon dropdowns have no submenus). Arrow keys move, Enter opens, Escape closes.
+ */
+function SchedulesMenu({ host }: { host: ModelBuilderHost }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEscapeToClose(() => host.close())
+  useEffect(() => list.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
+  const anchor = typeof document !== 'undefined' ? document.querySelector('[data-u-command="finance.menu.build"]')?.getBoundingClientRect() : null
+  const style = anchor && anchor.width > 0 ? { left: Math.max(8, Math.min(anchor.left, window.innerWidth - 230)), top: anchor.bottom + 4 } : undefined
+  const move = (event: React.KeyboardEvent) => {
+    const items = [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
+    } else if (event.key === 'Tab') host.close()
+  }
+  return (
+    <div className="msb-menu-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && host.close()}>
+      <div ref={list} className={`msb-menu${style ? '' : ' msb-menu--centred'}`} style={style} role="menu" aria-label="Schedules" onKeyDown={move}>
+        {SCHEDULE_COMMANDS.map(([, builder, title, description]) => (
+          <MenuItem key={builder} className="msb-menu__item" label={title} description={description} tabIndex={-1} onClick={() => host.show(builder)} />
+        ))}
+      </div>
+    </div>
+  )
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
