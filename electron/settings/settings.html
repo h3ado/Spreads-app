@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Its own strict policy: nothing but this folder's script and stylesheet, no network at all. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Settings</title>
+  <link rel="stylesheet" href="settings.css">
+  <script src="settings.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Settings</h1>
+    <p class="muted">Keys are encrypted with your Mac’s Keychain. Once saved they are never shown again and never reach a workbook. Changes restart the app’s local server; open workbooks reconnect by themselves.</p>
+    <p id="global-error" class="error" role="alert" hidden></p>
+
+    <section aria-labelledby="ai-title">
+      <h2 id="ai-title">Claude (AI assistant)</h2>
+      <p><span class="label">In use:</span> <span id="ai-source" data-testid="ai-source">Checking…</span></p>
+
+      <div id="ai-key-empty">
+        <label for="ai-key">API key</label>
+        <div class="row">
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          <button type="button" id="ai-key-save">Save</button>
+        </div>
+      </div>
+      <div id="ai-key-saved" class="row" hidden>
+        <span class="saved">API key: Saved in Keychain</span>
+        <button type="button" id="ai-key-remove">Remove</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="ai-test">Test</button>
+        <button type="button" id="ai-signin" aria-expanded="false" aria-controls="ai-signin-help">Sign in with ant auth login…</button>
+      </div>
+      <p id="ai-test-result" class="result" role="status" aria-live="polite"></p>
+      <div id="ai-signin-help" class="help" hidden>
+        <p>Instead of an API key you can sign in with your Claude account. In Terminal, run:</p>
+        <pre tabindex="0" aria-label="Terminal command"><code>ant auth login</code></pre>
+        <p>Then come back here and press Test. A key saved above takes precedence over the sign-in; Remove it to use the sign-in.</p>
+        <p>If Claude Code warns that its own <code>/login</code> is expiring, run <code>/login</code> in Claude Code first.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="market-title">
+      <h2 id="market-title">Market data</h2>
+      <div class="field">
+        <label for="market-provider">Provider</label>
+        <select id="market-provider"></select>
+      </div>
+      <div class="field">
+        <label for="fx-provider">Exchange rates</label>
+        <select id="fx-provider">
+          <option value="">From the provider above</option>
+          <option value="frankfurter">Frankfurter (ECB rates, no key)</option>
+        </select>
+      </div>
+      <div id="market-key-empty">
+        <label for="market-key">Provider API key</label>
+        <div class="row">
+          <input id="market-key" type="password" autocomplete="off" spellcheck="false">
+          <button type="button" id="market-key-save">Save</button>
+        </div>
+      </div>
+      <div id="market-key-saved" class="row" hidden>
+        <span class="saved">Provider key: Saved in Keychain</span>
+        <button type="button" id="market-key-remove">Remove</button>
+      </div>
+      <div class="row"><button type="button" id="market-test">Test</button></div>
+      <p id="market-test-result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="sec-title">
+      <h2 id="sec-title">SEC EDGAR</h2>
+      <label for="sec-ua">Name and contact e-mail (SEC_USER_AGENT)</label>
+      <p id="sec-ua-hint" class="muted">The SEC asks every program that reads EDGAR to name itself, e.g. “YourApp/1.0 you@yourmail.com”. Not a secret.</p>
+      <div class="row">
+        <input id="sec-ua" type="text" autocomplete="off" spellcheck="false" aria-describedby="sec-ua-hint sec-ua-result">
+        <button type="button" id="sec-ua-save">Save</button>
+        <button type="button" id="sec-ua-clear">Clear</button>
+      </div>
+      <p id="sec-ua-result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="collab-title">
+      <h2 id="collab-title">Collaboration</h2>
+      <label for="relay-url">Relay server address (internet sharing)</label>
+      <div class="row">
+        <input id="relay-url" type="text" autocomplete="off" spellcheck="false" placeholder="wss://relay.example.com" aria-describedby="relay-result">
+        <button type="button" id="relay-save">Save</button>
+        <button type="button" id="relay-clear">Remove</button>
+      </div>
+      <p id="relay-result" class="result" role="status" aria-live="polite"></p>
+      <div class="row check">
+        <input id="lan" type="checkbox" aria-describedby="lan-hint">
+        <label for="lan">Share on my local network (LAN)</label>
+      </div>
+      <p id="lan-hint" class="muted">Off by default. When on, other devices on the same network can open shared workbooks with a share link. AI, market data and data connections stay on this Mac.</p>
+      <p id="lan-result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="order-title">
+      <h2 id="order-title">Where settings come from</h2>
+      <p class="muted">Settings here come first, then variables set in the environment that started the app, then <code>.env.local</code> in the app’s data folder, then (development builds only) <code>.env.local</code> in the project folder.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -65,16 +65,25 @@ export function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false
 }
 
-/** Calls `listener(online)` whenever the browser goes offline or back online. */
+/**
+ * Fired on `window` when the desktop app's local server restarted (Spreads › Settings… changed a key
+ * or setting; src/app/App.tsx relays the shell's message). Features re-check their status as after
+ * coming back online.
+ */
+export const SERVER_RESTARTED_EVENT = 'sa:server-restarted'
+
+/** Calls `listener(online)` whenever the browser goes offline or back online, or the desktop app's server restarted. */
 export function onConnectivityChange(listener: (online: boolean) => void): () => void {
   if (typeof window === 'undefined') return () => undefined
   const on = () => listener(true)
   const off = () => listener(false)
   window.addEventListener('online', on)
   window.addEventListener('offline', off)
+  window.addEventListener(SERVER_RESTARTED_EVENT, on)
   return () => {
     window.removeEventListener('online', on)
     window.removeEventListener('offline', off)
+    window.removeEventListener(SERVER_RESTARTED_EVENT, on)
   }
 }
 

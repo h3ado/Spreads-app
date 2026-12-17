@@ -8,11 +8,18 @@ import { join } from 'node:path'
  * the page, and none of these are prefixed that way, so the key never reaches the
  * browser bundle. Variables already set in the environment win.
  *
+ * In the desktop app those already-set variables come from the shell (electron/core.cjs
+ * `serverEnvironment`): Spreads › Settings (Keychain) first, then the shell's environment, then
+ * `userData/.env.local`; this file's repo `.env.local` comes last. A packed app sets
+ * SPREADS_SKIP_REPO_ENV=1 and never reads a `.env.local` next to its own files.
+ *
  * @param {string} root project directory
  * @returns {string[]} names of the variables that were loaded (never their values)
  */
 export function loadServerEnv(root) {
+  /** @type {string[]} */
   const loaded = []
+  if (process.env.SPREADS_SKIP_REPO_ENV === '1') return loaded
   for (const file of ['.env.local', '.env']) {
     const path = join(root, file)
     if (!existsSync(path)) continue

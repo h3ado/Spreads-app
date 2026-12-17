@@ -11,6 +11,7 @@ import type { Peer } from '../client'
 import { getCollab, onCollabChange } from '../current'
 import { qrSvg } from '../qr'
 import type { CollabController, CollabState } from '../session'
+import { DESKTOP_SETTINGS, isDesktop } from '../../app/files'
 import './collab.css'
 
 const InternetShareForm = lazy(() => import('./InternetUI').then((m) => ({ default: m.InternetShareForm })))
@@ -278,7 +279,9 @@ function NetworkStatus({ network }: { network: NetworkInfo | null }) {
     return (
       <div className="cb-network" data-testid="collab-network">
         <p><b>Network access:</b> off — this computer only. <button type="button" className="cb-link" onClick={() => setHelp((open) => !open)}>{help ? 'Hide' : 'How to share on your network'}</button></p>
-        {help && <p className="cb-muted">Add <code>COLLAB_LAN=1</code> to <code>.env.local</code>, then start the app with <code>npm run dev:lan</code> (or <code>npm run serve:lan</code>). Share links then work on other devices on the same Wi-Fi. The AI, market data, data connections and script network access stay on this computer. Stop the server and start it with <code>npm run dev</code> to turn it off. Details: docs/collaboration.md, “Using it on your network”.</p>}
+        {help && (isDesktop
+          ? <p className="cb-muted">Turn on <b>Share on my local network</b> in <b>{DESKTOP_SETTINGS}</b> (⌘,). Share links then work on other devices on the same Wi-Fi. The AI, market data, data connections and script network access stay on this computer. Turn it off there again to keep the app on this Mac only. Details: docs/collaboration.md, “Using it on your network”.</p>
+          : <p className="cb-muted">Add <code>COLLAB_LAN=1</code> to <code>.env.local</code>, then start the app with <code>npm run dev:lan</code> (or <code>npm run serve:lan</code>). Share links then work on other devices on the same Wi-Fi. The AI, market data, data connections and script network access stay on this computer. Stop the server and start it with <code>npm run dev</code> to turn it off. Details: docs/collaboration.md, “Using it on your network”.</p>)}
       </div>
     )
   }

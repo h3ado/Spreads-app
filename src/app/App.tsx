@@ -17,7 +17,7 @@ import { getWorkbookActions } from '../workbook/current'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
 import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
-import { isOnline, OFFLINE_SUMMARY, onConnectivityChange } from './offline'
+import { isOnline, OFFLINE_SUMMARY, onConnectivityChange, SERVER_RESTARTED_EVENT } from './offline'
 import { applyUpdate, handleLaunchedFiles, installAvailable, onInstallAvailability, onServiceWorkerChange, promptInstall, registerServiceWorkerWhenIdle, updateAvailable } from './pwa'
 import { AppLogo, BarIcon } from './bar-icons'
 import { AutoHideBar } from './auto-hide'
@@ -522,6 +522,8 @@ export function App() {
       desktop.setMenuCommands(items.map(({ id, title, detail, shortcut }) => ({ id, title, detail, shortcut })))
     }
     stops.push(desktop.onMenuCommand?.((id) => byId.get(id)?.()))
+    // Settings changed and the local server restarted: features re-check (src/app/offline.ts).
+    stops.push(desktop.onServerRestarted?.(() => window.dispatchEvent(new Event(SERVER_RESTARTED_EVENT))))
     // Features add ribbon commands as they load, so the list is sent again a little later and on focus.
     const timers = [setTimeout(sendCommands, 500), setTimeout(sendCommands, 4000)]
     window.addEventListener('focus', sendCommands)

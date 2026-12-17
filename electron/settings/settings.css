@@ -1,0 +1,66 @@
+/* Spreads › Settings…: a small native-looking page. Colours meet WCAG AA in light and dark. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --text: #1d1d1f;
+  --muted: #555559;
+  --line: #d2d2d7;
+  --accent: #0a58ca;
+  --ok: #1d6b2f;
+  --err: #b3261e;
+  --field: #ffffff;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1e;
+    --text: #f2f2f7;
+    --muted: #b8b8bf;
+    --line: #48484d;
+    --accent: #6ea8ff;
+    --ok: #7fd48f;
+    --err: #ff8a80;
+    --field: #2a2a2c;
+  }
+}
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+main { padding: 16px 22px 24px; max-width: 620px; }
+h1 { font-size: 20px; margin: 0 0 6px; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+section { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+label { display: block; font-weight: 600; margin: 6px 0 4px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.row.check label { display: inline; margin: 0; }
+.field { margin-bottom: 6px; }
+input[type="text"], input[type="password"], select {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+select { flex: none; min-width: 260px; }
+button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); margin: 4px 0; }
+.label { font-weight: 600; }
+.saved { font-weight: 600; color: var(--ok); }
+.result { min-height: 1.45em; margin: 4px 0; }
+.result.ok { color: var(--ok); }
+.error, .result.error { color: var(--err); }
+.help { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 6px 0; }
+pre { margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); overflow-x: auto; }
+code { font: 12px/1.4 ui-monospace, Menlo, monospace; }
+[hidden] { display: none !important; }
