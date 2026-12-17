@@ -90,6 +90,7 @@ console.log(JSON.stringify({ firstRun: first }, null, 2))
   if (!savedBounds || savedBounds.width !== 1000 || savedBounds.height !== 700) problems.push(`window-state.json: ${JSON.stringify(first.windowStateFile)}`)
   if (isMac && (first.afterLastClose?.windows !== 0 || first.afterLastClose?.quitting !== false)) problems.push('closing the last window quit the app on macOS')
   if (first.afterActivate?.windows !== 1 || first.afterActivate?.welcome !== false) problems.push('a Dock click (activate) did not open one window without the welcome sheet')
+  if (JSON.stringify(first.afterActivate?.bounds) !== JSON.stringify(first.boundsSet)) problems.push('the reopened window did not take the closed window\'s place')
   if (first.errors?.length) problems.push(`console errors: ${first.errors.join(' | ')}`)
   if (problems.length) fail(`first run: ${problems.join('; ')}`)
 }
@@ -107,9 +108,10 @@ const problems = smokeProblems(report, { csv, out })
 if (problems.length) fail(problems.join('; '))
 // The second launch: no welcome sheet, and the window where run 1 left it.
 if (report.welcomeShown !== false) fail('the welcome sheet showed again on the second launch')
-const saved = first.windowStateFile.windows[0]
+// Run 1 moved its last window just before quitting: the quit wrote that place.
+const saved = first.finalBounds ?? {}
 const start = report.startBounds ?? {}
-if (start.x !== saved.x || start.y !== saved.y || start.width !== saved.width || start.height !== saved.height) fail(`the window did not come back where it was: saved ${JSON.stringify(saved)}, opened ${JSON.stringify(start)}`)
+if (start.x !== saved.x || start.y !== saved.y || start.width !== saved.width || start.height !== saved.height) fail(`the window did not come back where it was: left ${JSON.stringify(saved)}, opened ${JSON.stringify(start)}`)
 // Spreads › Settings… with a fake safeStorage (main.cjs never uses the Keychain in smoke runs).
 const st = report.settingsFlow ?? {}
 if (st.error) fail(`settings: ${st.error}`)

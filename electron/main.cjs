@@ -677,7 +677,13 @@ function runFirstRunCheck(state) {
       await sleep(500)
       report.afterLastClose = { windows: windows.size, quitting, platform: process.platform }
       app.emit('activate', { preventDefault: () => undefined }, false)
-      report.afterActivate = { windows: windows.size, welcome: [...windows.values()][0]?.welcome ?? null }
+      const reopened = [...windows.values()][0]
+      report.afterActivate = { windows: windows.size, welcome: reopened?.welcome ?? null, bounds: reopened?.win.getBounds() ?? null }
+      // Moved just before quitting: the quit itself writes it (will-quit), not the delayed write.
+      if (reopened) {
+        reopened.win.setBounds({ ...bounds, x: bounds.x + 60, y: bounds.y + 20 })
+        report.finalBounds = reopened.win.getBounds()
+      }
     } catch (error) {
       report.error = String(error)
     }
@@ -1581,7 +1587,15 @@ if (!app.requestSingleInstanceLock()) {
     if (!isMac) app.quit()
   })
 
-  app.on('will-quit', () => localServer?.stop())
+  app.on('will-quit', () => {
+    // Window positions noted while windows closed for the quit are written now, not after a delay.
+    if (windowStateTimer) {
+      clearTimeout(windowStateTimer)
+      windowStateTimer = null
+      writeWindowState()
+    }
+    localServer?.stop()
+  })
 
   // A signal (Ctrl+C in the terminal, kill) quits like the Quit menu item: unsaved windows still ask.
   for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(signal, () => app.quit())
