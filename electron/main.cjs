@@ -15,15 +15,26 @@ const { createSettingsHandlers, createSettingsWindowManager } = require('./setti
 
 // The app was called "Spreadsheet" until 2026-12-16. Keep using that data folder (recent files,
 // backup settings, the page's own storage and autosaves) so the rename to "Spreads" loses nothing.
-// A profile given with --user-data-dir (scripts/packed-smoke.mjs) wins.
-if (!app.commandLine.hasSwitch('user-data-dir')) {
-  const legacy = path.join(app.getPath('appData'), 'Spreadsheet')
-  if (fs.existsSync(legacy)) app.setPath('userData', legacy)
+// A profile given with --user-data-dir (scripts/packed-smoke.mjs) wins (electron/data-folder.cjs).
+// Smoke runs can move appData (and the default userData with it) to a temporary folder to check this.
+if (process.env.SPREADSHEET_SMOKE && process.env.SPREADSHEET_SMOKE_APPDATA) {
+  app.setPath('appData', process.env.SPREADSHEET_SMOKE_APPDATA)
+  if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(process.env.SPREADSHEET_SMOKE_APPDATA, 'Spreads'))
+}
+{
+  const legacy = require('./data-folder.cjs').legacyUserData({ hasOverride: app.commandLine.hasSwitch('user-data-dir'), appData: app.getPath('appData'), exists: fs.existsSync })
+  if (legacy) app.setPath('userData', legacy)
 }
 
 const DEV = process.argv.includes('--dev')
-/** Test runs only (scripts/desktop-smoke.mjs): '1' checks startup, 'flow' also opens, edits, saves and reverts a file. */
+/**
+ * Test runs only (scripts/desktop-smoke.mjs): '1' checks startup, 'flow' also opens, edits, saves and
+ * reverts a file. 'driven' (scripts/packed-smoke.mjs): smoke-run storage and dialogs, but no
+ * self-check; the script drives the app over the debugging protocol.
+ */
 const SMOKE = process.env.SPREADSHEET_SMOKE ?? ''
+/** Smoke runs only: answers the .env.local import dialog ('import' | 'later' | 'never'); unset skips the offer. */
+const SMOKE_IMPORT_ANSWER = SMOKE ? process.env.SPREADSHEET_SMOKE_IMPORT ?? '' : ''
 const SMOKE_SAVE_PATH = SMOKE === 'flow' ? process.env.SPREADSHEET_SMOKE_SAVE_PATH ?? '' : ''
 const DEV_ORIGIN = 'http://localhost:5173'
 const APP_NAME = 'Spreads'
@@ -216,7 +227,7 @@ function createWindow(options = {}) {
   })
   win.on('focus', () => scheduleMenu())
 
-  if (SMOKE && windows.size === 1) runSmokeCheck(state)
+  if (SMOKE && SMOKE !== 'driven' && windows.size === 1) runSmokeCheck(state)
   void win.loadURL(`${appOrigin}/`)
   return state
 }
@@ -1105,6 +1116,13 @@ for (const [channel, handler] of Object.entries(settingsHandlers)) ipcMain.handl
  * the Keychain. Nothing is imported without the Import click.
  */
 async function offerEnvImport() {
+  // Smoke runs: no real dialog; each one is printed (SMOKE-DIALOG) and answered with SMOKE_IMPORT_ANSWER.
+  /** @param {Electron.MessageBoxOptions} options */
+  const showMessageBox = (options) => {
+    if (!SMOKE) return dialog.showMessageBox(options)
+    console.log(`SMOKE-DIALOG ${JSON.stringify({ type: options.type, message: options.message, detail: options.detail, buttons: options.buttons })}`)
+    return Promise.resolve({ response: Math.max(0, ['import', 'later', 'never'].indexOf(SMOKE_IMPORT_ANSWER)), checkboxChecked: false })
+  }
   try {
     const s = settings()
     if (s.hasSecrets() || s.importDeclined()) return
@@ -1118,7 +1136,7 @@ async function offerEnvImport() {
     })
     if (!file) return
     const names = Object.keys(settingsStore.importableFrom(fs.readFileSync(file, 'utf8')))
-    const { response } = await dialog.showMessageBox({
+    const { response } = await showMessageBox({
       type: 'question',
       buttons: ['Import', 'Not now', "Don't Ask Again"],
       defaultId: 0,
@@ -1129,10 +1147,10 @@ async function offerEnvImport() {
     if (response === 2) s.declineImport()
     if (response !== 0) return
     const imported = s.importEnvFile(file)
-    await dialog.showMessageBox({ type: 'info', message: imported.length ? 'Imported into the Keychain.' : 'Nothing was imported.', detail: imported.length ? `Imported: ${imported.join(', ')}.` : 'The file had no values Settings could use.' })
+    await showMessageBox({ type: 'info', message: imported.length ? 'Imported into the Keychain.' : 'Nothing was imported.', detail: imported.length ? `Imported: ${imported.join(', ')}.` : 'The file had no values Settings could use.' })
   } catch (error) {
     const message = error instanceof settingsStore.SettingsError ? error.message : 'The keys could not be imported; the file was left as it was.'
-    await dialog.showMessageBox({ type: 'error', message: 'Import failed', detail: message })
+    await showMessageBox({ type: 'error', message: 'Import failed', detail: message })
   }
 }
 
@@ -1179,7 +1197,7 @@ if (!app.requestSingleInstanceLock()) {
     loadRecent()
     if (!DEV) {
       try {
-        if (!SMOKE) await offerEnvImport()
+        if (!SMOKE || SMOKE_IMPORT_ANSWER) await offerEnvImport()
         const server = await startLocalServer({ appRoot: APP_ROOT, userData: app.getPath('userData'), packaged: app.isPackaged, settings: () => settings().serverEnv() })
         localServer = server
         appOrigin = server.origin

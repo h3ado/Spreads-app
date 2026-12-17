@@ -18,10 +18,25 @@
 //   - every request of the page and its workers stayed on 127.0.0.1, and no process of the app
 //     holds a connection to anything but 127.0.0.1 (lsof);
 //   - no service worker is registered.
+// Run C (Settings and the .env.local import, smoke-run fake safeStorage, never the Keychain):
+//   - a `.env.local` with a fake key in the profile is offered for import at launch; the dialog is
+//     answered "Import" by the smoke hook (SPREADSHEET_SMOKE_IMPORT); the key ends up encrypted in
+//     secrets.json and the file is renamed `.env.local.imported` (its other lines stay);
+//   - Spreads › Settings… opens from the menu (clicked in the main process over its inspector),
+//     its page loads from inside app.asar (the settings session's file allow-list), shows the key
+//     as "in the Keychain"; Remove, Save of another fake key, Remove again each restart the server
+//     and the AI status follows; the workbook page never sees the key; nor does the app's output.
+// Run D (data folder, with HOME pointed at a temporary folder holding a fake legacy
+//   "Spreadsheet" folder): --user-data-dir wins over it; without the override the legacy folder
+//   is used (when Electron's appData follows HOME; otherwise only tests/desktop/data-folder.test.ts).
+// Run E (performance): cold start (launch → grid drawn) over --perf-runs (default 3) launches with
+//   fresh profiles, median; memory (RSS of every process of the app) 5 s after the grid.
+// Every launch uses SPREADSHEET_SMOKE (`flow` for run A, `driven` after), so settings use the
+// smoke-run stand-in for safeStorage and nothing reaches the Keychain.
 // Exits non-zero on failure. `--app <path.app>` checks another copy; `--in-place` skips the copy;
-// `--keep` keeps the temporary folder.
+// `--keep` keeps the temporary folder; `--json <file>` also writes the results there.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -38,6 +53,8 @@ const option = (/** @type {string} */ name) => {
 }
 const source = resolve(option('--app') ?? join(root, 'release', 'mac-arm64', 'Spreads.app'))
 const keep = argv.includes('--keep')
+const perfRuns = Math.max(1, Number(option('--perf-runs') ?? 3) || 3)
+const jsonOut = option('--json')
 
 const tmp = mkdtempSync(join(tmpdir(), 'spreads-packed-'))
 /** @type {Set<import('node:child_process').ChildProcess>} */
@@ -121,6 +138,9 @@ const baseEnv = {
   LANG: 'en_US.UTF-8',
 }
 
+/** Smoke-run storage and dialogs (the fake safeStorage: never the Keychain), no self-check. */
+const DRIVEN = { SPREADSHEET_SMOKE: 'driven' }
+
 /**
  * Starts the packed app from `/` in its own process group.
  * @param {string[]} args @param {Record<string, string>} [extraEnv]
@@ -133,6 +153,307 @@ function launch(args, extraEnv = {}) {
   child.stderr?.on('data', (chunk) => { output += chunk })
   child.once('exit', () => running.delete(child))
   return { child, output: () => output }
+}
+
+// --------------------------------------------------------------------------------------------
+// Driving a launch: the page over CDP (Playwright), the main process over its Node inspector
+// --------------------------------------------------------------------------------------------
+
+/** @param {string} url @param {number} ms */
+async function waitForJson(url, ms) {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    const json = await fetch(url).then((r) => (r.ok ? r.json() : null), () => null)
+    if (json) return json
+    await sleep(100)
+  }
+  return null
+}
+
+/**
+ * A minimal Chrome DevTools protocol client for one target (the main process's Node inspector or
+ * the hidden Settings page): `evaluate` returns the value or throws the page's exception.
+ * @param {string} wsUrl
+ */
+async function cdpTarget(wsUrl) {
+  const ws = new WebSocket(wsUrl)
+  await new Promise((res, rej) => {
+    ws.onopen = res
+    ws.onerror = () => rej(new Error(`could not connect to ${wsUrl}`))
+  })
+  let nextId = 1
+  /** @type {Map<number, (message: any) => void>} */
+  const waiting = new Map()
+  ws.onmessage = (event) => {
+    const message = JSON.parse(String(event.data))
+    waiting.get(message.id)?.(message)
+    waiting.delete(message.id)
+  }
+  return {
+    /** @param {string} expression @returns {Promise<any>} */
+    async evaluate(expression) {
+      const id = nextId++
+      const message = await new Promise((res) => {
+        waiting.set(id, res)
+        ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, includeCommandLineAPI: true, awaitPromise: true, returnByValue: true } }))
+      })
+      if (message.error) throw new Error(message.error.message)
+      if (message.result.exceptionDetails) throw new Error(message.result.exceptionDetails.exception?.description ?? message.result.exceptionDetails.text)
+      return message.result.result.value
+    },
+    close: () => ws.close(),
+  }
+}
+
+/**
+ * Launches the app with smoke-run storage, a fresh debugging port for the page and (with
+ * `inspect`) one for the main process; waits for the workbook window's grid.
+ * @param {{ profile?: string, env?: Record<string, string>, inspect?: boolean, label: string }} options
+ */
+async function startDriven({ profile, env = {}, inspect = false, label }) {
+  const pagePort = await freePort()
+  const mainPort = inspect ? await freePort() : 0
+  const args = [`--remote-debugging-port=${pagePort}`, '--remote-debugging-address=127.0.0.1']
+  if (profile) args.unshift(`--user-data-dir=${profile}`)
+  if (inspect) args.push(`--inspect=127.0.0.1:${mainPort}`)
+  const launchedAt = Date.now()
+  const run = launch(args, { ...DRIVEN, ...env })
+  const version = await waitForJson(`http://127.0.0.1:${pagePort}/json/version`, 30_000)
+  check(!!version, `${label}: the app did not start\n${run.output().slice(-3000)}`)
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${pagePort}`)
+  const context = browser.contexts()[0]
+  /** @type {import('playwright-core').Page | undefined} */
+  let page
+  let gridAt = 0
+  const deadline = Date.now() + 60_000
+  while (!gridAt && Date.now() < deadline) {
+    page ??= context.pages().find((p) => p.url().startsWith('http://127.0.0.1:'))
+    if (page && (await page.evaluate(() => !!document.querySelector('.app-grid canvas')).catch(() => false))) gridAt = Date.now()
+    else await sleep(50)
+  }
+  check(!!page && gridAt > 0, `${label}: the grid did not render\n${run.output().slice(-3000)}`)
+  /** @type {Awaited<ReturnType<typeof cdpTarget>> | null} */
+  let main = null
+  if (inspect) {
+    const list = await waitForJson(`http://127.0.0.1:${mainPort}/json/list`, 10_000)
+    check(Array.isArray(list) && list[0]?.webSocketDebuggerUrl, `${label}: no main-process inspector`)
+    main = await cdpTarget(list[0].webSocketDebuggerUrl)
+  }
+  return {
+    run,
+    browser,
+    page: /** @type {import('playwright-core').Page} */ (page),
+    main,
+    pagePort,
+    coldStartMs: gridAt - launchedAt,
+    async close() {
+      main?.close()
+      await browser.close().catch(() => {})
+      stop(run.child)
+      await Promise.race([new Promise((r) => run.child.once('exit', r)), sleep(5000)])
+    },
+  }
+}
+
+/** Polls `test` every 100 ms for up to `ms`. @param {() => Promise<boolean>} test @param {number} [ms] */
+async function until(test, ms = 30_000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (await test().catch(() => false)) return true
+    await sleep(100)
+  }
+  return false
+}
+
+// --------------------------------------------------------------------------------------------
+// Run C: the .env.local import, then Spreads › Settings… inside the packed app
+// --------------------------------------------------------------------------------------------
+
+async function runSettingsAndImport() {
+  const IMPORTED_KEY = 'test-key-not-real'
+  const SAVED_KEY = 'test-key-not-real-0123456789abcdef'
+  const profile = join(tmp, 'profile-c')
+  mkdirSync(profile, { recursive: true })
+  const envFile = join(profile, '.env.local')
+  writeFileSync(envFile, `# smoke run: a fake key\nANTHROPIC_API_KEY=${IMPORTED_KEY}\nSPREADS_SMOKE_NOTE=kept\n`, { mode: 0o600 })
+  const d = await startDriven({ profile, env: { SPREADSHEET_SMOKE_IMPORT: 'import' }, inspect: true, label: 'run C' })
+  const r = /** @type {Record<string, unknown>} */ ({})
+  results.runC = r
+  try {
+    // The import dialog, answered "Import" by the smoke hook.
+    const dialogs = d.run.output().split('\n').filter((l) => l.startsWith('SMOKE-DIALOG ')).map((l) => JSON.parse(l.slice(13)))
+    r.dialogs = dialogs.map((x) => x.message)
+    check(dialogs[0]?.message === 'Import your keys into the Keychain?' && JSON.stringify(dialogs[0]?.buttons) === JSON.stringify(['Import', 'Not now', "Don't Ask Again"]) && String(dialogs[0]?.detail).includes('ANTHROPIC_API_KEY'),
+      `run C: the import dialog was not offered as expected: ${JSON.stringify(dialogs[0] ?? null)}`)
+    check(dialogs[1]?.message === 'Imported into the Keychain.' && String(dialogs[1]?.detail).includes('ANTHROPIC_API_KEY'), `run C: the import did not report success: ${JSON.stringify(dialogs[1] ?? null)}`)
+    const secretsFile = join(profile, 'secrets.json')
+    const secrets = existsSync(secretsFile) ? readFileSync(secretsFile, 'utf8') : ''
+    const blob = (() => { try { return Buffer.from(JSON.parse(secrets).secrets.aiKey, 'base64').toString('utf8') } catch { return '' } })()
+    const left = existsSync(envFile) ? readFileSync(envFile, 'utf8') : null
+    r.import = {
+      encrypted: !!blob && !secrets.includes(IMPORTED_KEY),
+      fakeSafeStorage: blob.startsWith('fake-v1:'),
+      secretsMode: secrets ? (statSync(secretsFile).mode & 0o777).toString(8) : null,
+      renamed: existsSync(`${envFile}.imported`),
+      otherLinesKept: left !== null && left.includes('SPREADS_SMOKE_NOTE=kept') && !left.includes(IMPORTED_KEY),
+    }
+    check(Object.entries(r.import).every(([k, v]) => (k === 'secretsMode' ? v === '600' : v === true)), `run C: the import result is wrong: ${JSON.stringify(r.import)}`)
+
+    const page = d.page
+    const aiConfigured = () => page.evaluate(() => fetch('/api/ai/status').then((x) => x.json()).then((j) => j.configured, () => 'down'))
+    r.configuredAfterImport = await aiConfigured()
+    check(r.configuredAfterImport === true, `run C: the server does not see the imported key (${r.configuredAfterImport})`)
+
+    // Spreads › Settings…, clicked in the main process as the menu would.
+    const main = /** @type {NonNullable<typeof d.main>} */ (d.main)
+    r.menu = await main.evaluate(`(() => {
+      const item = require('electron').Menu.getApplicationMenu()?.getMenuItemById('settings')
+      item?.click()
+      return item ? { label: item.label, accelerator: item.accelerator ?? null } : null
+    })()`)
+    check(/** @type {any} */ (r.menu)?.accelerator === 'CmdOrCtrl+,', `run C: no Settings… (⌘,) item in the menu: ${JSON.stringify(r.menu)}`)
+    /** @type {any} */
+    let target = null
+    await until(async () => {
+      const list = await waitForJson(`http://127.0.0.1:${d.pagePort}/json/list`, 2000)
+      target = (list ?? []).find((/** @type {any} */ t) => t.type === 'page' && /\/settings\/settings\.html$/.test(t.url))
+      return !!target
+    }, 15_000)
+    check(!!target, 'run C: the Settings window did not open')
+    r.settingsUrl = String(target.url).replace(/^file:\/\/.*\/Contents\//, 'file://<app>/Contents/')
+    check(String(target.url).startsWith('file://') && String(target.url).includes('/Contents/Resources/app.asar/electron/settings/settings.html'), `run C: the Settings page is not loaded from app.asar: ${r.settingsUrl}`)
+    const sp = await cdpTarget(target.webSocketDebuggerUrl)
+    try {
+      const js = (/** @type {string} */ code) => sp.evaluate(code)
+      check(await until(async () => (await js(`document.readyState === 'complete' && document.getElementById('ai-source')?.textContent !== 'Checking…'`)) === true), 'run C: the Settings page did not finish loading (its script blocked?)')
+      r.settingsPage = {
+        styles: await js(`[...document.styleSheets].reduce((n, s) => n + s.cssRules.length, 0) > 0`),
+        bridge: await js(`Object.keys(window.spreadsSettings ?? {}).sort()`),
+        node: await js(`typeof require !== 'undefined' || typeof process !== 'undefined'`),
+        network: await js(`fetch(${JSON.stringify(new URL(page.url()).origin + '/api/ai/status')}).then(() => 'allowed', () => 'blocked')`),
+        source: await js(`document.getElementById('ai-source').textContent`),
+        savedShown: await js(`!document.getElementById('ai-key-saved').hidden`),
+      }
+      const s = /** @type {any} */ (r.settingsPage)
+      check(s.styles === true, 'run C: the Settings stylesheet did not load from app.asar')
+      check(JSON.stringify(s.bridge) === JSON.stringify(['clear', 'get', 'set', 'test']) && s.node === false, `run C: the Settings page bridge is wrong: ${JSON.stringify(s.bridge)}`)
+      check(s.network === 'blocked', 'run C: the Settings page reached the network')
+      check(s.savedShown === true && /keychain/i.test(String(s.source)), `run C: Settings does not show the imported key as in the Keychain (${s.source})`)
+
+      const keyGone = async () => (await js(`!document.getElementById('ai-key-empty').hidden`)) === true && (await aiConfigured()) === false
+      const keySaved = async () => (await js(`!document.getElementById('ai-key-saved').hidden`)) === true && (await aiConfigured()) === true
+      // Remove the imported key, save another fake one, remove it again; the server restarts each time.
+      await js(`document.getElementById('ai-key-remove').click(); true`)
+      r.removedImported = await until(keyGone)
+      check(r.removedImported === true, 'run C: removing the key did not make AI unconfigured')
+      await js(`document.getElementById('ai-key').value = ${JSON.stringify(SAVED_KEY)}; document.getElementById('ai-key-save').click(); true`)
+      r.saved = await until(keySaved)
+      check(r.saved === true, 'run C: saving a key in Settings did not reach the server')
+      r.fieldCleared = await js(`document.getElementById('ai-key').value === ''`)
+      const fromGet = await js(`window.spreadsSettings.get().then((x) => JSON.stringify(x))`)
+      check(r.fieldCleared === true && typeof fromGet === 'string' && !fromGet.includes(SAVED_KEY), 'run C: the Settings page can read the key back')
+      // The workbook page sees nothing of it.
+      r.pageLeaks = await page.evaluate(async (keys) => {
+        const status = await fetch('/api/ai/status').then((x) => x.text(), () => '')
+        const storage = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie
+        const texts = [status, storage, document.documentElement.outerHTML, JSON.stringify(Object.keys(/** @type {any} */ (window).desktop ?? {}))]
+        return { found: texts.some((t) => keys.some((k) => t.includes(k))), settingsBridge: typeof /** @type {any} */ (window).spreadsSettings !== 'undefined' }
+      }, [IMPORTED_KEY, SAVED_KEY])
+      check(JSON.stringify(r.pageLeaks) === JSON.stringify({ found: false, settingsBridge: false }), `run C: the workbook page can see the key or the settings bridge: ${JSON.stringify(r.pageLeaks)}`)
+      await js(`document.getElementById('ai-key-remove').click(); true`)
+      r.removedSaved = await until(keyGone)
+      check(r.removedSaved === true, 'run C: removing the saved key did not make AI unconfigured')
+      const after = existsSync(secretsFile) ? JSON.parse(readFileSync(secretsFile, 'utf8')).secrets : {}
+      check(!('aiKey' in after), 'run C: secrets.json still holds the key after Remove')
+    } finally {
+      sp.close()
+    }
+    // Nothing the app printed holds a key (server output and errors are scrubbed).
+    const output = d.run.output()
+    r.outputLeaks = [IMPORTED_KEY, SAVED_KEY].some((k) => output.includes(k))
+    check(r.outputLeaks === false, 'run C: the app printed a key')
+  } finally {
+    await d.close()
+  }
+}
+
+// --------------------------------------------------------------------------------------------
+// Run D: the data folder (a fake legacy "Spreadsheet" folder in a temporary appData)
+// --------------------------------------------------------------------------------------------
+
+async function runDataFolder() {
+  const appData = join(tmp, 'appdata')
+  const legacy = join(appData, 'Spreadsheet')
+  mkdirSync(legacy, { recursive: true })
+  writeFileSync(join(legacy, 'legacy-marker.txt'), 'the old data folder\n')
+  const profile = join(tmp, 'profile-d')
+  const real = (/** @type {string} */ p) => (existsSync(p) ? realpathSync(p) : p)
+  const r = /** @type {Record<string, unknown>} */ ({})
+  results.runD = r
+  /** @param {string | undefined} override */
+  const userDataOf = async (override) => {
+    const d = await startDriven({ profile: override, env: { SPREADSHEET_SMOKE_APPDATA: appData }, inspect: true, label: `run D (${override ? 'override' : 'no override'})` })
+    try {
+      return await /** @type {NonNullable<typeof d.main>} */ (d.main).evaluate(`(() => { const { app } = require('electron'); return { appData: app.getPath('appData'), userData: app.getPath('userData') } })()`)
+    } finally {
+      await d.close()
+    }
+  }
+  const withOverride = await userDataOf(profile)
+  r.override = { appDataMoved: real(withOverride.appData) === real(appData), userData: real(withOverride.userData) === real(profile), legacyUntouched: !existsSync(join(legacy, 'server.json')) }
+  check(Object.values(r.override).every(Boolean), `run D: --user-data-dir did not win over the legacy folder: ${JSON.stringify(withOverride)}`)
+  const without = await userDataOf(undefined)
+  r.noOverride = { userData: real(without.userData) === real(legacy), used: existsSync(join(legacy, 'server.json')), markerKept: existsSync(join(legacy, 'legacy-marker.txt')) }
+  check(Object.values(r.noOverride).every(Boolean), `run D: without an override the legacy folder was not used: ${JSON.stringify(without)}`)
+}
+
+// --------------------------------------------------------------------------------------------
+// Run E: cold start and memory
+// --------------------------------------------------------------------------------------------
+
+/** RSS in MB of every process of the app, by kind. */
+function appMemory() {
+  const pids = spawnSync('pgrep', ['-f', app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)
+  const ps = pids.length ? spawnSync('ps', ['-o', 'rss=,command=', '-p', pids.join(',')], { encoding: 'utf8' }).stdout : ''
+  /** @type {Record<string, number>} */
+  const byKind = {}
+  let total = 0
+  for (const line of ps.split('\n').filter(Boolean)) {
+    const [, rss, command] = /^\s*(\d+)\s+(.*)$/.exec(line) ?? []
+    if (!rss) continue
+    const type = /--type=(\S+)/.exec(command)?.[1]
+    const sub = /--utility-sub-type=(\S+)/.exec(command)?.[1]
+    const kind = !type ? 'main' : type === 'utility' ? (sub === 'node.mojom.NodeService' ? 'server (utility)' : `utility ${sub ?? ''}`.trim()) : type
+    const mb = Number(rss) / 1024
+    byKind[kind] = Math.round((byKind[kind] ?? 0) + mb)
+    total += mb
+  }
+  return { totalMB: Math.round(total), processes: pids.length, byKind }
+}
+
+async function runPerformance() {
+  const median = (/** @type {number[]} */ list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]
+  /** @type {number[]} */
+  const cold = []
+  /** @type {Array<ReturnType<typeof appMemory>>} */
+  const memory = []
+  for (let i = 0; i < perfRuns; i++) {
+    const d = await startDriven({ profile: join(tmp, `profile-e${i}`), label: `run E #${i + 1}` })
+    try {
+      cold.push(d.coldStartMs)
+      await sleep(5000)
+      memory.push(appMemory())
+    } finally {
+      await d.close()
+    }
+  }
+  results.performance = {
+    coldStartMs: cold,
+    coldStartMedianMs: median(cold),
+    memoryTotalMB: memory.map((m) => m.totalMB),
+    memoryMedianMB: median(memory.map((m) => m.totalMB)),
+    memoryLast: memory[memory.length - 1],
+  }
 }
 
 // --------------------------------------------------------------------------------------------
@@ -164,7 +485,7 @@ const { chromium } = require('playwright-core')
 const profile = join(tmp, 'profile-b')
 const port = await freePort()
 const started = Date.now()
-const run = launch([`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'])
+const run = launch([`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], DRIVEN)
 {
   const deadline = Date.now() + 30_000
   let up = false
@@ -215,7 +536,7 @@ results.runB = { pageSeconds: (Date.now() - started) / 1000 }
 // Reopen the .sheet saved in run A: a second launch hands it to this one, as Finder would.
 {
   await sleep(1500) // the page reports itself pristine (Untitled, not edited) to the shell
-  const second = launch([`--user-data-dir=${profile}`, saved])
+  const second = launch([`--user-data-dir=${profile}`, saved], DRIVEN)
   await Promise.race([new Promise((r) => second.child.once('exit', r)), sleep(15_000)])
   stop(second.child)
   const found = await p.waitForFunction(() => {
@@ -287,7 +608,13 @@ check(serviceWorkers === 0, `run B: ${serviceWorkers} service worker(s) register
 results.runB = { .../** @type {object} */ (results.runB), seconds: (Date.now() - started) / 1000 }
 await browser.close().catch(() => {})
 stop(run.child)
+
+await runSettingsAndImport()
+await runDataFolder()
+await runPerformance()
+
 console.log(JSON.stringify(results, null, 2))
+if (jsonOut) writeFileSync(resolve(jsonOut), `${JSON.stringify(results, null, 2)}\n`)
 cleanup()
 console.log('packed smoke: OK')
 // Timers of the races above (sleep) would otherwise keep Node waiting.
