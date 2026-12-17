@@ -506,7 +506,7 @@ describe('settings', () => {
   })
 
   it('every rule has a label and a default severity', () => {
-    expect(INTEGRITY_RULES).toHaveLength(7)
+    expect(INTEGRITY_RULES).toHaveLength(8)
   })
 })
 

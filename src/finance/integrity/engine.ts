@@ -6,6 +6,7 @@
 import { createContext, type RawFinding } from './context'
 import { blockChecks } from './rules/block-checks'
 import { circularNoBreaker } from './rules/circular'
+import { portfolioChecks } from './rules/portfolio'
 import { forecastHardcode } from './rules/forecast-hardcode'
 import { inconsistentPeriodicity } from './rules/periodicity'
 import { signConvention } from './rules/sign-convention'
@@ -25,6 +26,7 @@ export const RULE_FUNCTIONS: Record<IntegrityRuleId, (ctx: RuleContext) => void>
   'circular-no-breaker': circularNoBreaker,
   'inconsistent-periodicity': inconsistentPeriodicity,
   'block-checks': blockChecks,
+  'portfolio-checks': portfolioChecks,
 }
 
 /** Findings kept at most (the counts stop there too). */

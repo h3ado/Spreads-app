@@ -79,6 +79,7 @@ export const INTEGRITY_RULES = [
   'circular-no-breaker',
   'inconsistent-periodicity',
   'block-checks',
+  'portfolio-checks',
 ] as const
 
 export type IntegrityRuleId = typeof INTEGRITY_RULES[number]
@@ -120,6 +121,11 @@ export const INTEGRITY_RULE_INFO: Record<IntegrityRuleId, { label: string; sever
     label: 'Consolidation and schedule checks',
     severity: 'error',
     description: 'Check rows of the consolidation and schedule blocks: the group balance sheet balances, eliminations net to zero, intercompany mismatches within the tolerance, schedules that tie.',
+  },
+  'portfolio-checks': {
+    label: 'Portfolio checks',
+    severity: 'error',
+    description: 'A portfolio tracker\'s weights that do not add to 100%, a totals row that does not tie to its rows, or a lot that sells more than is held.',
   },
 }
 

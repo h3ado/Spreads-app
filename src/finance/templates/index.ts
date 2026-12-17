@@ -9,6 +9,7 @@ import { buildDatedCashFlows, datedCashFlowsInfo } from './dated-cash-flows'
 import { buildLoan, loanInfo } from './loan'
 import { threeStatementInfo } from './three-statement-info'
 import { compsInfo, dcfInfo, lboInfo } from './valuation-info'
+import { portfolioInfo } from '../portfolio/info'
 
 export type { TemplateInfo } from './builder'
 
@@ -24,7 +25,7 @@ export interface FinanceBuilderTemplate extends TemplateInfo {
   builder: true
 }
 
-export const FINANCE_BUILDERS: FinanceBuilderTemplate[] = [threeStatementInfo, dcfInfo, compsInfo, lboInfo].map((info) => ({ ...info, builder: true as const }))
+export const FINANCE_BUILDERS: FinanceBuilderTemplate[] = [threeStatementInfo, dcfInfo, compsInfo, lboInfo, portfolioInfo].map((info) => ({ ...info, builder: true as const }))
 
 /** The blank workbook a builder starts in when opened from the gallery. */
 export const blankWorkbook = (title: string): Partial<IWorkbookData> => ({
