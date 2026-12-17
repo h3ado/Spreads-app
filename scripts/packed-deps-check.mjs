@@ -42,6 +42,11 @@ const DEV_ONLY = {
   // Only with `dev: true` (the Vite plugin) and EDGAR_FAKE=1; server/index.mjs passes dev: false.
   'server/edgar/proxy.mjs': ['./fake.mjs'],
 }
+/** Text that looks like an import but isn't one Node runs (code for another runtime, in a string). */
+const NOT_NODE = {
+  // `ObjC.import("CoreServices")` inside the JavaScript-for-Automation script run by osascript.
+  'electron/default-app.cjs': ['CoreServices'],
+}
 /** Packages' optional extras, loaded in try/catch or only when asked for. */
 const OPTIONAL = new Set(['bufferutil', 'utf-8-validate', 'pg-native', 'cloudflare:sockets', 'zod', 'zod/v3', 'zod/v4'])
 
@@ -153,7 +158,7 @@ while (queue.length) {
   const inApp = /^(server|electron)\//.test(file)
   const extra = /** @type {Record<string, string[]>} */ (DYNAMIC)[file] ?? []
   if (inApp && dynamic > 0 && extra.length === 0) problems.push(`${file}: ${dynamic} import(s) with a computed name; list what they load in DYNAMIC`)
-  const devOnly = new Set(/** @type {Record<string, string[]>} */ (DEV_ONLY)[file] ?? [])
+  const devOnly = new Set([...(/** @type {Record<string, string[]>} */ (DEV_ONLY)[file] ?? []), ...(/** @type {Record<string, string[]>} */ (NOT_NODE)[file] ?? [])])
   for (const spec of [...literal, ...extra]) {
     if (devOnly.has(spec)) continue
     if (builtins.has(spec) || (spec === 'electron' && file.startsWith('electron/'))) continue
