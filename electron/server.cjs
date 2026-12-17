@@ -85,7 +85,11 @@ async function startLocalServer({ appRoot, userData }) {
     // no config file
   }
   const env = serverEnvironment(process.env, fromConfig, { port, dataDir: path.join(userData, 'collab-data') })
+  // The server writes only under userData: a relative data folder means one there, never in the
+  // app (read-only, inside app.asar when packed) or wherever the app was launched from.
+  if (!path.isAbsolute(env.COLLAB_DATA_DIR)) env.COLLAB_DATA_DIR = path.join(userData, env.COLLAB_DATA_DIR)
   const child = utilityProcess.fork(path.join(appRoot, 'server', 'index.mjs'), [], {
+    cwd: userData,
     env,
     serviceName: 'Spreadsheet local server',
     stdio: 'pipe',

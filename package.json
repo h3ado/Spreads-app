@@ -18,11 +18,12 @@
     "desktop": "vite build && electron .",
     "desktop:dev": "concurrently -k -s first \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
     "desktop:smoke": "vite build && node scripts/desktop-smoke.mjs",
-    "desktop:pack": "vite build && node scripts/desktop-icon.mjs && electron-builder --mac --dir --publish never",
+    "desktop:pack": "vite build && node scripts/desktop-pack.mjs",
     "serve": "node server/index.mjs",
     "dev:lan": "vite --mode lan",
     "serve:lan": "node server/index.mjs --lan",
-    "relay": "node scripts/relay.mjs"
+    "relay": "node scripts/relay.mjs",
+    "desktop:packed-smoke": "node scripts/packed-smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
@@ -79,34 +80,31 @@
     "productName": "Spreads",
     "copyright": "Personal use",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "app": ".desktop-stage"
     },
     "electronDist": "node_modules/electron/dist",
     "electronVersion": "45.6.1",
     "npmRebuild": false,
-    "asar": false,
+    "nodeGypRebuild": false,
+    "buildDependenciesFromSource": false,
+    "asar": true,
+    "asarUnpack": [
+      "**/*.wasm",
+      "dist/duckdb-extensions/**",
+      "**/*.node"
+    ],
+    "electronLanguages": [
+      "en"
+    ],
     "publish": null,
+    "afterPack": "scripts/desktop-after-pack.cjs",
     "files": [
-      "package.json",
-      "electron/**",
-      "server/**",
-      "dist/**",
-      "!server/vite-plugin.mjs",
+      "**/*",
       "!**/*.map",
-      "!node_modules/@univerjs/**",
-      "!node_modules/@duckdb/**",
-      "!node_modules/monaco-editor/**",
-      "!node_modules/echarts/**",
-      "!node_modules/zrender/**",
-      "!node_modules/exceljs/**",
-      "!node_modules/xlsx/**",
-      "!node_modules/highs/**",
-      "!node_modules/pdf-lib/**",
-      "!node_modules/jszip/**",
-      "!node_modules/react/**",
-      "!node_modules/react-dom/**",
-      "!node_modules/@xmldom/**",
-      "!node_modules/rxjs/**"
+      "!**/.env",
+      "!**/.env.*",
+      "!**/*.md"
     ],
     "fileAssociations": [
       {
@@ -155,11 +153,16 @@
     ],
     "mac": {
       "target": [
-        "dir"
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
       ],
       "category": "public.app-category.productivity",
       "icon": "release/icon.icns",
-      "identity": null,
+      "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "notarize": false
