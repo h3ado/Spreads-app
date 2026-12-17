@@ -336,7 +336,7 @@ async function runSettingsAndImport() {
       }
       const s = /** @type {any} */ (r.settingsPage)
       check(s.styles === true, 'run C: the Settings stylesheet did not load from app.asar')
-      check(JSON.stringify(s.bridge) === JSON.stringify(['clear', 'get', 'set', 'test']) && s.node === false, `run C: the Settings page bridge is wrong: ${JSON.stringify(s.bridge)}`)
+      check(JSON.stringify(s.bridge) === JSON.stringify(['clear', 'get', 'makeDefault', 'set', 'test']) && s.node === false, `run C: the Settings page bridge is wrong: ${JSON.stringify(s.bridge)}`)
       check(s.network === 'blocked', 'run C: the Settings page reached the network')
       check(s.savedShown === true && /keychain/i.test(String(s.source)), `run C: Settings does not show the imported key as in the Keychain (${s.source})`)
 
