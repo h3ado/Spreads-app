@@ -6,6 +6,10 @@
  * version of its document (thinned: see thinning.ts) and as the recovery copy.
  * An explicit Save adds a kept version and clears the recovery copy, so a
  * recovery copy found at startup is work that was never saved.
+ *
+ * Each window (desktop app) or tab keeps its own recovery copy, keyed by a session id, and
+ * holds a Web Lock of the same name while it is open. At startup only copies whose lock is
+ * free are offered: their window closed or crashed. Copies of windows still open are theirs.
  */
 import type { FUniver, IDisposable, IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
@@ -47,8 +51,47 @@ export interface RecoveryRecord {
   data: string
 }
 
-/** The one recovery slot (the app shows one document at a time). */
-const RECOVERY_KEY = 'current'
+/** The single slot used before recovery copies were kept per window; still read as orphaned work. */
+const LEGACY_RECOVERY_KEY = 'current'
+const RECOVERY_PREFIX = 'session:'
+const LOCK_PREFIX = 'spreads-recovery:'
+
+/** This window's recovery key, and the Web Lock it holds while open. */
+const SESSION_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+const RECOVERY_KEY = `${RECOVERY_PREFIX}${SESSION_ID}`
+
+interface LockManagerLike {
+  request(name: string, callback: () => Promise<unknown>): Promise<unknown>
+  query(): Promise<{ held?: Array<{ name?: string }> }>
+}
+const lockManager = (): LockManagerLike | null => (globalThis.navigator as { locks?: LockManagerLike } | undefined)?.locks ?? null
+
+let sessionLockHeld = false
+/** Holds this window's lock until the page goes away, so other windows know its copy is live. */
+function holdSessionLock(): void {
+  const locks = lockManager()
+  if (!locks || sessionLockHeld) return
+  sessionLockHeld = true
+  void locks.request(`${LOCK_PREFIX}${SESSION_ID}`, () => new Promise(() => undefined)).catch(() => undefined)
+}
+
+/**
+ * The newest recovery copy left by a window that is no longer open. Without the Web Locks API
+ * there is no way to tell, so every other window's copy counts (the old behaviour).
+ */
+export async function findOrphanedRecovery(records: RecoveryRecord[], ownKey: string, locks: LockManagerLike | null): Promise<RecoveryRecord | null> {
+  let live = new Set<string>()
+  if (locks) {
+    try {
+      const state = await locks.query()
+      live = new Set((state.held ?? []).map((lock) => lock.name ?? '').filter((name) => name.startsWith(LOCK_PREFIX)).map((name) => `${RECOVERY_PREFIX}${name.slice(LOCK_PREFIX.length)}`))
+    } catch {
+      // Treat every other copy as orphaned.
+    }
+  }
+  const orphans = records.filter((record) => record.docKey !== ownKey && (record.docKey === LEGACY_RECOVERY_KEY || record.docKey.startsWith(RECOVERY_PREFIX)) && !live.has(record.docKey))
+  return orphans.sort((a, b) => b.savedAt - a.savedAt)[0] ?? null
+}
 export const DEFAULT_AUTOSAVE_SECONDS = 30
 const INTERVAL_KEY = 'spreadsheet.autosaveSeconds'
 
@@ -67,7 +110,10 @@ export class VersionsFeature {
   lastError: string | null = null
 
   constructor(private readonly api: FUniver) {
-    this.startupRecovery = idbAvailable() ? idbGet<RecoveryRecord>(STORES.recovery, RECOVERY_KEY).then((r) => r ?? null).catch(() => null) : Promise.resolve(null)
+    holdSessionLock()
+    this.startupRecovery = idbAvailable()
+      ? idbAll<RecoveryRecord>(STORES.recovery).then((records) => findOrphanedRecovery(records, RECOVERY_KEY, lockManager())).catch(() => null)
+      : Promise.resolve(null)
     this.disposables.push(api.addEvent(api.Event.CommandExecuted, ({ type, options }) => {
       if (type === CommandType.MUTATION && !options?.onlyLocal) this.changes++
     }))
@@ -175,8 +221,9 @@ export class VersionsFeature {
     }
   }
 
-  async clearRecovery(): Promise<void> {
-    if (idbAvailable()) await idbDelete(STORES.recovery, RECOVERY_KEY).catch(() => undefined)
+  /** Deletes this window's recovery copy, or another one by its key (a recovered or discarded orphan). */
+  async clearRecovery(key: string = RECOVERY_KEY): Promise<void> {
+    if (idbAvailable()) await idbDelete(STORES.recovery, key).catch(() => undefined)
   }
 
   /** Versions of the open document, newest first, without their data. */

@@ -417,8 +417,10 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       restore: () => {
         const open = documentOpener()
         if (open) open(JSON.parse(record.data), record.name, `Recovered ${record.name} as a new, unsaved workbook`)
+        // The work is open here now and autosaves under this window's own key.
+        void versions.clearRecovery(record.docKey)
       },
-      discard: () => void versions.clearRecovery(),
+      discard: () => void versions.clearRecovery(record.docKey),
     })
   })
 
