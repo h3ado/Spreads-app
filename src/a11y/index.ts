@@ -3,7 +3,8 @@
  * quick fixes), the "Accessibility: Good to go / Investigate" status-bar button,
  * screen-reader support for the grid (a live region saying the active cell, the
  * grid's role and name, names for unlabelled Univer controls) and keyboard
- * movement between the app's areas (F6 / Shift+F6, focus return after dialogs).
+ * movement between the app's areas (F6 / Shift+F6, focus return after dialogs), and text set into
+ * the cell editor or formula bar from outside the page by assistive tools (external-input.ts).
  *
  * Eager here: the ribbon button and command, the status-bar button, the live
  * region, labels and F6. The rules (src/a11y/rules/), the runner, the quick fixes
@@ -23,6 +24,7 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, LifecycleService, LifecycleStages } from '@univerjs/presets'
 import { createElement } from 'react'
+import { installExternalInput } from './external-input'
 import { installLabels } from './labels'
 import { cycleLandmark, installLandmarks } from './landmarks'
 import { installLiveRegion } from './live'
@@ -54,6 +56,7 @@ export function installAccessibility(engine: { univer: Univer; univerAPI: FUnive
   const live = installLiveRegion(univerAPI)
   const stopLabels = installLabels()
   const stopLandmarks = installLandmarks()
+  const stopExternalInput = installExternalInput(engine)
 
   const load = (): Promise<Runtime | null> => {
     loading ??= import('./runtime').then((module) => {
@@ -126,6 +129,7 @@ export function installAccessibility(engine: { univer: Univer; univerAPI: FUnive
     disposed = true
     runtime?.dispose()
     disposables.forEach((d) => d.dispose())
+    stopExternalInput()
     stopLandmarks()
     stopLabels()
     live.dispose()
