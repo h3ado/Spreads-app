@@ -2,6 +2,7 @@ import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
+import { testHooks } from '../app/test-hooks'
 import { SolverStore } from './store'
 
 type Runtime = typeof import('./runtime')
@@ -95,8 +96,9 @@ export function installAnalysis(engine: { univer: Univer; univerAPI: FUniver }):
     },
   })
 
-  // Handle for automated tests and console use in development builds, next to `window.__sheet`.
-  if (import.meta.env.DEV) {
+  // Handle for automated tests and console use in development builds (and production builds opened
+  // with ?perf, for scripts/packed-smoke.mjs), next to `window.__sheet`.
+  if (testHooks()) {
     (window as unknown as { __analysis?: unknown }).__analysis = new Proxy({}, {
       get: (_target, name: string) => async (...args: unknown[]) => {
         const loaded = await load()
