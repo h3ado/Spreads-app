@@ -3,13 +3,15 @@
 // The page is served by the app's own Node server (server/index.mjs) on 127.0.0.1, started
 // here in a utility process, so the AI, market, connections and collaboration endpoints work
 // exactly as in `npm run serve`. Credentials stay in that server process.
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, safeStorage, session, shell } = require('electron')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const path = require('node:path')
 const core = require('./core.cjs')
 const backup = require('./backup.cjs')
 const { startLocalServer } = require('./server.cjs')
+const settingsStore = require('./settings-store.cjs')
+const { createSettingsHandlers, createSettingsWindowManager } = require('./settings-window.cjs')
 
 // The app was called "Spreadsheet" until 2026-12-16. Keep using that data folder (recent files,
 // backup settings, the page's own storage and autosaves) so the rename to "Spreads" loses nothing.
@@ -29,7 +31,7 @@ const isMac = process.platform === 'darwin'
 
 /** Origin the windows load (the local server, or Vite in --dev). Set once the server is up. */
 let appOrigin = DEV ? DEV_ORIGIN : ''
-/** @type {{ stop(): void } | null} */
+/** @type {Awaited<ReturnType<typeof startLocalServer>> | null} */
 let localServer = null
 
 /**
@@ -310,6 +312,83 @@ async function runFileFlow(state) {
   return steps
 }
 
+/** A key that is obviously not real, for the Settings round trip of smoke runs. */
+const SMOKE_FAKE_KEY = 'test-key-not-real-0123456789abcdef'
+
+/**
+ * The Settings round trip of `desktop:smoke` (fake safeStorage, throwaway profile): ⌘, opens
+ * Settings, a fake AI key is saved through the page and its preload, the server restarts and
+ * reports AI as configured, the workbook page can read none of it, then the key is removed.
+ * @param {WindowState} state
+ */
+async function runSettingsFlow(state) {
+  const page = state.win.webContents
+  const steps = /** @type {Record<string, unknown>} */ ({})
+  const pageJs = (/** @type {string} */ code) => page.executeJavaScript(code).catch((error) => `error: ${String(error)}`)
+  const aiConfigured = () => pageJs(`fetch('/api/ai/status').then((r) => r.json()).then((j) => j.configured, () => 'down')`)
+  /** Polls `check` every 100 ms for up to `ms`. @param {() => Promise<boolean>} check @param {number} ms */
+  const until = async (check, ms = 20_000) => {
+    const end = Date.now() + ms
+    while (Date.now() < end) {
+      if (await check()) return true
+      await sleep(100)
+    }
+    return false
+  }
+  steps.configuredBefore = await aiConfigured()
+  await pageJs(`window.__smokeRestarts = 0; window.addEventListener('sa:server-restarted', () => { window.__smokeRestarts++ }); true`)
+
+  const item = Menu.getApplicationMenu()?.getMenuItemById('settings')
+  steps.menu = item ? { label: item.label, accelerator: item.accelerator } : null
+  item?.click()
+  const win = settingsWindow.window()
+  if (!win) return { ...steps, error: 'the Settings window did not open' }
+  const sw = win.webContents
+  if (sw.isLoading()) await new Promise((resolve) => sw.once('did-finish-load', resolve))
+  const js = (/** @type {string} */ code) => sw.executeJavaScript(code).catch((error) => `error: ${String(error)}`)
+  await until(async () => (await js(`document.getElementById('ai-source').textContent !== 'Checking…'`)) === true)
+  const prefs = sw.getLastWebPreferences()
+  steps.window = {
+    url: sw.getURL().startsWith('file:') ? 'file' : sw.getURL(),
+    prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox },
+    bridge: await js(`Object.keys(window.spreadsSettings ?? {}).sort()`),
+    node: await js(`typeof require !== 'undefined' || typeof process !== 'undefined'`),
+    csp: await js(`document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? null`),
+    network: await js(`fetch('http://127.0.0.1:${new URL(appOrigin).port}/api/ai/status').then(() => 'allowed', () => 'blocked')`),
+    source: await js(`document.getElementById('ai-source').textContent`),
+  }
+  // The workbook page cannot call the settings channels: the handlers refuse its frame outright.
+  steps.workbookRefused = await settingsHandlers['settings:get']({ sender: page, senderFrame: page.mainFrame })
+
+  await js(`document.getElementById('ai-key').value = ${JSON.stringify(SMOKE_FAKE_KEY)}; document.getElementById('ai-key-save').click(); true`)
+  steps.savedShown = await until(async () => (await js(`!document.getElementById('ai-key-saved').hidden`)) === true)
+  steps.fieldCleared = await js(`document.getElementById('ai-key').value === ''`)
+  steps.configuredAfterSave = (await until(async () => (await aiConfigured()) === true)) ? true : await aiConfigured()
+  steps.pageRestarts = await pageJs('window.__smokeRestarts')
+  const secretsFile = path.join(app.getPath('userData'), 'secrets.json')
+  const raw = fs.existsSync(secretsFile) ? fs.readFileSync(secretsFile, 'utf8') : ''
+  steps.secretsFile = { exists: raw !== '', plain: raw.includes(SMOKE_FAKE_KEY), mode: raw ? (fs.statSync(secretsFile).mode & 0o777).toString(8) : null }
+  const fromGet = await js(`window.spreadsSettings.get().then((s) => JSON.stringify(s))`)
+  steps.getLeaks = typeof fromGet !== 'string' || fromGet.includes(SMOKE_FAKE_KEY)
+  steps.getSource = await js(`window.spreadsSettings.get().then((s) => s.ai.source)`)
+  // Nowhere the workbook page can look holds the key.
+  steps.pageLeaks = await pageJs(`(async () => {
+    const key = ${JSON.stringify(SMOKE_FAKE_KEY)}
+    const status = await fetch('/api/ai/status').then((r) => r.text(), () => '')
+    const storage = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie
+    return [status, storage, document.documentElement.outerHTML, JSON.stringify(Object.keys(window.desktop ?? {}))].some((text) => text.includes(key))
+  })()`)
+  steps.pageBridge = await pageJs(`Object.keys(window.desktop ?? {}).filter((k) => /setting|secret|key|keychain/i.test(k))`)
+
+  await js(`document.getElementById('ai-key-remove').click(); true`)
+  steps.removedShown = await until(async () => (await js(`!document.getElementById('ai-key-empty').hidden`)) === true)
+  await until(async () => (await aiConfigured()) === steps.configuredBefore)
+  steps.configuredAfterRemove = await aiConfigured()
+  steps.secretsAfterRemove = fs.existsSync(secretsFile) ? JSON.parse(fs.readFileSync(secretsFile, 'utf8')).secrets : null
+  win.close()
+  return steps
+}
+
 /**
  * `npm run desktop:smoke` (scripts/desktop-smoke.mjs): once the page is up, prints what it
  * sees (bridge functions, grid, menu) as one JSON line and quits. Only with SPREADSHEET_SMOKE=1.
@@ -336,10 +415,11 @@ function runSmokeCheck(state) {
       const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
       const prefs = state.win.webContents.getLastWebPreferences()
       const flow = SMOKE === 'flow' ? await runFileFlow(state).catch((error) => ({ error: String(error) })) : undefined
+      const settingsFlow = SMOKE === 'flow' ? await runSettingsFlow(state).catch((error) => ({ error: String(error) })) : undefined
       // The web app's service worker registers when the page is idle (at most 5 s after the grid); the desktop app must skip it.
       await new Promise((resolve) => setTimeout(resolve, 6000))
       const serviceWorkers = await state.win.webContents.executeJavaScript('navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((list) => list.length) : 0').catch((error) => String(error))
-      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, serviceWorkers, errors })}`)
+      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, settingsFlow, serviceWorkers, errors })}`)
       state.closeConfirmed = true
       quitConfirmed = true
       app.quit()
@@ -519,6 +599,8 @@ function buildMenu() {
           submenu: /** @type {Electron.MenuItemConstructorOptions[]} */ ([
             { role: 'about' },
             { type: 'separator' },
+            { id: 'settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => openSettings() },
+            { type: 'separator' },
             { role: 'services' },
             { type: 'separator' },
             { role: 'hide' },
@@ -566,6 +648,7 @@ function buildMenu() {
         { role: 'paste' },
         { role: 'selectAll' },
         ...withSeparator(toTemplate(menus.edit)),
+        ...(isMac ? [] : [{ type: /** @type {const} */ ('separator') }, { id: 'settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => openSettings() }]),
       ],
     },
     {
@@ -919,7 +1002,7 @@ const diagnosticsWindows = new Set()
 /** @param {unknown} error @param {string} origin */
 function recordMainError(error, origin) {
   try {
-    const entry = core.mainErrorEntry(error, origin, require('node:os').homedir())
+    const entry = core.mainErrorEntry(error, origin, require('node:os').homedir(), localServer?.secrets() ?? [])
     // The focused window if it listens, else any that does.
     const target = [focusedState(), ...windows.values()].find((state) => state && diagnosticsWindows.has(state.win.webContents.id) && !state.win.isDestroyed())
     if (target) send(target, 'diagnostics:main-error', entry)
@@ -954,6 +1037,103 @@ ipcMain.on('window:ready', (event) => {
   state.ready = true
   void flushPending(state)
 })
+
+// ---------------------------------------------------------------------------
+// Spreads › Settings… (electron/settings-window.cjs, electron/settings-store.cjs). Keys are
+// encrypted with safeStorage (the Keychain) and reach only the local server's environment.
+// ---------------------------------------------------------------------------
+
+/**
+ * Smoke runs never touch the Keychain: a stand-in that is reversible but not plain text.
+ * SPREADSHEET_SMOKE_NO_ENCRYPTION=1 makes it report that encryption is unavailable.
+ * @type {settingsStore.SafeStorageLike}
+ */
+const fakeSafeStorage = {
+  isEncryptionAvailable: () => process.env.SPREADSHEET_SMOKE_NO_ENCRYPTION !== '1',
+  encryptString: (text) => Buffer.from(`fake-v1:${Buffer.from(text, 'utf8').toString('hex')}`),
+  decryptString: (data) => {
+    const text = data.toString('utf8')
+    if (!text.startsWith('fake-v1:')) throw new Error('not a smoke-run blob')
+    return Buffer.from(text.slice(8), 'hex').toString('utf8')
+  },
+}
+
+/** @type {ReturnType<typeof settingsStore.createSettingsStore> | null} */
+let store = null
+function settings() {
+  store ??= settingsStore.createSettingsStore({
+    dir: app.getPath('userData'),
+    safeStorage: SMOKE ? fakeSafeStorage : safeStorage,
+    collabDataDir: process.env.COLLAB_DATA_DIR || path.join(app.getPath('userData'), 'collab-data'),
+  })
+  return store
+}
+
+const settingsWindow = createSettingsWindowManager({ dev: DEV, show: !SMOKE })
+function openSettings() {
+  settingsWindow.open()
+}
+
+/** Restarts the local server with the current settings, then tells every workbook window. */
+let restarting = /** @type {Promise<{ lan: boolean, lanError?: string }> | null} */ (null)
+async function restartServer() {
+  if (!localServer) return { lan: false }
+  // One restart at a time; a change during a restart waits for it, then restarts again.
+  while (restarting) await restarting.catch(() => undefined)
+  const server = localServer
+  restarting = server.restart()
+  try {
+    const result = await restarting
+    for (const state of windows.values()) send(state, 'server:restarted')
+    return result
+  } finally {
+    restarting = null
+  }
+}
+
+const settingsHandlers = createSettingsHandlers({
+  store: settings,
+  server: () => localServer,
+  restartServer,
+  target: () => ({ settingsId: settingsWindow.id(), settingsUrl: settingsWindow.settingsUrl }),
+})
+for (const [channel, handler] of Object.entries(settingsHandlers)) ipcMain.handle(channel, handler)
+
+/**
+ * Once, at launch: a `.env.local` with keys and an empty Keychain store → ask to move them into
+ * the Keychain. Nothing is imported without the Import click.
+ */
+async function offerEnvImport() {
+  try {
+    const s = settings()
+    if (s.hasSecrets() || s.importDeclined()) return
+    const candidates = [path.join(app.getPath('userData'), '.env.local'), ...(app.isPackaged ? [] : [path.join(APP_ROOT, '.env.local')])]
+    const file = candidates.find((f) => {
+      try {
+        return settingsStore.hasImportableSecrets(fs.readFileSync(f, 'utf8'))
+      } catch {
+        return false
+      }
+    })
+    if (!file) return
+    const names = Object.keys(settingsStore.importableFrom(fs.readFileSync(file, 'utf8')))
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      buttons: ['Import', 'Not now', "Don't Ask Again"],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'Import your keys into the Keychain?',
+      detail: `${file.replace(require('node:os').homedir(), '~')} holds ${names.join(', ')}. Spreads can keep them encrypted in your Mac's Keychain instead and manage them in Spreads › Settings…. The file is then renamed .env.local.imported (other lines stay in .env.local); you can delete the renamed file afterwards.`,
+    })
+    if (response === 2) s.declineImport()
+    if (response !== 0) return
+    const imported = s.importEnvFile(file)
+    await dialog.showMessageBox({ type: 'info', message: imported.length ? 'Imported into the Keychain.' : 'Nothing was imported.', detail: imported.length ? `Imported: ${imported.join(', ')}.` : 'The file had no values Settings could use.' })
+  } catch (error) {
+    const message = error instanceof settingsStore.SettingsError ? error.message : 'The keys could not be imported; the file was left as it was.'
+    await dialog.showMessageBox({ type: 'error', message: 'Import failed', detail: message })
+  }
+}
 
 // ---------------------------------------------------------------------------
 // App lifecycle
@@ -998,7 +1178,8 @@ if (!app.requestSingleInstanceLock()) {
     loadRecent()
     if (!DEV) {
       try {
-        const server = await startLocalServer({ appRoot: APP_ROOT, userData: app.getPath('userData') })
+        if (!SMOKE) await offerEnvImport()
+        const server = await startLocalServer({ appRoot: APP_ROOT, userData: app.getPath('userData'), packaged: app.isPackaged, settings: () => settings().serverEnv() })
         localServer = server
         appOrigin = server.origin
       } catch (error) {

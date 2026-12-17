@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setMenuCommands: (commands) => ipcRenderer.send('menu:commands', commands),
   onMenu: (listener) => listen('menu', listener),
   onMenuCommand: (listener) => listen('menu:command', listener),
+  /** The local server restarted (Spreads › Settings… changed what it reads): re-check statuses. Carries no data. */
+  onServerRestarted: (listener) => listen('server:restarted', () => listener()),
   /** Errors in the shell's main process, for the page's local error log (one window gets each; never sent anywhere). */
   onMainError: (listener) => {
     const stop = listen('diagnostics:main-error', listener)
