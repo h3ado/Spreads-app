@@ -89,7 +89,7 @@ export function changesMarkdown({ version, info, since, commits, limit = 50, ski
   const lines = [
     `# Spreads ${version}`,
     '',
-    `Built ${info.date.slice(0, 10)} from commit ${info.commit ?? 'unknown'}${info.dirty ? ' with uncommitted changes' : ''}.`,
+    `Built ${info.date.slice(0, 10)} (UTC) from commit ${info.commit ?? 'unknown'}${info.dirty ? ' with uncommitted changes' : ''}.`,
   ]
   if (skippedTests) lines.push('', '**Built with --skip-tests: the tests and the packed-app checks did not run.**')
   lines.push('', since ? `## Changes since ${since}` : `## Last ${limit} changes (no earlier release tag)`, '')
@@ -123,7 +123,7 @@ export function sha256Sums(files) {
  * @param {{ version: string, info: BuildInfo }} options
  */
 export function checklistText({ version, info }) {
-  return `Spreads ${version} (commit ${info.commit ?? 'unknown'}${info.dirty ? ', uncommitted changes' : ''}, built ${info.date.slice(0, 10)})
+  return `Spreads ${version} (commit ${info.commit ?? 'unknown'}${info.dirty ? ', uncommitted changes' : ''}, built ${info.date.slice(0, 10)} UTC)
 Hand checks for the installed app. Tick each box when it passes.
 
 Install first: npm run install:mac   (copies release/mac-arm64/Spreads.app to /Applications)

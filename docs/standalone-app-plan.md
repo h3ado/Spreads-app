@@ -64,6 +64,8 @@ Decided with the user on 2026-12-16:
 - **Help:** Help › Keyboard Shortcuts and a local Help page. It never opens remote content in-app; external links go to the default browser.
 
 ### S4: one-command release
+**Done 2026-12-16.** `npm run release:mac` (`scripts/release-mac.mjs`, helpers in `scripts/lib/release.mjs`) runs typecheck → Vitest (`--maxWorkers=2`) → `vite build` → `desktop-smoke` → `desktop-pack` → `packed-deps-check` → `packed-smoke` → `ai-check-dist --packed`, stopping at the first failure, then writes `release/SHA256SUMS.txt`, `release/CHANGES.md` (git log since the last `v*` tag, else the last 50 commits) and `release/CHECKLIST.txt`. `--bump patch|minor` edits only the version line of `package.json`; `--skip-tests` skips typecheck, Vitest and both smokes with a loud warning. It never commits or tags; it prints `git tag -a v<version> …`. The build stamp `build-info.json` = `{ version, commit, date, dirty }` sits at the root of `app.asar` (written by `scripts/desktop-stage.mjs`; `commit` is the short hash or null, `date` ISO-8601 UTC, `dirty` true when tracked or new files were uncommitted). `npm run install:mac [-- --target <dir>] [-- --app <path.app>]` (`scripts/install-mac.mjs`) refuses while `<target>/Spreads.app/Contents/MacOS/Spreads` runs (pgrep), copies with `ditto` to a hidden temporary name, renames the old copy `Spreads (previous).app`, renames the new one in, deletes the previous only then (and puts it back on failure), clears `com.apple.quarantine` on the installed copy only, never touches userData, and prints the right-click › Open note. The "newer build in /Applications" decision is `electron/newer-build.cjs` (reads both apps' `build-info.json`, no network); **not wired into `electron/main.cjs` yet** (follow-up after S3, comment in the file shows the two lines).
+
 - **`npm run release:mac`:**
   - typecheck;
   - unit tests;
@@ -79,6 +81,8 @@ Decided with the user on 2026-12-16:
 - **Updates:** the "update" is re-running the command. The app shows "A newer build is in /Applications" only if the copy you launch is older; there is no network check.
 
 ### S5: packed-app tests
+**Done 2026-12-16.** `scripts/packed-smoke.mjs` runs A (file flow), B (CDP: reopen, formulas, SQL, HiGHS, network, service worker), C (`.env.local` import answered by the smoke hook, then Settings from the menu: page from `app.asar`, Remove / Save / Remove with the server's AI status following, nothing visible to the workbook page or in the app's output), D (data folder in a temporary appData: `--user-data-dir` beats a legacy `Spreadsheet` folder; without it the legacy folder is used), E (cold start ×3 and memory, recorded in `docs/performance.md` › Desktop app). Every launch uses `SPREADSHEET_SMOKE` (fake safeStorage). Smoke-only hooks in `electron/main.cjs`: `SPREADSHEET_SMOKE=driven`, `SPREADSHEET_SMOKE_IMPORT=import|later|never`, `SPREADSHEET_SMOKE_APPDATA=<dir>`. The data-folder rule is `electron/data-folder.cjs` (`tests/desktop/data-folder.test.ts`).
+
 - **`scripts/packed-smoke.mjs`:** launches `release/mac-arm64/Spreads.app` with a temp userData and checks:
   - the server starts;
   - the page loads from the bundle;
