@@ -25,6 +25,17 @@ contextBridge.exposeInMainWorld('desktop', {
     remove: (request) => ipcRenderer.invoke('backup:remove', request),
     openFolder: () => ipcRenderer.invoke('backup:open-folder'),
   },
+  /**
+   * The first-run welcome sheet (src/app/welcome): whether this window shows it, its "Show this at
+   * start" box, Spreads › Settings… and "Make Spreads the default app for .sheet files" (the shell
+   * asks natively before changing anything).
+   */
+  welcome: {
+    state: () => ipcRenderer.invoke('welcome:state'),
+    setShowAtStart: (show) => ipcRenderer.invoke('welcome:set-show-at-start', show === true),
+    openSettings: () => ipcRenderer.send('welcome:open-settings'),
+    makeDefault: () => ipcRenderer.invoke('app:make-default'),
+  },
   setDocumentState: (state) => ipcRenderer.send('document:state', state),
   /** Alerts (src/alerts): a native notification (plain text, checked by the shell); a click comes back as the rule id. */
   alerts: {

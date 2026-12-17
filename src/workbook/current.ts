@@ -9,6 +9,8 @@ export interface WorkbookActions {
   openTemplates(): void
   openVersions(): void
   openPalette(): void
+  /** Help › Keyboard Shortcuts (the desktop shell's Help menu sends 'shortcuts'). */
+  openShortcuts(): void
   /** The command palette's list (the desktop shell builds its menu bar from it). */
   paletteItems(): PaletteItem[]
 }

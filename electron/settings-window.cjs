@@ -5,7 +5,7 @@
  * - The window loads electron/settings/settings.html from the app's own files, in its own
  *   in-memory session (no cookies or storage shared with workbooks) whose requests are limited to
  *   that folder: no network. Context isolation and sandbox on, no Node. Its preload
- *   (electron/settings/preload.cjs) has four calls on `settings:*` channels, which the workbook
+ *   (electron/settings/preload.cjs) has five calls on `settings:*` channels, which the workbook
  *   windows' preload does not have.
  * - Every `settings:*` call is answered only for that window's top frame showing the settings page
  *   (core.isSettingsSender); anything else gets `{ ok: false }` and nothing is read.
@@ -95,6 +95,7 @@ function senderOf(event) {
  *   restartServer: () => Promise<{ lan: boolean, lanError?: string }>,
  *   target: () => { settingsId: number | null, settingsUrl: string },
  *   request?: typeof serverRequest,
+ *   makeDefault?: () => Promise<{ ok: boolean, message: string, cancelled?: boolean }>,
  * }} deps
  */
 function createSettingsHandlers(deps) {
@@ -177,6 +178,22 @@ function createSettingsHandlers(deps) {
       }
     },
 
+    /**
+     * General › "Make Spreads the default app for .sheet files": the shell asks natively first
+     * and changes only .sheet (electron/default-app.cjs).
+     * @param {any} event
+     */
+    'settings:make-default': async (event) => {
+      if (!allowed(event)) return REFUSED
+      if (!deps.makeDefault) return { ok: false, message: 'Not available here.' }
+      try {
+        const result = await deps.makeDefault()
+        return result.cancelled ? { ok: true, message: result.message } : result
+      } catch {
+        return { ok: false, message: 'That did not work.' }
+      }
+    },
+
     /** @param {any} event @param {unknown} raw */
     'settings:test': async (event, raw) => {
       if (!allowed(event)) return REFUSED
@@ -207,7 +224,7 @@ function createSettingsHandlers(deps) {
 
 /**
  * The Settings window itself (one at a time).
- * @param {{ dev: boolean, show?: boolean }} options `show: false` keeps it hidden (smoke runs)
+ * @param {{ dev: boolean, show?: boolean, openExternal?: (url: string) => void }} options `show: false` keeps it hidden (smoke runs); links go to `openExternal` (the default browser)
  */
 function createSettingsWindowManager(options) {
   /** @type {import('electron').BrowserWindow | null} */
@@ -272,7 +289,7 @@ function createSettingsWindowManager(options) {
       const current = win
       current.webContents.setWindowOpenHandler(({ url }) => {
         const external = core.safeExternalUrl(url)
-        if (external) void shell.openExternal(external)
+        if (external) (options.openExternal ?? ((url) => void shell.openExternal(url)))(external)
         return { action: 'deny' }
       })
       current.webContents.on('will-navigate', (event) => event.preventDefault())

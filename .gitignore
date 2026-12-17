@@ -11,3 +11,5 @@ playwright-report/
 .collab-data/
 .relay-data/
 .desktop-stage/
+build-info.json
+electron/build-info.json

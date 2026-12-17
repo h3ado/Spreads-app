@@ -312,6 +312,7 @@ describe('settings IPC', () => {
       expect(await handlers['settings:set'](event, { field: 'aiKey', value: 'another-fake-key-123' })).toMatchObject({ ok: false })
       expect(await handlers['settings:clear'](event, { field: 'aiKey' })).toMatchObject({ ok: false })
       expect(await handlers['settings:test'](event, { field: 'ai' })).toMatchObject({ ok: false })
+      expect(await handlers['settings:make-default'](event)).toMatchObject({ ok: false })
     }
     expect(status).not.toHaveBeenCalled()
     expect(restartServer).not.toHaveBeenCalled()
@@ -399,16 +400,17 @@ describe('what each preload can reach', () => {
     const { exposed, channels, keys } = runPreload(join(__dirname, '../../electron/preload.cjs'))
     expect(Object.keys(exposed)).toEqual(['desktop'])
     expect(channels.length).toBeGreaterThan(10)
-    expect(channels.filter((c) => /setting|secret|keychain|safe-?storage|credential|key/i.test(c))).toEqual([])
-    expect(keys.filter((k) => /setting|secret|keychain|credential|apikey/i.test(k))).toEqual([])
+    // The welcome sheet's "Set up AI & market data" only opens the Settings window: no payload, no reply.
+    expect(channels.filter((c) => /setting|secret|keychain|safe-?storage|credential|key/i.test(c))).toEqual(['welcome:open-settings'])
+    expect(keys.filter((k) => /setting|secret|keychain|credential|apikey/i.test(k))).toEqual(['desktop.welcome.openSettings'])
     expect(channels).toContain('server:restarted')
   })
 
-  it('the Settings window has exactly get/set/clear/test, on settings:* channels', () => {
+  it('the Settings window has exactly get/set/clear/test/makeDefault, on settings:* channels', () => {
     const { exposed, channels } = runPreload(join(__dirname, '../../electron/settings/preload.cjs'))
     expect(Object.keys(exposed)).toEqual(['spreadsSettings'])
-    expect(Object.keys(exposed.spreadsSettings as object).sort()).toEqual(['clear', 'get', 'set', 'test'])
-    expect(channels.sort()).toEqual(['settings:clear', 'settings:get', 'settings:set', 'settings:test'])
+    expect(Object.keys(exposed.spreadsSettings as object).sort()).toEqual(['clear', 'get', 'makeDefault', 'set', 'test'])
+    expect(channels.sort()).toEqual(['settings:clear', 'settings:get', 'settings:make-default', 'settings:set', 'settings:test'])
     expect(Object.keys(settingsWindow.createSettingsHandlers({ store: () => make().s, server: () => null, restartServer: async () => ({ lan: false }), target: () => ({ settingsId: null, settingsUrl: '' }) })).sort()).toEqual(channels)
   })
 

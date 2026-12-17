@@ -15,6 +15,15 @@
     <p class="muted">Keys are encrypted with your Mac’s Keychain. Once saved they are never shown again and never reach a workbook. Changes restart the app’s local server; open workbooks reconnect by themselves.</p>
     <p id="global-error" class="error" role="alert" hidden></p>
 
+    <section aria-labelledby="general-title">
+      <h2 id="general-title">General</h2>
+      <div class="row">
+        <button type="button" id="default-app" aria-describedby="default-app-hint default-app-result">Make Spreads the default app for .sheet files</button>
+      </div>
+      <p id="default-app-hint" class="muted">Finder then opens Spreads workbooks (.sheet) in Spreads. Excel and CSV files keep the app they open in now; Spreads is under Open With for them. Spreads asks before changing anything.</p>
+      <p id="default-app-result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
     <section aria-labelledby="ai-title">
       <h2 id="ai-title">Claude (AI assistant)</h2>
       <p><span class="label">In use:</span> <span id="ai-source" data-testid="ai-source">Checking…</span></p>

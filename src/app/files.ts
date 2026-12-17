@@ -34,6 +34,17 @@ export interface DesktopMenuCommand {
   shortcut?: string | null
 }
 
+/** The welcome sheet's calls to the desktop shell (electron/preload.cjs `welcome`). */
+export interface DesktopWelcomeBridge {
+  /** Whether this window shows the welcome sheet (asked once per window), and the "Show this at start" box. */
+  state(): Promise<{ show: boolean; showAtStart: boolean } | null>
+  setShowAtStart(show: boolean): Promise<boolean>
+  /** Opens Spreads › Settings… */
+  openSettings(): void
+  /** Asks natively, then makes Spreads the default app for .sheet files (only .sheet). */
+  makeDefault(): Promise<{ ok: boolean; message: string; cancelled?: boolean } | null>
+}
+
 /** What electron/preload.cjs exposes. The shell checks every argument again. */
 interface DesktopBridge {
   openFile(): Promise<DesktopFile | null>
@@ -55,6 +66,8 @@ interface DesktopBridge {
   onSaveRequest?(listener: () => Promise<boolean>): () => void
   /** Errors in the shell's main process, for the local error log (src/diagnostics). */
   onMainError?(listener: (entry: { message: string; stack?: string }) => void): () => void
+  /** The first-run welcome sheet (src/app/welcome). */
+  welcome?: DesktopWelcomeBridge
   /** Backups to a folder (src/backup/folder.ts DesktopBackupBridge). */
   backup?: import('../backup/folder').DesktopBackupBridge
 }

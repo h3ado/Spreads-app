@@ -3,7 +3,8 @@
 // The page is served by the app's own Node server (server/index.mjs) on 127.0.0.1, started
 // here in a utility process, so the AI, market, connections and collaboration endpoints work
 // exactly as in `npm run serve`. Credentials stay in that server process.
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, safeStorage, screen, session, shell } = require('electron')
+const { execFile } = require('node:child_process')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const path = require('node:path')
@@ -12,6 +13,9 @@ const backup = require('./backup.cjs')
 const { startLocalServer } = require('./server.cjs')
 const settingsStore = require('./settings-store.cjs')
 const { createSettingsHandlers, createSettingsWindowManager } = require('./settings-window.cjs')
+const polish = require('./mac-polish.cjs')
+const defaultApp = require('./default-app.cjs')
+const { createHelpWindowManager } = require('./help-window.cjs')
 
 // The app was called "Spreadsheet" until 2026-12-16. Keep using that data folder (recent files,
 // backup settings, the page's own storage and autosaves) so the rename to "Spreads" loses nothing.
@@ -48,6 +52,8 @@ let localServer = null
  *   asking: boolean,
  *   saveWaiters: Map<number, (ok: boolean) => void>,
  *   backupRestore: { fence: string, base: string } | null,
+ *   slot: number,
+ *   welcome: boolean,
  * }} WindowState
  */
 /** @type {Map<number, WindowState>} keyed by webContents id */
@@ -105,6 +111,111 @@ function clearRecent() {
 }
 
 // ---------------------------------------------------------------------------
+// Links to web sites: always the default browser, never a window of the app. Smoke runs record
+// them instead (the browser never opens during a test).
+// ---------------------------------------------------------------------------
+
+/** @type {string[]} */
+const smokeExternal = []
+/** @param {string} url an http(s) URL already checked by core.safeExternalUrl */
+function openExternal(url) {
+  if (SMOKE) {
+    smokeExternal.push(url)
+    return
+  }
+  void shell.openExternal(url)
+}
+
+// ---------------------------------------------------------------------------
+// Window state (userData/window-state.json): size, position, maximised and full screen per
+// window slot. The first window of a launch takes slot 0, the next one slot 1, and so on; each
+// starts where that slot's window was last, clamped to the displays there are now.
+// ---------------------------------------------------------------------------
+
+const windowStateFile = () => path.join(app.getPath('userData'), 'window-state.json')
+/** @type {Array<import('./mac-polish.cjs').SavedWindow | null> | null} */
+let windowSlots = null
+
+function loadWindowState() {
+  if (windowSlots) return windowSlots
+  try {
+    windowSlots = polish.parseWindowState(JSON.parse(fs.readFileSync(windowStateFile(), 'utf8')))
+  } catch {
+    windowSlots = []
+  }
+  return windowSlots
+}
+
+function writeWindowState() {
+  if (!windowSlots) return
+  try {
+    fs.mkdirSync(path.dirname(windowStateFile()), { recursive: true })
+    fs.writeFileSync(windowStateFile(), JSON.stringify(polish.serializeWindowState(windowSlots)))
+  } catch (error) {
+    recordMainError(error, 'window state')
+  }
+}
+
+let windowStateTimer = /** @type {NodeJS.Timeout | null} */ (null)
+function scheduleWindowStateWrite() {
+  if (windowStateTimer) clearTimeout(windowStateTimer)
+  windowStateTimer = setTimeout(() => {
+    windowStateTimer = null
+    writeWindowState()
+  }, 400)
+}
+
+/** Remembers a window's current state in its slot. @param {WindowState} state */
+function rememberWindowState(state) {
+  const win = state.win
+  if (win.isDestroyed()) return
+  const slots = loadWindowState()
+  // Maximised and full-screen windows keep the size they return to.
+  const bounds = win.isMaximized() || win.isFullScreen() ? win.getNormalBounds() : win.getBounds()
+  const saved = polish.parseSavedWindow({ ...bounds, maximized: win.isMaximized(), fullScreen: win.isFullScreen() })
+  if (!saved || state.slot >= polish.MAX_SLOTS) return
+  while (slots.length <= state.slot) slots.push(null)
+  slots[state.slot] = saved
+  scheduleWindowStateWrite()
+}
+
+/** Where slot `slot`'s window starts, or null for the default placement. @param {number} slot */
+function restoredWindowState(slot) {
+  const saved = loadWindowState()[slot]
+  if (!saved) return null
+  const displays = [screen.getPrimaryDisplay(), ...screen.getAllDisplays().filter((d) => d.id !== screen.getPrimaryDisplay().id)]
+  return polish.clampWindowState(saved, displays.map((d) => ({ workArea: d.workArea })))
+}
+
+// ---------------------------------------------------------------------------
+// First-run welcome sheet (userData/welcome.json). The page shows it (src/app/welcome) when the
+// shell says so: the first window of a launch, opened without files, on the first launch of a
+// profile or when "Show this at start" is on.
+// ---------------------------------------------------------------------------
+
+const welcomeFile = () => path.join(app.getPath('userData'), 'welcome.json')
+let welcomeShownThisLaunch = false
+let windowsCreated = 0
+
+function readWelcome() {
+  try {
+    return polish.parseWelcome(JSON.parse(fs.readFileSync(welcomeFile(), 'utf8')))
+  } catch {
+    return polish.parseWelcome(null)
+  }
+}
+
+/** @param {import('./mac-polish.cjs').WelcomeState} state */
+function writeWelcome(state) {
+  try {
+    fs.mkdirSync(path.dirname(welcomeFile()), { recursive: true })
+    fs.writeFileSync(welcomeFile(), JSON.stringify(state))
+  } catch (error) {
+    recordMainError(error, 'welcome state')
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Windows
 // ---------------------------------------------------------------------------
 
@@ -135,16 +246,21 @@ function sendMenu(action) {
 /** @param {{ files?: string[] }} [options] */
 function createWindow(options = {}) {
   const parent = BrowserWindow.getFocusedWindow()
-  const [x, y] = parent ? parent.getPosition().map((n) => n + 24) : [undefined, undefined]
+  const slot = polish.freeSlot([...windows.values()].map((s) => s.slot))
+  const restored = restoredWindowState(slot)
+  const [x, y] = restored ? [restored.x, restored.y] : parent ? parent.getPosition().map((n) => n + 24) : [undefined, undefined]
+  const firstWindow = windowsCreated++ === 0
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: restored?.width ?? polish.DEFAULT_SIZE.width,
+    height: restored?.height ?? polish.DEFAULT_SIZE.height,
     x,
     y,
-    minWidth: 720,
-    minHeight: 480,
+    minWidth: polish.MIN_SIZE.width,
+    minHeight: polish.MIN_SIZE.height,
     title: APP_NAME,
     show: false,
+    // Native full screen (View › Enter Full Screen, ⌃⌘F) in its own Space.
+    fullscreenable: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -170,6 +286,17 @@ function createWindow(options = {}) {
     asking: false,
     saveWaiters: new Map(),
     backupRestore: null,
+    slot,
+    welcome: false,
+  }
+  // Only the first window of a launch may show the welcome sheet, and not when it opens a file.
+  if (!welcomeShownThisLaunch) {
+    const welcome = readWelcome()
+    state.welcome = polish.shouldShowWelcome(welcome, { firstWindow, hasFiles: state.pending.length > 0, shownThisLaunch: welcomeShownThisLaunch })
+    if (state.welcome) {
+      welcomeShownThisLaunch = true
+      writeWelcome({ ...welcome, seen: true })
+    }
   }
   for (const file of state.pending) state.known.add(file)
   const id = win.webContents.id
@@ -177,21 +304,29 @@ function createWindow(options = {}) {
 
   // Smoke runs never take the keyboard: shown in front, the window would get whatever the user
   // types in another app meanwhile, mixed into the test's own typing (runFileFlow).
-  win.once('ready-to-show', () => (SMOKE ? win.showInactive() : win.show()))
+  win.once('ready-to-show', () => {
+    if (restored?.maximized) win.maximize()
+    if (SMOKE) win.showInactive()
+    else win.show()
+    if (restored?.fullScreen) win.setFullScreen(true)
+  })
+  for (const event of /** @type {const} */ (['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'])) {
+    win.on(/** @type {any} */ (event), () => rememberWindowState(state))
+  }
   // The shell owns the title (document name + edited marker), not the page.
   win.on('page-title-updated', (event) => event.preventDefault())
 
   // Links open in the system browser (http/https only); the window never leaves the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     const external = core.safeExternalUrl(url)
-    if (external) void shell.openExternal(external)
+    if (external) openExternal(external)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event, url) => {
     if (core.isAppUrl(url, appOrigin)) return
     event.preventDefault()
     const external = core.safeExternalUrl(url)
-    if (external) void shell.openExternal(external)
+    if (external) openExternal(external)
   })
   win.webContents.on('will-redirect', (event, url) => {
     if (!core.isAppUrl(url, appOrigin)) event.preventDefault()
@@ -201,6 +336,7 @@ function createWindow(options = {}) {
   win.webContents.on('will-prevent-unload', (event) => event.preventDefault())
 
   win.on('close', (event) => {
+    rememberWindowState(state)
     if (state.closeConfirmed || !state.dirty) return
     event.preventDefault()
     void confirmClose(state).then((ok) => {
@@ -216,13 +352,17 @@ function createWindow(options = {}) {
   })
   win.on('focus', () => scheduleMenu())
 
-  if (SMOKE && windows.size === 1) runSmokeCheck(state)
+  if (SMOKE === 'first-run' && firstWindow) runFirstRunCheck(state)
+  else if (SMOKE && SMOKE !== 'first-run' && windows.size === 1) runSmokeCheck(state)
   void win.loadURL(`${appOrigin}/`)
   return state
 }
 
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Smoke runs only: the first window's bounds when it was created (restored from window-state.json). */
+let smokeStartBounds = /** @type {Electron.Rectangle | null} */ (null)
 
 /** Smoke runs only: called after each `document:state` message the page sends. */
 const smokeStateListeners = new Set()
@@ -396,6 +536,7 @@ async function runSettingsFlow(state) {
  * @param {WindowState} state
  */
 function runSmokeCheck(state) {
+  smokeStartBounds = state.win.getBounds()
   const errors = /** @type {string[]} */ ([])
   state.win.webContents.on('console-message', (event) => {
     if (event.level === 'error') errors.push(String(event.message).slice(0, 300))
@@ -415,16 +556,136 @@ function runSmokeCheck(state) {
       const tree = (items) => items.filter((i) => i.type !== 'separator').map((i) => (i.submenu ? { [i.label]: tree(i.submenu.items) } : `${i.label}${i.accelerator ? ` [${i.accelerator}]` : ''}`))
       const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
       const prefs = state.win.webContents.getLastWebPreferences()
+      const welcomeShown = await state.win.webContents.executeJavaScript(`!!document.querySelector('[data-testid="welcome"]')`).catch((error) => String(error))
       const flow = SMOKE === 'flow' ? await runFileFlow(state).catch((error) => ({ error: String(error) })) : undefined
       const settingsFlow = SMOKE === 'flow' ? await runSettingsFlow(state).catch((error) => ({ error: String(error) })) : undefined
       // The web app's service worker registers when the page is idle (at most 5 s after the grid); the desktop app must skip it.
       await new Promise((resolve) => setTimeout(resolve, 6000))
       const serviceWorkers = await state.win.webContents.executeJavaScript('navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((list) => list.length) : 0').catch((error) => String(error))
-      console.log(`SMOKE ${JSON.stringify({ page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, settingsFlow, serviceWorkers, errors })}`)
+      console.log(`SMOKE ${JSON.stringify({ welcomeShown, startBounds: smokeStartBounds, page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, settingsFlow, serviceWorkers, errors })}`)
       state.closeConfirmed = true
       quitConfirmed = true
       app.quit()
     }, 6000)
+  })
+}
+
+/**
+ * `desktop:smoke`, first launch of a fresh profile (SPREADSHEET_SMOKE=first-run, no file): the
+ * welcome sheet shows (focus on its first choice) and its buttons reach the shell, the Dock menu,
+ * About options, Help menu, help and licence pages, links going to the (stubbed) default browser,
+ * the window state written for the next launch, and closing the last window keeping the app
+ * running until a Dock click (activate) opens a new one. Prints `SMOKE_FIRST_RUN {...}` and quits.
+ * @param {WindowState} state
+ */
+function runFirstRunCheck(state) {
+  const wc = state.win.webContents
+  const errors = /** @type {string[]} */ ([])
+  wc.on('console-message', (event) => {
+    if (event.level === 'error') errors.push(String(event.message).slice(0, 300))
+  })
+  const js = (/** @type {string} */ code) => wc.executeJavaScript(code).catch((error) => `error: ${String(error)}`)
+  /** @param {() => Promise<unknown> | unknown} check @param {number} [ms] */
+  const until = async (check, ms = 30_000) => {
+    const end = Date.now() + ms
+    while (Date.now() < end) {
+      if (await check()) return true
+      await sleep(100)
+    }
+    return false
+  }
+  const report = /** @type {Record<string, unknown>} */ ({})
+  wc.once('did-finish-load', async () => {
+    try {
+      report.welcomeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="welcome"]')`)) === true)
+      report.welcome = {
+        focus: await js(`document.activeElement?.closest('.wl-choice')?.querySelector('.wl-choice__label')?.textContent ?? null`),
+        choices: await js(`[...document.querySelectorAll('[data-testid="welcome"] .wl-choice__label')].map((e) => e.textContent)`),
+        checkbox: await js(`document.querySelector('[data-testid="welcome"] input[type=checkbox]')?.checked ?? null`),
+        file: JSON.parse(fs.readFileSync(welcomeFile(), 'utf8')),
+      }
+      // "Make Spreads the default app for .sheet files": in smoke runs the shell records what it would run.
+      await js(`[...document.querySelectorAll('[data-testid="welcome"] button')].find((b) => /default app/.test(b.textContent)).click(); true`)
+      await until(() => smokeDefaultApp !== null, 10_000)
+      report.defaultApp = smokeDefaultApp
+      report.defaultAppShown = await js(`document.querySelector('[data-testid="welcome"] [role=status]')?.textContent ?? null`)
+      // "Set up AI & market data" opens Spreads › Settings….
+      await js(`[...document.querySelectorAll('[data-testid="welcome"] .wl-choice')].find((b) => /Set up AI/.test(b.textContent)).click(); true`)
+      report.settingsOpened = await until(() => !!settingsWindow.window(), 10_000)
+      settingsWindow.window()?.close()
+      await js(`[...document.querySelectorAll('[data-testid="welcome"] button')].find((b) => b.textContent === 'Close').click(); true`)
+      report.welcomeClosed = await until(async () => (await js(`!document.querySelector('[data-testid="welcome"]')`)) === true, 5000)
+
+      // Help › Keyboard Shortcuts opens the page's own list.
+      send(state, 'menu', 'shortcuts')
+      report.shortcuts = await until(async () => (await js(`[...document.querySelectorAll('[role=dialog]')].some((d) => /Keyboard Shortcuts/i.test(d.textContent ?? ''))`)) === true, 10_000)
+      await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
+
+      // Menus and About.
+      /** @param {Electron.Menu | null | undefined} menu */
+      const labels = (menu) => (menu?.items ?? []).filter((i) => i.type !== 'separator').map((i) => i.label)
+      report.dockMenu = isMac ? labels(app.dock?.getMenu()) : null
+      const appMenu = Menu.getApplicationMenu()
+      report.helpMenu = labels(appMenu?.items.find((i) => i.label === 'Help')?.submenu)
+      report.fullScreenItem = (() => {
+        const view = appMenu?.items.find((i) => i.label === 'View')?.submenu?.items.find((i) => i.role === 'togglefullscreen')
+        return view ? { role: view.role, accelerator: view.accelerator ?? null, fullScreenable: state.win.isFullScreenable() } : null
+      })()
+      report.about = aboutOptions()
+
+      // Help › Spreads Help: a local page; its links to web sites go to the default browser (stubbed).
+      appMenu?.getMenuItemById('help-page')?.click()
+      const hw = helpWindow.window()
+      if (hw) {
+        if (hw.webContents.isLoading()) await new Promise((resolve) => hw.webContents.once('did-finish-load', resolve))
+        const hjs = (/** @type {string} */ code) => hw.webContents.executeJavaScript(code).catch((error) => `error: ${String(error)}`)
+        report.help = {
+          url: hw.webContents.getURL().replace(/^.*\/electron\//, 'electron/'),
+          title: await hjs('document.title'),
+          prefs: (() => { const p = hw.webContents.getLastWebPreferences(); return { contextIsolation: p?.contextIsolation, nodeIntegration: p?.nodeIntegration, sandbox: p?.sandbox, preload: p?.preload ?? null } })(),
+          network: await hjs(`fetch('https://example.com/').then(() => 'allowed', () => 'blocked')`),
+        }
+        await hjs(`document.querySelector('a[href="https://univer.ai/"]').click(); true`)
+        await sleep(300)
+        report.helpAfterExternal = hw.webContents.getURL().replace(/^.*\/electron\//, 'electron/')
+        await hjs(`document.querySelector('a[href="licenses.html"]').click(); true`)
+        await until(() => hw.webContents.getURL().endsWith('/licenses.html') && !hw.webContents.isLoading(), 5000)
+        report.licenses = { url: hw.webContents.getURL().replace(/^.*\/electron\//, 'electron/'), rows: await hjs(`document.querySelectorAll('tbody tr').length`) }
+        hw.close()
+      }
+
+      // Links in a workbook window: window.open and a navigation both go to the default browser.
+      const before = wc.getURL()
+      await js(`window.open('https://example.com/from-window-open'); true`)
+      await js(`location.href = 'https://example.org/from-navigation'; true`)
+      await sleep(500)
+      report.external = [...smokeExternal]
+      report.stayedOnApp = wc.getURL() === before
+
+      // Window state: a known size and place, written for the next launch.
+      const area = screen.getPrimaryDisplay().workArea
+      const bounds = { x: area.x + 40, y: area.y + 30, width: 1000, height: 700 }
+      state.win.setBounds(bounds)
+      report.boundsSet = state.win.getBounds()
+      await sleep(700)
+      report.windowStateFile = JSON.parse(fs.readFileSync(windowStateFile(), 'utf8'))
+
+      // macOS: closing the last window keeps the app (and its Dock icon); a Dock click opens one.
+      state.closeConfirmed = true
+      state.win.close()
+      await until(() => windows.size === 0, 5000)
+      await sleep(500)
+      report.afterLastClose = { windows: windows.size, quitting, platform: process.platform }
+      app.emit('activate', { preventDefault: () => undefined }, false)
+      report.afterActivate = { windows: windows.size, welcome: [...windows.values()][0]?.welcome ?? null }
+    } catch (error) {
+      report.error = String(error)
+    }
+    report.errors = errors
+    console.log(`SMOKE_FIRST_RUN ${JSON.stringify(report)}`)
+    for (const s of windows.values()) s.closeConfirmed = true
+    quitConfirmed = true
+    app.quit()
   })
 }
 
@@ -554,7 +815,7 @@ async function revertToSaved() {
 // ---------------------------------------------------------------------------
 
 /** Items the shell places itself; the palette's copies are not repeated. */
-const SHELL_HANDLED = new Set(['app:New workbook', 'app:Open…', 'app:Save', 'app:Save As…', 'app:Print…', 'app:Install app'])
+const SHELL_HANDLED = new Set(['app:New workbook', 'app:Open…', 'app:Save', 'app:Save As…', 'app:Print…', 'app:Install app', 'app:Keyboard Shortcuts'])
 
 /**
  * @param {import('./core.cjs').MenuNode[]} nodes
@@ -598,7 +859,7 @@ function buildMenu() {
       ? [{
           label: APP_NAME,
           submenu: /** @type {Electron.MenuItemConstructorOptions[]} */ ([
-            { role: 'about' },
+            { id: 'about', role: 'about' },
             { type: 'separator' },
             { id: 'settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => openSettings() },
             { type: 'separator' },
@@ -684,27 +945,68 @@ function buildMenu() {
       label: 'Help',
       role: 'help',
       submenu: [
-        ...toTemplate(menus.help),
+        { id: 'help-page', label: `${APP_NAME} Help`, click: () => openHelp('help') },
+        // Shown even before the page has sent its commands; the page opens its own shortcuts list.
+        { id: 'keyboard-shortcuts', label: 'Keyboard Shortcuts', enabled: !!focused, click: () => sendMenu('shortcuts') },
+        ...withSeparator(toTemplate(menus.help.filter((node) => node.label !== 'Keyboard Shortcuts'))),
         { type: 'separator' },
+        { id: 'licenses', label: 'Open-Source Licences…', click: () => openHelp('licenses') },
         { label: `About ${APP_NAME}`, click: showAbout },
       ],
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  buildDockMenu()
 }
 
-function aboutText() {
-  return [
-    `Version ${app.getVersion()}`,
-    `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
-    'No automatic updates: this app never checks the network for new versions.',
-  ].join('\n')
+/** The Dock icon's menu (macOS): New Window and the recent files. */
+function buildDockMenu() {
+  if (!isMac || !app.dock) return
+  app.dock.setMenu(Menu.buildFromTemplate(polish.dockMenuTemplate(recent, { newWindow: () => createWindow(), open: (file) => openPath(file) })))
+}
+
+const helpWindow = createHelpWindowManager({ dev: DEV, show: !SMOKE, openExternal })
+/** @param {'help' | 'licenses'} page */
+function openHelp(page) {
+  helpWindow.open(page)
+}
+
+/** The build's commit (build-info.json written at pack time, else "dev"), read once. */
+let buildInfo = /** @type {{ commit: string, builtAt: string | null } | null} */ (null)
+function readBuildInfo() {
+  if (buildInfo) return buildInfo
+  let raw
+  for (const file of polish.buildInfoCandidates(APP_ROOT)) {
+    try {
+      raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+      break
+    } catch {
+      // not there: try the next
+    }
+  }
+  buildInfo = polish.parseBuildInfo(raw, process.env.SPREADS_BUILD_COMMIT)
+  return buildInfo
+}
+
+function aboutOptions() {
+  const info = readBuildInfo()
+  return polish.aboutPanelOptions({ name: APP_NAME, version: app.getVersion(), commit: info.commit, builtAt: info.builtAt, versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node } })
 }
 
 function showAbout() {
   const parent = BrowserWindow.getFocusedWindow()
-  const options = { type: /** @type {const} */ ('info'), message: APP_NAME, detail: aboutText(), buttons: ['OK'] }
-  void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
+  const about = aboutOptions()
+  const options = {
+    type: /** @type {const} */ ('info'),
+    message: APP_NAME,
+    detail: [`Version ${about.applicationVersion} (${about.version})`, about.copyright, about.credits].join('\n'),
+    buttons: ['OK', 'Open-Source Licences…'],
+    defaultId: 0,
+    cancelId: 0,
+  }
+  void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)).then(({ response }) => {
+    if (response === 1) openHelp('licenses')
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -911,6 +1213,67 @@ ipcMain.handle('app:info', (event) => {
   return { name: APP_NAME, version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform }
 })
 
+// ---------------------------------------------------------------------------
+// Welcome sheet and "Make Spreads the default app for .sheet files". The page asks; the shell
+// decides, and changes the default only after its own native confirmation (electron/default-app.cjs).
+// ---------------------------------------------------------------------------
+
+ipcMain.handle('welcome:state', (event) => {
+  const state = stateOf(event)
+  if (!state) return null
+  const show = state.welcome
+  // Asked once per window: a reload does not bring the sheet back.
+  state.welcome = false
+  return { show, showAtStart: readWelcome().showAtStart }
+})
+
+ipcMain.handle('welcome:set-show-at-start', (event, raw) => {
+  if (!stateOf(event) || typeof raw !== 'boolean') return false
+  writeWelcome({ ...readWelcome(), seen: true, showAtStart: raw })
+  return true
+})
+
+ipcMain.on('welcome:open-settings', (event) => {
+  if (stateOf(event)) openSettings()
+})
+
+/** Smoke runs: what "Make default" would have run, instead of running it. */
+let smokeDefaultApp = /** @type {unknown} */ (null)
+
+/**
+ * Asks natively, then makes Spreads the default for .sheet (only .sheet). Never runs in smoke runs.
+ * @param {BrowserWindow | null} parent
+ * @returns {Promise<{ ok: boolean, message: string, cancelled?: boolean }>}
+ */
+async function makeDefaultApp(parent) {
+  const env = { platform: process.platform, packaged: app.isPackaged, exePath: process.execPath, bundleId: 'local.spreadsheet.desktop' }
+  if (SMOKE) {
+    smokeDefaultApp = defaultApp.defaultAppPlan(env)
+    return { ok: false, message: 'Smoke run: nothing was changed.' }
+  }
+  const plan = defaultApp.defaultAppPlan(env)
+  if (!plan.ok) return { ok: false, message: plan.reason }
+  const options = {
+    type: /** @type {const} */ ('question'),
+    buttons: ['Make Default', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'Make Spreads the default app for .sheet files?',
+    detail: 'Finder will open Spreads workbooks (.sheet) in Spreads. Excel and CSV files keep the app they open in now. You can change it back in Finder with File › Get Info › Open with.',
+  }
+  const { response } = parent && !parent.isDestroyed() ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)
+  if (response !== 0) return { ok: false, cancelled: true, message: 'Nothing was changed.' }
+  return defaultApp.makeDefaultForSheet(env, (file, args) => new Promise((resolve, reject) => {
+    execFile(file, args, { timeout: 20_000 }, (error, stdout) => (error ? reject(error) : resolve(String(stdout))))
+  }))
+}
+
+ipcMain.handle('app:make-default', async (event) => {
+  const state = stateOf(event)
+  if (!state) return null
+  return makeDefaultApp(state.win)
+})
+
 ipcMain.on('document:state', (event, raw) => {
   const state = stateOf(event)
   const valid = state && core.validateDocumentState(raw, state.known)
@@ -1070,7 +1433,7 @@ function settings() {
   return store
 }
 
-const settingsWindow = createSettingsWindowManager({ dev: DEV, show: !SMOKE })
+const settingsWindow = createSettingsWindowManager({ dev: DEV, show: !SMOKE, openExternal })
 function openSettings() {
   settingsWindow.open()
 }
@@ -1097,6 +1460,7 @@ const settingsHandlers = createSettingsHandlers({
   server: () => localServer,
   restartServer,
   target: () => ({ settingsId: settingsWindow.id(), settingsUrl: settingsWindow.settingsUrl }),
+  makeDefault: () => makeDefaultApp(settingsWindow.window()),
 })
 for (const [channel, handler] of Object.entries(settingsHandlers)) ipcMain.handle(channel, handler)
 
@@ -1143,12 +1507,7 @@ async function offerEnvImport() {
 app.setName(APP_NAME)
 // Smoke runs use a throwaway profile (recent files, autosaves, single-instance lock).
 if (SMOKE && process.env.SPREADSHEET_USER_DATA) app.setPath('userData', process.env.SPREADSHEET_USER_DATA)
-app.setAboutPanelOptions({
-  applicationName: APP_NAME,
-  applicationVersion: app.getVersion(),
-  version: `Electron ${process.versions.electron}`,
-  credits: 'No automatic updates: this app never checks the network for new versions.',
-})
+app.setAboutPanelOptions(aboutOptions())
 
 // One running copy: a second launch (e.g. opening a file from another app) hands its files to this one.
 if (!app.requestSingleInstanceLock()) {

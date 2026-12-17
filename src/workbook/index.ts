@@ -403,6 +403,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     openTemplates: () => controller.open({ kind: 'templates' }),
     openVersions: () => controller.open({ kind: 'versions' }),
     openPalette: () => controller.open({ kind: 'palette' }),
+    openShortcuts: () => controller.open({ kind: 'shortcuts' }),
     paletteItems: () => services.paletteItems(),
   })
 
