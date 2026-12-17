@@ -444,23 +444,73 @@ function parseServerEnv(text) {
 }
 
 /**
- * Environment for the local server process: the shell's environment (shell values win
- * over the config file, as in server/env.mjs), minus anything that would widen who can
- * reach it, plus the fixed address and port.
+ * Environment for the local server process. Precedence, highest first:
+ *   1. Spreads › Settings (`fromSettings`: Keychain secrets, settings.json values);
+ *   2. the shell's own environment (`base`, e.g. a variable exported in the terminal);
+ *   3. `userData/.env.local` (`fromConfig`);
+ *   4. the repo's `.env.local`, read by the server itself (server/env.mjs), only when not
+ *      packaged: `packaged` sets SPREADS_SKIP_REPO_ENV=1 so a packed app never reads it.
+ * Anything that would widen who can reach the server is dropped, and the address and port are fixed.
  * @param {Record<string, string | undefined>} base process.env
  * @param {Record<string, string>} fromConfig parseServerEnv of the user's .env.local
- * @param {{ port: number, dataDir: string }} options
+ * @param {{ port: number, dataDir: string, fromSettings?: Record<string, string>, packaged?: boolean }} options
  */
 function serverEnvironment(base, fromConfig, options) {
   /** @type {Record<string, string>} */
   const env = {}
   for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value
   for (const [key, value] of Object.entries(fromConfig)) if (env[key] === undefined) env[key] = value
-  for (const key of ['HOST', 'AI_ALLOWED_HOSTS', 'COLLAB_ALLOWED_HOSTS', 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS']) delete env[key]
+  for (const [key, value] of Object.entries(options.fromSettings ?? {})) if (SETTINGS_VARIABLE.test(key) && typeof value === 'string' && value) env[key] = value
+  for (const key of ['HOST', 'AI_ALLOWED_HOSTS', 'COLLAB_ALLOWED_HOSTS', 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'SPREADS_SKIP_REPO_ENV']) delete env[key]
   env.HOST = '127.0.0.1'
   env.PORT = String(options.port)
   if (!env.COLLAB_DATA_DIR) env.COLLAB_DATA_DIR = options.dataDir
+  if (options.packaged) env.SPREADS_SKIP_REPO_ENV = '1'
   return env
+}
+
+/** Variables Settings may set on the server (electron/settings-store.cjs). */
+const SETTINGS_VARIABLE = /^(ANTHROPIC_API_KEY|MARKET_API_KEY|MARKET_PROVIDER|FX_PROVIDER|SEC_USER_AGENT|COLLAB_LAN)$/
+
+/** Variables whose values are secrets: never logged, never shown. */
+const SECRET_VARIABLE = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|MARKET_API_KEY|RELAY_ADMIN_TOKEN|CONN_[A-Z0-9_]+_(?:URL|TOKEN|HEADERS))$/
+
+/** The secret values in a server environment, for scrubbing output. @param {Record<string, string | undefined>} env */
+function secretValuesOf(env) {
+  return Object.entries(env).filter(([key, value]) => SECRET_VARIABLE.test(key) && typeof value === 'string' && value.length >= 4).map(([, value]) => /** @type {string} */ (value))
+}
+
+/**
+ * Replaces every known secret (and its URL-encoded form) in a line of text, plus anything shaped
+ * like an Anthropic key. For the server's output and main-process errors.
+ * @param {unknown} text @param {string[]} secrets
+ */
+function scrubSecretValues(text, secrets) {
+  let out = String(text ?? '')
+  for (const secret of secrets) {
+    if (typeof secret !== 'string' || secret.length < 4) continue
+    for (const form of new Set([secret, encodeURIComponent(secret)])) out = out.split(form).join('[redacted]')
+  }
+  return out.replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, '[redacted]')
+}
+
+/**
+ * Whether an IPC message comes from the Settings window's own page: that window's webContents,
+ * its top frame, and the settings page itself. Everything else (workbook windows, frames,
+ * another page loaded in the window) is refused.
+ * @param {{ senderId: number, isMainFrame: boolean, url: string }} sender
+ * @param {{ settingsId: number | null, settingsUrl: string }} expected
+ */
+function isSettingsSender(sender, expected) {
+  if (expected.settingsId === null || sender.senderId !== expected.settingsId) return false
+  if (!sender.isMainFrame) return false
+  try {
+    const url = new URL(sender.url)
+    const want = new URL(expected.settingsUrl)
+    return url.protocol === 'file:' && want.protocol === 'file:' && url.pathname === want.pathname
+  } catch {
+    return false
+  }
 }
 
 /** Main-process errors kept for a window that has not asked for them yet. */
@@ -470,12 +520,12 @@ const MAX_MAIN_ERRORS = 50
  * A main-process error as sent to the page's local error log (src/diagnostics): message and
  * stack only, trimmed, with the home folder replaced by "~" (the page scrubs it fully before
  * storing). `origin` is Node's ('uncaughtException', 'unhandledRejection') or a short label.
- * @param {unknown} error @param {string} origin @param {string} [home]
+ * @param {unknown} error @param {string} origin @param {string} [home] @param {string[]} [secrets] values never to pass on
  * @returns {{ message: string, stack?: string }}
  */
-function mainErrorEntry(error, origin, home = '') {
+function mainErrorEntry(error, origin, home = '', secrets = []) {
   /** @param {string} text */
-  const clean = (text) => (home ? text.split(home).join('~') : text)
+  const clean = (text) => scrubSecretValues(home ? text.split(home).join('~') : text, secrets)
   let message = 'Unknown error'
   let stack
   try {
@@ -652,6 +702,9 @@ module.exports = {
   mainErrorEntry,
   parseServerEnv,
   serverEnvironment,
+  secretValuesOf,
+  scrubSecretValues,
+  isSettingsSender,
   FILE_TYPES,
   OPEN_EXTENSIONS,
   SAVE_TYPES,
