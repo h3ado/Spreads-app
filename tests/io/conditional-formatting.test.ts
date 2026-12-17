@@ -1,4 +1,5 @@
 import type { IWorkbookData } from '@univerjs/presets'
+import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import type { UniverCfRule } from '../../src/io/xlsx/conditional-formatting'
 import { exportWorkbook, hasOpenpyxl, importBytes, importFixture, openpyxl, readParts, roundTrip } from './helpers'
@@ -56,6 +57,19 @@ describe('conditional formatting import', () => {
     expect((rating.config as Array<{ iconId: string }>).map((c) => c.iconId)).toEqual(['0', '1', '2', '3', '4'])
     const lights = rules[14].rule
     expect((lights.config as Array<{ iconType: string; iconId: string }>).map((c) => c.iconId)).toEqual(['0', '1', '2', '3'])
+  })
+
+  it('reads a text rule without its text attribute (as ExcelJS writes it) from the rule formula', async () => {
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('CF')
+    sheet.getCell('A1').value = 'PASS'
+    sheet.getCell('A2').value = 'FAIL'
+    sheet.addConditionalFormatting({ ref: 'A1:A2', rules: [
+      { type: 'containsText', operator: 'containsText', text: 'FAIL', priority: 1, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } } } },
+    ] })
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+    const [rule] = rulesOf(await importBytes('exceljs.xlsx', bytes))
+    expect(rule.rule).toMatchObject({ subType: 'formula', value: '=NOT(ISERROR(SEARCH("FAIL",A1)))' })
   })
 })
 

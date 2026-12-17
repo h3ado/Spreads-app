@@ -132,6 +132,13 @@ function ruleIn(ctx: ImportContext, el: Element, x14: Element | null, ranges: Sh
     case 'containsText': case 'notContainsText': case 'beginsWith': case 'endsWith':
     case 'containsBlanks': case 'notContainsBlanks': case 'containsErrors': case 'notContainsErrors': {
       const operator = TEXT_TYPES[type]
+      const needsText = type === 'containsText' || type === 'notContainsText' || type === 'beginsWith' || type === 'endsWith'
+      // Some writers (ExcelJS) leave out the text attribute. Excel evaluates the rule's own
+      // formula, so do the same rather than test for "" (which every cell contains).
+      if (needsText && attr(el, 'text') === null && formulas[0]) {
+        ctx.report.info(PART, 'Text rules without their text were imported as formula rules (same result)')
+        return highlight('formula', { value: `=${formulas[0]}` })
+      }
       return highlight('text', { operator, value: attr(el, 'text') ?? '' })
     }
     case 'timePeriod': {
