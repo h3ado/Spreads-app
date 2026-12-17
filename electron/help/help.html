@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- A static page in the app: no scripts, no network. Links to web sites open in the default browser. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Spreads Help</title>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <main>
+    <h1>Spreads Help</h1>
+    <p>Spreads is a spreadsheet for this Mac: Excel-style formulas and charts, a Claude assistant, fast data tools and finance features. This page is part of the app and works offline.</p>
+
+    <nav aria-label="On this page">
+      <ul>
+        <li><a href="#start">Getting started</a></li>
+        <li><a href="#files">Files and saving</a></li>
+        <li><a href="#keys">Keyboard shortcuts</a></li>
+        <li><a href="#settings">AI and market data</a></li>
+        <li><a href="#default">Opening .sheet files</a></li>
+        <li><a href="#data">Where your data lives</a></li>
+        <li><a href="#privacy">Privacy and the network</a></li>
+        <li><a href="#updates">Updates</a></li>
+        <li><a href="#licences">Licences</a></li>
+      </ul>
+    </nav>
+
+    <h2 id="start">Getting started</h2>
+    <ul>
+      <li><strong>New workbook:</strong> File › New (<kbd>⌘N</kbd>) opens a new window; Window › New Window and the Dock menu do the same.</li>
+      <li><strong>Open:</strong> File › Open… (<kbd>⌘O</kbd>), File › Open Recent, the Dock menu, or double-click a file in Finder.</li>
+      <li><strong>Templates:</strong> File › New from Template… (also on the file bar) starts from one of the built-in templates or one you saved.</li>
+      <li><strong>Every command:</strong> the command palette, View › Command Palette… (<kbd>⇧⌘P</kbd>), finds any command by name.</li>
+      <li><strong>Full screen:</strong> View › Enter Full Screen (<kbd>⌃⌘F</kbd>). Windows reopen where you left them, at the same size.</li>
+    </ul>
+
+    <h2 id="files">Files and saving</h2>
+    <ul>
+      <li>Save (<kbd>⌘S</kbd>) writes a Spreads workbook (<code>.sheet</code>), which keeps everything: formulas, charts, notebooks, scenarios.</li>
+      <li>Excel (<code>.xlsx</code>, <code>.xlsm</code>), CSV, OpenDocument and Parquet files open as a copy: Spreads never writes back to them. Use File › Export to make an Excel, CSV, PDF or other file.</li>
+      <li>Work is autosaved in File › Version History. File › Revert to Saved goes back to the saved file.</li>
+      <li>File › Backup… mirrors every saved version to a folder you choose, such as an iCloud Drive folder.</li>
+    </ul>
+
+    <h2 id="keys">Keyboard shortcuts</h2>
+    <p>Help › Keyboard Shortcuts in a workbook window lists every shortcut, the Excel ones it matches and the ones that work differently here. The menu bar shows each command’s shortcut beside it.</p>
+
+    <h2 id="settings">AI and market data</h2>
+    <p>Spreads › Settings… (<kbd>⌘,</kbd>) holds the Claude API key (or uses your <code>ant auth login</code> sign-in), the market data provider and its key, the SEC EDGAR contact and collaboration options. Keys are encrypted in your Mac’s Keychain, are never shown again once saved and never reach a workbook.</p>
+
+    <h2 id="default">Opening .sheet files</h2>
+    <p>To have Finder open <code>.sheet</code> files in Spreads, use “Make Spreads the default app for .sheet files” in Spreads › Settings… › General or on the welcome sheet. Or do it in Finder: select a <code>.sheet</code> file, choose File › Get Info (<kbd>⌘I</kbd>), pick Spreads under “Open with” and click Change All….</p>
+    <p>Excel and CSV files keep the app they open in now; Spreads appears for them under File › Open With.</p>
+
+    <h2 id="data">Where your data lives</h2>
+    <p>Recent files, settings, autosaves and version history stay on this Mac, in <code>~/Library/Application Support/Spreads</code> (or <code>…/Spreadsheet</code> if you used the app before it was renamed). Workbooks you save live wherever you save them.</p>
+
+    <h2 id="privacy">Privacy and the network</h2>
+    <p>Spreads runs its own small server on this Mac (127.0.0.1) and loads nothing from the internet. It connects out only for what you set up: Claude, a market data provider, SEC EDGAR, data connections or a collaboration relay. Links in workbooks and on these pages open in your web browser, never inside the app.</p>
+
+    <h2 id="updates">Updates</h2>
+    <p>Spreads never checks the network for new versions. A new version is a new build of the app that replaces the copy in Applications; your data folder is kept.</p>
+
+    <h2 id="licences">Licences</h2>
+    <p>Spreads is built on open-source software, including the <a href="https://univer.ai/">Univer</a> spreadsheet core and <a href="https://www.electronjs.org/">Electron</a>. The full list is on the <a href="licenses.html">open-source licences</a> page.</p>
+  </main>
+</body>
+</html>
