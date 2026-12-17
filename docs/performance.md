@@ -172,6 +172,26 @@ Findings:
   month for month. 110 findings → 0; tests in `tests/finance/integrity.test.ts` and the monthly case in
   `tests/finance/three-statement.test.ts`.
 
+## Desktop app (packed Spreads.app, 2026-12-16)
+
+Measured by `npm run desktop:packed-smoke` (run E of `scripts/packed-smoke.mjs`, part of
+`npm run release:mac`) on an Apple M3 Pro with 18 GB, macOS 26, the arm64 build of Spreads 0.1.0
+(Electron 45.6.1). Each launch is the packed app copied outside the project, started from `/` with a
+fresh temporary `--user-data-dir` (so the first-run work — choosing the server port, creating the
+profile — is included) and smoke-run storage; macOS's file cache is warm (the same build ran just
+before), so a launch right after a reboot will be slower.
+
+| Measure | Median of 3 | Runs |
+|---|---:|---|
+| Cold start: launch → the window's grid canvas is drawn (server started, page loaded from it) | 0.78 s | 0.78 / 0.85 / 0.78 s |
+| Same, the copy installed by `npm run install:mac --target <tmp>` | 0.85 s | 0.85 / 0.93 / 0.83 s |
+| Memory 5 s after the grid: RSS of every process of the app | 833 MB | 832 / 834 / 833 MB |
+
+Memory by process (one run): renderer (the workbook page) 395 MB, main 168 MB, local server
+(utility process) 114 MB, GPU 101 MB, network service 56 MB. RSS counts shared pages in each process,
+so the total overstates what the app takes from the system; Activity Monitor's "Memory" column will be
+lower. Each extra workbook window adds a renderer.
+
 ## Size budget
 
 `npm run build` runs `node scripts/build-stats.mjs`, which fails the build when:

@@ -23,7 +23,9 @@
     "dev:lan": "vite --mode lan",
     "serve:lan": "node server/index.mjs --lan",
     "relay": "node scripts/relay.mjs",
-    "desktop:packed-smoke": "node scripts/packed-smoke.mjs"
+    "desktop:packed-smoke": "node scripts/packed-smoke.mjs",
+    "release:mac": "node scripts/release-mac.mjs",
+    "install:mac": "node scripts/install-mac.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
