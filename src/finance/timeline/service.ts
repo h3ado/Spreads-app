@@ -15,7 +15,7 @@
 import type { IDisposable, IMutationInfo, Injector, Workbook, Worksheet } from '@univerjs/presets'
 import { ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType } from '@univerjs/presets'
 import { IDefinedNamesService } from '@univerjs/engine-formula'
-import { type ISetRangeValuesMutationParams, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory, SetWorksheetColumnCountMutation } from '@univerjs/sheets'
+import { type ISetRangeValuesMutationParams, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory, SetWorksheetColumnCountMutation, SetWorksheetColWidthMutation } from '@univerjs/sheets'
 import { followReferences } from '../../refs/follow'
 import { moveCell } from '../../refs/mover'
 import { KeyedResourceStore, type SetItemParams } from '../../util/keyed-resource'
@@ -46,6 +46,9 @@ export interface UpdateOptions {
 interface StoredName { id: string; name: string; formulaOrRefString: string; localSheetId?: string; comment?: string; hidden?: boolean }
 
 let stepCount = 0
+
+/** Pixels the header labels need ("Fiscal quarter" at 11pt). */
+const LABEL_COLUMN_WIDTH = 100
 
 export class TimelineService {
   readonly store: KeyedResourceStore<Timeline>
@@ -248,6 +251,17 @@ export class TimelineService {
   private writeBlock(unitId: string, timeline: Timeline): void {
     this.ensureColumns(unitId, timeline.sheetId, lastColumn(timeline))
     this.setCells(unitId, timeline.sheetId, headerCells(timeline))
+    this.fitLabelColumn(unitId, timeline)
+  }
+
+  /** Widens the label column so "Fiscal quarter" shows in full; never narrows it. */
+  private fitLabelColumn(unitId: string, timeline: Timeline): void {
+    const column = timeline.anchor.column
+    const width = this.sheet(unitId, timeline.sheetId).getColumnWidth(column)
+    if (width >= LABEL_COLUMN_WIDTH) return
+    const ranges = [{ startRow: 0, endRow: 0, startColumn: column, endColumn: column }]
+    const params = (colWidth: number) => ({ unitId, subUnitId: timeline.sheetId, ranges, colWidth })
+    this.mutate(unitId, { id: SetWorksheetColWidthMutation.id, params: params(LABEL_COLUMN_WIDTH) }, { id: SetWorksheetColWidthMutation.id, params: params(width) })
   }
 
   private clearCells(unitId: string, sheetId: string, top: number, from: number, to: number): void {

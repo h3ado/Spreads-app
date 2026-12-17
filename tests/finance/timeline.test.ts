@@ -219,6 +219,8 @@ describe('timelines in the workbook (real engine)', () => {
     const names = Object.values(injector.get(IDefinedNamesService).getDefinedNameMap('book') ?? {}).map((n) => `${n.name}=${n.formulaOrRefString}`)
     expect(names).toContain('TL_Main_Days=Model!$B$4:$I$4')
     expect(names).toHaveLength(7)
+    const labelWidth = () => engine.univerAPI.getActiveWorkbook()!.getSheetBySheetId(base.sheetId)!.getSheet().getColumnWidth(base.anchor.column)
+    expect(labelWidth()).toBeGreaterThanOrEqual(100) // "Fiscal quarter" shows in full
     expect(service.problem('book', { ...base, anchor: { row: 3, column: 5 } })).toMatch(/already a timeline called Main/)
     expect(service.problem('book', { ...base, name: 'Second', anchor: { row: 3, column: 5 } })).toMatch(/overlap/)
     expect(service.problem('book', { ...base, name: 'Second', anchor: { row: 20, column: 0 } })).toBeNull()
@@ -227,6 +229,7 @@ describe('timelines in the workbook (real engine)', () => {
     expect(service.list('book')).toEqual([])
     expect(row(engine, 1, 0, 2)).toEqual([null, null, null])
     expect(Object.keys(injector.get(IDefinedNamesService).getDefinedNameMap('book') ?? {})).toHaveLength(0)
+    expect(labelWidth()).toBeLessThan(100)
     await injector.get(ICommandService).executeCommand('univer.command.redo')
     expect(service.list('book')).toHaveLength(1)
     expect(row(engine, 4, 1, 2)).toEqual([92, 92])
