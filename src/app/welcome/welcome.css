@@ -1,0 +1,177 @@
+/* The desktop app's first-run welcome sheet (WelcomeDialog.tsx). App colours (--sa-*), so every theme applies. */
+
+.wl-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: var(--sa-overlay);
+}
+
+.wl-box {
+  width: min(520px, calc(100vw - 32px));
+  max-height: 80vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 20px 22px 16px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  border: 1px solid var(--sa-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px var(--sa-shadow);
+  font-size: 13px;
+}
+
+.wl-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.wl-logo {
+  display: inline-flex;
+  flex: none;
+}
+
+.wl-logo .app-bar__logo {
+  margin: 0;
+}
+
+.wl-head h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.wl-muted {
+  margin: 0;
+  color: var(--sa-muted);
+}
+
+.wl-small {
+  font-size: 12px;
+  margin: 4px 0 0;
+  min-height: 1.4em;
+}
+
+.wl-error {
+  color: var(--sa-danger);
+}
+
+.wl-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.wl-choice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  /* The page background, not the surface: muted text meets AA only there in every theme (Stealth). */
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.wl-choice:hover {
+  background: var(--sa-hover);
+}
+
+.wl-choice__icon {
+  display: inline-flex;
+  color: var(--sa-text);
+}
+
+.wl-choice__icon .app-bar__icon {
+  width: 20px;
+  height: 20px;
+}
+
+.wl-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wl-choice__label {
+  font-weight: 600;
+}
+
+.wl-choice__hint {
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.wl-default {
+  margin: 14px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sa-border);
+}
+
+.wl-link {
+  padding: 5px 10px;
+  font: inherit;
+  color: var(--sa-text);
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.wl-link:hover {
+  background: var(--sa-hover);
+}
+
+.wl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.wl-check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.wl-close {
+  padding: 5px 16px;
+  font: inherit;
+  color: var(--sa-text);
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.wl-close:hover {
+  background: var(--sa-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wl-box {
+    animation: wl-in 140ms ease-out;
+  }
+}
+
+@keyframes wl-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}

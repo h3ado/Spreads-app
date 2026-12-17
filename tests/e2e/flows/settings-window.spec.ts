@@ -45,6 +45,10 @@ async function openSettings(page: Page, initial: { aiKey?: boolean; marketKey?: 
         calls.push(['test', field])
         return field === 'ai' ? { ok: true, message: 'OK — Claude credentials found (API key in the Keychain).' } : { ok: false, message: 'Market data is not set up: choose a provider.' }
       },
+      makeDefault: async () => {
+        calls.push(['makeDefault'])
+        return { ok: true, message: 'Spreads now opens .sheet files. Excel and CSV files keep their current app (use Open With for those).' }
+      },
     }
   }, initial)
   const errors: string[] = []
@@ -108,6 +112,14 @@ test.describe('Settings window (desktop shell)', () => {
     await expect(button).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByLabel('Terminal command')).toHaveText('ant auth login')
     await expect(page.locator('#ai-signin-help')).toContainText('/login')
+  })
+
+  test('General: Make Spreads the default app for .sheet files asks the shell once and shows its answer', async ({ page }) => {
+    await openSettings(page)
+    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible()
+    await page.getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
+    await expect(page.locator('#default-app-result')).toHaveText(/now opens \.sheet files.*Excel and CSV files keep/)
+    expect(await page.evaluate(() => (window as any).__calls)).toEqual([['makeDefault']])
   })
 
   test('shows the reason a value is refused', async ({ page }) => {

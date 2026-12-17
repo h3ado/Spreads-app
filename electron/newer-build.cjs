@@ -5,8 +5,7 @@
  * app.asar ({ version, commit, date, dirty }, scripts/lib/release.mjs). No network: only the
  * installed app's own file is read (Electron's fs reads inside another app's app.asar).
  *
- * Not wired into electron/main.cjs yet (see docs/standalone-app-plan.md S4). To wire it, after the
- * first window opens:
+ * Wired into electron/main.cjs after the first window opens (packaged builds, not smoke runs):
  *   const notice = require('./newer-build.cjs').newerInstalledBuild({ appRoot: APP_ROOT, exePath: app.getPath('exe') })
  *   if (notice) new Notification({ title: notice.title, body: notice.body }).show()
  */

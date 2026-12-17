@@ -3,7 +3,7 @@
 // write-only: they are cleared after saving and the value is never read back.
 'use strict'
 
-/** @type {{ get(): Promise<any>, set(field: string, value: unknown): Promise<any>, clear(field: string): Promise<any>, test(field: string): Promise<any> }} */
+/** @type {{ get(): Promise<any>, set(field: string, value: unknown): Promise<any>, clear(field: string): Promise<any>, test(field: string): Promise<any>, makeDefault(): Promise<any> }} */
 const api = /** @type {any} */ (window).spreadsSettings
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
@@ -103,6 +103,7 @@ function keyField(field, inputId, resultId, savedText) {
 }
 
 function wire() {
+  $('default-app').addEventListener('click', () => void run('default-app-result', () => api.makeDefault()))
   $('ai-key-save').addEventListener('click', keyField('aiKey', 'ai-key', 'ai-test-result', 'Saved in Keychain.'))
   input('ai-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ai-key-save').click() })
   $('ai-key-remove').addEventListener('click', () => void run('ai-test-result', () => api.clear('aiKey'), 'Removed from the Keychain.'))

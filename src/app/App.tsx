@@ -42,6 +42,8 @@ const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
 const ReportDialog = lazy(() => import('../diagnostics/ui/ReportDialog'))
 // Help → Backup (src/backup), likewise.
 const BackupDialog = lazy(() => import('../backup/ui/BackupDialog'))
+// The desktop app's first-run welcome sheet (the shell says when), likewise.
+const WelcomeDialog = lazy(() => import('./welcome/WelcomeDialog'))
 // The phone layout (src/phone): its own chunk, loaded only when the phone layout is showing.
 const PhoneShell = lazy(() => import('../phone/ui/PhoneShell'))
 
@@ -119,6 +121,7 @@ export function App() {
   const [customiseOpen, setCustomiseOpen] = useState(false)
   const [reportTab, setReportTab] = useState<ReportTab | null>(null)
   const [backupTab, setBackupTab] = useState<BackupTab | null>(null)
+  const [welcome, setWelcome] = useState<{ showAtStart: boolean } | null>(null)
   // Backups to a folder: the file bar says so when the browser's permission lapsed or a backup failed.
   const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   // Errors logged this session that nobody has told the user about (src/diagnostics).
@@ -492,6 +495,7 @@ export function App() {
       else if (action === 'undo') void engineRef.current?.univerAPI.undo()
       else if (action === 'redo') void engineRef.current?.univerAPI.redo()
       else if (action === 'palette') getWorkbookActions()?.openPalette()
+      else if (action === 'shortcuts') getWorkbookActions()?.openShortcuts()
       else if (action === 'revert') {
         // The shell has already asked; re-read the file this window saved or opened.
         const ref = docRef.current.ref
@@ -511,6 +515,7 @@ export function App() {
     stops.push(desktop.onSaveRequest?.(() => handleSave()))
     stops.push(desktop.onOpenFile?.((file) => {
       setFileReport(null)
+      setWelcome(null)
       void openDecoded({ name: file.name, bytes: new Uint8Array(file.data), ref: { kind: 'desktop', path: file.path } })
     }))
     // The palette's commands, by id, as last sent to the shell.
@@ -533,6 +538,16 @@ export function App() {
       stops.forEach((stop) => stop?.())
     }
   }, [handleSave, openDecoded])
+
+  // Desktop app: the welcome sheet, once the grid is up, when the shell says this window shows it.
+  useEffect(() => {
+    if (!engine || !desktop?.welcome) return
+    let live = true
+    desktop.welcome.state().then((answer) => {
+      if (live && answer?.show) setWelcome({ showAtStart: answer.showAtStart })
+    }, () => undefined)
+    return () => { live = false }
+  }, [engine])
 
   // Window title and unsaved-changes warning.
   useEffect(() => {
@@ -780,6 +795,16 @@ export function App() {
       {backupTab && (
         <Suspense fallback={null}>
           <BackupDialog initialTab={backupTab} onClose={() => setBackupTab(null)} onOpened={(name) => report('info', `Opened ${name}`)} />
+        </Suspense>
+      )}
+      {welcome && desktop?.welcome && (
+        <Suspense fallback={null}>
+          <WelcomeDialog
+            bridge={desktop.welcome}
+            showAtStart={welcome.showAtStart}
+            actions={{ newWorkbook: () => { const d = docRef.current; if (d.dirty || d.ref || d.name !== UNTITLED) handleNew() }, open: () => void handleOpen(), newFromTemplate: () => getWorkbookActions()?.openTemplates() }}
+            onClose={() => setWelcome(null)}
+          />
         </Suspense>
       )}
       <main ref={gridRef} className="app-grid" />
