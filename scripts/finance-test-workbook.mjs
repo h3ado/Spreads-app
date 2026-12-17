@@ -7,7 +7,7 @@
  * formula, Excel's documented answer and a PASS/FAIL check. The fixture data the formulas
  * read (cash flows in T:U, dates in V, …) sits in rows 1–11 at the same addresses the parity
  * suite uses.
- * Sheet "Spreads extras": the app's own finance functions (BS.*, CAGR, …). Excel shows #NAME?
+ * Sheet "Spreads extras": the app's own finance functions (BS.*, CAGR, TA.*, PERF.*, …). Excel shows #NAME?
  * there, which is expected.
  *
  * The file is written with ExcelJS, not the app's exporter, so opening it also tests import.
@@ -136,6 +136,24 @@ const extraCases = [
   { formula: '=CAGR(100,150,3)', expected: 1.5 ** (1 / 3) - 1, tolerance: 1e-12 },
   { formula: '=CAGR(100,150,3)-RRI(3,100,150)', expected: 0, tolerance: 1e-12, note: 'CAGR agrees with Excel\'s RRI' },
   { formula: '=CAGR.RANGE({100,110,121})', expected: 0.1, tolerance: 1e-12 },
+  // TA.* / PERF.*: values from a separate plain-Python script written from the definitions.
+  { formula: '=INDEX(TA.SMA({1,2,3,4,5},3),5)', expected: 4, tolerance: 1e-12, note: 'Mean of the last 3 prices' },
+  { formula: '=INDEX(TA.EMA({1,2,3,4,5,6},3),6)', expected: 5, tolerance: 1e-12, note: 'Seeded with SMA(1,2,3) = 2, alpha 0.5' },
+  { formula: '=INDEX(TA.RSI({1,2,3,2,3,4},3),6)', expected: 85.18518518518519, tolerance: 1e-9, note: 'Wilder smoothing after a simple first average' },
+  { formula: '=INDEX(TA.MACD({1,2,3,4,5,6,7,8},2,4,2),8,1)', expected: 1, tolerance: 1e-9, note: 'MACD line on a straight-line series' },
+  { formula: '=INDEX(TA.BOLLINGER({2,4,4,4,5,5,7,9},8,2),8,2)', expected: 9, tolerance: 1e-12, note: 'Upper band: mean 5 + 2 × population sd 2' },
+  { formula: '=INDEX(TA.ATR({10,11,12,11},{8,9,10,9},{9,10,11,10},2),4)', expected: 2, tolerance: 1e-12, note: 'All true ranges are 2' },
+  { formula: '=INDEX(TA.RETURNS({100,110,99}),3)', expected: -0.1, tolerance: 1e-12 },
+  { formula: '=PERF.VOL({0.01,-0.02,0.03,0})', expected: 0.33045423283716613, tolerance: 1e-9, note: 'STDEV.S × SQRT(252)' },
+  { formula: '=PERF.SHARPE({0.01,-0.02,0.03,0},0,12)', expected: 0.8320502943378436, tolerance: 1e-9 },
+  { formula: '=PERF.SORTINO({0.01,-0.02,0.03,0},0,12)', expected: 1.7320508075688767, tolerance: 1e-9, note: 'Downside deviation over all periods' },
+  { formula: '=PERF.MAXDRAWDOWN({100,120,90,110})', expected: -0.25, tolerance: 1e-12, note: '120 down to 90' },
+  { formula: '=INDEX(PERF.DRAWDOWN({100,120,90,110}),4)', expected: 110 / 120 - 1, tolerance: 1e-12 },
+  { formula: '=PERF.BETA({0.02,-0.01,0.03,0.01},{0.01,-0.01,0.02,0})', expected: 1.3, tolerance: 1e-9, note: 'Same as SLOPE(asset, market)' },
+  { formula: '=PERF.VAR({-0.05,-0.02,0.01,0.03,0.04},0.8)', expected: 0.026, tolerance: 1e-9, note: '-PERCENTILE.INC(returns, 0.2)' },
+  { formula: '=PERF.VAR({-0.05,-0.02,0.01,0.03,0.04},0.95,"normal")', expected: 0.058881807891279905, tolerance: 1e-9 },
+  { formula: '=PERF.CVAR({-0.05,-0.02,0.01,0.03,0.04},0.8)', expected: 0.05, tolerance: 1e-9, note: 'Mean of the returns at or below the VaR threshold' },
+  { formula: '=PERF.CVAR({-0.05,-0.02,0.01,0.03,0.04},0.95,"normal")', expected: 0.07434824328672922, tolerance: 1e-9 },
 ]
 const extrasLast = writeCases(extras, 3, extraCases)
 summary(extras, 2, 3, extrasLast)

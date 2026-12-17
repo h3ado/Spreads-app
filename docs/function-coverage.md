@@ -107,7 +107,7 @@ Implemented here because Univer lacks them (15): `CUBEVALUE`, `FIELDVALUE`, `FOR
 
 Registered over Univer's own implementation to correct its results (43): `ANCHORARRAY`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `BYCOL`, `BYROW`, `COUNTIF`, `COUNTIFS`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `DB`, `DOLLAR`, `DURATION`, `GAMMA`, `GROUPBY`, `HLOOKUP`, `IMAGE`, `LINEST`, `MAP`, `MATCH`, `MAXIFS`, `MDURATION`, `MINIFS`, `MIRR`, `POWER`, `PRICE`, `REDUCE`, `SCAN`, `SUMIF`, `SUMIFS`, `T.DIST`, `VALUETOTEXT`, `VLOOKUP`, `XIRR`, `XLOOKUP`, `XMATCH`, `XNPV`, `YEARFRAC`, `YIELD`.
 
-Not Excel functions, added for this app (44); listed under "App functions" below.
+Not Excel functions, added for this app (59); listed under "App functions" below.
 
 Independently of individual functions, `src/functions/engine-guard.ts` keeps an exception in any formula from
 stopping recalculation for the whole workbook (see the comment at the top of that file).
@@ -145,6 +145,14 @@ is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the fe
 | `FY` | Financial | Fiscal year of the timeline period in this column (the year it ends in) |
 | `MEASURE` | Web | Returns the value of a data-model measure, optionally filtered by columns. |
 | `PAYBACK` | Financial | Periods until cumulative cash flow turns positive, interpolated. |
+| `PERF.BETA` | Financial | Beta of asset returns against market returns. |
+| `PERF.CVAR` | Financial | Conditional value at risk (expected shortfall), as a positive loss. |
+| `PERF.DRAWDOWN` | Financial | Drawdown at each point of a value series: spills one row per value. |
+| `PERF.MAXDRAWDOWN` | Financial | Largest peak-to-trough fall of a value series, as a negative fraction. |
+| `PERF.SHARPE` | Financial | Annualised Sharpe ratio of periodic returns. |
+| `PERF.SORTINO` | Financial | Annualised Sortino ratio: excess return over downside deviation. |
+| `PERF.VAR` | Financial | Value at risk of periodic returns, as a positive loss. |
+| `PERF.VOL` | Financial | Annualised volatility: sample standard deviation of returns times sqrt(per_year). |
 | `PERIOD.AT` | Financial | Number of the timeline period that contains a date |
 | `PERIOD.DAYS` | Financial | Number of days in the timeline period in this column |
 | `PERIOD.END` | Financial | Last day of the timeline period in this column |
@@ -161,6 +169,13 @@ is written to `.xlsx` is in `src/io/xlsx/whatif.ts` (`formulaFilter`) and the fe
 | `SCENARIO.VALUE` | Financial | Value of a scenario input in the active scenario, or in a given one. |
 | `SQL` | Web | Runs a SELECT query over the workbook's data tables and returns the result as a table. |
 | `STOCKQUOTE` | Financial | Returns the latest quote for a symbol (this app's own function; Excel uses the Stocks data type instead). |
+| `TA.ATR` | Financial | Average true range with Wilder's smoothing, one row per price. |
+| `TA.BOLLINGER` | Financial | Bollinger bands: spills middle, upper and lower columns, one row per price. |
+| `TA.EMA` | Financial | Exponential moving average, alpha = 2/(n+1), seeded with the SMA of the first n prices. |
+| `TA.MACD` | Financial | MACD line, signal and histogram: spills three columns, one row per price. |
+| `TA.RETURNS` | Financial | Period returns of a price series, one row per price (the first is #N/A). |
+| `TA.RSI` | Financial | Relative strength index with Wilder's smoothing, one row per price. |
+| `TA.SMA` | Financial | Simple moving average over the last n prices, one row per price. |
 | `WACC` | Financial | Weighted average cost of capital. |
 | `XIRR.ROBUST` | Financial | XIRR that falls back to a bracketing search when Newton's method fails. |
 | `YEARFRAC.CONV` | Financial | Year fraction between two dates under a market day-count convention. |

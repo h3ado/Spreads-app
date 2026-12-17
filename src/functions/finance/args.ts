@@ -79,3 +79,27 @@ export function firstError(...values: unknown[]): ErrorValueObject | null {
   for (const v of values) if (isError(v)) return v
   return null
 }
+
+/**
+ * A price or return series, cell by cell in order (a 2-D range row by row): numbers, or null
+ * for a blank cell (empty text counts as blank). Text and booleans are #VALUE!; an error cell
+ * is returned as is.
+ */
+export function readSeries(arg: FunctionVariantType): Read<Array<number | null>> {
+  const out: Array<number | null> = []
+  for (const cell of flatten(arg)) {
+    if (cell.isError()) return cell as ErrorValueObject
+    if (cell.isNull() || (cell.isString() && String(cell.getValue()) === '')) out.push(null)
+    else if (cell.isNumber()) out.push(cell.getValue() as number)
+    else return error(ErrorType.VALUE)
+  }
+  return out
+}
+
+/** A whole-number period count, truncated; below 1 is #NUM!. */
+export function readPeriods(arg: FunctionVariantType | undefined, fallback?: number): Read<number> {
+  const n = fallback === undefined ? readNumber(arg) : readOptional(arg, fallback)
+  if (isError(n)) return n
+  const whole = Math.trunc(n)
+  return whole >= 1 ? whole : error(ErrorType.NUM)
+}
