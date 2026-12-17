@@ -12,7 +12,7 @@ Decided with the user on 2026-12-16:
   - a quit guard for unsaved work;
   - backups;
   - file associations in `package.json`.
-- **Build:** `npm run desktop:pack` builds an unpacked `.app` (`mac.target: dir`, `asar: false`, `identity: null`) into `release/`. It has never actually been run.
+- **Build (S1 done 2026-12-16):** `npm run desktop:pack` stages only what runs (`scripts/desktop-stage.mjs` → `.desktop-stage/`), packs an asar app with the local Electron, ad-hoc signs it and writes `release/mac-arm64/Spreads.app` (~376 MB) plus a zip (ditto) and a plain DMG (hdiutil). Checks: `node scripts/packed-deps-check.mjs`, `npm run desktop:packed-smoke`, `node scripts/ai-check-dist.mjs --packed`.
 - **Keys:** the server reads keys from the repo's `.env.local`. The shell also reads `userData/.env.local` (`electron/server.cjs`).
 - **Data folder:** since the rename, the old `~/Library/Application Support/Spreadsheet` folder is kept when it exists.
 

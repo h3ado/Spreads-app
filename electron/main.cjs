@@ -13,7 +13,8 @@ const { startLocalServer } = require('./server.cjs')
 
 // The app was called "Spreadsheet" until 2026-12-16. Keep using that data folder (recent files,
 // backup settings, the page's own storage and autosaves) so the rename to "Spreads" loses nothing.
-{
+// A profile given with --user-data-dir (scripts/packed-smoke.mjs) wins.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
   const legacy = path.join(app.getPath('appData'), 'Spreadsheet')
   if (fs.existsSync(legacy)) app.setPath('userData', legacy)
 }

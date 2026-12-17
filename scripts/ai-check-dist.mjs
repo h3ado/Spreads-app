@@ -9,6 +9,12 @@
  *
  *   npm run build && node scripts/ai-check-dist.mjs
  *
+ * `--packed [path/to/Spreads.app]` checks the packed desktop app instead (after `npm run
+ * desktop:pack`): every file under Contents/Resources, app.asar included (asar stores files as
+ * they are). The server's own code holds the pattern it scrubs keys with, so there a key is
+ * anything shaped like one (`sk-ant-<kind>-<20+ characters>`), plus the configured values; and
+ * no `.env` file may be in the package at all.
+ *
  * Prints only file names and pass/fail, never a key.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -64,7 +70,43 @@ export function checkDist(dist = join(root, 'dist'), extraSecrets = []) {
   return { ok: problems.length === 0, problems, scanned: all.length }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** An Anthropic key or token as issued (`sk-ant-api03-…`, `sk-ant-oat01-…`). */
+const KEY_SHAPE = /sk-ant-[a-z]+\d*-[A-Za-z0-9_-]{20,}/
+
+/**
+ * The packed desktop app (see the top of this file).
+ * @param {string} [app] path to Spreads.app
+ * @param {string[]} [extraSecrets]
+ * @returns {{ ok: boolean, problems: string[], scanned: number }}
+ */
+export function checkPacked(app = join(root, 'release', 'mac-arm64', 'Spreads.app'), extraSecrets = []) {
+  const resources = join(app, 'Contents', 'Resources')
+  if (!existsSync(join(resources, 'app.asar'))) return { ok: false, problems: [`${resources}/app.asar does not exist: run npm run desktop:pack first.`], scanned: 0 }
+  loadServerEnv(root)
+  const desktop = desktopConfig()
+  const secrets = [...SECRET_VARIABLES.flatMap((name) => [process.env[name], desktop[name]]), ...extraSecrets]
+    .filter((value) => typeof value === 'string' && value.length >= 8)
+  const problems = []
+  const all = files(resources)
+  for (const file of all) {
+    const text = readFileSync(file).toString('latin1')
+    const name = file.slice(resources.length + 1)
+    if (KEY_SHAPE.test(text)) problems.push(`${name} contains something shaped like an Anthropic key`)
+    if (secrets.some((secret) => text.includes(/** @type {string} */ (secret)))) problems.push(`${name} contains a configured credential value`)
+    if (/(^|\/)\.env(\.|$)/.test(name)) problems.push(`${name} is an .env file`)
+    // File names inside app.asar are in its header, as plain text.
+    if (name === 'app.asar' && /"\.env(\.[\w.-]+)?":/.test(text)) problems.push('app.asar holds an .env file')
+  }
+  return { ok: problems.length === 0, problems, scanned: all.length }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes('--packed')) {
+  const at = process.argv[process.argv.indexOf('--packed') + 1]
+  const result = checkPacked(at ? resolve(at) : undefined)
+  for (const problem of result.problems) console.error(`FAIL ${problem}`)
+  console.log(result.ok ? `PASS no API key or .env file in ${result.scanned} files of the packed app (app.asar included)` : 'FAIL')
+  process.exit(result.ok ? 0 : 1)
+} else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = checkDist()
   for (const problem of result.problems) console.error(`FAIL ${problem}`)
   console.log(result.ok ? `PASS no API key (Anthropic or MARKET_API_KEY) in ${result.scanned} files under dist/` : 'FAIL')

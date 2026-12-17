@@ -10,3 +10,4 @@ playwright-report/
 .claude/worktrees/
 .collab-data/
 .relay-data/
+.desktop-stage/
