@@ -8,6 +8,8 @@
 //   relay (`npm run relay`, its own program) and docs. None of them is reachable from
 //   server/index.mjs in production (the fakes need `dev: true`, which only the Vite plugin passes).
 // - dist/: the built web app, without source maps.
+// - build-info.json: the build stamp { version, commit, date, dirty } (scripts/lib/release.mjs),
+//   read by the About panel.
 // - node_modules/: real copies (never links) of RUNTIME_DEPENDENCIES and everything they depend on,
 //   found by Node's own lookup from each package's folder; optional dependencies that are not
 //   installed are skipped.
@@ -17,6 +19,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildInfo } from './lib/release.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const STAGE = join(root, '.desktop-stage')
@@ -122,6 +125,8 @@ export function stage() {
     main: pkg.main,
     dependencies,
   }, null, 2)}\n`)
+
+  writeFileSync(join(STAGE, 'build-info.json'), `${JSON.stringify(buildInfo(root, pkg.version), null, 2)}\n`)
 
   copyTree(join(root, 'electron'), join(STAGE, 'electron'))
   copyTree(join(root, 'server'), join(STAGE, 'server'), (rel) => !SERVER_EXCLUDES.some((ex) => rel === ex || rel.startsWith(`${ex}/`)))
