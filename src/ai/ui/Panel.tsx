@@ -2,6 +2,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalS
 import { ACTIONS } from '../actions'
 import { TaskForm, TaskView } from '../agent/ui/TaskView'
 import { getAssistant, OPEN_FORMULA_BOX_EVENT } from '../current'
+import { DESKTOP_SETTINGS, isDesktop } from '../../app/files'
 import type { Item, Proposal } from '../loop'
 import { type Block, type Inline, parseMarkdown } from '../markdown'
 import type { Effort } from '../request'
@@ -193,12 +194,25 @@ function Setup({ controller, error }: { controller: AssistantController; error: 
   return (
     <div className="ai-setup">
       <p><strong>Connect Claude to use the assistant.</strong></p>
-      <p>{error ? 'The app\'s server did not answer. Start the app with npm run dev (or npm run serve) and try again.' : 'The server has no Claude API credentials yet. Your key stays on the server and is never entered here.'}</p>
-      <ol>
-        <li>Sign in from a terminal: <code>ant auth login</code></li>
-        <li>Or put <code>ANTHROPIC_API_KEY=...</code> in a file named <code>.env.local</code> in the project folder.</li>
-        <li>Restart <code>npm run dev</code>, then check again.</li>
-      </ol>
+      {isDesktop ? (
+        <>
+          <p>{error ? 'The app\'s local server did not answer. Quit and reopen Spreads, then check again.' : 'No Claude credentials are set up yet. Your key is kept in your Mac\'s Keychain and is never entered here.'}</p>
+          <ol>
+            <li>Open <strong>{DESKTOP_SETTINGS}</strong> (⌘,) and save an API key there,</li>
+            <li>or sign in from a terminal: <code>ant auth login</code></li>
+            <li>Then check again.</li>
+          </ol>
+        </>
+      ) : (
+        <>
+          <p>{error ? 'The app\'s server did not answer. Start the app with npm run dev (or npm run serve) and try again.' : 'The server has no Claude API credentials yet. Your key stays on the server and is never entered here.'}</p>
+          <ol>
+            <li>Sign in from a terminal: <code>ant auth login</code></li>
+            <li>Or put <code>ANTHROPIC_API_KEY=...</code> in a file named <code>.env.local</code> in the project folder.</li>
+            <li>Restart <code>npm run dev</code>, then check again.</li>
+          </ol>
+        </>
+      )}
       <button type="button" onClick={() => void controller.refreshStatus()}>Check again</button>
     </div>
   )

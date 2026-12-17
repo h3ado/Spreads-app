@@ -47,6 +47,8 @@ interface DesktopBridge {
   setDocumentState(state: { title: string; dirty: boolean; path?: string | null }): void
   setMenuCommands?(commands: DesktopMenuCommand[]): void
   onMenuCommand?(listener: (id: string) => void): () => void
+  /** The local server restarted after a change in Spreads › Settings… (no data). */
+  onServerRestarted?(listener: () => void): () => void
   /** Files the shell opens in this window (Finder, Open Recent, the command line). */
   onOpenFile?(listener: (file: DesktopFile) => void): () => void
   /** The shell asks for a save before the window closes; resolve true once saved. */
@@ -67,6 +69,8 @@ declare global {
 
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const isDesktop = Boolean(desktop)
+/** Where desktop-app users set keys and server settings (electron/settings/). */
+export const DESKTOP_SETTINGS = 'Spreads › Settings…'
 
 /** Formats this app writes: the workbook formats, plus PDF from Print, Parquet from the data engine, problem reports (.zip) and presentation output (.pptx, .docx). */
 export type SaveFormat = ExportFormat | 'pdf' | 'parquet' | 'zip' | 'pptx' | 'docx'

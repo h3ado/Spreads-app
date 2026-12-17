@@ -231,7 +231,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
             ...button(refreshAll, 0, 'Refresh All', 'Refresh every market-data formula in this workbook'),
             ...button(refreshSelection, 1, 'Refresh Selected Cells', 'Refresh the market-data formulas in the selection'),
           },
-          ...button(MARKET_DATA_COMMAND, 1, 'Market Data…', 'Market-data providers and their status, Test connection, and how to add a key in .env.local', 'finance-icon-market'),
+          ...button(MARKET_DATA_COMMAND, 1, 'Market Data…', 'Market-data providers and their status, Test connection, and how to add a key (Settings in the desktop app, .env.local on the web)', 'finance-icon-market'),
         },
         'ribbon.finance.audit': {
           order: 1,
@@ -281,7 +281,7 @@ export function installFinance(engine: { univer: Univer; univerAPI: FUniver }): 
     'ribbon.data': {
       'ribbon.data.connections': {
         'connections.menu.get-data': {
-          ...button(EDGAR_IMPORT_COMMAND, 10, 'Company Financials (SEC)…', 'Income statement, balance sheet and cash flow of a US-listed company from SEC EDGAR (needs SEC_USER_AGENT in .env.local), into a new sheet, a three-statement model\'s actuals or a data table'),
+          ...button(EDGAR_IMPORT_COMMAND, 10, 'Company Financials (SEC)…', 'Income statement, balance sheet and cash flow of a US-listed company from SEC EDGAR (needs your contact e-mail: Settings in the desktop app, SEC_USER_AGENT in .env.local on the web), into a new sheet, a three-statement model\'s actuals or a data table'),
         },
       },
     },

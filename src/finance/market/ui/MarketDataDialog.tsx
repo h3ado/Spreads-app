@@ -9,6 +9,7 @@
  * markup; it is all rendered as text.
  */
 import { serverErrorMessage } from '../../../app/offline'
+import { DESKTOP_SETTINGS, isDesktop } from '../../../app/files'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
@@ -214,15 +215,22 @@ export function MarketDataDialog({ onClose, fetcher = fetch }: { onClose: () => 
             {result && !result.ok && <span className="mkt-error">Test failed: {result.message}</span>}
           </div>
           <h3 className="mkt-subhead">{anyConfigured ? 'Changing provider or key' : 'Turning on market data'}</h3>
-          <ol className="mkt-steps">
-            <li>Pick a provider and create an account with it (choosing one is a decision about licensing and cost; the app never picks one for you).</li>
-            <li>
-              Put its name and your key in <code>.env.local</code>. In the web app that file is at the project&apos;s root folder; in the desktop app it is{' '}
-              <code>~/Library/Application Support/Spreadsheet/.env.local</code>.
-            </li>
-            <li>Restart the app (or <code>npm run dev</code> / <code>npm run serve</code>), then open this dialog and use Test connection.</li>
-          </ol>
-          <pre className="mkt-env" role="region" aria-label="Example .env.local" tabIndex={0}>{ENV_EXAMPLE}</pre>
+          {isDesktop ? (
+            <ol className="mkt-steps" data-testid="mkt-desktop-steps">
+              <li>Pick a provider and create an account with it (choosing one is a decision about licensing and cost; the app never picks one for you).</li>
+              <li>Open <strong>{DESKTOP_SETTINGS}</strong> (⌘,), choose the provider and save your key there. It is kept in your Mac&apos;s Keychain.</li>
+              <li>Come back to this dialog and use Test connection.</li>
+            </ol>
+          ) : (
+            <>
+              <ol className="mkt-steps">
+                <li>Pick a provider and create an account with it (choosing one is a decision about licensing and cost; the app never picks one for you).</li>
+                <li>Put its name and your key in <code>.env.local</code> in the project&apos;s root folder.</li>
+                <li>Restart <code>npm run dev</code> / <code>npm run serve</code>, then open this dialog and use Test connection.</li>
+              </ol>
+              <pre className="mkt-env" role="region" aria-label="Example .env.local" tabIndex={0}>{ENV_EXAMPLE}</pre>
+            </>
+          )}
           <p className="mkt-muted">The key is never typed here: this page has no key field on purpose. See docs/market-data.md for each provider&apos;s details.</p>
         </div>
         <div className="mkt-foot">

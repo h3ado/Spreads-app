@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { loadRelay, type CollabController, type CollabState } from '../session'
 import { Avatar, Modal, QrCode } from './CollabUI'
+import { DESKTOP_SETTINGS, isDesktop } from '../../app/files'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const hostOf = (url: string) => {
@@ -63,6 +64,7 @@ export function InternetShareForm({ controller, initialName }: { controller: Col
   return (
     <div data-testid="relay-share">
       <p className="cb-muted">Shares this workbook through a relay server that you run yourself. Off until you enter its address. Everything is encrypted in this browser before it leaves: the relay stores and forwards only ciphertext.</p>
+      {isDesktop && <p className="cb-muted" data-testid="relay-settings-hint">The saved address is also in {DESKTOP_SETTINGS} (⌘,) under Collaboration.</p>}
       <div className="cb-row">
         <label className="cb-field cb-grow">Relay server address
           <input value={address} placeholder="wss://relay.example.com" onChange={(e) => setAddress(e.target.value)} aria-label="Relay server address" spellCheck={false} list="cb-relays" />

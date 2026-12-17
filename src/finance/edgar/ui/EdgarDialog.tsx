@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useId, useMemo, useRef, useState, useSyncExt
 import { createRoot, type Root } from 'react-dom/client'
 import type { FUniver } from '@univerjs/presets'
 import { useEscapeToClose } from '../../../app/use-escape'
+import { DESKTOP_SETTINGS, isDesktop } from '../../../app/files'
 import { companyFacts, type EdgarError, type EdgarStatus, edgarStatus, type Fetcher, searchCompanies } from '../client'
 import { LONG_COLUMNS, longRows, planModel, planSheet, type Scale, SCALES, shown, toCsv, unitText } from '../layout'
 import { buildStatements, type Section, type Statements } from '../statements'
@@ -166,9 +167,18 @@ export function EdgarDialog({ api, onClose, fetcher = fetch, notify }: EdgarDial
           </p>
           {status && !status.configured && (
             <div className="sec-setup" role="alert">
-              <p>{status.message ?? 'Set SEC_USER_AGENT in .env.local (e.g. `YourApp/1.0 your-email@example.com`).'}</p>
-              <pre className="sec-env" tabIndex={0} aria-label="Example .env.local">{ENV_EXAMPLE}</pre>
-              <p className="sec-muted">Use your own name and e-mail address. In the desktop app the file is <code>~/Library/Application Support/Spreadsheet/.env.local</code>. Restart the app after changing it.</p>
+              {isDesktop ? (
+                <>
+                  <p>The SEC asks every program that reads EDGAR to name itself and give a contact address. Enter yours (e.g. <code>YourApp/1.0 your-email@yourmail.com</code>) in <strong>{DESKTOP_SETTINGS}</strong> (⌘,) under SEC EDGAR, then open this dialog again.</p>
+                  <p className="sec-muted">Use your own name and e-mail address.</p>
+                </>
+              ) : (
+                <>
+                  <p>{status.message ?? 'Set SEC_USER_AGENT in .env.local (e.g. `YourApp/1.0 your-email@example.com`).'}</p>
+                  <pre className="sec-env" tabIndex={0} aria-label="Example .env.local">{ENV_EXAMPLE}</pre>
+                  <p className="sec-muted">Use your own name and e-mail address. The file is in the project&apos;s root folder. Restart the app after changing it.</p>
+                </>
+              )}
             </div>
           )}
           <form className="sec-search" onSubmit={(e) => void onSearch(e)}>
