@@ -1,7 +1,7 @@
 /**
  * Icons for the top file bar, drawn like the ribbon icons (16×16, 1.2 stroke,
  * current colour), the Customise panel's option icons, and the app's logo (the same
- * letter mark as public/icons/icon.svg, here in the theme's accent colour).
+ * Spreads mark as public/icons/icon.svg, here in the theme's accent colour).
  */
 import type { ReactNode } from 'react'
 
@@ -54,14 +54,22 @@ export const PrefIcon = {
   Restore: () => <Svg><path d="M1.5 4.5h4.5l1.5 1.5h7v7.5h-13z" /><path d="M8 11.5v-4M6.3 9.2 8 7.5l1.7 1.7" /></Svg>,
 }
 
-/** The letter mark's "S", drawn as one stroke (no font needed) in a 100 × 100 box; scripts/pwa-icons.mjs draws the same curve. */
+/** The letter mark's "S", drawn as one stroke (no font needed) in a 100 × 100 box; scripts/lib/icon-art.mjs draws the same curve. */
 export const LOGO_S_PATH = 'M66 34C62 27 54 25 48 25 39 25 33 30 33 37 33 45 41 48 50 50 59 52 67 55 67 63 67 70 60 75 51 75 44 75 37 72 34 66'
+/** The mark's faint 4 × 4 cell grid (drawn only where the logo is large enough to show it crisply). */
+const LOGO_GRID_PATH = [27, 50, 73].map((p) => `M${p} 8V92M8 ${p}H92`).join('')
 
-export function AppLogo() {
+/**
+ * The Spreads mark: a white "S" on a rounded square in the theme's accent colour, the same design
+ * as the favicon, the PWA icons and the Mac app icon (scripts/lib/icon-art.mjs). `grid` adds the
+ * faint cell grid the larger icons have.
+ */
+export function AppLogo({ size = 22, grid = false }: { size?: number; grid?: boolean }) {
   return (
-    <svg className="app-bar__logo" viewBox="0 0 100 100" width="22" height="22" role="img" aria-label="Spreads">
+    <svg className="app-bar__logo" viewBox="0 0 100 100" width={size} height={size} role="img" aria-label="Spreads">
       <rect x="4" y="4" width="92" height="92" rx="22" fill="var(--sa-accent, #3370ff)" />
-      <path d={LOGO_S_PATH} fill="none" stroke="var(--sa-accent-text, #fff)" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
+      {grid && <path d={LOGO_GRID_PATH} stroke="var(--sa-accent-text, #fff)" strokeOpacity="0.16" strokeWidth="1.6" />}
+      <path d={LOGO_S_PATH} fill="none" stroke="var(--sa-accent-text, #fff)" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
