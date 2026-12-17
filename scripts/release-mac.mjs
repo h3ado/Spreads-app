@@ -6,17 +6,21 @@
 //  2. unit tests                     (vitest run --maxWorkers=2)
 //  3. vite build                     (dist/)
 //  4. desktop smoke                  (scripts/desktop-smoke.mjs: the unpacked shell, file + Settings flows)
-//  5. pack                           (scripts/desktop-pack.mjs: release/mac-arm64/Spreads.app, .zip, .dmg,
+//  5. pack                           (scripts/desktop-pack.mjs --no-archives: release/mac-arm64/Spreads.app,
 //                                     build-info.json inside the package)
 //  6. packed dependencies            (scripts/packed-deps-check.mjs)
 //  7. packed-app smoke               (scripts/packed-smoke.mjs)
-//  8. no key in the package          (scripts/ai-check-dist.mjs --packed)
+//  8. fuses                          (scripts/desktop-fuses.mjs: after 6 and 7, which need RunAsNode and
+//                                     --inspect; ad-hoc signed again)
+//  9. fused-app smoke                (scripts/packed-smoke.mjs --fused: runs A and B on the fused app)
+// 10. archives                       (scripts/desktop-archives.mjs: .zip and .dmg of the fused app)
+// 11. no key in the package          (scripts/ai-check-dist.mjs --packed)
 // then writes release/SHA256SUMS.txt, release/CHANGES.md (git log since the previous `v*` tag, or
 // the last 50 commits) and release/CHECKLIST.txt (the hand checks).
 //
 // Options:
 //   --bump patch|minor   raise the version in package.json first (default: keep it)
-//   --skip-tests         quick local build: skips steps 1, 2, 4 and 7 (never for an app you keep)
+//   --skip-tests         quick local build: skips steps 1, 2, 4, 7 and 9 (never for an app you keep)
 //
 // It never creates git commits or tags; it prints the tag command to run yourself.
 import { spawnSync } from 'node:child_process'
@@ -61,9 +65,12 @@ const steps = [
   { step: 'unit tests', cmd: bin('vitest'), args: ['run', '--maxWorkers=2'], test: true },
   { step: 'vite build', cmd: bin('vite'), args: ['build'] },
   { step: 'desktop smoke', cmd: process.execPath, args: [join(root, 'scripts', 'desktop-smoke.mjs')], test: true },
-  { step: 'pack', cmd: process.execPath, args: [join(root, 'scripts', 'desktop-pack.mjs')] },
+  { step: 'pack', cmd: process.execPath, args: [join(root, 'scripts', 'desktop-pack.mjs'), '--no-archives'] },
   { step: 'packed dependencies', cmd: process.execPath, args: [join(root, 'scripts', 'packed-deps-check.mjs')] },
   { step: 'packed-app smoke', cmd: process.execPath, args: [join(root, 'scripts', 'packed-smoke.mjs')], test: true },
+  { step: 'fuses', cmd: process.execPath, args: [join(root, 'scripts', 'desktop-fuses.mjs')] },
+  { step: 'fused-app smoke', cmd: process.execPath, args: [join(root, 'scripts', 'packed-smoke.mjs'), '--fused'], test: true },
+  { step: 'archives', cmd: process.execPath, args: [join(root, 'scripts', 'desktop-archives.mjs')] },
   { step: 'no key in the package', cmd: process.execPath, args: [join(root, 'scripts', 'ai-check-dist.mjs'), '--packed'] },
 ]
 

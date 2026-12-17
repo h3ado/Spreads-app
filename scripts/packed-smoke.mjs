@@ -33,6 +33,9 @@
 //   fresh profiles, median; memory (RSS of every process of the app) 5 s after the grid.
 // Every launch uses SPREADSHEET_SMOKE (`flow` for run A, `driven` after), so settings use the
 // smoke-run stand-in for safeStorage and nothing reaches the Keychain.
+// `--fused` (release:mac, after scripts/desktop-fuses.mjs): checks the fuse wire, then runs only
+//   A and B. C drives the main process over --inspect, which the fuses turn off; launching at all
+//   also proves the asar integrity check accepts app.asar.
 // Exits non-zero on failure. `--app <path.app>` checks another copy; `--in-place` skips the copy;
 // `--keep` keeps the temporary folder; `--json <file>` also writes the results there.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -55,6 +58,7 @@ const source = resolve(option('--app') ?? join(root, 'release', 'mac-arm64', 'Sp
 const keep = argv.includes('--keep')
 const perfRuns = Math.max(1, Number(option('--perf-runs') ?? 3) || 3)
 const jsonOut = option('--json')
+const fused = argv.includes('--fused')
 
 const tmp = mkdtempSync(join(tmpdir(), 'spreads-packed-'))
 /** @type {Set<import('node:child_process').ChildProcess>} */
@@ -127,6 +131,12 @@ check(existsSync(asarPath), 'app.asar is missing')
   const bytes = readFileSync(asarPath)
   for (const needle of [root, '/Users/', 'Spreadsheet App']) check(!bytes.includes(needle), `app.asar names a folder of this computer (${needle})`)
   results.package = { files: files.length, wasmUnpacked: assets.filter((f) => f.endsWith('.wasm')) }
+}
+if (fused) {
+  const { fuseProblems } = await import('./desktop-fuses.mjs')
+  const problems = await fuseProblems(bin)
+  check(problems.length === 0, `fuses: ${problems.join('; ')}`)
+  results.fuses = 'set'
 }
 
 /** What a Finder launch has, not the shell's variables (keys, NODE_OPTIONS, …). */
@@ -609,9 +619,11 @@ results.runB = { .../** @type {object} */ (results.runB), seconds: (Date.now() -
 await browser.close().catch(() => {})
 stop(run.child)
 
-await runSettingsAndImport()
-await runDataFolder()
-await runPerformance()
+if (!fused) {
+  await runSettingsAndImport()
+  await runDataFolder()
+  await runPerformance()
+}
 
 console.log(JSON.stringify(results, null, 2))
 if (jsonOut) writeFileSync(resolve(jsonOut), `${JSON.stringify(results, null, 2)}\n`)

@@ -7,14 +7,15 @@
 //    could try is pointed at a closed local port, so a missing tool fails the build instead of
 //    fetching anything.
 // 4. release/Spreads-<version>-arm64.zip with ditto and release/Spreads-<version>-arm64.dmg with
-//    hdiutil, both built into macOS. (electron-builder's own `zip` and `dmg` targets would first
-//    download its 7-Zip and dmgbuild toolsets.)
+//    hdiutil, both built into macOS (scripts/desktop-archives.mjs; skipped with --no-archives).
+//    (electron-builder's own `zip` and `dmg` targets would first download its 7-Zip and dmgbuild
+//    toolsets.)
 // 5. A size report: release/pack-report.json and the console.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { makeArchives } from './desktop-archives.mjs'
 import { stage } from './desktop-stage.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -68,22 +69,7 @@ const report = {
   archivesMB: {},
 }
 
-if (!skipArchives) {
-  const base = join(root, 'release', `${name}-${pkg.version}-arm64`)
-  rmSync(`${base}.zip`, { force: true })
-  rmSync(`${base}.dmg`, { force: true })
-  run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, `${base}.zip`])
-  // The disk image: the app plus a link to /Applications to drag it onto.
-  const folder = mkdtempSync(join(tmpdir(), 'spreads-dmg-'))
-  try {
-    run('ditto', [app, join(folder, `${name}.app`)])
-    symlinkSync('/Applications', join(folder, 'Applications'))
-    run('hdiutil', ['create', '-quiet', '-volname', name, '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO', '-ov', `${base}.dmg`])
-  } finally {
-    rmSync(folder, { recursive: true, force: true })
-  }
-  for (const ext of ['zip', 'dmg']) report.archivesMB[`${name}-${pkg.version}-arm64.${ext}`] = Math.round(statSync(`${base}.${ext}`).size / 1024 / 1024)
-}
+if (!skipArchives) report.archivesMB = makeArchives()
 
 writeFileSync(join(root, 'release', 'pack-report.json'), `${JSON.stringify(report, null, 2)}\n`)
 console.log(JSON.stringify(report, null, 2))
