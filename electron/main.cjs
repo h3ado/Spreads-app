@@ -616,9 +616,9 @@ function runFirstRunCheck(state) {
       // Home at start (it replaced the welcome sheet): focus on New, its start actions, the box on by default.
       report.homeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="home"]')`)) === true)
       report.home = {
-        focus: await js(`document.activeElement?.closest('.hm-action')?.querySelector('.hm-action__label')?.textContent ?? null`),
-        actions: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-action__label')].map((e) => e.textContent)`),
-        templates: await js(`document.querySelectorAll('[data-testid="home"] .hm-template').length`),
+        focus: await js(`document.activeElement?.closest('.hm-tile')?.querySelector('.hm-tile__name')?.textContent ?? null`),
+        actions: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].map((e) => e.textContent.trim())`),
+        templates: await js(`document.querySelectorAll('[data-testid="home"] .hm-tile').length - 1`),
         checkbox: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-check')].find((l) => /Show Home at start/.test(l.textContent))?.querySelector('input')?.checked ?? null`),
         file: JSON.parse(fs.readFileSync(welcomeFile(), 'utf8')),
       }
@@ -627,8 +627,8 @@ function runFirstRunCheck(state) {
       await until(() => smokeDefaultApp !== null, 10_000)
       report.defaultApp = smokeDefaultApp
       report.defaultAppShown = await js(`document.querySelector('[data-testid="home"] .hm-default [role=status]')?.textContent ?? null`)
-      // Settings… opens Spreads › Settings….
-      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-action')].find((b) => /Settings…/.test(b.textContent)).click(); true`)
+      // Settings & API keys opens Spreads › Settings….
+      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].find((b) => /Settings/.test(b.textContent)).click(); true`)
       report.settingsOpened = await until(() => !!settingsWindow.window(), 10_000)
       settingsWindow.window()?.close()
 
