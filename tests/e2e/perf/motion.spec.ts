@@ -258,7 +258,8 @@ test('dragging a chart', async () => {
   await expect(chart).toBeVisible()
   await expect(chart.locator('.sc-chart__plot canvas, .sc-chart__plot svg').first()).toBeVisible()
   await page.keyboard.press('Escape')
-  await settle(page)
+  // Let the new chart finish its first draw (ECharts, a lazy chunk) before the drag is timed.
+  await page.waitForTimeout(Number(process.env.MOTION_CHART_SETTLE) || 800)
   const b0 = (await chart.boundingBox())!
   const from = { x: b0.x + b0.width / 2, y: b0.y + 12 }
   await startFrames(page)
