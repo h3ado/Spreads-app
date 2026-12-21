@@ -178,7 +178,8 @@ export function createMarketProxy(options) {
   const now = options.now ?? Date.now
   const ratePerMinute = options.ratePerMinute ?? (Number(process.env.MARKET_RATE_LIMIT) || 60)
   const ttl = { quote: options.quoteTtlMs ?? 60_000, history: options.historyTtlMs ?? 600_000, fundamental: options.fundamentalTtlMs ?? 6 * 3600_000 }
-  const secrets = options.secrets ?? [process.env.MARKET_API_KEY]
+  // Read on every use: Settings › API keys can change MARKET_API_KEY while the server runs.
+  const secrets = () => options.secrets ?? [process.env.MARKET_API_KEY]
   /** @type {Map<string, { at: number, data: unknown }>} */
   const cache = new Map()
   /** @type {Map<string, Promise<unknown>>} */
@@ -272,7 +273,7 @@ export function createMarketProxy(options) {
 
   /** @param {Response} res @param {unknown} error */
   const sendFailure = (res, error) => {
-    const { code, message } = describeFailure(error, secrets)
+    const { code, message } = describeFailure(error, secrets())
     sendError(res, code, message)
   }
 
@@ -449,7 +450,7 @@ export function createMarketProxy(options) {
         const code = /** @type {{ code?: unknown }} */ (error)?.code
         // Not configured, rate limit: the whole request fails the same way for every symbol.
         if (code === 'not-configured' || code === 'rate-limited') throw error
-        return { symbol, ok: false, error: describeFailure(error, secrets) }
+        return { symbol, ok: false, error: describeFailure(error, secrets()) }
       }
     })).catch((error) => {
       sendFailure(res, error)
@@ -460,6 +461,17 @@ export function createMarketProxy(options) {
 
   return {
     handle,
+    /**
+     * Uses another provider from now on (Settings › API keys saved a new provider or key):
+     * forgets every kept answer, and the last error, which belonged to the old one.
+     * @param {MarketProvider | Promise<MarketProvider>} provider
+     */
+    setProvider(provider) {
+      options = { ...options, provider }
+      cache.clear()
+      inFlight.clear()
+      stats.lastError = null
+    },
     /** For tests: how many calls reached the provider. */
     get upstreamCalls() {
       return upstreamCalls

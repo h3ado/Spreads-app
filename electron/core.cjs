@@ -498,6 +498,8 @@ function serverEnvironment(base, fromConfig, options) {
   for (const key of ['HOST', 'AI_ALLOWED_HOSTS', 'COLLAB_ALLOWED_HOSTS', 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'SPREADS_SKIP_REPO_ENV']) delete env[key]
   env.HOST = '127.0.0.1'
   env.PORT = String(options.port)
+  // The server is the desktop app's: keys come from Spreads › Settings (Keychain), never from the page (server/settings-keys.mjs).
+  env.SPREADS_DESKTOP = '1'
   if (!env.COLLAB_DATA_DIR) env.COLLAB_DATA_DIR = options.dataDir
   if (options.packaged) env.SPREADS_SKIP_REPO_ENV = '1'
   return env

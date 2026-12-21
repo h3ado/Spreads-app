@@ -182,6 +182,8 @@ export function createRelayProxy(options) {
     route,
     upgrade,
     settings,
+    /** Whether a pipe to an internet relay is open (Settings › API keys refuses to save then). */
+    active: () => upstreams.size > 0,
     close() {
       for (const upstream of upstreams) upstream.terminate()
       upstreams.clear()

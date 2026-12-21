@@ -120,5 +120,11 @@ export function createEdgarProxy(options) {
     return true
   }
 
-  return { handle }
+  return {
+    handle,
+    /** Uses another client from now on (Settings › API keys saved a new SEC_USER_AGENT). @param {EdgarClient | Promise<EdgarClient>} client */
+    setClient(client) {
+      options = { ...options, client }
+    },
+  }
 }

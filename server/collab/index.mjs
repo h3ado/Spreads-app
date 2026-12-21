@@ -547,6 +547,8 @@ export function createCollabServer(options = {}) {
   return {
     handle,
     attach,
+    /** Whether a workbook is shared over an internet relay right now. */
+    relayActive: () => relayProxy.active(),
     gate,
     allowUpgrade,
     lan,
