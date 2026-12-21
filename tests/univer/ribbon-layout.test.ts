@@ -147,15 +147,16 @@ describe('Excel ribbon CSS', () => {
     const tabs = [{ key: 't', groups: [{ key: 'g"1', caption: 'A "quoted" \\ name', order: 0, columns: [] }] }]
     expect(ribbonCss(tabs)).toBe([
       `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]{--sa-group-caption:"A \\"quoted\\" \\\\ name"}`,
-      `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"] svg{color:var(--sa-ic-slate)}`,
+      `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]>.sa-fit-button svg{color:var(--sa-ic-slate)}`,
     ].join('\n'))
   })
 
-  it('colours each group\'s icons by meaning, on its buttons and on the group', () => {
-    const tabs = [{ key: 't', groups: [{ key: 'g', caption: 'Font', order: 0, columns: [{ id: 'cmd.bold', size: 'small' }] }] }] as never
+  it('colours only the large buttons, by their group\'s meaning', () => {
+    const tabs = [{ key: 't', groups: [{ key: 'g', caption: 'Number', order: 0, columns: [{ id: 'cmd.big', size: 'L' }, [{ id: 'cmd.small', size: 'S' }]] }] }] as never
     const css = ribbonCss(tabs)
-    expect(css).toContain(`:is([data-u-command="cmd.bold"]) svg{color:var(--sa-ic-blue)}`)
-    expect(css).toContain(`[data-u-comp='ribbon-grid-group'][data-group-key="g"] svg{color:var(--sa-ic-blue)}`)
+    expect(css).toContain(`:is([data-u-command="cmd.big"]) svg{color:var(--sa-ic-blue)}`)
+    expect(css).not.toContain('cmd.small"]) svg')
+    expect(css).toContain(`[data-u-comp='ribbon-grid-group'][data-group-key="g"]>.sa-fit-button svg{color:var(--sa-ic-blue)}`)
   })
 })
 

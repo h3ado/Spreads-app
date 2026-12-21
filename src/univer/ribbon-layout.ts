@@ -524,14 +524,14 @@ export function groupTone(caption: string): string {
 
 export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
   const rules: string[] = []
-  // Icon colours, keyed on each button's command so every ribbon style gets them (the fill and
-  // text colour swatches keep their own colours: only currentColor follows).
+  // Icon colours, kept subtle: only the large buttons (icon above the name) are coloured, keyed on
+  // their command so every ribbon style gets them; small icons stay in the text colour.
   const byTone = new Map<string, Set<string>>()
   for (const tab of tabs) {
     for (const group of tab.groups) {
       const tone = groupTone(group.caption)
       const ids = byTone.get(tone) ?? new Set<string>()
-      for (const [id] of placeGroup(group)) ids.add(id)
+      for (const column of group.columns ?? []) if (!Array.isArray(column) && column.size === 'L') ids.add(column.id)
       byTone.set(tone, ids)
     }
   }
@@ -543,8 +543,8 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
     for (const group of tab.groups) {
       const groupSel = `[data-u-comp='ribbon-grid-group'][data-group-key=${quote(group.key)}]`
       rules.push(`${groupSel}{--sa-group-caption:${quote(group.caption)}}`)
-      // The Excel style's whole group too (its collapsed "Number ▾" / "Tools ▾" buttons have no command).
-      rules.push(`${groupSel} svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
+      // A group folded into one large button when space is short ("Number ▾", "Tools ▾") has no command.
+      rules.push(`${groupSel}>.sa-fit-button svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
       if (groupRows(group) !== RIBBON_ROWS) rules.push(`${groupSel}{--sa-group-rows:${groupRows(group)};--sa-group-align:space-evenly}`)
       for (const [id, place] of placeGroup(group)) {
         rules.push(`${groupSel}>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command=${quote(id)}]){grid-area:${place.row}/${place.column}/span ${place.rowSpan}/span ${place.columnSpan}!important}`)
