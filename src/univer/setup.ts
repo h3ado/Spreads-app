@@ -1,5 +1,6 @@
 import { installCellCursor } from './cell-cursor'
 import { installFreezeOverflow } from './freeze-overflow'
+import { installSelectionGlide } from './selection-glide'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
 import conditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
@@ -94,6 +95,8 @@ export function createSpreadsheet(container: HTMLElement) {
   installFreezeOverflow()
   // The pointer over cells is the Excel plus, not an arrow.
   installCellCursor()
+  // The selection rectangle glides to its new cells (off with Animations off or in the phone layout).
+  installSelectionGlide()
   // Univer waits 300 ms before it puts the grid on screen; that wait is skipped (./fast-mount.ts).
   const restoreTimers = skipUniverMountDelay()
   // Formulas calculate off the main thread so large recalculations never freeze the grid.

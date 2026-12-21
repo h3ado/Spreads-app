@@ -16,6 +16,7 @@
  */
 import type { FUniver, IDisposable } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
+import { pointerDragging, watchMotion } from '../app/motion'
 import { createProjection, type Point, type Projection, type ViewMetrics } from './arrows/geometry'
 
 export interface Frame {
@@ -47,10 +48,13 @@ export class SheetOverlay {
   private disposed = false
   private lastFrame: Frame | null = null
   private stats = { paints: 0, lastMs: 0 }
+  /** What was last written to the layer, so a repaint that changes nothing touches no DOM (scrolling repaints every frame). */
+  private written = { css: '', viewBox: '', markup: '' }
 
   constructor(private readonly api: FUniver) {
     this.svg.setAttribute('class', 'au-overlay')
     this.svg.setAttribute('aria-hidden', 'true')
+    watchMotion()
     const schedule = () => this.schedule()
     this.disposables.push(
       api.addEvent(api.Event.Scroll, schedule),
@@ -192,7 +196,8 @@ export class SheetOverlay {
     this.lastFrame = frame
     if (!surface || !frame) {
       this.svg.remove()
-      this.svg.innerHTML = ''
+      if (this.written.markup) this.svg.innerHTML = ''
+      this.written = { css: '', viewBox: '', markup: '' }
       this.host = null
       return
     }
@@ -201,18 +206,28 @@ export class SheetOverlay {
       this.host = surface.host
       surface.host.appendChild(this.svg)
     }
+    // Read the box once, before anything is written: several layers repaint in the same frame, and a
+    // read after a write would make the browser lay the page out again for each of them.
     const { box } = surface
-    this.svg.style.cssText = `left:${box.offsetLeft}px;top:${box.offsetTop}px;width:${box.offsetWidth}px;height:${box.offsetHeight}px`
-    this.svg.setAttribute('viewBox', `0 0 ${box.offsetWidth} ${box.offsetHeight}`)
+    const left = box.offsetLeft
+    const top = box.offsetTop
+    const width = box.offsetWidth
+    const height = box.offsetHeight
     // Nothing is drawn over the headers: shapes are clipped to the cell area.
     const headerX = frame.projection.box({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 })
     const clipLeft = Math.min(headerX.left, frame.projection.pane.x)
     const clipTop = Math.min(headerX.top, frame.projection.pane.y)
     const body = this.painters.map((painter) => painter.paint(frame)).join('')
-    this.svg.innerHTML = body
-      ? `<defs><clipPath id="au-clip"><rect x="${clipLeft}" y="${clipTop}" width="${Math.max(0, box.offsetWidth - clipLeft)}" height="${Math.max(0, box.offsetHeight - clipTop)}"/></clipPath></defs>`
+    const markup = body
+      ? `<defs><clipPath id="au-clip"><rect x="${clipLeft}" y="${clipTop}" width="${Math.max(0, width - clipLeft)}" height="${Math.max(0, height - clipTop)}"/></clipPath></defs>`
         + `<g clip-path="url(#au-clip)">${body}</g>`
       : ''
+    const css = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`
+    const viewBox = `0 0 ${width} ${height}`
+    if (css !== this.written.css) this.svg.style.cssText = css
+    if (viewBox !== this.written.viewBox) this.svg.setAttribute('viewBox', viewBox)
+    if (markup !== this.written.markup) this.svg.innerHTML = markup
+    this.written = { css, viewBox, markup }
     this.stats.paints++
     this.stats.lastMs = performance.now() - started
   }
@@ -227,6 +242,9 @@ export class SheetOverlay {
 
   /** Offers a mouse event on the grid to the painters. True if one of them used it (the event is then stopped). */
   private onMouse(type: 'click' | 'dblclick' | 'mousemove', event: MouseEvent): boolean {
+    // Hover is not needed while something is being dragged, and measuring the canvas on every move
+    // then forces a layout per event (Univer moves a dragged chart's box with left/top).
+    if (type === 'mousemove' && pointerDragging()) return false
     const frame = this.lastFrame
     const surface = this.host ? this.surface() : null
     if (!frame || !surface || !this.painters.some((painter) => painter.hit)) return false

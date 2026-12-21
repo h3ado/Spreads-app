@@ -165,6 +165,46 @@
   scroll-behavior: auto !important;
 }
 
+/*
+ * Smoother movement: panels and dialogs come in with opacity and transform only (no layout), 140 ms.
+ * Dialogs fade and scale up from 98 %, side panels slide in from their edge, Home fades in. A closed
+ * one leaves a lifeless copy marked data-sa-exit that plays the way out (src/app/motion.ts
+ * exitGhost), so closing never waits. The rule above zeroes all of it when animations are off.
+ */
+@keyframes sa-fade-in { from { opacity: 0; } }
+@keyframes sa-fade-out { to { opacity: 0; } }
+@keyframes sa-pop-in { from { opacity: 0; transform: scale(0.98); } }
+@keyframes sa-pop-out { to { opacity: 0; transform: scale(0.98); } }
+@keyframes sa-slide-in-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes sa-slide-out-right { to { opacity: 0; transform: translateX(16px); } }
+
+.io-modal { animation: sa-fade-in 140ms ease-out; }
+.io-modal__box { animation: sa-pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cz-panel { animation: sa-slide-in-right 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm { animation: sa-fade-in 140ms ease-out; }
+.io-modal[data-sa-exit],
+.hm[data-sa-exit] { animation: sa-fade-out 140ms ease-in forwards; }
+.io-modal[data-sa-exit] .io-modal__box { animation: sa-pop-out 140ms ease-in forwards; }
+.cz-panel[data-sa-exit] { animation: sa-slide-out-right 140ms ease-in forwards; }
+
+/* Univer's side panel (assistant, chart editor, other panels) slides in from the right edge. */
+section[data-u-comp='sidebar'][aria-expanded='true'] { animation: sa-slide-in-right 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/*
+ * The data tools' dialogs (.st-dialog) sit in Univer's draggable dialog, which turns animations off
+ * (animation: none !important) and is placed with an inline transform. It fades and scales in with a
+ * transition from its starting style instead, using the separate `scale` property, so its position
+ * is untouched.
+ */
+[role='dialog']:has(> .univer-contents > .st-dialog) {
+  transition-property: opacity, scale, transform;
+  transition-duration: 140ms, 140ms, 200ms;
+  transition-timing-function: ease-out, cubic-bezier(0.2, 0.8, 0.2, 1), ease;
+}
+@starting-style {
+  [role='dialog']:has(> .univer-contents > .st-dialog) { opacity: 0; scale: 0.98; }
+}
+
 html,
 body,
 #root {

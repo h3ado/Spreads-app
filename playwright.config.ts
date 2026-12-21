@@ -54,7 +54,7 @@ export default defineConfig<AppOptions>({
   projects: [
     { name: 'smoke-light', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
     { name: 'smoke-dark', testMatch: 'smoke.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'dark' } },
-    { name: 'flows', testIgnore: ['smoke.spec.ts', 'perf.spec.ts', 'perf-large.spec.ts', 'offline.spec.ts', 'phone.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
+    { name: 'flows', testIgnore: ['smoke.spec.ts', 'perf.spec.ts', 'perf-large.spec.ts', 'offline.spec.ts', 'phone.spec.ts', 'perf/**'], use: { ...devices['Desktop Chrome'], viewport: { width: 2200, height: 1000 }, appTheme: 'light' } },
     { name: 'phone-iphone', testMatch: 'phone.spec.ts', use: { ...onChromium('iPhone 13'), appTheme: 'light' } },
     { name: 'phone-pixel', testMatch: 'phone.spec.ts', use: { ...onChromium('Pixel 7'), appTheme: 'light' } },
   ],

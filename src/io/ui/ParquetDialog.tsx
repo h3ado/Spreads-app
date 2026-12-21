@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ParquetSource } from '../parquet'
 import './io-ui.css'
+import { useExitRef } from '../../app/motion'
 
 export interface ParquetChoices {
   sheetId: string
@@ -42,8 +43,10 @@ export function ParquetDialog({ choices, tables, busy, error, onSubmit, onCancel
     const range = kind === 'selection' ? choices.selection! : choices.used!
     onSubmit({ kind: 'range', sheetId: choices.sheetId, range: { startRow: range.startRow, endRow: range.endRow, startColumn: range.startColumn, endColumn: range.endColumn }, header }, choices.sheetName)
   }
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
       <form
         className="io-modal__box io-parquet"
         role="dialog"

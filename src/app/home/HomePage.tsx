@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { AppLogo, BarIcon, Svg } from '../bar-icons'
+import { useExitRef } from '../motion'
 import type { DesktopHomeBridge, DesktopHomeFile, DesktopWelcomeBridge, OpenedFile } from '../files'
 import { GENERAL_TEMPLATES } from '../../workbook/templates/general'
 import { openTemplate } from '../../workbook/templates/feature'
@@ -113,6 +114,8 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   engineReady: boolean
 }) {
   const root = useRef<HTMLElement>(null)
+  // Fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef('fade', root)
   const firstAction = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const [top, setTop] = useState(0)
@@ -378,7 +381,7 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   const now = Date.now()
 
   return (
-    <section ref={root} className="hm" style={{ top }} aria-labelledby="hm-title" data-testid="home" onKeyDown={onRootKeyDown}>
+    <section ref={exitRef} className="hm" style={{ top }} aria-labelledby="hm-title" data-testid="home" onKeyDown={onRootKeyDown}>
       <nav className="hm-rail" aria-label="Home">
         <div className="hm-rail__brand">
           <AppLogo size={30} grid />

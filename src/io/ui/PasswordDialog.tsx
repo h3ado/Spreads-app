@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import './io-ui.css'
+import { useExitRef } from '../../app/motion'
 
 /**
  * Asks for the password of an encrypted workbook. The password stays in this
@@ -22,8 +23,10 @@ export function PasswordDialog({ fileName, error, busy, onSubmit, onCancel }: {
     // A wrong password is cleared so the next attempt starts empty.
     setPassword('')
   }, [error])
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
       <form
         className="io-modal__box"
         role="dialog"

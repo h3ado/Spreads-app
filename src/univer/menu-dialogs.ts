@@ -24,6 +24,8 @@ const DIALOG = '[role=dialog], [role=alertdialog]'
 /** Whether the added node is, or contains, a dialog that is not part of a menu. */
 export function addsDialog(node: Node): boolean {
   if (!(node instanceof Element)) return false
+  // The fading copy a closed dialog leaves behind (src/app/motion.ts) is not a new dialog.
+  if (node.hasAttribute('data-sa-exit')) return false
   const dialog = node.matches(DIALOG) ? node : node.querySelector(DIALOG)
   return !!dialog && !dialog.closest(MENU)
 }
@@ -46,6 +48,8 @@ export function settleClosingMenu(menu: HTMLElement): void {
 function openMenus(doc: Document): HTMLElement[] {
   return [...doc.querySelectorAll<HTMLElement>(MENU)].filter((menu) => !menu.closest(DIALOG))
 }
+
+const XHTML = 'http://www.w3.org/1999/xhtml'
 
 export function installMenuDialogGuard(engine: { univer: Univer }): () => void {
   if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return () => {}
@@ -70,8 +74,10 @@ export function installMenuDialogGuard(engine: { univer: Univer }): () => void {
   }
 
   const observer = new MutationObserver((records) => {
-    // Cheap early exit: nothing to close (almost always).
-    if (!document.querySelector(MENU)) return
+    // Cheap early exits, as this sees every change to the page (the grid's SVG layers change on
+    // every scroll frame): only added HTML elements can be a dialog, and only open menus need closing.
+    const added = records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 && (node as Element).namespaceURI === XHTML))
+    if (!added || !document.querySelector(MENU)) return
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (addsDialog(node)) {

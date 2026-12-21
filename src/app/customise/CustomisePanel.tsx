@@ -14,6 +14,7 @@ import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from 
 import { ACCENT_PRESETS } from '../accent'
 import { BarIcon, PrefIcon } from '../bar-icons'
 import { isDesktop, openDesktopSettings } from '../files'
+import { useExitRef } from '../motion'
 import { OFFLINE_SUMMARY } from '../offline'
 import { installAvailable, offlineReadyNow, offlineUnavailableReason, onInstallAvailability, onServiceWorkerChange, promptInstall } from '../pwa'
 import { setColorSchemeSetting } from '../theme'
@@ -153,10 +154,12 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
   }, [])
 
   const set = (patch: Partial<UiSettings>) => setUiSettings(patch)
+  // Slides out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef('slide', panelRef)
 
   return (
     <div
-      ref={panelRef}
+      ref={exitRef}
       className="cz-panel"
       role="dialog"
       aria-label="Settings"

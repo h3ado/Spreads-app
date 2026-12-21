@@ -9,6 +9,7 @@ import { CommandType, ICommandService, IResourceManagerService } from '@univerjs
 import { IDrawingManagerService } from '@univerjs/drawing'
 import { ISheetDrawingService, SetSheetDrawingCommand } from '@univerjs/sheets-drawing'
 import { createRoot, type Root } from 'react-dom/client'
+import { whenStill } from '../app/motion'
 import { focusGrid } from './landmarks'
 import type { A11yIssue, A11yResult } from './model'
 import { checkWorkbook } from './rules'
@@ -59,6 +60,8 @@ export class AccessibilityRuntime {
   private version = 0
   private last: A11yResult | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** A background check waiting for the user to stop scrolling or dragging. */
+  private waiting: (() => void) | null = null
   private readonly listeners = new Set<() => void>()
   private readonly disposables: IDisposable[] = []
   private root: Root | null = null
@@ -101,15 +104,29 @@ export class AccessibilityRuntime {
     return this.last
   }
 
-  /** Runs the rules after a pause (edits in quick succession run once). */
+  /**
+   * Runs the rules after a pause (edits in quick succession run once). The background check reads
+   * every cell (a long task on a big sheet), so it also waits until the user is not scrolling or
+   * dragging and the page is idle: it no longer lands in the middle of the next drag or scroll.
+   */
   schedule(kind: 'panel' | 'background'): void {
+    this.cancelPending()
+    this.timer = setTimeout(() => {
+      this.timer = null
+      if (kind === 'panel') this.runNow()
+      else this.waiting = whenStill(() => this.runNow())
+    }, kind === 'panel' ? PANEL_DELAY_MS : BACKGROUND_DELAY_MS)
+  }
+
+  private cancelPending(): void {
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.runNow(), kind === 'panel' ? PANEL_DELAY_MS : BACKGROUND_DELAY_MS)
+    this.timer = null
+    this.waiting?.()
+    this.waiting = null
   }
 
   runNow(): A11yResult | null {
-    if (this.timer) clearTimeout(this.timer)
-    this.timer = null
+    this.cancelPending()
     const snapshot = snapshotOf(this.engine)
     if (!snapshot) return null
     this.last = checkWorkbook(snapshot)
@@ -218,6 +235,7 @@ export class AccessibilityRuntime {
   }
 
   dispose(): void {
+    this.cancelPending()
     if (this.timer) clearTimeout(this.timer)
     this.disposables.forEach((d) => d.dispose())
     const root = this.root

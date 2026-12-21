@@ -120,6 +120,7 @@ node scripts/build-stats.mjs --modules   # the biggest modules of the start-up c
 npm run test:perf             # cold start of dist/, 5 runs, median (PERF_RUNS=7 for more)
 PERF_CPU=4 npm run test:perf  # the same with the CPU slowed down 4×
 npm run test:perf:large       # large models (see "Large models" below)
+npm run test:perf:motion      # scrolling and drags on a big sheet (see "Smoother movement" below)
 ```
 
 - `scripts/build-stats.mjs` is also a Vite plugin (`buildStats()` in vite.config.ts) that writes
@@ -131,6 +132,65 @@ npm run test:perf:large       # large models (see "Large models" below)
   builds do). Results are printed and written to `test-results/perf/startup.json`
   (`startup-cpu4x.json` with `PERF_CPU=4`). `PERF_BUDGET_MS=1500` makes the test fail when the median
   time-to-editable is over that.
+
+## Smoother movement (2026-12-21)
+
+Scrolling, the selection, drags, and panels and dialogs. Measured with `npm run build && npm run
+test:perf:motion` (`tests/e2e/perf/motion.spec.ts`, production build, port 4391 or `PERF_PORT`): a 20,000 ×
+30 sheet of text, positive and negative numbers and 100,000 formulas, a colour scale and a highlight rule,
+row 1 and column A frozen, Terminal theme (its green/red number interceptor runs for every numeric cell
+drawn). A `requestAnimationFrame` loop and a long-task observer in the page record frame times
+(`tests/e2e/perf/frames.ts`) while: one wheel event per frame (36 px down, a little sideways now and then)
+for 3 s; dragging a selection's border to move C4:E8; dragging a column edge 160 px; dragging a just-inserted
+column chart 300 × 200 px (mouse moves every 16 ms). Headless Chromium here runs rAF at 120 Hz, so a
+frame is 8.3 ms and p95 16.7 ms means one frame in twenty took two. `PERF_CPU=4` slows the CPU 4×,
+`MOTION_PROFILE=1` writes a CPU profile per measurement, `MOTION_ROWS` changes the sheet size. Results go to
+`test-results/perf/motion*.json`.
+
+Median of 3 runs each, before → after (p95 frame / longest frame / dropped frames / long tasks):
+
+| | 1× CPU | 4× CPU |
+|---|---|---|
+| Wheel scrolling, 3 s | 16.7 / 33 / 42 / none → 16.7 / 25 / 24 / none | 100 / 200 / 118 / 15 (1.4 s) → 83 / 206 / 115 / 20 (1.8 s) |
+| Move cells (border drag) | 9.2 / 25 / 2 / none → 9.9 / 27 / 2 / none | 9.4 / 33 / 27 / 1 (107 ms) → 10.1 / 10 / 0 / 1 (84 ms) |
+| Resize a column | 9.1 / **192** / 29 / **1 (194 ms)** → 9.6 / 58 / 6 / none | 9.3 / 59 / 14 / 4 (390 ms) → 10.2 / 43 / 5 / 2 (262 ms) |
+| Drag a chart | 9.2 / **192** / 24 / **1 (201 ms)** → 9.3 / 26 / 2 / none | 16.5 / 917 / 161 / 1 (890 ms) → 10.1 / 935 / 112 / 1 (909 ms) |
+
+Start-up is unchanged: editable 601 → 601 ms (`npm run test:perf`, median of 5), start-up JS 8.94 MB.
+
+What the profiles showed, and what changed:
+- **Two whole-workbook jobs landing mid-gesture** were the long frames in the drags (and, when they hit
+  one, in scrolling): the 30 s autosave (`workbook.save()` deep copy + JSON + IndexedDB, ~200 ms on this
+  sheet) and the status bar's background accessibility check (every cell, ~200 ms, 1.5 s after any change).
+  Both now wait through `whenStill()` (`src/app/motion.ts`) until the pointer is up and no wheel or drag
+  happened for 300 ms, then run in an idle callback (at most 10 s late). Saving on hide/close and the check
+  with the panel open are unchanged.
+- **Grid overlays rewrote themselves every scroll frame.** The four SVG layers over the grid (error flags,
+  check markers, collaborators, cell history; `src/audit/overlay.ts`) set style, viewBox and markup and read
+  the canvas box after writing, a forced layout per layer per frame, and every rewrite woke two
+  MutationObservers on the body (the accessibility labeller ran a full labelling pass each frame; the
+  menu/dialog guard ran a document query). Layers now read once and write only what changed; both observers
+  ignore changes that add no HTML element. App code during 3 s of scrolling (dev profile): about 280 ms →
+  160 ms, most of what is left being the error flags' own drawing.
+- **Hover hit-testing during drags**: the overlay measured the canvas on every mousemove; while a chart is
+  dragged Univer moves its box with left/top, so each move forced a layout. Skipped while the pointer drags.
+- Terminal's number interceptor tests the value before it looks up the cell's style.
+- **What is left is Univer's own drawing.** At 4× CPU scrolling is bound by Univer's sheet render (text per
+  cell in the newly exposed strip, then copying its cached viewports with `drawImage`); its render plugin
+  has no options to tune (`IUniverEngineRenderConfig` is empty), so nothing was changed there. Dragging a
+  chart re-renders the scene on every move in Univer. The 4× chart-drag long task (~0.9 s) is the new
+  chart's first draw (ECharts) spilling into the drag: with `MOTION_CHART_SETTLE=4000` it is gone (0 long
+  tasks, longest frame 42 ms).
+
+Animations (all off with Settings › Animations off or the system's reduced motion, i.e. `data-reduce-motion`
+on `<html>`, whose app.css rule zeroes every animation and transition; the selection glide checks the same
+attribute and the phone layout):
+- **Selection glide** (`src/univer/glide.ts` rules and curve, `src/univer/selection-glide.ts` Univer glue):
+  Univer 1.6.3's `SelectionControl` can already draw an animated range; two prototype patches make it glide
+  for 120 ms, ease-out cubic, retargeting from where it is drawn. It jumps for held keys, moves < 40 ms apart,
+  moves over 25 rows/columns, drags, sheet switches and zoom/resize-only changes.
+- **Panels and dialogs** (`app.css`, `src/app/motion.ts`): 140 ms, transform and opacity only. A closed one
+  leaves a lifeless copy (`exitGhost`) that plays the way out while focus returns at once.
 
 ## Large models (Phase 7 wave T, 2026-12-16)
 

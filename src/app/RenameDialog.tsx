@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileNameProblem, withSheetExtension } from './file-name'
 import '../io/ui/io-ui.css'
+import { useExitRef } from './motion'
 
 /**
  * File › Rename… (or a click on the name in the file bar). For a workbook saved to a file, the
@@ -27,8 +28,10 @@ export function RenameDialog({ name, hasFile, busy, error, onSubmit, onCancel }:
   }, [])
   const problem = fileNameProblem(value)
   const unchanged = withSheetExtension(value) === withSheetExtension(name)
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
       <form
         className="io-modal__box"
         role="dialog"
