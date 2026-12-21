@@ -86,6 +86,10 @@ export const desktop = typeof window !== 'undefined' ? window.desktop : undefine
 export const isDesktop = Boolean(desktop)
 /** Where desktop-app users set keys and server settings (electron/settings/). */
 export const DESKTOP_SETTINGS = 'Spreads › Settings…'
+/** Opens Spreads › Settings… (desktop only): where API keys are entered, in their own window. */
+export function openDesktopSettings(): void {
+  desktop?.welcome?.openSettings()
+}
 
 /** Formats this app writes: the workbook formats, plus PDF from Print, Parquet from the data engine, problem reports (.zip) and presentation output (.pptx, .docx). */
 export type SaveFormat = ExportFormat | 'pdf' | 'parquet' | 'zip' | 'pptx' | 'docx'

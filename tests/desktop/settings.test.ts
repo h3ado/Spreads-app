@@ -445,3 +445,12 @@ describe('logs and diagnostics are scrubbed', () => {
     expect(text).not.toContain('a1'.repeat(20))
   })
 })
+
+describe('the Settings window size', () => {
+  it('fits the whole page when the screen allows, never below 400 px or past the screen', async () => {
+    const { fittedHeight } = await import('../../electron/settings-window.cjs')
+    expect(fittedHeight(1180, 1440)).toBe(1182) // everything visible on a tall screen
+    expect(fittedHeight(1180, 900)).toBe(900 - 28 - 40) // capped to the work area
+    expect(fittedHeight(120, 900)).toBe(400)
+  })
+})

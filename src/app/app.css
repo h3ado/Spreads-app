@@ -676,3 +676,19 @@ body {
 .app-bar__alerts:hover {
   background: var(--sa-hover);
 }
+
+/* "Open Settings…" beside setup text that needs a key (src/app/SettingsButton.tsx). */
+.sa-settings-button {
+  margin: 6px 0 2px;
+  padding: 5px 12px;
+  border: 1px solid var(--sa-border, #d0d4da);
+  border-radius: 6px;
+  background: var(--sa-accent, #2f6fed);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sa-settings-button:hover { filter: brightness(1.08); }
+.sa-settings-button:focus-visible { outline: 2px solid var(--sa-accent, #2f6fed); outline-offset: 2px; }

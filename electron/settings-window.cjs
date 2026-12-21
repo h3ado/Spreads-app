@@ -296,7 +296,10 @@ function createSettingsWindowManager(options) {
       current.webContents.on('will-redirect', (event) => event.preventDefault())
       current.webContents.on('will-attach-webview', (event) => event.preventDefault())
       current.on('page-title-updated', (event) => event.preventDefault())
-      current.once('ready-to-show', () => (options.show === false ? undefined : current.show()))
+      current.once('ready-to-show', () => {
+        // Tall enough for every section without scrolling, as far as the screen allows.
+        void fitToContent(current).finally(() => (options.show === false || current.isDestroyed() ? undefined : current.show()))
+      })
       current.on('closed', () => {
         if (win === current) win = null
       })
@@ -306,4 +309,33 @@ function createSettingsWindowManager(options) {
   }
 }
 
-module.exports = { createSettingsHandlers, createSettingsWindowManager, serverRequest, senderOf, SETTINGS_HTML, RESTART_FIELDS }
+/**
+ * Sizes the Settings window to its page: the page's full height, capped to the screen's work
+ * area (less a margin), and centred there. Its own content only, read from the settings page.
+ * @param {Electron.BrowserWindow} win
+ */
+async function fitToContent(win) {
+  try {
+    const { screen } = require('electron')
+    const height = Number(await win.webContents.executeJavaScript('Math.ceil(document.documentElement.scrollHeight)', true))
+    if (!Number.isFinite(height) || height <= 0 || win.isDestroyed()) return
+    const area = screen.getDisplayMatching(win.getBounds()).workArea
+    const [width] = win.getContentSize()
+    win.setContentSize(width, fittedHeight(height, area.height))
+    win.center()
+  } catch {
+    // Keep the default size.
+  }
+}
+
+/**
+ * The content height for a page of `page` px on a screen whose work area is `available` px tall.
+ * @param {number} page @param {number} available
+ */
+function fittedHeight(page, available) {
+  const TITLE_BAR = 28
+  const MARGIN = 40
+  return Math.max(400, Math.min(Math.ceil(page) + 2, available - TITLE_BAR - MARGIN))
+}
+
+module.exports = { fittedHeight, createSettingsHandlers, createSettingsWindowManager, serverRequest, senderOf, SETTINGS_HTML, RESTART_FIELDS }

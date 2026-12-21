@@ -10,6 +10,7 @@
  */
 import { serverErrorMessage } from '../../../app/offline'
 import { DESKTOP_SETTINGS, isDesktop } from '../../../app/files'
+import { SettingsButton } from '../../../app/SettingsButton'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useEscapeToClose } from '../../../app/use-escape'
@@ -216,11 +217,14 @@ export function MarketDataDialog({ onClose, fetcher = fetch }: { onClose: () => 
           </div>
           <h3 className="mkt-subhead">{anyConfigured ? 'Changing provider or key' : 'Turning on market data'}</h3>
           {isDesktop ? (
+            <>
             <ol className="mkt-steps" data-testid="mkt-desktop-steps">
               <li>Pick a provider and create an account with it (choosing one is a decision about licensing and cost; the app never picks one for you).</li>
               <li>Open <strong>{DESKTOP_SETTINGS}</strong> (⌘,), choose the provider and save your key there. It is kept in your Mac&apos;s Keychain.</li>
               <li>Come back to this dialog and use Test connection.</li>
             </ol>
+            <SettingsButton label="Open Settings to add a market data key…" />
+            </>
           ) : (
             <>
               <ol className="mkt-steps">

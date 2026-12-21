@@ -16,7 +16,7 @@ import type { SpreadsheetEngine } from '../univer/setup'
 import { getWorkbookActions } from '../workbook/current'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
-import { desktop, openFile, RenameError, renameFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
+import { desktop, openDesktopSettings, openFile, RenameError, renameFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
 import { RenameDialog } from './RenameDialog'
 import { isOnline, OFFLINE_SUMMARY, onConnectivityChange, SERVER_RESTARTED_EVENT } from './offline'
 import { applyUpdate, handleLaunchedFiles, installAvailable, onInstallAvailability, onServiceWorkerChange, promptInstall, registerServiceWorkerWhenIdle, updateAvailable } from './pwa'
@@ -717,6 +717,7 @@ export function App() {
           <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>
           <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>
           <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>
+          {desktop && <button type="button" title="Settings: Claude and market data keys, SEC name, sharing (⌘,)" onClick={openDesktopSettings}><BarIcon.Settings /><span className="app-bar__label">Settings</span></button>}
           <div className="app-bar__menu">
             <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
               <BarIcon.Export /><span className="app-bar__label">Export</span> ▾

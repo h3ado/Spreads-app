@@ -3,6 +3,7 @@ import { ACTIONS } from '../actions'
 import { TaskForm, TaskView } from '../agent/ui/TaskView'
 import { getAssistant, OPEN_FORMULA_BOX_EVENT } from '../current'
 import { DESKTOP_SETTINGS, isDesktop } from '../../app/files'
+import { SettingsButton } from '../../app/SettingsButton'
 import type { Item, Proposal } from '../loop'
 import { type Block, type Inline, parseMarkdown } from '../markdown'
 import type { Effort } from '../request'
@@ -202,6 +203,7 @@ function Setup({ controller, error }: { controller: AssistantController; error: 
             <li>or sign in from a terminal: <code>ant auth login</code></li>
             <li>Then check again.</li>
           </ol>
+          <SettingsButton label="Open Settings to add a Claude key…" />
         </>
       ) : (
         <>
