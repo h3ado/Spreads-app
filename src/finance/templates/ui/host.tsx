@@ -32,6 +32,8 @@ const DepreciationDialog = lazy(() => schedules().then((m) => ({ default: m.Depr
 const LeaseDialog = lazy(() => schedules().then((m) => ({ default: m.LeaseDialog })))
 const DeferredRevenueDialog = lazy(() => schedules().then((m) => ({ default: m.DeferredRevenueDialog })))
 const CapTableDialog = lazy(() => schedules().then((m) => ({ default: m.CapTableDialog })))
+// The portfolio tracker (src/finance/portfolio): its own chunk with its builder.
+const PortfolioDialog = lazy(() => import('../../portfolio/ui/PortfolioDialog').then((m) => ({ default: m.PortfolioDialog })))
 
 export class ModelBuilderHost {
   private root: Root | null = null
@@ -106,6 +108,7 @@ function Host({ host }: { host: ModelBuilderHost }) {
     case 'lease': return <Suspense fallback={null}><LeaseDialog key={host.session} host={host} /></Suspense>
     case 'deferred-revenue': return <Suspense fallback={null}><DeferredRevenueDialog key={host.session} host={host} /></Suspense>
     case 'cap-table': return <Suspense fallback={null}><CapTableDialog key={host.session} host={host} /></Suspense>
+    case 'portfolio': return <Suspense fallback={null}><PortfolioDialog key={host.session} host={host} /></Suspense>
     default: return <ThreeStatementDialog key={host.session} host={host} />
   }
 }

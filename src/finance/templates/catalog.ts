@@ -6,6 +6,7 @@ export const TEMPLATE_CATALOG = [
   { id: 'dcf', title: 'DCF valuation' },
   { id: 'comps', title: 'Trading comparables' },
   { id: 'lbo', title: 'LBO model' },
+  { id: 'portfolio', title: 'Portfolio tracker' },
   { id: 'three-statement', title: 'Three-statement model' },
   { id: 'loan', title: 'Loan amortisation' },
   { id: 'dated-cash-flows', title: 'Dated cash flows (XIRR)' },
@@ -17,7 +18,7 @@ export type TemplateId = typeof TEMPLATE_CATALOG[number]['id']
 export const templateCommandId = (id: string): string => `finance.template.${id}`
 
 /** Templates that open a guided builder instead of a fixed workbook (the builder's dialog). */
-export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement', 'dcf', 'comps', 'lbo'])
+export const BUILDER_TEMPLATES: ReadonlySet<string> = new Set(['three-statement', 'dcf', 'comps', 'lbo', 'portfolio'])
 
 /** The command that opens the three-statement model builder (Finance › Build Model). */
 export const BUILD_THREE_STATEMENT_COMMAND = 'finance.build.three-statement'
@@ -29,6 +30,8 @@ export const BUILD_WATERFALL_COMMAND = 'finance.build.waterfall'
 export const BUILD_DCF_COMMAND = 'finance.build.dcf'
 export const BUILD_COMPS_COMMAND = 'finance.build.comps'
 export const BUILD_LBO_COMMAND = 'finance.build.lbo'
+/** Finance › Build Model › Portfolio Tracker…: the portfolio tracker builder (src/finance/portfolio). */
+export const BUILD_PORTFOLIO_COMMAND = 'finance.build.portfolio'
 /** Finance › Build Model › Consolidation… (src/finance/consolidation). */
 export const BUILD_CONSOLIDATION_COMMAND = 'finance.build.consolidation'
 /** Finance › Build Model › Schedules ▸: the app's menu of the four schedules. */

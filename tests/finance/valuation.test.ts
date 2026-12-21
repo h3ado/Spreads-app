@@ -144,7 +144,7 @@ describe('valuation builders: options', () => {
     for (const id of ['dcf', 'comps', 'lbo', 'three-statement']) expect(BUILDER_TEMPLATES.has(id)).toBe(true)
     expect(FINANCE_TEMPLATES.map((t) => t.id)).not.toContain('dcf')
     expect(FINANCE_TEMPLATES.map((t) => t.id)).not.toContain('lbo')
-    expect(FINANCE_BUILDERS.map((t) => t.id)).toEqual(['three-statement', 'dcf', 'comps', 'lbo'])
+    expect(FINANCE_BUILDERS.map((t) => t.id)).toEqual(['three-statement', 'dcf', 'comps', 'lbo', 'portfolio'])
   })
 })
 
