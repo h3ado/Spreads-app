@@ -209,7 +209,7 @@ export default function ApiKeysForm() {
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={status.anthropicKey.set ? 'Enter a new key to replace it' : 'sk-ant-…'}
+            placeholder={status.anthropicKey.set ? 'Enter a new key to replace it' : 'Paste your Claude API key'}
             value={claudeKey}
             disabled={locked(status.anthropicKey)}
             onChange={(event) => setClaudeKey(event.target.value)}
