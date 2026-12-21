@@ -196,6 +196,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.scheme.blackout': { title: 'Blackout', icon: 'wb-scheme-blackout-icon', tooltip: 'True black, for OLED screens', run: scheme('blackout') },
     'workbook.scheme.paper': { title: 'Paper', icon: 'wb-scheme-paper-icon', tooltip: 'Warm paper and ink, like an e-reader', run: scheme('paper') },
     'workbook.scheme.stealth': { title: 'Stealth', icon: 'wb-scheme-stealth-icon', tooltip: 'Black, with everything a dim grey', run: scheme('stealth') },
+    'workbook.scheme.terminal': { title: 'Terminal', icon: 'wb-scheme-terminal-icon', tooltip: 'Amber and orange on black, like a market data terminal', run: scheme('terminal') },
     'diagnostics.report-problem': { title: 'Report a Problem…', icon: 'diagnostics-report-icon', tooltip: 'Save a problem report file (nothing is sent anywhere)', run: () => openReportDialog('report') },
     'diagnostics.error-log': { title: 'Error Log', icon: 'diagnostics-log-icon', tooltip: 'Errors this app logged on this computer', run: () => openReportDialog('log') },
     'workbook.customise': { title: 'Settings…', icon: 'wb-customise-icon', tooltip: 'API keys, theme, layout and features', run: openCustomise },
@@ -284,7 +285,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           order: 60,
           title: 'Workbook Views',
           ...button('workbook.custom-views', 0),
-          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper, Stealth) and Settings…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.scheme.stealth', 'workbook.customise'], true),
+          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper, Stealth, Terminal) and Settings…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.scheme.stealth', 'workbook.scheme.terminal', 'workbook.customise'], true),
         },
       },
       'ribbon.help': {
@@ -364,6 +365,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       ['Appearance: Blackout', 'View', scheme('blackout')],
       ['Appearance: Paper', 'View', scheme('paper')],
       ['Appearance: Stealth', 'View', scheme('stealth')],
+      ['Appearance: Terminal', 'View', scheme('terminal')],
     ]
     if (installAvailable()) list.push(['Install app', 'App', () => void promptInstall()])
     return list.map(([title, detail, run, shortcut]) => ({ id: `app:${title}`, kind: 'App', title, detail, shortcut: shortcut ?? null, run }))

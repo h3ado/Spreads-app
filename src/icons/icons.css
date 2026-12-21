@@ -70,11 +70,13 @@
   --ico-shade: #c4bfb4;
 }
 
-/* One colour: Coloured icons off, and Stealth. Later and as specific as any block above. */
+/* One colour: Coloured icons off, Stealth and Terminal (amber, from the text colour). Later and as specific as any block above. */
 [data-icon-colors='off'],
 [data-icon-colors='off'][data-theme],
 [data-variant='stealth'],
-[data-variant='stealth'][data-theme] {
+[data-variant='stealth'][data-theme],
+[data-variant='terminal'],
+[data-variant='terminal'][data-theme] {
   --ico-line: currentColor;
   --ico-paper: color-mix(in srgb, currentColor 7%, var(--sa-bg, #fff));
   --ico-shade: color-mix(in srgb, currentColor 32%, var(--sa-bg, #fff));

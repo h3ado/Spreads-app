@@ -261,6 +261,8 @@ const VIEW: Record<string, IconArt> = {
   'wb-scheme-blackout-icon': { s: [rect(1.5, 1.5, 13, 13, 'S', 'L', { rx: 2 }), path('M9.5 4a4.5 4.5 0 1 0 2.9 6.2 3.6 3.6 0 0 1-2.9-6.2z', 'a', 'none')] },
   'wb-scheme-paper-icon': { s: [path('M3.5 1.5h6l3 3v10h-9z', 'A'), path('M9.5 1.5v3h3z', 'a', 'L', J), line('M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3', 'a')] },
   'wb-scheme-stealth-icon': { s: eye(8, 8, 1, true) },
+  /** Terminal: a black screen with an amber prompt and an orange cursor. */
+  'wb-scheme-terminal-icon': { s: [rect(1.5, 2.5, 13, 11, 'L', 'L', { rx: 1 }), line('M4 6l2 1.5L4 9', 'a', 1.3), rect(7.5, 9, 4, 1.4, 'o', 'none')] },
   'wb-customise-icon': {
     s: [
       path('M8 1.5c3.6 0 6.5 2.4 6.5 5.4 0 1.9-1.4 2.8-2.9 2.8h-1.2c-.8 0-1.3.6-1.3 1.3 0 .9.8 1.2.8 2 0 .9-.8 1.5-1.9 1.5-3.6 0-6.5-2.9-6.5-6.5S4.4 1.5 8 1.5z', 'P', 'L', J),

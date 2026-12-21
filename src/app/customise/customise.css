@@ -173,6 +173,13 @@
   --pv-accent: #707070;
 }
 
+.cz-preview--terminal {
+  --pv-bg: #000;
+  --pv-bar: #1f1406;
+  --pv-line: #4a3010;
+  --pv-accent: #ff8c1a;
+}
+
 .cz-preview--paper {
   --pv-bg: #f4f1ea;
   --pv-bar: #ece8df;

@@ -13,7 +13,7 @@ import { ACCENT_VARS, accentCssVars } from './accent'
 import { type ColorSchemeSetting, getUiSettings, onUiSettings, setUiSettings } from './ui-settings'
 
 export type { ColorSchemeSetting } from './ui-settings'
-export type ThemeVariant = 'blackout' | 'paper' | 'stealth'
+export type ThemeVariant = 'blackout' | 'paper' | 'stealth' | 'terminal'
 
 export function colorSchemeSetting(): ColorSchemeSetting {
   return getUiSettings().theme
@@ -26,14 +26,14 @@ export function systemPrefersDark(): boolean {
 /** The scheme in effect now: always light or dark (Blackout is dark, Paper is light). */
 export function resolvedColorScheme(setting = colorSchemeSetting()): 'light' | 'dark' {
   if (setting === 'system') return systemPrefersDark() ? 'dark' : 'light'
-  if (setting === 'blackout' || setting === 'stealth') return 'dark'
+  if (setting === 'blackout' || setting === 'stealth' || setting === 'terminal') return 'dark'
   if (setting === 'paper') return 'light'
   return setting
 }
 
 /** The variant on top of the resolved scheme, or null for the standard light/dark look. */
 export function themeVariant(setting = colorSchemeSetting()): ThemeVariant | null {
-  return setting === 'blackout' || setting === 'paper' || setting === 'stealth' ? setting : null
+  return setting === 'blackout' || setting === 'paper' || setting === 'stealth' || setting === 'terminal' ? setting : null
 }
 
 export function setColorSchemeSetting(setting: ColorSchemeSetting): void {

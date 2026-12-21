@@ -80,6 +80,46 @@
   --sa-focus: #9a9a9a;
 }
 
+/* Terminal: amber and orange on true black, square and dense, like a market data terminal. A dark
+   scheme. The app's own panels use a monospace font; the grid keeps each cell's own font. */
+:root[data-theme='dark'][data-variant='terminal'] {
+  --sa-bg: #000;
+  --sa-surface: #0a0702;
+  --sa-text: #ffb340;
+  --sa-muted: #d08a2a;
+  --sa-border: #4a3010;
+  --sa-hover: #1f1406;
+  --sa-selected: #3d2304;
+  --sa-accent: #ff8c1a;
+  --sa-accent-text: #000;
+  --sa-danger: #ff5a4f;
+  --sa-good: #3ddc84;
+  --sa-warn: #ffd23f;
+  --sa-input-bg: #070502;
+  --sa-shadow: transparent;
+  --sa-overlay: rgb(0 0 0 / 65%);
+  --sa-dot: #c98a2e;
+  --sa-focus: #ffd23f;
+}
+
+:root[data-variant='terminal'] body {
+  background: #000;
+}
+
+:root[data-variant='terminal'] .app-bar,
+:root[data-variant='terminal'] .cz-panel,
+:root[data-variant='terminal'] .hm,
+:root[data-variant='terminal'] .io-modal__box,
+:root[data-variant='terminal'] .st-dialog {
+  font-family: 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  letter-spacing: -0.01em;
+}
+
+/* Square corners everywhere in the app's own panels. */
+:root[data-variant='terminal'] :is(.cz-panel, .hm, .io-modal__box, button, input, select) {
+  border-radius: 0 !important;
+}
+
 :root[data-variant='stealth'] body {
   background: #000;
   filter: grayscale(1) brightness(0.75);

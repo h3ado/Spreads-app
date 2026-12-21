@@ -55,6 +55,18 @@ const PAPER_PRIMARY = {
   900: '#1B1B1B',
 }
 
+/** Terminal: black, with the light end of the grey scale (Univer's text, icons, lines) in amber. */
+const TERMINAL_GRAYS = {
+  0: '#FFC56B', 50: '#FFB84D', 100: '#F5A83A', 200: '#C9862A', 300: '#9C661C', 400: '#7A4E14',
+  500: '#4F330D', 600: '#2E1F08', 700: '#1A1205', 800: '#0B0803', 900: '#000000', 1000: '#000000',
+}
+
+/** Terminal accents: orange (selection, buttons, links). */
+const TERMINAL_PRIMARY = {
+  50: '#2A1503', 100: '#3D1F05', 200: '#5C2E07', 300: '#8A4509', 400: '#C2620E', 500: '#F07A12',
+  600: '#FF8C1A', 700: '#FF9E3D', 800: '#FFB366', 900: '#FFC88F',
+}
+
 const STEALTH_PRIMARY = {
   50: '#1a1a1a',
   100: '#222222',
@@ -77,6 +89,8 @@ export function variantPalette(base: Palette, variant: ThemeVariant | null, acce
   if (variant === 'blackout') palette = { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS } }
   // Stealth: Blackout's black, with greyscale accents (the page is also drawn in greyscale, app.css).
   if (variant === 'stealth') palette = { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS }, primary: { ...(base.primary as object), ...STEALTH_PRIMARY }, indigo: { ...(base.indigo as object), ...STEALTH_PRIMARY } }
+  // Terminal: black, amber text and lines, orange accents.
+  if (variant === 'terminal') palette = { ...base, gray: { ...(base.gray as object), ...TERMINAL_GRAYS }, primary: { ...(base.primary as object), ...TERMINAL_PRIMARY }, indigo: { ...(base.indigo as object), ...TERMINAL_PRIMARY } }
   if (variant === 'paper') {
     // Greyscale accents: the selection, buttons and links turn ink-grey.
     palette = { ...base, gray: { ...(base.gray as object), ...PAPER_GRAYS }, primary: { ...(base.primary as object), ...PAPER_PRIMARY }, indigo: { ...(base.indigo as object), ...PAPER_PRIMARY } }
