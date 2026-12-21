@@ -36,6 +36,8 @@ import './phone.css'
 export type PhoneExport = 'xlsx' | 'csv' | 'ods' | 'html' | 'md' | 'pdf'
 
 export interface PhoneShellActions {
+  /** The Home page: all your files (src/app/home). */
+  home?(): void
   newWorkbook(): void
   newFromTemplate(): void
   open(): void
@@ -527,6 +529,7 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
                   items[(i + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
                 }}
               >
+                {actions.home && menuItem('Home', () => { closeMenu(false); actions.home?.() })}
                 {menuItem('New', () => { closeMenu(false); actions.newWorkbook() })}
                 {menuItem('New from Template…', () => { closeMenu(false); actions.newFromTemplate() })}
                 {menuItem('Open…', () => { closeMenu(false); actions.open() })}

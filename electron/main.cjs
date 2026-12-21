@@ -14,6 +14,7 @@ const { startLocalServer } = require('./server.cjs')
 const settingsStore = require('./settings-store.cjs')
 const { createSettingsHandlers, createSettingsWindowManager } = require('./settings-window.cjs')
 const polish = require('./mac-polish.cjs')
+const home = require('./home.cjs')
 const defaultApp = require('./default-app.cjs')
 const { createHelpWindowManager } = require('./help-window.cjs')
 
@@ -40,6 +41,8 @@ const SMOKE = process.env.SPREADSHEET_SMOKE ?? ''
 /** Smoke runs only: answers the .env.local import dialog ('import' | 'later' | 'never'); unset skips the offer. */
 const SMOKE_IMPORT_ANSWER = SMOKE ? process.env.SPREADSHEET_SMOKE_IMPORT ?? '' : ''
 const SMOKE_SAVE_PATH = SMOKE === 'flow' ? process.env.SPREADSHEET_SMOKE_SAVE_PATH ?? '' : ''
+/** Smoke runs only: the folder home:choose-folder picks instead of showing the dialog (a temp folder). */
+const SMOKE_HOME_FOLDER = SMOKE ? process.env.SPREADSHEET_SMOKE_HOME_FOLDER ?? '' : ''
 const DEV_ORIGIN = 'http://localhost:5173'
 const APP_NAME = 'Spreads'
 const APP_ROOT = path.join(__dirname, '..')
@@ -199,9 +202,10 @@ function restoredWindowState(slot) {
 }
 
 // ---------------------------------------------------------------------------
-// First-run welcome sheet (userData/welcome.json). The page shows it (src/app/welcome) when the
-// shell says so: the first window of a launch, opened without files, on the first launch of a
-// profile or when "Show this at start" is on.
+// Home at start (userData/welcome.json). The page shows its Home page (src/app/home) at start
+// when the shell says so: the first window of a launch, opened without files, on the first launch
+// of a profile or while "Show Home at start" is on (the default). The channels keep the name of
+// the first-run welcome sheet Home replaced.
 // ---------------------------------------------------------------------------
 
 const welcomeFile = () => path.join(app.getPath('userData'), 'welcome.json')
@@ -220,7 +224,7 @@ function readWelcome() {
 function writeWelcome(state) {
   try {
     fs.mkdirSync(path.dirname(welcomeFile()), { recursive: true })
-    fs.writeFileSync(welcomeFile(), JSON.stringify(state))
+    fs.writeFileSync(welcomeFile(), JSON.stringify(polish.serializeWelcome(state)))
   } catch (error) {
     recordMainError(error, 'welcome state')
   }
@@ -300,7 +304,7 @@ function createWindow(options = {}) {
     slot,
     welcome: false,
   }
-  // Only the first window of a launch may show the welcome sheet, and not when it opens a file.
+  // Only the first window of a launch may show Home at start, and not when it opens a file.
   if (!welcomeShownThisLaunch) {
     const welcome = readWelcome()
     state.welcome = polish.shouldShowWelcome(welcome, { firstWindow, hasFiles: state.pending.length > 0, shownThisLaunch: welcomeShownThisLaunch })
@@ -894,6 +898,7 @@ function buildMenu() {
       label: 'File',
       submenu: [
         { label: 'New', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+        { label: 'Home', accelerator: 'CmdOrCtrl+Shift+H', enabled: !!focused, click: () => sendMenu('home') },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => void showOpenDialog() },
         {
           label: 'Open Recent',
@@ -1063,7 +1068,8 @@ ipcMain.handle('file:save-as', async (event, request) => {
   const valid = core.validateSaveAsRequest(request)
   if (!state || !valid) return null
   const result = SMOKE_SAVE_PATH ? { canceled: false, filePath: SMOKE_SAVE_PATH } : await dialog.showSaveDialog(state.win, {
-    defaultPath: state.path ? path.join(path.dirname(state.path), valid.defaultName) : valid.defaultName,
+    // Next to the document's file; a document without one starts in the Spreads folder (Home), if set.
+    defaultPath: state.path ? path.join(path.dirname(state.path), valid.defaultName) : homeSaveFolder() ? path.join(/** @type {string} */ (homeSaveFolder()), valid.defaultName) : valid.defaultName,
     filters: [{ name: core.SAVE_TYPES[/** @type {keyof typeof core.SAVE_TYPES} */ (valid.extension)], extensions: [valid.extension] }],
   })
   if (result.canceled || !result.filePath) return null
@@ -1247,6 +1253,126 @@ ipcMain.handle('backup:open-folder', async (event) => {
   if (!where) return false
   const target = (await backup.resolveDir(where, '', false).catch(() => null)) ?? where.fence
   return (await shell.openPath(target)) === ''
+})
+
+// ---------------------------------------------------------------------------
+// Home page (src/app/home): the recent files and one "Spreads folder" chosen in a native dialog
+// and kept here (userData/home.json). The page gets a list for the window that asked and sends
+// back only paths from it; electron/home.cjs checks each one against the recent list or the
+// folder (real paths), and lists the folder with depth, count and time limits.
+// ---------------------------------------------------------------------------
+
+const homeConfigFile = () => path.join(app.getPath('userData'), 'home.json')
+/** @type {string | null} */
+let homeFolder = null
+let homeConfigLoaded = false
+
+function loadHomeConfig() {
+  if (homeConfigLoaded) return
+  homeConfigLoaded = true
+  try {
+    homeFolder = core.parseHomeConfig(JSON.parse(fs.readFileSync(homeConfigFile(), 'utf8'))).folder
+  } catch {
+    homeFolder = null
+  }
+}
+
+/** @param {string | null} folder */
+function saveHomeConfig(folder) {
+  homeFolder = folder
+  homeConfigLoaded = true
+  try {
+    fs.mkdirSync(path.dirname(homeConfigFile()), { recursive: true })
+    fs.writeFileSync(homeConfigFile(), JSON.stringify({ folder }))
+  } catch (error) {
+    recordMainError(error, 'home settings')
+  }
+}
+
+/** Where Save As starts for a document without a file: the Spreads folder, while it exists. */
+function homeSaveFolder() {
+  loadHomeConfig()
+  if (!homeFolder) return null
+  try {
+    return fs.statSync(homeFolder).isDirectory() ? homeFolder : null
+  } catch {
+    return null
+  }
+}
+
+/** Smoke runs: "Show in Finder" calls, recorded instead of opening Finder. */
+const smokeRevealed = /** @type {string[]} */ ([])
+
+ipcMain.handle('home:list', async (event, request) => {
+  const state = stateOf(event)
+  if (!state) return null
+  const { recursive } = core.validateHomeList(request)
+  loadHomeConfig()
+  const recentFiles = await home.recentInfo(recent)
+  if (!homeFolder) return { recent: recentFiles, folder: null, folderFiles: [] }
+  const folder = { path: homeFolder, name: path.basename(homeFolder) || homeFolder, display: home.shortenFolder(homeFolder) }
+  try {
+    const listed = await home.listFolder(homeFolder, { recursive })
+    const note = listed.truncated ? `Showing the first ${home.MAX_FILES.toLocaleString('en')} workbooks.` : listed.timedOut ? 'The folder is large: showing what was found in 2 seconds.' : undefined
+    return { recent: recentFiles, folder, folderFiles: listed.files, ...(note ? { note } : {}) }
+  } catch (error) {
+    const code = /** @type {NodeJS.ErrnoException} */ (error).code
+    return { recent: recentFiles, folder, folderFiles: [], error: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : code === 'EACCES' || code === 'EPERM' ? 'denied' : 'failed' }
+  }
+})
+
+ipcMain.handle('home:choose-folder', async (event) => {
+  const state = stateOf(event)
+  if (!state) return null
+  loadHomeConfig()
+  const result = SMOKE_HOME_FOLDER ? { canceled: false, filePaths: [SMOKE_HOME_FOLDER] } : await dialog.showOpenDialog(state.win, {
+    title: 'Choose your Spreads folder',
+    message: 'Home lists the workbooks in this folder. Save As starts here for new workbooks.',
+    buttonLabel: 'Use This Folder',
+    defaultPath: homeFolder ?? app.getPath('documents'),
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  const chosen = result.filePaths[0]
+  if (result.canceled || !chosen || !path.isAbsolute(chosen)) return null
+  saveHomeConfig(path.normalize(chosen))
+  return { path: chosen, name: path.basename(chosen) || chosen }
+})
+
+/** @param {'open' | 'reveal' | 'forget'} purpose @param {unknown} request */
+function homeTarget(purpose, request) {
+  loadHomeConfig()
+  return home.allowedHomePath(request, { recent, folder: homeFolder, purpose })
+}
+
+ipcMain.handle('home:open', async (event, request) => {
+  const state = stateOf(event)
+  if (!state) return null
+  const file = await homeTarget('open', request)
+  if (!file) return null
+  state.known.add(file)
+  rememberRecent(file)
+  return readForPage(file)
+})
+
+ipcMain.handle('home:reveal', async (event, request) => {
+  const state = stateOf(event)
+  if (!state) return false
+  const file = await homeTarget('reveal', request)
+  if (!file) return false
+  if (SMOKE) smokeRevealed.push(file)
+  else shell.showItemInFolder(file)
+  return true
+})
+
+ipcMain.handle('home:forget', async (event, request) => {
+  const state = stateOf(event)
+  if (!state) return false
+  const file = await homeTarget('forget', request)
+  if (!file) return false
+  recent = core.forgetRecent(recent, file)
+  saveRecent()
+  scheduleMenu()
+  return true
 })
 
 ipcMain.handle('app:info', (event) => {
