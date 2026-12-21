@@ -101,8 +101,11 @@ export const EXIT_MS = 140
 export function exitGhost(element: Element | null, parent: Element | null = element?.parentElement ?? null, variant: 'pop' | 'slide' | 'fade' = 'pop'): void {
   if (!element || !parent || !motionOn() || typeof document === 'undefined') return
   const ghost = element.cloneNode(true) as HTMLElement
-  ghost.removeAttribute('id')
-  for (const el of ghost.querySelectorAll('[id]')) el.removeAttribute('id')
+  // Nothing in the copy may be found as the real thing: no ids (labels, aria references), no test ids.
+  for (const el of [ghost, ...ghost.querySelectorAll('[id], [data-testid]')]) {
+    el.removeAttribute('id')
+    el.removeAttribute('data-testid')
+  }
   ghost.setAttribute('aria-hidden', 'true')
   ghost.setAttribute('inert', '')
   ghost.setAttribute('data-sa-exit', variant)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { passwordStrength } from '../password-strength'
 import './io-ui.css'
+import { useExitRef } from '../../app/motion'
 
 /**
  * Export › Excel workbook with password…: asks for the password twice and encrypts the
@@ -32,8 +33,10 @@ export function EncryptDialog({ fileName, busy, error, onSubmit, onCancel }: {
   const mismatch = touched && confirm.length > 0 && confirm !== password
   const tooLong = password.length > 255
   const ready = !!password && password === confirm && !tooLong && !busy
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
       <form
         className="io-modal__box io-encrypt"
         role="dialog"

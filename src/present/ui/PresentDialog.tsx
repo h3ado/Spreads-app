@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import '../../io/ui/io-ui.css'
 import './present.css'
+import { useExitRef } from '../../app/motion'
 
 export type ExportChoice = { type: 'selection' } | { type: 'chart'; id: string } | { type: 'notebook'; id: string }
 
@@ -49,8 +50,10 @@ export function ExportDialog({ kind, choices, initial, onExport, onClose }: {
   useEffect(() => first.current?.focus(), [])
   const name = kind === 'pptx' ? 'PowerPoint' : 'Word'
   const chosen = choices.find((c) => key(c.choice) === selected)?.choice
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
       <form
         className="io-modal__box pres-dialog"
         role="dialog"
@@ -114,8 +117,10 @@ export function BoardPackDialog({ format, defaults, onExport, onClose }: {
   useEffect(() => first.current?.focus(), [])
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null
   const ready = !!title.trim() && !!parsed && !Number.isNaN(parsed.getTime()) && !busy
+  // Pops in (app.css) and fades out when closed, without holding up the close (src/app/motion.ts).
+  const exitRef = useExitRef()
   return (
-    <div className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
+    <div ref={exitRef} className="io-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
       <form
         className="io-modal__box pres-dialog"
         role="dialog"
