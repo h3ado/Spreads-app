@@ -16,6 +16,7 @@
  */
 import type { FUniver, IDisposable } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
+import { pointerDragging, watchMotion } from '../app/motion'
 import { createProjection, type Point, type Projection, type ViewMetrics } from './arrows/geometry'
 
 export interface Frame {
@@ -53,6 +54,7 @@ export class SheetOverlay {
   constructor(private readonly api: FUniver) {
     this.svg.setAttribute('class', 'au-overlay')
     this.svg.setAttribute('aria-hidden', 'true')
+    watchMotion()
     const schedule = () => this.schedule()
     this.disposables.push(
       api.addEvent(api.Event.Scroll, schedule),
@@ -240,6 +242,9 @@ export class SheetOverlay {
 
   /** Offers a mouse event on the grid to the painters. True if one of them used it (the event is then stopped). */
   private onMouse(type: 'click' | 'dblclick' | 'mousemove', event: MouseEvent): boolean {
+    // Hover is not needed while something is being dragged, and measuring the canvas on every move
+    // then forces a layout per event (Univer moves a dragged chart's box with left/top).
+    if (type === 'mousemove' && pointerDragging()) return false
     const frame = this.lastFrame
     const surface = this.host ? this.surface() : null
     if (!frame || !surface || !this.painters.some((painter) => painter.hit)) return false
