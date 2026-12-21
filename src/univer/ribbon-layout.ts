@@ -281,42 +281,42 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.view',
     groups: [
-      { key: 'ribbon.view.workbook-views', caption: 'Workbook Views', order: 0, columns: [L('workbook.custom-views', 'Custom Views'), L('workbook.menu.scheme', 'Appearance')] },
-      { key: 'ribbon.view.Visibility', caption: 'Show', order: 1, columns: [[S('sheet.command.toggle-gridlines', 'Gridlines'), S('base-ui.operation.toggle-fullscreen', 'Full Screen')]] },
-      { key: 'ribbon.view.display', caption: 'Window', order: 2, columns: [
+      { key: 'ribbon.view.workbook-views', caption: 'Workbook Views', order: 0, icon: 'wb-views-icon', columns: [L('workbook.custom-views', 'Custom Views'), L('workbook.menu.scheme', 'Appearance')] },
+      { key: 'ribbon.view.Visibility', caption: 'Show', order: 1, icon: 'HideGridlinesIcon', columns: [[S('sheet.command.toggle-gridlines', 'Gridlines'), S('base-ui.operation.toggle-fullscreen', 'Full Screen')]] },
+      { key: 'ribbon.view.display', caption: 'Window', order: 2, icon: 'FreezeToSelectedIcon', columns: [
         L('sheet.toolbar.sheet-frozen', 'Freeze Panes'),
         L('print.view.break-preview', 'Page Break Preview'),
         [S('sheet.menu.zoom-ratio', 'Zoom'), S('sheet.menu.worksheet-background-image', 'Background'), S('base-ui.operation.toggle-fullscreen', 'Full Screen')],
       ] },
-      { key: 'ribbon.view.suggestions', caption: 'Suggestions', order: 3, columns: [L('suggestions.toggle', 'Suggestions')] },
-      { key: 'ribbon.view.dashboard', caption: 'Dashboard', order: 4, columns: [
+      { key: 'ribbon.view.suggestions', caption: 'Suggestions', order: 3, icon: 'suggest-icon', columns: [L('suggestions.toggle', 'Suggestions')] },
+      { key: 'ribbon.view.dashboard', caption: 'Dashboard', order: 4, icon: 'dashboard-mode-icon', columns: [
         L('dashboard.toggle-mode', 'Dashboard Mode'),
         [S('dashboard.settings', 'Settings'), S('dashboard.share', 'Share'), S('dashboard.menu.arrange', 'Arrange')],
         [S('dashboard.mark-input', 'Mark Input Cells'), S('dashboard.unmark-input', 'Unmark Input')],
       ] },
-      { key: 'ribbon.view.notebook', caption: 'Notebook', order: 5, columns: [L('notebook.toggle', 'Notebook')] },
+      { key: 'ribbon.view.notebook', caption: 'Notebook', order: 5, icon: 'notebook-icon', columns: [L('notebook.toggle', 'Notebook')] },
     ],
   },
   {
     key: 'ribbon.finance',
     groups: [
-      { key: 'ribbon.finance.market', caption: 'Market Data', order: 0, columns: [L('finance.menu.refresh', 'Refresh Data'), L('finance.market-data', 'Market Data…')] },
-      { key: 'ribbon.finance.audit', caption: 'Model', order: 1, columns: [L('finance.model-check', 'Model Check'), L('finance.integrity-status', 'Check Model'), [S('finance.colour-by-type', 'Colour by Type'), S('finance.menu.model', 'Model')]] },
-      { key: 'ribbon.finance.circularity', caption: 'Circularity', order: 1.2, columns: [L('finance.circularity.panel', 'Circularity'), [S('finance.circularity.interest', 'Average Interest…'), S('finance.circularity.toggle-breaker', 'Toggle Breaker')]] },
-      { key: 'ribbon.finance.timeline', caption: 'Timeline', order: 1.5, columns: [L('finance.timeline.insert', 'Insert Timeline'), L('finance.timeline.edit', 'Edit Timeline')] },
-      { key: 'ribbon.finance.scenarios', caption: 'Scenarios', order: 2, columns: [
+      { key: 'ribbon.finance.market', caption: 'Market Data', order: 0, icon: 'finance-icon-market', columns: [L('finance.menu.refresh', 'Refresh Data'), L('finance.market-data', 'Market Data…')] },
+      { key: 'ribbon.finance.audit', caption: 'Model', order: 1, icon: 'finance-icon-check', columns: [L('finance.model-check', 'Model Check'), L('finance.integrity-status', 'Check Model'), [S('finance.colour-by-type', 'Colour by Type'), S('finance.menu.model', 'Model')]] },
+      { key: 'ribbon.finance.circularity', caption: 'Circularity', order: 1.2, icon: 'finance-icon-circularity', columns: [L('finance.circularity.panel', 'Circularity'), [S('finance.circularity.interest', 'Average Interest…'), S('finance.circularity.toggle-breaker', 'Toggle Breaker')]] },
+      { key: 'ribbon.finance.timeline', caption: 'Timeline', order: 1.5, icon: 'finance-icon-timeline', columns: [L('finance.timeline.insert', 'Insert Timeline'), L('finance.timeline.edit', 'Edit Timeline')] },
+      { key: 'ribbon.finance.scenarios', caption: 'Scenarios', order: 2, icon: 'finance-icon-scenarios', columns: [
         [S('finance.scenarios.select', 'Scenario', { width: 132, minWidth: 110 }), S('finance.scenarios.manager', 'Scenarios…')],
         [S('finance.scenarios.compare', 'Compare'), S('finance.scenarios.tornado', 'Tornado…'), S('finance.scenarios.grid', 'Sensitivity Grid…')],
       ] },
-      { key: 'ribbon.finance.bank', caption: 'Bank', order: 2.5, columns: [
+      { key: 'ribbon.finance.bank', caption: 'Bank', order: 2.5, icon: 'bank-icon-import', columns: [
         L('bank.import', 'Import Bank File'),
         [S('bank.learn', 'Learn Categories'), S('bank.reconcile', 'Reconcile'), S('bank.duplicates', 'Duplicates')],
         [S('bank.rules', 'Category Rules')],
       ] },
-      { key: 'ribbon.finance.analysis', caption: 'Analysis', order: 2.7, columns: [L('finance.variance.open', 'Variance Analysis'), [S('finance.variance.commentary', 'AI Commentary')]] },
-      { key: 'ribbon.finance.planning', caption: 'Planning', order: 2.8, columns: [L('finance.budget.menu', 'Budget'), L('finance.rolling.menu', 'Rolling Forecast')] },
-      { key: 'ribbon.finance.templates', caption: 'Templates', order: 3, columns: [L('finance.menu.build', 'Build Model'), L('finance.menu.templates', 'Templates')] },
-      { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, columns: [
+      { key: 'ribbon.finance.analysis', caption: 'Analysis', order: 2.7, icon: 'variance-icon', columns: [L('finance.variance.open', 'Variance Analysis'), [S('finance.variance.commentary', 'AI Commentary')]] },
+      { key: 'ribbon.finance.planning', caption: 'Planning', order: 2.8, icon: 'budget-icon', columns: [L('finance.budget.menu', 'Budget'), L('finance.rolling.menu', 'Rolling Forecast')] },
+      { key: 'ribbon.finance.templates', caption: 'Templates', order: 3, icon: 'finance-icon-template', columns: [L('finance.menu.build', 'Build Model'), L('finance.menu.templates', 'Templates')] },
+      { key: 'ribbon.finance.number', caption: 'Number Format', order: 4, icon: 'finance-icon-format-accounting', columns: [
         [S('finance.format.accounting', 'Accounting $'), S('finance.format.accounting-plain', 'Accounting'), S('finance.format.percent', 'Percent 0.0%')],
         [S('finance.format.thousands', 'Thousands (K)'), S('finance.format.millions', 'Millions (M)'), S('finance.format.multiple', 'Multiple (x)')],
         [S('finance.format.negative-parens', 'Negatives (1,234)'), S('finance.menu.format-presets', 'More Formats'), S('finance.presentation-style', 'Presentation Style')],
@@ -326,41 +326,41 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.review',
     groups: [
-      { key: 'ribbon.review.accessibility', caption: 'Accessibility', order: 0, columns: [L('a11y.check-accessibility', 'Check Accessibility')] },
-      { key: 'ribbon.review.comments', caption: 'Comments', order: 1, columns: [L('workbook.review.sheet.operation.show-comment-modal', 'New Comment'), L('workbook.review.sheet.operation.toggle-comment-panel', 'Show Comments')] },
-      { key: 'ribbon.review.protect', caption: 'Protect', order: 2, columns: [
+      { key: 'ribbon.review.accessibility', caption: 'Accessibility', order: 0, icon: 'a11y-check-icon', columns: [L('a11y.check-accessibility', 'Check Accessibility')] },
+      { key: 'ribbon.review.comments', caption: 'Comments', order: 1, icon: 'wb-comment-show-icon', columns: [L('workbook.review.sheet.operation.show-comment-modal', 'New Comment'), L('workbook.review.sheet.operation.toggle-comment-panel', 'Show Comments')] },
+      { key: 'ribbon.review.protect', caption: 'Protect', order: 2, icon: 'wb-lock-icon', columns: [
         L('workbook.protect-sheet', 'Protect Sheet'), L('workbook.protect-workbook', 'Protect Workbook'),
         [S('workbook.allow-edit-ranges', 'Allow Edit Ranges'), S('workbook.lock-cell', 'Lock Cell')],
       ] },
-      { key: 'ribbon.review.compare', caption: 'Compare', order: 3, columns: [L('compare.open', 'Compare Workbooks')] },
-      { key: 'ribbon.review.tests', caption: 'Tests', order: 4, columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
-      { key: 'ribbon.review.collab', caption: 'Share', order: 5, columns: [L('collab.open-share', 'Share…'), L('collab.open-shared', 'Open Shared…')] },
-      { key: 'ribbon.review.history', caption: 'History', order: 6, columns: [L('history.open-cell', 'Cell History'), L('history.show-changes', 'Show Changes'), L('undo-history.open', 'Undo History')] },
-      { key: 'ribbon.review.branches', caption: 'Branches', order: 7, columns: [
+      { key: 'ribbon.review.compare', caption: 'Compare', order: 3, icon: 'compare-workbooks-icon', columns: [L('compare.open', 'Compare Workbooks')] },
+      { key: 'ribbon.review.tests', caption: 'Tests', order: 4, icon: 'checks-tests-icon', columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
+      { key: 'ribbon.review.collab', caption: 'Share', order: 5, icon: 'collab-share-icon', columns: [L('collab.open-share', 'Share…'), L('collab.open-shared', 'Open Shared…')] },
+      { key: 'ribbon.review.history', caption: 'History', order: 6, icon: 'history-changes-icon', columns: [L('history.open-cell', 'Cell History'), L('history.show-changes', 'Show Changes'), L('undo-history.open', 'Undo History')] },
+      { key: 'ribbon.review.branches', caption: 'Branches', order: 7, icon: 'branches-switch-icon', columns: [
         L('branches.new', 'New Branch'), L('branches.switch', 'Switch Branch'),
         [S('branches.compare', 'Compare with Main'), S('branches.merge', 'Merge into Main'), S('branches.manage', 'Manage Branches')],
       ] },
-      { key: 'ribbon.review.signoff', caption: 'Sign-Off', order: 8, columns: [L('audit-trail.sign-off', 'Sign Off'), L('audit-trail.open', 'Audit Trail')] },
+      { key: 'ribbon.review.signoff', caption: 'Sign-Off', order: 8, icon: 'audit-signoff-icon', columns: [L('audit-trail.sign-off', 'Sign Off'), L('audit-trail.open', 'Audit Trail')] },
     ],
   },
   {
     key: 'ribbon.developer',
     groups: [
-      { key: 'ribbon.developer.code', caption: 'Code', order: 1, columns: [
+      { key: 'ribbon.developer.code', caption: 'Code', order: 1, icon: 'scripts-editor-icon', columns: [
         L('scripts.open-editor', 'Scripts'), L('scripts.run', 'Run Script'),
         [S('scripts.record-macro', 'Record Macro'), S('scripts.stop-recording', 'Stop Recording'), S('scripts.toggle-relative-references', 'Relative References')],
         L('scripts.menu.macros', 'Macros'),
       ] },
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
-      { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
-      { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, columns: [L('plugins.menu', 'Plugins')] },
+      { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, icon: 'objects-format-icon', columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
+      { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, icon: 'plugins-manager-icon', columns: [L('plugins.menu', 'Plugins')] },
     ],
   },
   {
     key: 'ribbon.help',
     groups: [
-      { key: 'ribbon.help.help', caption: 'Help', order: 0, columns: [L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History'), L('backup.open', 'Backup')] },
-      { key: 'ribbon.help.support', caption: 'Support', order: 1, columns: [L('diagnostics.report-problem', 'Report Problem'), L('diagnostics.error-log', 'Error Log')] },
+      { key: 'ribbon.help.help', caption: 'Help', order: 0, icon: 'group-help', columns: [L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History'), L('backup.open', 'Backup')] },
+      { key: 'ribbon.help.support', caption: 'Support', order: 1, icon: 'group-support', columns: [L('diagnostics.report-problem', 'Report Problem'), L('diagnostics.error-log', 'Error Log')] },
     ],
   },
 ]
