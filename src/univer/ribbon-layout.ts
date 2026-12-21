@@ -162,25 +162,25 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.insert',
     groups: [
-      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, columns: [L('sheet-data.pivot', 'PivotTable')] },
-      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, columns: [
+      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, icon: 'sheet-data-pivot-icon', columns: [L('sheet-data.pivot', 'PivotTable')] },
+      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, icon: 'sheet-data-calc-field-icon', columns: [
         [S('sheet-data.menu.pivot-calc', 'Fields, Items & Sets'), S('sheet-data.pivot-refresh', 'Refresh'), S('sheet-data.refresh-all', 'Refresh Pivots')],
         [S('sheet-data.pivot-auto-refresh', 'Auto Refresh')],
       ] },
-      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, columns: [
+      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, icon: 'objects-shapes-icon', columns: [
         L('objects.menu.shapes', 'Shapes'),
         [S('objects.insert-shape.textbox', 'Text Box'), S('objects.insert-linked-picture', 'Linked Picture')],
       ] },
-      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.7, columns: [L('sheet-chart.ribbon', 'Charts'), L('sheet-sparkline.ribbon', 'Sparklines')] },
-      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.8, columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
+      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.7, icon: 'sheet-chart-icon', columns: [L('sheet-chart.ribbon', 'Charts'), L('sheet-sparkline.ribbon', 'Sparklines', { icon: 'sheet-sparkline-icon' })] },
+      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.8, icon: 'dashboard-slicer-icon', columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
       // Univer's own Insert group: pictures, links and comments.
-      { key: 'ribbon.insert.media', caption: 'Media', order: 1, columns: [
+      { key: 'ribbon.insert.media', caption: 'Media', order: 1, icon: 'AddImageIcon', columns: [
         L('sheet.menu.image', 'Pictures'),
         L('sheet.operation.insert-hyper-link-toolbar', 'Link'),
         [S('sheet.operation.show-comment-modal', 'New Comment'), S('sheet.operation.toggle-comment-panel', 'Comments')],
       ] },
-      { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, columns: [L('objects.menu.controls', 'Controls')] },
-      { key: 'ribbon.insert.cell', caption: 'In-Cell', order: 2, columns: [
+      { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, icon: 'objects-controls-icon', columns: [L('objects.menu.controls', 'Controls')] },
+      { key: 'ribbon.insert.cell', caption: 'In-Cell', order: 2, icon: 'DataBarIcon', columns: [
         [S('data-validation.command.insert-quick-rule', 'Checkbox'), S('sheet.menu.quick-dropdown', 'Dropdown'), S('sheet.menu.quick-date', 'Date')],
         [S('sheet.command.add-data-bar-conditional-rule', 'Data Bar'), S('sheet.command.add-icon-set-conditional-rule', 'Icon Set')],
       ] },
