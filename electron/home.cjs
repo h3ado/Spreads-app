@@ -43,7 +43,7 @@ function skipFolder(name) {
 }
 
 /**
- * A folder for display: the home folder shown as ~ (`/Users/me/Documents/Spreads` → `~/Documents/Spreads`).
+ * A folder for display: the home folder shown as ~ (`<home>/Documents/Spreads` → `~/Documents/Spreads`).
  * @param {string} folder @param {string} [home]
  */
 function shortenFolder(folder, home = os.homedir()) {
