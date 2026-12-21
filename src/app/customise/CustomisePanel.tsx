@@ -20,6 +20,8 @@ import { setColorSchemeSetting } from '../theme'
 import { type BarLabels, type ColorSchemeSetting, getUiSettings, type LayoutSetting, PHONE_ZOOMS, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
 import ApiKeysForm from './ApiKeysForm'
+import { BUILT_IN_STYLES } from '../../charts/styles/model'
+import { chartStylesVersion, loadDefaultStyle, loadUserStyles, onChartStyles, saveDefaultStyle } from '../../charts/styles/store'
 import './customise.css'
 
 export interface CustomisePanelProps {
@@ -301,6 +303,7 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
         <Toggle icon={<PrefIcon.Theme />} label="Coloured icons" hint="File bar and panel icons in colour by what they do" checked={settings.iconColors} onChange={(on) => set({ iconColors: on })} />
         <Toggle icon={<PrefIcon.Suggestions />} label="Expand tables automatically" hint="Typing right below or beside a table adds the row or column to it" checked={settings.tableAutoExpand} onChange={(on) => set({ tableAutoExpand: on })} />
+        <ChartDefaultRow />
       </section>
 
       <section className="cz-section" aria-labelledby="cz-formulas">
@@ -361,5 +364,34 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         </button>
       </div>
     </div>
+  )
+}
+
+/** Charts: the style new charts start with (built-in or one of My styles) and whether they follow the app theme. */
+function ChartDefaultRow() {
+  useSyncExternalStore(onChartStyles, chartStylesVersion)
+  const current = loadDefaultStyle()
+  const mine = loadUserStyles()
+  return (
+    <>
+      <label className="cz-row">
+        <span className="cz-row__icon"><PrefIcon.Theme /></span>
+        <span className="cz-row__text">
+          <span className="cz-row__label">Charts: default style</span>
+          <span className="cz-row__hint">The look of new charts; My styles are made in the chart editor's Style tab</span>
+        </span>
+        <select className="cz-select" aria-label="Default chart style" value={current.styleId} onChange={(event) => saveDefaultStyle({ ...current, styleId: event.target.value })}>
+          <optgroup label="Built-in">
+            {BUILT_IN_STYLES.map((style) => <option key={style.id} value={style.id}>{style.name}</option>)}
+          </optgroup>
+          {mine.length > 0 && (
+            <optgroup label="My styles">
+              {mine.map((style) => <option key={style.id} value={style.id}>{style.name}</option>)}
+            </optgroup>
+          )}
+        </select>
+      </label>
+      <Toggle icon={<PrefIcon.Theme />} label="New charts follow the app theme" hint="Night in dark themes, Terminal in the Terminal theme" checked={current.followApp} onChange={(on) => saveDefaultStyle({ ...current, followApp: on })} />
+    </>
   )
 }

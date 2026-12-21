@@ -130,3 +130,57 @@
 .sc-chart-menu--dark button:hover {
   background: #303030;
 }
+
+/* Holds the chart menu and its style list at the pointer. */
+.sc-chart-menu-host {
+  position: fixed;
+  z-index: 2000;
+}
+
+.sc-chart-menu-host > .sc-chart-menu {
+  position: relative;
+}
+
+/* Chart style submenu (Chart style ›). */
+.sc-chart-menu__parent {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sc-chart-menu-host > .sc-chart-menu__sub {
+  position: absolute;
+  top: 60px;
+  left: calc(100% - 4px);
+  width: 196px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.sc-chart-menu-host > .sc-chart-menu__sub--left {
+  left: auto;
+  right: calc(100% - 4px);
+}
+
+.sc-chart-menu__sub button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sc-chart-menu__sub button[aria-checked='true'] {
+  font-weight: 600;
+}
+
+.sc-chart-menu__swatches {
+  display: inline-flex;
+  flex: none;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.sc-chart-menu__swatches span {
+  width: 6px;
+  height: 12px;
+}

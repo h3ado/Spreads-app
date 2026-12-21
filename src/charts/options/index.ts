@@ -3,7 +3,8 @@ import type { ChartTable } from '../data'
 import type { ChartSpec, ChartType } from '../model'
 import { buildBoxplot } from './boxplot'
 import { buildCartesian } from './cartesian'
-import { type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env } from './common'
+import { type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, STYLE, styleOfSpec, withStyle } from './common'
+import type { ResolvedStyle } from '../styles/model'
 import { buildFunnel } from './funnel'
 import { buildGauge } from './gauge'
 import { buildHeatmap } from './heatmap'
@@ -45,13 +46,51 @@ export function buildOption(spec: ChartSpec, table: ChartTable, env: Env = DEFAU
   if (!builder) return emptyOption('This chart type is not supported.')
   // A title linked to a cell shows that cell's text, whatever is typed in the title box.
   const resolved = spec.titleRef !== null && spec.titleRef !== undefined && env.linkedTitle !== undefined ? { ...spec, title: env.linkedTitle } : spec
-  return decorate(resolved, builder(resolved, table, env), env)
+  const style = env.style ?? styleOfSpec(spec)
+  return withStyle(style, () => decorate(resolved, styled(builder(resolved, table, env)), env))
+}
+
+type AxisLike = Dict & { splitLine?: Dict; minorSplitLine?: Dict; axisLine?: Dict; axisLabel?: Dict }
+
+/**
+ * The chart-wide parts of the style that every builder shares: background, gridline
+ * style, axis lines and axis label size. Runs inside withStyle.
+ */
+function styled(option: ChartOption): ChartOption {
+  const values = STYLE.values
+  if (!values) return option
+  const next: ChartOption = { ...option }
+  const axes = (value: unknown): unknown => {
+    const fix = (axis: unknown): unknown => {
+      if (!axis || typeof axis !== 'object') return axis
+      const a = { ...(axis as AxisLike) }
+      if (a.splitLine && typeof a.splitLine === 'object') {
+        const line = a.splitLine
+        a.splitLine = values.gridStyle === 'none'
+          ? { ...line, show: false }
+          : { ...line, lineStyle: { ...(line.lineStyle as Dict | undefined), type: values.gridStyle } }
+      }
+      if (values.gridStyle === 'none' && a.minorSplitLine) a.minorSplitLine = { ...a.minorSplitLine, show: false }
+      if (!values.axisLine && a.axisLine) a.axisLine = { ...a.axisLine, show: false }
+      if (a.axisLabel && typeof a.axisLabel === 'object' && typeof a.axisLabel.fontSize === 'number') a.axisLabel = { ...a.axisLabel, fontSize: values.axisLabelSize }
+      return a
+    }
+    return Array.isArray(value) ? value.map(fix) : fix(value)
+  }
+  if (next.xAxis) next.xAxis = axes(next.xAxis)
+  if (next.yAxis) next.yAxis = axes(next.yAxis)
+  return next
 }
 
 /** Chart-area and plot-area fill and border (Excel's Format Chart Area / Plot Area). */
 export function decorate(spec: ChartSpec, option: ChartOption, env: Env): ChartOption {
-  const chart = spec.chartArea ?? { fill: null, border: null }
-  const plot = spec.plotArea ?? { fill: null, border: null }
+  const values = STYLE.values
+  const chart = {
+    fill: spec.chartArea?.fill ?? values?.background ?? null,
+    // The style's border is drawn in its gridline colour, a step darker.
+    border: spec.chartArea?.border ?? (values?.border ? values.gridColor : null),
+  }
+  const plot = { fill: spec.plotArea?.fill ?? values?.plotFill ?? null, border: spec.plotArea?.border ?? null }
   if (!chart.fill && !chart.border && !plot.fill && !plot.border) return option
   const next: ChartOption = { ...option }
   if (chart.fill) next.backgroundColor = chart.fill
@@ -72,4 +111,5 @@ export function decorate(spec: ChartSpec, option: ChartOption, env: Env): ChartO
 }
 
 export type { ChartOption, Env, SeriesOption } from './common'
-export { DEFAULT_ENV, emptyOption, setChartTheme, THEME, type ChartTheme } from './common'
+export { DEFAULT_ENV, emptyOption, setChartTheme, setChartVariant, THEME, type ChartTheme } from './common'
+export type { ResolvedStyle }
