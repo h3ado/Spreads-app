@@ -21,6 +21,7 @@ import { loadServerEnv } from './env.mjs'
 import { createMarketProxy, providerFromEnv } from './market-proxy.mjs'
 import { createEdgarProxy, edgarClientFromEnv } from './edgar/proxy.mjs'
 import { guardPageToken, isApiPath } from './page-token.mjs'
+import { createKeysEndpoint } from './settings-keys.mjs'
 import { API_NOT_FOUND_HEADERS, fileIn, staticHeaders } from './static.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -47,6 +48,18 @@ const connections = createConnectionsProxy({ extraHosts })
 const edgar = createEdgarProxy({ client: edgarClientFromEnv({ dev: false }), extraHosts })
 // Live collaboration: REST under /api/collab/* and the WebSocket at /api/collab (server/collab/).
 const collab = process.env.COLLAB === 'off' ? null : createCollabServer({ ...collabOptionsFromEnv(root), lan, port })
+// Settings › API keys (browser version): write-only into .env.local, then the proxies above start over.
+const keys = createKeysEndpoint({
+  root,
+  dev: false,
+  lanEnabled: () => lan.enabled,
+  relayActive: () => !!collab?.relayActive(),
+  onChange: () => {
+    proxy.reset()
+    market.setProvider(providerFromEnv({ dev: false }))
+    edgar.setClient(edgarClientFromEnv({ dev: false }))
+  },
+})
 
 /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res */
 const app = (req, res) => {
@@ -54,7 +67,7 @@ const app = (req, res) => {
   if (guardPageToken(req, res)) return
   // LAN mode: requests from other devices need an allowed host and a pass first (server/collab/lan.mjs).
   if (collab && !new URL(req.url ?? '/', 'http://localhost').pathname.startsWith('/api/collab') && collab.gate(req, res)) return
-  proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
+  keys.handle(req, res).then((handled) => handled || proxy.handle(req, res)).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
     if (handled) return
     // An /api/ path no endpoint answered is not a page: never the app shell with a 200.
     if (isApiPath(req.url)) {

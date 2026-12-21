@@ -23,6 +23,8 @@ const onChromium = (name: 'iPhone 13' | 'Pixel 7') => {
   return { ...device, browserName: 'chromium' as const }
 }
 const collabDir = process.env.E2E_COLLAB_DIR ?? (process.env.E2E_COLLAB_DIR = mkdtempSync(join(tmpdir(), 'sheet-e2e-collab-')))
+// Settings › API keys writes `.env.local` here (server/settings-keys.mjs), never in the project.
+const envRoot = process.env.E2E_ENV_ROOT ?? (process.env.E2E_ENV_ROOT = mkdtempSync(join(tmpdir(), 'sheet-e2e-env-')))
 
 export default defineConfig<AppOptions>({
   testDir: 'tests/e2e',
@@ -65,10 +67,11 @@ export default defineConfig<AppOptions>({
     stderr: 'ignore',
     env: {
       AI_FAKE: '1',
+      // MARKET_FAKE=1 alone picks the fake provider; MARKET_PROVIDER stays unset so Settings › API keys can save one.
       MARKET_FAKE: '1',
-      MARKET_PROVIDER: 'fake',
       EDGAR_FAKE: '1',
       COLLAB_DATA_DIR: collabDir,
+      SPREADS_ENV_ROOT: envRoot,
       BROWSER: 'none',
     },
   },

@@ -19,6 +19,7 @@ import { installAvailable, offlineReadyNow, offlineUnavailableReason, onInstallA
 import { setColorSchemeSetting } from '../theme'
 import { type BarLabels, type ColorSchemeSetting, getUiSettings, type LayoutSetting, PHONE_ZOOMS, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
+import ApiKeysForm from './ApiKeysForm'
 import './customise.css'
 
 export interface CustomisePanelProps {
@@ -77,9 +78,10 @@ function installedAsApp(): boolean {
 }
 
 /**
- * Settings › API keys: where Claude, market data and SEC EDGAR keys go. Keys are never typed into this
- * page: the desktop app keeps them in the Mac's Keychain through its own Settings window; the
- * browser version reads them from the server's .env.local.
+ * Settings › API keys: where Claude, market data and SEC EDGAR keys go. The desktop app keeps them in
+ * the Mac's Keychain, typed only in its own Settings window (no fields here). The browser version
+ * takes each key once, write-only, and its server saves it in .env.local (ApiKeysForm,
+ * server/settings-keys.mjs); when the server will not, the .env.local steps are shown.
  */
 function ApiKeysSection() {
   return (
@@ -91,11 +93,7 @@ function ApiKeysSection() {
           <button type="button" className="cz-keys__button" onClick={openDesktopSettings}>Enter API keys…</button>
         </div>
       ) : (
-        <div className="cz-keys">
-          <p className="cz-keys__text">The browser version reads keys from the app&apos;s server, never from this page. Put them in <code>.env.local</code> in the project folder, then restart the server:</p>
-          <pre className="cz-keys__env" tabIndex={0} aria-label="Example .env.local">{'ANTHROPIC_API_KEY=your-claude-key\nMARKET_PROVIDER=fmp\nMARKET_API_KEY=your-market-data-key\nSEC_USER_AGENT=Spreads/1.0 you@example.com'}</pre>
-          <p className="cz-keys__text">For Claude, <code>ant auth login</code> in a terminal also works.</p>
-        </div>
+        <ApiKeysForm />
       )}
     </section>
   )
@@ -161,7 +159,7 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
       aria-label="Settings"
       tabIndex={-1}
       onKeyDown={(event) => {
-        // The panel has switches but no text fields, so Esc on any of them closes it.
+        // Esc anywhere in the panel closes it (in a key field too: whatever was typed is dropped).
         if (event.key !== 'Escape' || event.defaultPrevented) return
         event.preventDefault()
         onClose()

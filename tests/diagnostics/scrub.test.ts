@@ -29,6 +29,14 @@ describe('scrub: paths', () => {
 })
 
 describe('scrub: addresses, URLs and secrets', () => {
+  it('server key variables and Settings › API keys fields', () => {
+    const out = scrub('MARKET_API_KEY=fakemarket0000 CONN_SALES_TOKEN=conn0000 {"marketKey":"fakemarket0000","anthropicKey":"sk-ant-test-0000"}')
+    expect(out).not.toContain('fakemarket0000')
+    expect(out).not.toContain('conn0000')
+    expect(out).not.toContain('sk-ant-test-0000')
+    expect(out).toContain('MARKET_API_KEY=<secret>')
+  })
+
   it('e-mail addresses', () => {
     expect(s('User alice.smith+work@example.co.uk is not allowed')).toBe('User <email> is not allowed')
   })

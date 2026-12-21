@@ -13,6 +13,7 @@ import { DEV_CSP, isDocumentRequest } from './csp.mjs'
 import { guardPageToken, isApiPath } from './page-token.mjs'
 import { API_NOT_FOUND_HEADERS } from './static.mjs'
 import { sandboxCsp } from './sandbox-csp.mjs'
+import { createKeysEndpoint } from './settings-keys.mjs'
 
 /**
  * Mounts the AI proxy, the market-data proxy, the data-connections endpoint and live collaboration on the Vite dev and preview servers. Runs in the Vite (Node)
@@ -49,6 +50,29 @@ export function aiProxyPlugin() {
     const edgar = createEdgarProxy({ client: edgarClientFromEnv({ dev }), extraHosts })
     // Live collaboration (server/collab/): REST under /api/collab/*, WebSocket upgrades at /api/collab.
     const collab = process.env.COLLAB === 'off' ? null : createCollabServer({ ...collabOptionsFromEnv(process.cwd()), lan })
+    // Settings › API keys (browser version): write-only into .env.local, then the proxies above start over.
+    const keys = createKeysEndpoint({
+      root: process.cwd(),
+      dev,
+      lanEnabled: () => lan.enabled,
+      relayActive: () => !!collab?.relayActive(),
+      onChange: () => {
+        proxy.reset()
+        market.setProvider(providerFromEnv({ dev }))
+        edgar.setClient(edgarClientFromEnv({ dev }))
+      },
+      // Vite restarts itself (and reloads the page) when .env.local changes; this change is already
+      // applied, so the watcher skips the file while it is written and picks it up again after.
+      aroundWrite: (path, write) => {
+        const watcher = /** @type {{ watcher?: { unwatch(path: string): unknown, add(path: string): unknown } }} */ (server).watcher
+        watcher?.unwatch(path)
+        try {
+          write()
+        } finally {
+          if (watcher) setTimeout(() => watcher.add(path), 1500).unref()
+        }
+      },
+    })
     if (collab && server.httpServer) collab.attach(/** @type {import('node:http').Server} */ (server.httpServer))
     if (collab && lan.enabled && server.httpServer) listenOnLan(/** @type {import('node:http').Server} */ (server.httpServer), lan, collab)
     else for (const line of lanBanner(lan, 0)) console.log(line)
@@ -70,7 +94,7 @@ export function aiProxyPlugin() {
       next()
     })
     server.middlewares.use((req, res, next) => {
-      proxy.handle(req, res).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
+      keys.handle(req, res).then((handled) => handled || proxy.handle(req, res)).then((handled) => handled || market.handle(req, res)).then((handled) => handled || edgar.handle(req, res)).then((handled) => handled || connections.handle(req, res)).then((handled) => handled || (collab ? collab.handle(req, res) : false)).then((handled) => {
         if (handled) return
         // An /api/ path no endpoint answered: a 404, not Vite's page fallback.
         if (isApiPath(req.url)) res.writeHead(404, API_NOT_FOUND_HEADERS).end('{"error":"Not found."}')

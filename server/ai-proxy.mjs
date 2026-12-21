@@ -214,5 +214,11 @@ export function createAiProxy(options = {}) {
     return true
   }
 
-  return { handle }
+  return {
+    handle,
+    /** Forgets the SDK client, so the next request reads the credentials again (Settings › API keys). */
+    reset() {
+      client = null
+    },
+  }
 }

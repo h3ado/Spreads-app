@@ -62,6 +62,8 @@ const RULES: Array<[RegExp, (substring: string, ...groups: string[]) => string]>
   }],
   // name=value secrets (after the URL rules, which drop whole query strings).
   [/\b(api[_-]?key|access[_-]?token|auth(?:orization)?|token|secret|password|passwd|pwd|session|cookie|key|sig|signature)(["']?\s*[:=]\s*["']?)[^\s"'&,;)]+/gi, (_m, name, sep) => `${name}${sep}<secret>`],
+  // Server variables and Settings › API keys fields (MARKET_API_KEY=…, "marketKey":"…"): \b above does not split SNAKE_CASE names.
+  [/\b([A-Z][A-Z0-9_]*?_(?:API_KEY|AUTH_TOKEN|TOKEN|SECRET|USER_AGENT)|anthropicKey|marketKey|secUserAgent)(["']?\s*[:=]\s*["']?)[^\s"'&,;)]+/g, (_m, name, sep) => `${name}${sep}<secret>`],
   // A query string on its own.
   [/\?[\w%.-]+=[^\s'"<>()]*/g, () => '?<query>'],
   // E-mail addresses.

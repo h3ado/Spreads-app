@@ -510,3 +510,124 @@
   border: 1px solid var(--sa-border);
   border-radius: 4px;
 }
+
+/* Settings › API keys, browser version (ApiKeysForm): one group per service. */
+.cz-keys--form {
+  align-items: stretch;
+  gap: 10px;
+}
+
+.cz-keys__reason {
+  color: var(--sa-text);
+}
+
+.cz-key {
+  margin: 0;
+  padding: 8px 10px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-surface);
+  min-width: 0;
+}
+
+.cz-key__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 6px;
+}
+
+.cz-key__title {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--sa-text);
+}
+
+.cz-key__status {
+  font-size: 11px;
+  color: var(--sa-muted);
+  overflow-wrap: anywhere;
+}
+
+.cz-key__form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cz-key__label {
+  font-size: 11px;
+  color: var(--sa-text);
+}
+
+.cz-key__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-input-bg, var(--sa-bg));
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.cz-key__input:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.cz-key__input:disabled {
+  opacity: 0.6;
+}
+
+.cz-key__hint {
+  font-size: 11px;
+  color: var(--sa-muted);
+}
+
+.cz-key__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cz-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cz-panel .cz-button--primary {
+  border-color: var(--sa-accent);
+  box-shadow: inset 0 0 0 1px var(--sa-accent);
+  font-weight: 600;
+}
+
+.cz-panel .cz-button--primary:disabled {
+  border-color: var(--sa-border);
+  box-shadow: none;
+}
+
+.cz-key__note {
+  min-height: 0;
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--sa-text);
+}
+
+.cz-key__note:empty {
+  display: none;
+}
+
+.cz-key__note--error {
+  color: var(--sa-danger);
+}
+
+:root[data-layout='phone'] .cz-key__input {
+  min-height: 40px;
+  font-size: 16px;
+}
