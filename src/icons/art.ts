@@ -388,4 +388,16 @@ const ART_START: Record<string, IconArt> = {
  * parallel): art-tabs-a.ts (Insert, Page Layout, Formulas, Data) and art-tabs-b.ts (View, Finance,
  * Review, Developer, Help, app icons and context-menu icons).
  */
-export const ART: Record<string, IconArt> = { ...ART_START, ...ART_TABS_A, ...ART_TABS_B }
+export const ART: Record<string, IconArt> = mergeArt(ART_START, ART_TABS_A, ART_TABS_B)
+
+/** Later files win for a key drawn twice, unless only the earlier one has a 32 px drawing. */
+function mergeArt(...sets: Array<Record<string, IconArt>>): Record<string, IconArt> {
+  const out: Record<string, IconArt> = {}
+  for (const set of sets) {
+    for (const [key, art] of Object.entries(set)) {
+      const before = out[key]
+      out[key] = before && before.l && !art.l ? { ...art, l: before.l } : art
+    }
+  }
+  return out
+}

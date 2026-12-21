@@ -23,6 +23,36 @@ const PILOT = [
 const { ART_TABS_A } = await import('../../src/icons/art-tabs-a')
 const TABS_A = Object.keys(ART_TABS_A)
 const TABS_A_RIBBON = ['ribbon.insert', 'ribbon.pageLayout', 'ribbon.formulas', 'ribbon.data']
+/** Keys drawn for the View, Finance, Review, Developer and Help tabs, the app's own keys and the right-click menus (art-tabs-b.ts). */
+const TABS_B = [
+  'wb-views-icon', 'wb-scheme-icon', 'wb-scheme-system-icon', 'wb-scheme-light-icon', 'wb-scheme-dark-icon', 'wb-scheme-blackout-icon',
+  'wb-scheme-paper-icon', 'wb-scheme-stealth-icon', 'wb-customise-icon', 'HideGridlinesIcon', 'ExpandIcon', 'FreezeToSelectedIcon',
+  'FreezeRowIcon', 'FreezeColumnIcon', 'CancelFreezeIcon', 'ZoomInIcon', 'suggest-icon', 'dashboard-mode-icon', 'dashboard-settings-icon',
+  'dashboard-input-icon', 'dashboard-unmark-icon', 'dashboard-share-icon', 'dashboard-arrange-icon', 'notebook-icon',
+  'finance-icon-refresh', 'finance-icon-market', 'finance-icon-check', 'finance-icon-integrity', 'finance-icon-colour',
+  'finance-icon-build', 'finance-icon-circularity', 'finance-icon-avg-interest', 'finance-icon-timeline', 'finance-icon-timeline-edit',
+  'finance-icon-scenario-pick', 'finance-icon-scenarios', 'finance-icon-compare', 'finance-icon-tornado', 'finance-icon-grid',
+  'bank-icon-import', 'bank-icon-learn', 'bank-icon-reconcile', 'bank-icon-duplicates', 'bank-icon-rules', 'variance-icon',
+  'variance-commentary-icon', 'budget-icon', 'rolling-icon', 'finance-icon-template', 'finance-icon-format-accounting',
+  'finance-icon-format-accounting-plain', 'finance-icon-format-thousands', 'finance-icon-format-millions', 'finance-icon-format-multiple',
+  'finance-icon-format-percent', 'finance-icon-format-negative-parens', 'finance-icon-presets', 'finance-icon-presentation',
+  'a11y-check-icon', 'wb-comment-add-icon', 'wb-comment-show-icon', 'wb-lock-icon', 'wb-book-lock-icon', 'wb-ranges-icon',
+  'wb-cell-lock-icon', 'compare-workbooks-icon', 'checks-tests-icon', 'collab-share-icon', 'collab-open-shared-icon', 'history-cell-icon',
+  'history-changes-icon', 'undo-history-icon', 'branches-new-icon', 'branches-switch-icon', 'branches-compare-icon', 'branches-merge-icon',
+  'branches-manage-icon', 'audit-signoff-icon', 'audit-trail-icon', 'objects-format-icon', 'scripts-editor-icon', 'scripts-run-icon',
+  'scripts-record-icon', 'scripts-stop-icon', 'scripts-relative-icon', 'scripts-macros-icon', 'plugins-manager-icon', 'wb-palette-icon',
+  'wb-keyboard-icon', 'wb-history-icon', 'wb-backup-icon', 'diagnostics-report-icon', 'diagnostics-log-icon', 'group-help',
+  'group-support', 'sheet-data-import-icon', 'bigsheet-open-icon', 'bigsheet-convert-icon', 'bigsheet-export-icon',
+  'sheet-data-pivot-refresh-icon', 'sheet-data-calc-field-icon', 'sheet-data-calc-item-icon', 'sheet-data-auto-refresh-icon',
+  'query-icon-refresh', 'sheet-tools-icon-flash-preview', 'print-pdf-icon', 'linked-selector-icon', 'suggest-totals-icon',
+  'CopyDoubleIcon', 'CutIcon', 'PasteSpecialDoubleIcon', 'ConvertToNumberIcon', 'InsertCommentDoubleIcon', 'AddNoteIcon', 'DeleteNoteIcon',
+  'HideNoteIcon', 'DownloadImageIcon', 'LockIcon', 'InsertDoubleIcon', 'ReduceDoubleIcon', 'InsertRowAboveDoubleIcon',
+  'InsertRowBelowDoubleIcon', 'LeftInsertColumnDoubleIcon', 'RightInsertColumnDoubleIcon', 'DeleteRowDoubleIcon', 'DeleteColumnDoubleIcon',
+  'InsertCellShiftRightDoubleIcon', 'InsertCellDownDoubleIcon', 'DeleteCellShiftLeftDoubleIcon', 'DeleteCellShiftUpDoubleIcon',
+  'HideDoubleIcon', 'EyeIcon', 'AdjustWidthDoubleIcon', 'AutoWidthDoubleIcon', 'AdjustHeightDoubleIcon', 'AutoHeightDoubleIcon',
+  'AscendingIcon', 'DescendingIcon', 'ExpandAscendingIcon', 'ExpandDescendingIcon', 'CustomSortIcon', 'GroupIcon', 'UngroupIcon',
+  'TopmostIcon', 'MoveUpIcon', 'BottomIcon', 'MoveDownIcon',
+]
 
 /** A stand-in for Univer's IconManager. */
 function fakeManager() {
@@ -31,8 +61,8 @@ function fakeManager() {
 }
 
 describe('icon kit', () => {
-  it('draws every pilot key, as an <svg> on its 16 or 32 grid', () => {
-    for (const key of PILOT) {
+  it('draws every pilot and tabs-B key, as an <svg> on its 16 or 32 grid', () => {
+    for (const key of [...PILOT, ...TABS_B]) {
       expect(kit.hasIcon(key), key).toBe(true)
       for (const size of [16, 32]) {
         const html = renderToStaticMarkup(kit.icon(key, size)!)
@@ -72,6 +102,15 @@ describe('icon kit', () => {
           // a cell's own icon (set in the layout) is a kit key; large cells' Univer keys are checked in e2e (icons.spec.ts)
           for (const cell of Array.isArray(column) ? column : [column]) if (cell.icon) expect(kit.hasIcon(cell.icon), cell.icon).toBe(true)
         }
+      }
+    }
+  })
+
+  it('has 32 px drawings for the folded groups of the View, Finance, Review, Developer and Help tabs', () => {
+    for (const tab of ['ribbon.view', 'ribbon.finance', 'ribbon.review', 'ribbon.developer', 'ribbon.help']) {
+      for (const group of EXCEL_RIBBON.find((t) => t.key === tab)!.groups) {
+        expect(group.icon, group.caption).toBeTruthy()
+        expect(kit.hasLargeIcon(group.icon!), group.icon).toBe(true)
       }
     }
   })
