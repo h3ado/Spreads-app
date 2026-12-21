@@ -213,6 +213,17 @@
   font-size: 26px;
 }
 
+/* A group the icon kit draws (src/icons): its 32 px icon, like its large buttons. */
+.sa-fit-button__icon:has(> .sa-ico-32) {
+  width: 32px;
+  height: 32px;
+}
+
+.sa-fit-button__icon > svg.sa-ico-32 {
+  width: 32px;
+  height: 32px;
+}
+
 .sa-fit-button__label {
   overflow-wrap: break-word;
 }

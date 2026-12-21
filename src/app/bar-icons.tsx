@@ -1,13 +1,14 @@
 /**
- * Icons for the top file bar, drawn like the ribbon icons (16×16, 1.2 stroke,
- * current colour), the Customise panel's option icons, and the app's logo (the same
+ * Icons for the top file bar (from the icon kit, src/icons), the Customise panel's option icons
+ * (16×16 line drawings, 1.2 stroke in the current colour), and the app's logo (the same
  * Spreads mark as public/icons/icon.svg, here in the theme's accent colour).
  */
 import type { ReactNode } from 'react'
+import { icon } from '../icons'
 
 /**
- * Colour families for icons, by meaning (Customise › Coloured icons; --sa-ic-* in app.css, per
- * theme; plain text colour when turned off or in Stealth).
+ * Colour families for the remaining line icons (Backup, Restore), by meaning (Customise › Coloured
+ * icons; --sa-ic-* in app.css, per theme; plain text colour when turned off or in Stealth).
  */
 export type IconTone = 'blue' | 'green' | 'teal' | 'amber' | 'orange' | 'purple' | 'red' | 'slate'
 
@@ -18,24 +19,30 @@ export const Svg = ({ children, tone }: { children: ReactNode; tone?: IconTone }
   </svg>
 )
 
+/** A file bar icon from the icon kit (src/icons): 16 px, many-coloured, one colour when Coloured icons is off. */
+const kit = (name: string) => () => icon(name, 16, { className: 'app-bar__icon' })
+
+/** The house of the Home page (also BarIcon.Home). */
+export const HomeIcon = kit('home')
+
 export const BarIcon = {
-  /** The Home page (src/app/home): all your files. */
-  Home: () => <Svg tone="blue"><path d="M1.8 7.6 8 2.2l6.2 5.4" /><path d="M3.5 6.3v7.7h3.3v-4.2h2.4V14h3.3V6.3" /></Svg>,
-  New: () => <Svg tone="green"><path d="M3.5 1.5h6l3 3v10h-9z" /><path d="M9.5 1.5v3h3" /><path d="M8 7.5v4.5M5.75 9.75h4.5" /></Svg>,
-  Template: () => <Svg tone="teal"><path d="M2 2h12v12H2z" /><path d="M2 5.5h12M6 5.5V14" /><path d="M8 8h4M8 10.5h4" strokeWidth={0.9} /></Svg>,
-  Open: () => <Svg tone="amber"><path d="M1.5 3.5h4l1.5 1.5h6.5v2" /><path d="M1.5 3.5v9h11l2-5.5h-11l-2 5.5" /></Svg>,
-  Save: () => <Svg tone="blue"><path d="M2.5 2.5h9l2 2v9h-11z" /><path d="M5 2.5v3.5h5.5V2.5" /><path d="M5 13.5V9.5h6v4" /></Svg>,
-  SaveAs: () => <Svg tone="blue"><path d="M2.5 2.5h9l2 2v3" /><path d="M2.5 2.5v11h5" /><path d="M5 2.5v3.5h5.5V2.5" /><path d="M9.5 14.5l.4-1.8 3.6-3.6 1.4 1.4-3.6 3.6z" /></Svg>,
-  Share: () => <Svg tone="purple"><circle cx="6" cy="5" r="2.3" /><path d="M1.8 13.5c.6-2.4 2.2-3.7 4.2-3.7s3.6 1.3 4.2 3.7" /><path d="M11 3.5a2.2 2.2 0 0 1 0 4M12.5 9.9c1 .5 1.6 1.7 1.9 3.1" /></Svg>,
-  OpenShared: () => <Svg tone="amber"><path d="M1.5 4h4l1.5 1.5h7.5v8h-13z" /><circle cx="8" cy="8.6" r="1.2" /><path d="M5.6 12.4c.4-1.3 1.3-2 2.4-2s2 .7 2.4 2" /></Svg>,
-  History: () => <Svg tone="teal"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" /><path d="M2.5 2.5v2.5H5" /><path d="M8 5v3l2 1.5" /></Svg>,
-  Print: () => <Svg tone="slate"><path d="M4.5 6V2.5h7V6" /><path d="M4.5 11.5h-2v-5h11v5h-2" /><path d="M4.5 9.5h7v4h-7z" /></Svg>,
-  Export: () => <Svg tone="orange"><path d="M3.5 1.5h6l3 3v3" /><path d="M3.5 1.5v13h5" /><path d="M9.5 1.5v3h3" /><path d="M10 12h4.5M12.5 10l2 2-2 2" /></Svg>,
-  Install: () => <Svg tone="green"><path d="M8 2v8M5 7l3 3 3-3" /><path d="M2.5 11v2.5h11V11" /></Svg>,
-  Settings: () => <Svg tone="slate"><path d={COG} /><circle cx="8" cy="8" r="2" /></Svg>,
+  New: kit('file-new'),
+  Template: kit('file-template'),
+  Open: kit('file-open'),
+  Save: kit('file-save'),
+  SaveAs: kit('file-save-as'),
+  Share: kit('file-share'),
+  OpenShared: kit('file-open-shared'),
+  History: kit('file-history'),
+  Print: kit('file-print'),
+  Export: kit('file-export'),
+  Install: kit('file-install'),
+  Settings: kit('file-settings'),
+  /** The Customise panel's button (a painter's palette). */
+  Customise: kit('file-customise'),
+  Home: HomeIcon,
 }
 
-const COG = 'M12.34 5.52L14.26 5.92L14.26 10.08L12.34 10.48L12.32 10.52L12.93 12.39L9.33 14.46L8.02 13L7.98 13L6.67 14.46L3.07 12.39L3.68 10.52L3.66 10.48L1.74 10.08L1.74 5.92L3.66 5.52L3.68 5.48L3.07 3.61L6.67 1.54L7.98 3L8.02 3L9.33 1.54L12.93 3.61L12.32 5.48z'
 
 /** Icons beside the options in the Customise panel (same drawing style). */
 export const PrefIcon = {

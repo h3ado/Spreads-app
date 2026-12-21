@@ -26,8 +26,9 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SRC = join(ROOT, 'src')
 const OUT = join(SRC, 'app', 'dark-palette.css')
-// Charts draw their own light/dark theme; the app shell and workbook dialogs use --sa-* variables.
-const SKIP = [join(SRC, 'app'), join(SRC, 'workbook'), join(SRC, 'charts', 'render')]
+// Charts draw their own light/dark theme; the app shell and workbook dialogs use --sa-* variables;
+// the icon kit (src/icons/icons.css) has its own theme blocks.
+const SKIP = [join(SRC, 'app'), join(SRC, 'workbook'), join(SRC, 'charts', 'render'), join(SRC, 'icons')]
 const KEEP_SELECTORS = /pr-paper|pr-thumb__paper|pr-page\b|pr-hfpreview/
 
 function files(dir) {

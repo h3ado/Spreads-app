@@ -1,0 +1,101 @@
+/*
+ * The icon kit's palette (src/icons/). Icons are drawn with these variables only, so every theme
+ * gets its own version of every icon. Selectors are plain attribute selectors (not only :root), so
+ * a panel can carry its own theme (the dev gallery, icons.html).
+ *
+ *   --ico-line    the crisp outline (dark in light themes, light in dark ones)
+ *   --ico-paper   document / sheet fill (white, a dark grey in dark themes)
+ *   --ico-shade   folds, shadows, grid lines and metal parts
+ *   --ico-on      glyphs drawn on an accent (the plus in a badge)
+ *   accents       green = sheets and cells, blue = documents, save, info, red = delete, clear,
+ *                 font colour, amber = folders, styles, highlights, purple = AI, teal, orange;
+ *                 *-soft are the pale tints of green, blue and amber (sheet headers, folder fronts).
+ *
+ * Coloured icons off (Customise; data-icon-colors="off") and Stealth: the same shapes in one
+ * colour, the element's text colour (currentColor) at a few strengths, mixed into the page
+ * background so overlapping shapes still hide what is behind them.
+ *
+ * Not processed by scripts/dark-palette.mjs (it skips src/icons): the dark values are here.
+ */
+
+:root,
+[data-theme='light'] {
+  --ico-line: #3a3f47;
+  --ico-paper: #fff;
+  --ico-shade: #c3c9d2;
+  --ico-on: #fff;
+  --ico-green: #1e9e5a;
+  --ico-green-soft: #bfe7cf;
+  --ico-blue: #2a7ad6;
+  --ico-blue-soft: #cde0f8;
+  --ico-red: #dc4437;
+  --ico-amber: #f2b230;
+  --ico-amber-soft: #fbe2a0;
+  --ico-purple: #8754ec;
+  --ico-teal: #129e98;
+  --ico-orange: #ee7428;
+}
+
+[data-theme='dark'] {
+  --ico-line: #d2d6dc;
+  --ico-paper: #41444b;
+  --ico-shade: #6c727c;
+  --ico-on: #15171a;
+  --ico-green: #3cc27a;
+  --ico-green-soft: #2b5741;
+  --ico-blue: #5ea1f2;
+  --ico-blue-soft: #2c4567;
+  --ico-red: #f06a5f;
+  --ico-amber: #f5c34b;
+  --ico-amber-soft: #6e5622;
+  --ico-purple: #ad8bff;
+  --ico-teal: #37c4bd;
+  --ico-orange: #f69353;
+}
+
+/* Blackout: the same, on true black (paper a little darker so it does not glow). */
+[data-theme='dark'][data-variant='blackout'] {
+  --ico-line: #d8d8d8;
+  --ico-paper: #2e2e30;
+  --ico-shade: #5e6168;
+}
+
+/* Paper (e-ink): warm paper fill and near-black ink; accents stay. */
+[data-theme='light'][data-variant='paper'] {
+  --ico-line: #2b2b2b;
+  --ico-paper: #fbf9f4;
+  --ico-shade: #c4bfb4;
+}
+
+/* One colour: Coloured icons off, and Stealth. Later and as specific as any block above. */
+[data-icon-colors='off'],
+[data-icon-colors='off'][data-theme],
+[data-variant='stealth'],
+[data-variant='stealth'][data-theme] {
+  --ico-line: currentColor;
+  --ico-paper: color-mix(in srgb, currentColor 7%, var(--sa-bg, #fff));
+  --ico-shade: color-mix(in srgb, currentColor 32%, var(--sa-bg, #fff));
+  --ico-on: var(--sa-bg, #fff);
+  --ico-green: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-blue: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-red: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-amber: color-mix(in srgb, currentColor 45%, var(--sa-bg, #fff));
+  --ico-purple: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-teal: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-orange: color-mix(in srgb, currentColor 58%, var(--sa-bg, #fff));
+  --ico-green-soft: color-mix(in srgb, currentColor 20%, var(--sa-bg, #fff));
+  --ico-blue-soft: color-mix(in srgb, currentColor 20%, var(--sa-bg, #fff));
+  --ico-amber-soft: color-mix(in srgb, currentColor 20%, var(--sa-bg, #fff));
+}
+
+.sa-ico {
+  flex: none;
+  overflow: visible;
+}
+
+/* Disabled buttons: Univer dims the button's text colour, which a many-coloured icon does not
+   use, so dim and grey the icon itself. */
+:is(button:disabled, [aria-disabled='true'], [data-disabled]) .sa-ico {
+  opacity: 0.42;
+  filter: grayscale(1);
+}
