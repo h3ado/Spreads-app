@@ -1,4 +1,5 @@
 /** The four tabs of the chart editor: Type, Data, Elements and Style. */
+import { askText } from '../../app/ask-text'
 import type { ChartController, ChartRef } from '../controller'
 import type { ChartTable } from '../data'
 import {
@@ -109,8 +110,8 @@ function TemplatesSection({ chart, update }: Pick<PanelProps, 'chart' | 'update'
   const [templates, setTemplates] = useState<ChartTemplate[]>(() => loadTemplates())
   const [message, setMessage] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
-  const save = () => {
-    const name = window.prompt('Template name', chart.spec.title || 'My chart template')
+  const save = async () => {
+    const name = await askText({ title: 'Save as template', label: 'Template name', initial: chart.spec.title || 'My chart template', okLabel: 'Save' })
     if (name === null) return
     setTemplates(addTemplate(toTemplate(chart.spec, name)))
     setMessage(`Saved "${name.trim() || 'Chart template'}".`)

@@ -4,6 +4,7 @@
  * actions on styles (save, new, edit, rename, duplicate, delete, default, apply to
  * many, export and import). Applying a style is one named undo step.
  */
+import { askText } from '../../app/ask-text'
 import { lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChartSpec } from '../model'
 import { PALETTES, styleOfSpec } from '../options/common'
@@ -75,8 +76,8 @@ export function ChartStyleSection({ controller, chart, update }: PanelProps) {
     setMessage(null)
   }
 
-  const saveAs = () => {
-    const name = window.prompt('Style name', spec.title ? `${spec.title} style` : 'My style')
+  const saveAs = async () => {
+    const name = await askText({ title: 'Save as style', label: 'Style name', initial: spec.title ? `${spec.title} style` : 'My style', okLabel: 'Save' })
     if (name === null) return
     const style = addUserStyle(name, currentLook(spec))
     apply(style, style.name, own.followApp)
@@ -167,9 +168,9 @@ export function ChartStyleSection({ controller, chart, update }: PanelProps) {
           <button
             type="button"
             className="sc-button"
-            onClick={() => {
-              const name = window.prompt('Rename style', currentName)
-              if (name === null || !name.trim()) return
+            onClick={async () => {
+              const name = await askText({ title: 'Rename style', label: 'Style name', initial: currentName, okLabel: 'Rename' })
+              if (name === null) return
               const saved = updateUserStyle(own.id, { name })
               setMessage(saved ? `Renamed to "${saved.name}".` : null)
             }}

@@ -63,8 +63,11 @@ test('Terminal style turns the chart black', async ({ app: page }) => {
 test('make a style, edit a colour, apply it elsewhere, make it the default, export and import it', async ({ app: page }) => {
   const first = await insertChart(page, 1)
   await openStyleTab(page)
-  page.once('dialog', (d) => void d.accept('Brand'))
   await page.getByRole('button', { name: 'Save as style…' }).click()
+  // An in-page name box (askText): the desktop app has no window.prompt.
+  const ask = page.getByRole('dialog', { name: 'Save as style' })
+  await ask.getByRole('textbox', { name: 'Style name' }).fill('Brand')
+  await ask.getByRole('button', { name: 'Save' }).click()
   await expect(mine(page, 'Brand')).toBeVisible()
   await expect(mine(page, 'Brand')).toHaveAttribute('aria-pressed', 'true')
 
