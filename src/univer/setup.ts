@@ -1,3 +1,4 @@
+import { installFreezeOverflow } from './freeze-overflow'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
 import conditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
@@ -88,6 +89,8 @@ export type SpreadsheetEngine = ReturnType<typeof createSpreadsheet>
  * collaboration are built in this repo rather than taken from Univer Pro.
  */
 export function createSpreadsheet(container: HTMLElement) {
+  // Overflowing text stops at the freeze line (Univer drew it again, shifted, in the scrolling pane).
+  installFreezeOverflow()
   // Univer waits 300 ms before it puts the grid on screen; that wait is skipped (./fast-mount.ts).
   const restoreTimers = skipUniverMountDelay()
   // Formulas calculate off the main thread so large recalculations never freeze the grid.
