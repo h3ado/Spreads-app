@@ -4,8 +4,9 @@
   top: 48px;
   right: 12px;
   z-index: 1200;
-  width: 360px;
+  width: min(380px, calc(100vw - 24px));
   max-height: calc(100vh - 64px);
+  overflow-x: hidden;
   overflow-y: auto;
   box-sizing: border-box;
   padding: 12px 14px 14px;
@@ -80,7 +81,8 @@
 
 .cz-swatches {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* Two rows of three: six thumbnails side by side are wider than the panel. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -116,8 +118,10 @@
   --pv-accent: #3370ff;
   position: relative;
   display: block;
-  width: 52px;
+  width: 100%;
+  max-width: 84px;
   height: 38px;
+  box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--sa-border);
   border-radius: 5px;
@@ -189,8 +193,9 @@
 
 .cz-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   min-height: 34px;
   padding: 3px 4px;
   border-radius: 6px;
@@ -209,7 +214,8 @@
 
 .cz-row__text {
   display: flex;
-  flex: 1;
+  /* Choices that do not fit beside the label (Layout, Ribbon style) go under it. */
+  flex: 1 1 150px;
   flex-direction: column;
   min-width: 0;
 }
@@ -384,9 +390,9 @@
 /* Accent colour: Default, preset dots and a free colour picker. */
 .cz-accent {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   margin-top: 10px;
 }
 
@@ -398,6 +404,7 @@
 
 .cz-accent__choices {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
