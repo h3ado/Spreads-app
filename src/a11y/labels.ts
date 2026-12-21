@@ -132,14 +132,26 @@ export function labelDocument(doc: Document): void {
   }
 }
 
+/**
+ * Whether a change can have brought in something to name: an HTML element was added. Removals, text
+ * and drawings (the SVG layers over the grid repaint while it scrolls) are left alone, so scrolling and
+ * dragging do not run a labelling pass every frame.
+ */
+export function addsControls(record: Pick<MutationRecord, 'addedNodes'>): boolean {
+  for (const node of record.addedNodes) {
+    if (node.nodeType === 1 && (node as Element).namespaceURI === 'http://www.w3.org/1999/xhtml') return true
+  }
+  return false
+}
+
 export function installLabels(doc: Document = document): () => void {
   let frame = 0
   const run = () => {
     frame = 0
     labelDocument(doc)
   }
-  const observer = new MutationObserver(() => {
-    if (!frame) frame = requestAnimationFrame(run)
+  const observer = new MutationObserver((records) => {
+    if (!frame && records.some(addsControls)) frame = requestAnimationFrame(run)
   })
   // Element changes only. Watching aria-label as well (to catch React re-applying Univer's tooltip
   // label) made the page hang now and then in the e2e runs; the label is fixed again on the next

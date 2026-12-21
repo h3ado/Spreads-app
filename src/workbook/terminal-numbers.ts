@@ -38,9 +38,13 @@ export function installTerminalNumbers(injector: Injector, api: FUniver): IDispo
       priority: 5,
       handler: (cell: Nullable<ICellData>, location: InterceptLocation, next: (cell: Nullable<ICellData>) => Nullable<ICellData>) => {
         const shown = next(cell)
+        // Runs for every cell drawn while scrolling: the cheap tests first, the style lookup only
+        // for a non-zero number.
         if (!active || !shown) return shown
+        const value = shown.v
+        if (typeof value !== 'number' || value === 0) return shown
         const own = location.workbook.getStyles().getStyleByCell(location.rawData)?.cl?.rgb
-        const color = terminalNumberColor(shown.v, own)
+        const color = terminalNumberColor(value, own)
         if (!color) return shown
         const before = (shown as { interceptorStyle?: Record<string, unknown> }).interceptorStyle ?? {}
         return { ...shown, interceptorStyle: { cl: { rgb: color }, ...before } } as ICellData
