@@ -1,0 +1,42 @@
+/* Page views beside the zoom slider (status-views.ts). */
+.sa-status-views {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 2px;
+  margin: 0 6px;
+}
+
+.sa-status-views__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-muted);
+  cursor: pointer;
+}
+
+.sa-status-views__button:hover {
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}
+
+.sa-status-views__button--on {
+  background: var(--sa-selected);
+  border-color: var(--sa-border);
+  color: var(--sa-text);
+}
+
+.sa-status-views__button:focus-visible {
+  outline: 2px solid var(--sa-focus, var(--sa-accent));
+  outline-offset: 1px;
+}
+
+:root[data-variant='terminal'] .sa-status-views__button {
+  border-radius: 0;
+}

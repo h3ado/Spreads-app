@@ -19,6 +19,7 @@ import { areaRef, MARGIN_PRESETS, PAPER_SIZES, type PrintSettings } from './mode
 import { PageBreakLayer } from './breaks'
 import { type PageSetupTab, type PrintScope, setPrintActions } from './current'
 import { liveMetrics } from './metrics'
+import { StatusViews } from './status-views'
 import { paginate } from './paginate'
 import { fitTo, insertBreak, removeBreak } from './edits'
 import { PrintStore } from './store'
@@ -66,6 +67,19 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
     void load().then((loaded) => loaded?.openDialog(mode, tab))
   }
   setPrintActions({ open, settings: (unitId, sheetId) => store.settings(unitId, sheetId) })
+  // Normal / Page Break Preview / Page Setup… beside the zoom slider, as in Excel.
+  const statusViews = new StatusViews(univerAPI, {
+    view: () => {
+      const unitId = univerAPI.getActiveWorkbook()?.getId()
+      return unitId ? layer.view(unitId) : null
+    },
+    setView: (view) => {
+      const unitId = univerAPI.getActiveWorkbook()?.getId()
+      if (unitId) layer.setView(unitId, view)
+    },
+    pageSetup: () => open('print', 'page'),
+  })
+  disposables.push({ dispose: () => statusViews.dispose() })
 
   /** The active workbook and sheet, or null. */
   const active = () => {
