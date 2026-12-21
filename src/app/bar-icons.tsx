@@ -1,7 +1,7 @@
 /**
  * Icons for the top file bar (from the icon kit, src/icons), the Customise panel's option icons
  * (16×16 line drawings, 1.2 stroke in the current colour), and the app's logo (the same
- * Spreads mark as public/icons/icon.svg, here in the theme's accent colour).
+ * Spreads mark as public/icons/icon.svg: a green S on near-black).
  */
 import type { ReactNode } from 'react'
 import { icon } from '../icons'
@@ -76,16 +76,17 @@ export const LOGO_S_PATH = 'M66 34C62 27 54 25 48 25 39 25 33 30 33 37 33 45 41 
 const LOGO_GRID_PATH = [27, 50, 73].map((p) => `M${p} 8V92M8 ${p}H92`).join('')
 
 /**
- * The Spreads mark: a white "S" on a rounded square in the theme's accent colour, the same design
+ * The Spreads mark: a green "S" on a near-black rounded square, the same design
  * as the favicon, the PWA icons and the Mac app icon (scripts/lib/icon-art.mjs). `grid` adds the
  * faint cell grid the larger icons have.
  */
 export function AppLogo({ size = 22, grid = false }: { size?: number; grid?: boolean }) {
   return (
     <svg className="app-bar__logo" viewBox="0 0 100 100" width={size} height={size} role="img" aria-label="Spreads">
-      <rect x="4" y="4" width="92" height="92" rx="22" fill="var(--sa-accent, #3370ff)" />
-      {grid && <path d={LOGO_GRID_PATH} stroke="var(--sa-accent-text, #fff)" strokeOpacity="0.16" strokeWidth="1.6" />}
-      <path d={LOGO_S_PATH} fill="none" stroke="var(--sa-accent-text, #fff)" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
+      {/* A near-black square (with a hairline edge so it stays visible on dark bars) and a green S. */}
+      <rect x="4" y="4" width="92" height="92" rx="22" fill="#14161a" stroke="rgb(255 255 255 / 14%)" strokeWidth="2" />
+      {grid && <path d={LOGO_GRID_PATH} stroke="#2fb36b" strokeOpacity="0.16" strokeWidth="1.6" />}
+      <path d={LOGO_S_PATH} fill="none" stroke="#2fb36b" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

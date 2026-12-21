@@ -1,6 +1,6 @@
 // The Spreads mark, drawn in code (no image tools, no downloads): a white "S" (one round-capped
-// stroke, the same curve as LOGO_S_PATH in src/app/bar-icons.tsx) on a rounded square in the
-// app's accent blue, with a faint 4 × 4 cell grid behind the letter at sizes where it stays crisp
+// stroke, the same curve as LOGO_S_PATH in src/app/bar-icons.tsx) on a near-black rounded square, in green, (formerly the
+// app's accent blue), with a faint 4 × 4 cell grid behind the letter at sizes where it stays crisp
 // (48 px and up). At 16 and 32 px only the square and a slightly heavier "S" are drawn, so the
 // letter stays legible in a tab or the menu bar.
 //
@@ -8,9 +8,11 @@
 // safe zone) and `mac` (the macOS app icon grid: an 824/1024 body with a soft shadow).
 import { deflateSync } from 'node:zlib'
 
-export const ACCENT = [0x33, 0x70, 0xff]
-const ACCENT_DEEP = [0x24, 0x58, 0xe0]
-const INK = [0xff, 0xff, 0xff]
+/** The mark's background: near-black (2026-12-21: black with a green S, the user's choice). */
+export const ACCENT = [0x14, 0x16, 0x1a]
+const ACCENT_DEEP = [0x05, 0x06, 0x08]
+/** The letter: green. */
+const INK = [0x2f, 0xb3, 0x6b]
 
 export const S_START = [66, 34]
 export const S_SEGMENTS = [
@@ -160,7 +162,7 @@ export function svg() {
   const grid = GRID_LINES.map((p) => `M${p} 8V92M8 ${p}H92`).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect x="4" y="4" width="92" height="92" rx="22" fill="${hex(ACCENT)}"/>
-  <path d="${grid}" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.6"/>
+  <path d="${grid}" stroke="${hex(INK)}" stroke-opacity="0.16" stroke-width="1.6"/>
   <path d="${S_PATH}" fill="none" stroke="${hex(INK)}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 `
