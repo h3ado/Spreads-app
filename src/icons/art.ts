@@ -11,6 +11,8 @@ import {
   gear16, group, line, magnifier16, padlock16, padlock32, path, pencil16, person16, rect, sheet16, sheet32, sparkle,
   type IconArt, type Shape,
 } from './kit'
+import { ART_TABS_A } from './art-tabs-a'
+import { ART_TABS_B } from './art-tabs-b'
 
 // ------------------------------------------------------------------ glyphs
 
@@ -89,7 +91,8 @@ const wrapCell = (...shapes: Shape[]): IconArt => ({ s: [line('M12.5 1.5v13', 'S
 
 // ------------------------------------------------------------------ the icons
 
-export const ART: Record<string, IconArt> = {
+/** Phase 1 (file bar, Start tab). The full map, with the later phases' files, is `ART` below. */
+const ART_START: Record<string, IconArt> = {
   // ---------------------------------------------------------------- file bar
   'file-new': { s: [...doc16(), ...docLines16('S', [6.5, 8.5]), ...badge16('plus', 'g')] },
   'file-template': {
@@ -379,3 +382,10 @@ export const ART: Record<string, IconArt> = {
     ],
   },
 }
+
+/**
+ * Every drawing: phase 1 here, then the other tabs in their own files (so they can be drawn in
+ * parallel): art-tabs-a.ts (Insert, Page Layout, Formulas, Data) and art-tabs-b.ts (View, Finance,
+ * Review, Developer, Help, app icons and context-menu icons).
+ */
+export const ART: Record<string, IconArt> = { ...ART_START, ...ART_TABS_A, ...ART_TABS_B }
