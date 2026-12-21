@@ -45,6 +45,8 @@ export interface UiSettings {
   aiButton: boolean
   /** No slides or fades in the app, whatever the system setting. */
   reduceMotion: boolean
+  /** Icons in colour families by meaning (bar-icons.tsx); off = the text colour. */
+  iconColors: boolean
   /** Accent colour (#rrggbb) for buttons, links, selection and focus; null keeps the theme's own. */
   accent: string | null
   /** Auto (narrow touch screens get the phone layout), Desktop or Phone. */
@@ -74,6 +76,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   ribbonStyle: 'excel',
   aiButton: true,
   reduceMotion: false,
+  iconColors: true,
   accent: null,
   layout: 'auto',
   phoneZoom: 115,
@@ -133,6 +136,7 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     ribbonStyle: ribbonStyleOf(stored),
     aiButton: bool('aiButton'),
     reduceMotion: bool('reduceMotion'),
+    iconColors: bool('iconColors'),
     accent: normaliseAccent(stored.accent),
     // Settings saved before the phone layout existed have neither: Auto, and the default zoom.
     layout: isLayout(stored.layout) ? stored.layout : DEFAULT_UI_SETTINGS.layout,

@@ -3,7 +3,7 @@
  * src/univer/ribbon-layout.ts, with Excel's proportions. Univer renders it, so this is CSS on its
  * markup (data-u-comp / data-testid attributes, which Univer ships in its production build).
  *
- *   - tabs: the icon (ribbon-tab-icons.css) above the name;
+ *   - tabs: names only, like Excel's (the tab icons were removed 2026-12-21);
  *   - groups: three rows of 22 px (two taller ones in Font, Alignment and Number), a caption
  *     underneath and a thin separator on the right; ribbon-style.ts adds the generated part
  *     (captions and each button's cell, per group key);
@@ -13,18 +13,16 @@
 /* ------------------------------------------------------------------ tabs */
 
 [data-u-comp='ribbon-header-menu'][data-u-comp]:has(> [data-u-comp='ribbon-grid-menu']) {
-  height: 42px;
+  height: 32px;
 }
 
 [data-u-comp='ribbon-grid-menu'] [role='tab'][title] {
-  flex-direction: column;
   justify-content: center;
-  gap: 2px;
-  height: 42px;
-  min-width: 52px;
-  padding: 3px 9px 0;
-  font-size: 11.5px;
-  line-height: 14px;
+  height: 32px;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  line-height: 16px;
   font-weight: 500;
 }
 

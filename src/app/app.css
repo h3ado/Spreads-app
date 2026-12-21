@@ -692,3 +692,40 @@ body {
 
 .sa-settings-button:hover { filter: brightness(1.08); }
 .sa-settings-button:focus-visible { outline: 2px solid var(--sa-accent, #2f6fed); outline-offset: 2px; }
+
+/* Coloured icons (Customise › Coloured icons): colour families by meaning, for the file bar's and
+   panels' own icons (src/app/bar-icons.tsx). Brighter on dark themes; plain when turned off and in
+   Stealth, whose point is to look like nothing. */
+:root {
+  --sa-ic-blue: #2563eb;
+  --sa-ic-green: #15803d;
+  --sa-ic-teal: #0f766e;
+  --sa-ic-amber: #b45309;
+  --sa-ic-orange: #c2410c;
+  --sa-ic-purple: #7c3aed;
+  --sa-ic-red: #dc2626;
+  --sa-ic-slate: #64748b;
+}
+
+:root[data-theme='dark'] {
+  --sa-ic-blue: #60a5fa;
+  --sa-ic-green: #4ade80;
+  --sa-ic-teal: #2dd4bf;
+  --sa-ic-amber: #fbbf24;
+  --sa-ic-orange: #fb923c;
+  --sa-ic-purple: #a78bfa;
+  --sa-ic-red: #f87171;
+  --sa-ic-slate: #94a3b8;
+}
+
+:root[data-icon-colors='off'],
+:root[data-variant='stealth'] {
+  --sa-ic-blue: currentColor;
+  --sa-ic-green: currentColor;
+  --sa-ic-teal: currentColor;
+  --sa-ic-amber: currentColor;
+  --sa-ic-orange: currentColor;
+  --sa-ic-purple: currentColor;
+  --sa-ic-red: currentColor;
+  --sa-ic-slate: currentColor;
+}

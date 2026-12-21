@@ -612,6 +612,12 @@ export function App() {
     if (status?.kind === 'error') noteHandledError()
   }, [status])
 
+  // Coloured icons off (Customise → Features): app.css maps the --sa-ic-* colours to the text colour.
+  useEffect(() => {
+    if (settings.iconColors) delete document.documentElement.dataset.iconColors
+    else document.documentElement.dataset.iconColors = 'off'
+  }, [settings.iconColors])
+
   // Animations off (Customise → Features, or the system's "reduce motion"): one attribute on <html> that app.css keys on.
   useEffect(() => {
     const query = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
