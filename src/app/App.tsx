@@ -105,6 +105,8 @@ export function App() {
   }, [])
   const phone = layout === 'phone'
   // A workbook to show once the grid has started (asked for before it was ready: a file the OS opened with the app, New).
+  // Set once the grid's first workbook is up: every later load (Open, New, a template, a file from the OS) closes Home.
+  const bootedRef = useRef(false)
   const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, Provenance, string | undefined] | null>(null)
   const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
@@ -190,6 +192,7 @@ export function App() {
     })
     setDoc({ ...next, dirty: false })
     docRef.current = { ...next, dirty: false }
+    if (bootedRef.current) setHome(null)
     emitDocumentEvent({ type: 'loaded', name: next.name, shared: !!next.shared })
   }, [])
 
@@ -209,8 +212,10 @@ export function App() {
       if (import.meta.env.DEV || new URLSearchParams(location.search).has('perf')) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
       const pending = pendingLoadRef.current
       pendingLoadRef.current = null
+      bootedRef.current = false
       if (pending) loadWorkbook(...pending)
       else loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null }, 'new')
+      bootedRef.current = true
       resolveEngine(engine)
       // Offline support starts after the grid, when the page is idle.
       registerServiceWorkerWhenIdle()
@@ -904,7 +909,7 @@ export function App() {
               else setWebHomeAtStart(show)
             }}
             onClose={closeHome}
-            anchor={headerRef.current}
+            anchor={headerRef}
             engineReady={!!engine}
           />
         </Suspense>

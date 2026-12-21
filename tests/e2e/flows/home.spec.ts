@@ -160,6 +160,9 @@ test.describe('Home page (browser)', () => {
     })
     await openApp(page)
     await expect(home(page)).toBeVisible()
+    // Below the file bar, which stays usable.
+    const bar = await page.locator('header.app-bar').boundingBox()
+    expect((await home(page).boundingBox())!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1)
     const box = home(page).getByRole('checkbox', { name: 'Show Home at start' })
     await expect(box).toBeChecked()
     await box.uncheck()
@@ -167,6 +170,11 @@ test.describe('Home page (browser)', () => {
     await page.reload()
     await page.waitForFunction(() => !!(window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet?.getActiveWorkbook())
     await page.waitForTimeout(500)
+    await expect(home(page)).toHaveCount(0)
+    // A document opened another way (the file bar's New) closes Home.
+    await homeButton(page).click()
+    await expect(home(page)).toBeVisible()
+    await page.locator('.app-bar__actions').getByRole('button', { name: 'New', exact: true }).click()
     await expect(home(page)).toHaveCount(0)
   })
 
@@ -230,6 +238,11 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await installDesktopStub(page, { welcome: false })
     await openApp(page)
     await page.waitForTimeout(500)
+    await expect(home(page)).toHaveCount(0)
+    // A document opened another way (the file bar's New) closes Home.
+    await homeButton(page).click()
+    await expect(home(page)).toBeVisible()
+    await page.locator('.app-bar__actions').getByRole('button', { name: 'New', exact: true }).click()
     await expect(home(page)).toHaveCount(0)
   })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { AppLogo, BarIcon, Svg } from '../bar-icons'
 import type { DesktopHomeBridge, DesktopHomeFile, DesktopWelcomeBridge, OpenedFile } from '../files'
 import { GENERAL_TEMPLATES } from '../../workbook/templates/general'
@@ -100,7 +100,7 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   /** `back`: the user went back to the workbook (focus returns to the Home button); `opened`: a document opened. */
   onClose(reason: 'back' | 'opened'): void
   /** The file bar: Home sits below it. */
-  anchor: HTMLElement | null
+  anchor: RefObject<HTMLElement | null>
   /** The grid has started (it may take focus as it starts; Home takes it back). */
   engineReady: boolean
 }) {
@@ -124,14 +124,16 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
 
   // Below the file bar (it stays usable); over everything else.
   useLayoutEffect(() => {
+    const bar = anchor.current
     const place = () => {
+      const anchor = bar
       if (!anchor || anchor.dataset.hidden === 'true') return setTop(0)
       const box = anchor.getBoundingClientRect()
       setTop(box.height > 0 ? Math.max(0, box.bottom - (root.current?.offsetParent?.getBoundingClientRect().top ?? 0)) : 0)
     }
     place()
-    const observer = typeof ResizeObserver === 'function' && anchor ? new ResizeObserver(place) : null
-    if (anchor) observer?.observe(anchor)
+    const observer = typeof ResizeObserver === 'function' && bar ? new ResizeObserver(place) : null
+    if (bar) observer?.observe(bar)
     window.addEventListener('resize', place)
     return () => {
       observer?.disconnect()

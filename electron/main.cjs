@@ -571,13 +571,13 @@ function runSmokeCheck(state) {
       const tree = (items) => items.filter((i) => i.type !== 'separator').map((i) => (i.submenu ? { [i.label]: tree(i.submenu.items) } : `${i.label}${i.accelerator ? ` [${i.accelerator}]` : ''}`))
       const menu = process.env.SPREADSHEET_SMOKE_MENU === '1' ? tree(Menu.getApplicationMenu()?.items ?? []) : Menu.getApplicationMenu()?.items.map((item) => `${item.label}:${item.submenu?.items.length ?? 0}`)
       const prefs = state.win.webContents.getLastWebPreferences()
-      const welcomeShown = await state.win.webContents.executeJavaScript(`!!document.querySelector('[data-testid="welcome"]')`).catch((error) => String(error))
+      const homeShown = await state.win.webContents.executeJavaScript(`!!document.querySelector('[data-testid="home"]')`).catch((error) => String(error))
       const flow = SMOKE === 'flow' ? await runFileFlow(state).catch((error) => ({ error: String(error) })) : undefined
       const settingsFlow = SMOKE === 'flow' ? await runSettingsFlow(state).catch((error) => ({ error: String(error) })) : undefined
       // The web app's service worker registers when the page is idle (at most 5 s after the grid); the desktop app must skip it.
       await new Promise((resolve) => setTimeout(resolve, 6000))
       const serviceWorkers = await state.win.webContents.executeJavaScript('navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((list) => list.length) : 0').catch((error) => String(error))
-      console.log(`SMOKE ${JSON.stringify({ welcomeShown, startBounds: smokeStartBounds, page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, settingsFlow, serviceWorkers, errors })}`)
+      console.log(`SMOKE ${JSON.stringify({ homeShown, startBounds: smokeStartBounds, page, menu, windowTitle: state.win.getTitle(), origin: appOrigin, prefs: { contextIsolation: prefs?.contextIsolation, nodeIntegration: prefs?.nodeIntegration, sandbox: prefs?.sandbox }, flow, settingsFlow, serviceWorkers, errors })}`)
       state.closeConfirmed = true
       quitConfirmed = true
       app.quit()
@@ -586,8 +586,9 @@ function runSmokeCheck(state) {
 }
 
 /**
- * `desktop:smoke`, first launch of a fresh profile (SPREADSHEET_SMOKE=first-run, no file): the
- * welcome sheet shows (focus on its first choice) and its buttons reach the shell, the Dock menu,
+ * `desktop:smoke`, first launch of a fresh profile (SPREADSHEET_SMOKE=first-run, no file): Home
+ * shows at start (focus on New), its buttons reach the shell, a temporary Spreads folder lists its
+ * workbook and opens it (paths it was not shown are refused), the Dock menu,
  * About options, Help menu, help and licence pages, links going to the (stubbed) default browser,
  * the window state written for the next launch, and closing the last window keeping the app
  * running until a Dock click (activate) opens a new one. Prints `SMOKE_FIRST_RUN {...}` and quits.
@@ -612,24 +613,52 @@ function runFirstRunCheck(state) {
   const report = /** @type {Record<string, unknown>} */ ({})
   wc.once('did-finish-load', async () => {
     try {
-      report.welcomeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="welcome"]')`)) === true)
-      report.welcome = {
-        focus: await js(`document.activeElement?.closest('.wl-choice')?.querySelector('.wl-choice__label')?.textContent ?? null`),
-        choices: await js(`[...document.querySelectorAll('[data-testid="welcome"] .wl-choice__label')].map((e) => e.textContent)`),
-        checkbox: await js(`document.querySelector('[data-testid="welcome"] input[type=checkbox]')?.checked ?? null`),
+      // Home at start (it replaced the welcome sheet): focus on New, its start actions, the box on by default.
+      report.homeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="home"]')`)) === true)
+      report.home = {
+        focus: await js(`document.activeElement?.closest('.hm-action')?.querySelector('.hm-action__label')?.textContent ?? null`),
+        actions: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-action__label')].map((e) => e.textContent)`),
+        templates: await js(`document.querySelectorAll('[data-testid="home"] .hm-template').length`),
+        checkbox: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-check')].find((l) => /Show Home at start/.test(l.textContent))?.querySelector('input')?.checked ?? null`),
         file: JSON.parse(fs.readFileSync(welcomeFile(), 'utf8')),
       }
       // "Make Spreads the default app for .sheet files": in smoke runs the shell records what it would run.
-      await js(`[...document.querySelectorAll('[data-testid="welcome"] button')].find((b) => /default app/.test(b.textContent)).click(); true`)
+      await js(`[...document.querySelectorAll('[data-testid="home"] button')].find((b) => /default app/.test(b.textContent)).click(); true`)
       await until(() => smokeDefaultApp !== null, 10_000)
       report.defaultApp = smokeDefaultApp
-      report.defaultAppShown = await js(`document.querySelector('[data-testid="welcome"] [role=status]')?.textContent ?? null`)
-      // "Set up AI & market data" opens Spreads › Settings….
-      await js(`[...document.querySelectorAll('[data-testid="welcome"] .wl-choice')].find((b) => /Set up AI/.test(b.textContent)).click(); true`)
+      report.defaultAppShown = await js(`document.querySelector('[data-testid="home"] .hm-default [role=status]')?.textContent ?? null`)
+      // Settings… opens Spreads › Settings….
+      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-action')].find((b) => /Settings…/.test(b.textContent)).click(); true`)
       report.settingsOpened = await until(() => !!settingsWindow.window(), 10_000)
       settingsWindow.window()?.close()
-      await js(`[...document.querySelectorAll('[data-testid="welcome"] button')].find((b) => b.textContent === 'Close').click(); true`)
-      report.welcomeClosed = await until(async () => (await js(`!document.querySelector('[data-testid="welcome"]')`)) === true, 5000)
+
+      // The Spreads folder: "Choose folder…" (a temp folder in smoke runs) lists its workbook; the page
+      // cannot open a file it was not shown; Show in Finder (recorded) and opening from Home work.
+      if (SMOKE_HOME_FOLDER) {
+        await js(`[...document.querySelectorAll('[data-testid="home"] button')].find((b) => b.textContent.trim() === 'Choose folder…').click(); true`)
+        await until(async () => (await js(`document.querySelectorAll('[data-testid="home"] .hm-row__open').length`)) > 0, 15_000)
+        report.homeListed = await js(`[...document.querySelectorAll('[data-testid="home"] .hm-row__name')].map((e) => e.firstChild?.textContent)`)
+        report.homeFolderShown = await js(`document.querySelector('[data-testid="home"] .hm-folder__name')?.textContent ?? null`)
+        const outside = path.join(path.dirname(SMOKE_HOME_FOLDER), 'outside.sheet')
+        report.homeRefused = {
+          open: await js(`window.desktop.home.open({ path: ${JSON.stringify(outside)} }).then((r) => r, (e) => 'error: ' + e)`),
+          dotdot: await js(`window.desktop.home.open({ path: ${JSON.stringify(`${SMOKE_HOME_FOLDER}/../outside.sheet`)} }).then((r) => r, (e) => 'error: ' + e)`),
+          reveal: await js(`window.desktop.home.reveal({ path: ${JSON.stringify(outside)} })`),
+          forget: await js(`window.desktop.home.forget({ path: ${JSON.stringify(outside)} })`),
+        }
+        await js(`document.querySelector('[data-testid="home"] .hm-row__tools button[aria-label^="Show "]')?.click(); true`)
+        await until(() => smokeRevealed.length > 0, 5000)
+        report.homeRevealed = smokeRevealed.map((f) => path.basename(f))
+        await js(`document.querySelector('[data-testid="home"] .hm-row__open').click(); true`)
+        report.homeOpened = await waitForDocumentState(state, (s) => s.title === 'Home smoke', 15_000)
+        report.homeWindowTitle = state.win.getTitle()
+        report.homeDocumentPath = state.path ? path.basename(state.path) : null
+        report.homeRecent = recent[0] ? path.basename(recent[0]) : null
+        report.homeClosed = await until(async () => (await js(`!document.querySelector('[data-testid="home"]')`)) === true, 5000)
+      } else {
+        await js(`[...document.querySelectorAll('[data-testid="home"] button')].find((b) => b.textContent === 'Back to workbook').click(); true`)
+        report.homeClosed = await until(async () => (await js(`!document.querySelector('[data-testid="home"]')`)) === true, 5000)
+      }
 
       // Help › Keyboard Shortcuts opens the page's own list.
       send(state, 'menu', 'shortcuts')
