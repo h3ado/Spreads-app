@@ -164,12 +164,12 @@ test('the ⋯ menu opens Customise full screen; Layout switches live', async ({ 
   await page.getByRole('button', { name: 'More', exact: true }).tap()
   const menu = page.getByRole('menu', { name: 'File' })
   await expect(menu).toBeVisible()
-  for (const item of ['Open…', 'Save', 'Save As…', 'Share…', 'Version History', 'Export', 'Customise', 'Report a problem']) {
+  for (const item of ['Open…', 'Save', 'Save As…', 'Share…', 'Version History', 'Export', 'Settings', 'Report a problem']) {
     await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible()
   }
   await noSidewaysScroll(page, 'menu open')
-  await menu.getByRole('menuitem', { name: 'Customise' }).tap()
-  const panel = page.getByRole('dialog', { name: 'Customise' })
+  await menu.getByRole('menuitem', { name: 'Settings', exact: true }).tap()
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
   await expect(panel).toBeVisible()
   const box = await panel.boundingBox()
   const size = page.viewportSize()!
@@ -186,8 +186,8 @@ test('the ⋯ menu opens Customise full screen; Layout switches live', async ({ 
   await expect(page.locator('[data-phone-shell]')).toBeVisible()
   await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
 
-  await page.getByRole('dialog', { name: 'Customise' }).getByRole('button', { name: 'Close' }).tap()
-  await expect(page.getByRole('dialog', { name: 'Customise' })).toBeHidden()
+  await page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('button', { name: 'Close' }).tap()
+  await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeHidden()
 })
 
 test('dashboard with a slicer: a tap on a slicer item filters, dashboard mode fits the width', async ({ page }) => {

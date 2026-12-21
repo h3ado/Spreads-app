@@ -471,3 +471,42 @@
 .cz-button:hover {
   background: var(--sa-hover);
 }
+
+/* Settings › API keys. */
+.cz-keys {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.cz-keys__text {
+  margin: 0;
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.cz-keys__button {
+  padding: 5px 12px;
+  border: 1px solid var(--sa-accent);
+  border-radius: 4px;
+  background: var(--sa-accent);
+  color: var(--sa-accent-text, #fff) !important;
+  font-weight: 600;
+}
+
+.cz-keys__button:hover {
+  filter: brightness(1.08);
+}
+
+.cz-keys__env {
+  align-self: stretch;
+  margin: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  font-size: 11px;
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+}

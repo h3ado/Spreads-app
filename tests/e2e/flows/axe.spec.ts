@@ -102,8 +102,8 @@ for (const theme of ['light', 'dark'] as const) {
     })
 
     test('axe: Customise panel and Check Accessibility panel', async ({ app: page }) => {
-      await page.getByRole('button', { name: 'Customise' }).click()
-      await expect(page.getByRole('dialog', { name: /Customise/ })).toBeVisible()
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: /Settings/ })).toBeVisible()
       const customise = await scan(page)
       await page.keyboard.press('Escape')
       await ribbonTab(page, 'Review')
@@ -886,8 +886,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape')
 
       await page.getByRole('button', { name: 'More', exact: true }).tap()
-      await page.getByRole('menuitem', { name: 'Customise' }).tap()
-      await expect(page.getByRole('dialog', { name: 'Customise' })).toBeVisible()
+      await page.getByRole('menuitem', { name: 'Settings', exact: true }).tap()
+      await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible()
       found.customise = await scan(page)
       expect(found).toEqual(Object.fromEntries(Object.keys(found).map((key) => [key, []])))
     })

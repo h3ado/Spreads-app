@@ -61,8 +61,8 @@ test('formula lint: short range hint, Fix, approximate VLOOKUP, setting off', as
   expect(await cellFormula(page, 'C10')).toBe('=SUM(C2:C8)*2')
 
   // A rule switched off in Customise › Formulas stays quiet; the whole check can be turned off.
-  const panel = page.getByRole('dialog', { name: 'Customise' })
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await panel.getByRole('checkbox', { name: 'Approximate lookup on unsorted data' }).uncheck()
   await page.keyboard.press('Escape')
   await typeOpen(page, 'H4', '=VLOOKUP("fig",E2:F4,2)')
@@ -70,7 +70,7 @@ test('formula lint: short range hint, Fix, approximate VLOOKUP, setting off', as
   await expect(strip(page)).toBeHidden()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await panel.getByRole('switch', { name: 'Check formulas as I type' }).uncheck()
   await page.keyboard.press('Escape')
   await typeOpen(page, 'C10', '=SUM(C2:C7)')

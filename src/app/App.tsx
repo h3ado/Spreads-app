@@ -784,7 +784,6 @@ export function App() {
           <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>
           <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>
           <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>
-          {desktop && <button type="button" title="Settings: Claude and market data keys, SEC name, sharing (⌘,)" onClick={openDesktopSettings}><BarIcon.Settings /><span className="app-bar__label">Settings</span></button>}
           <div className="app-bar__menu">
             <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
               <BarIcon.Export /><span className="app-bar__label">Export</span> ▾
@@ -848,8 +847,8 @@ export function App() {
             Backup failed
           </button>
         )}
-        <button type="button" className="app-bar__settings" title="Customise: theme, layout and features" aria-label="Customise" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
-          <BarIcon.Customise />
+        <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
+          <BarIcon.Settings />
         </button>
       </header>
       {((updateReady && !updateDismissed) || !online) && (

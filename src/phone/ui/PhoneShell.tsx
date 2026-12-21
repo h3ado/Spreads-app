@@ -546,7 +546,7 @@ export default function PhoneShell({ engine, grid, bottom, name, dirty, status, 
                   </div>
                 )}
                 {menuItem('All commands…', () => { closeMenu(false); actions.commands() })}
-                {menuItem('Customise', () => { closeMenu(false); actions.customise() })}
+                {menuItem('Settings', () => { closeMenu(false); actions.customise() })}
                 {menuItem('Report a problem', () => { closeMenu(false); actions.report() })}
               </div>
             )}

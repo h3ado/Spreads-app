@@ -1,6 +1,6 @@
 /**
- * Customise: the app's look and a few switches in one place (theme, layout, features).
- * Opened from the file bar's gear, View → Appearance → Customise…, or the command palette.
+ * Settings (formerly "Customise"): API keys, the app's look and its switches in one place (theme,
+ * layout, features). Opened from the file bar's cog, View → Appearance → Settings…, or the command palette.
  * Everything here is a per-browser preference (src/app/ui-settings.ts) except gridlines,
  * which belong to the active sheet and are saved with the workbook.
  *
@@ -13,6 +13,7 @@ import { LINT_RULE_INFO, LINT_RULES } from '../../lint/rules'
 import { onSuggestionsSetting, setSuggestionsEnabled, suggestionsEnabled } from '../../suggest/settings'
 import { ACCENT_PRESETS } from '../accent'
 import { BarIcon, PrefIcon } from '../bar-icons'
+import { isDesktop, openDesktopSettings } from '../files'
 import { OFFLINE_SUMMARY } from '../offline'
 import { installAvailable, offlineReadyNow, offlineUnavailableReason, onInstallAvailability, onServiceWorkerChange, promptInstall } from '../pwa'
 import { setColorSchemeSetting } from '../theme'
@@ -75,7 +76,32 @@ function installedAsApp(): boolean {
   return typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)
 }
 
-/** Customise › App: install the app, and whether it opens offline. */
+/**
+ * Settings › API keys: where Claude, market data and SEC EDGAR keys go. Keys are never typed into this
+ * page: the desktop app keeps them in the Mac's Keychain through its own Settings window; the
+ * browser version reads them from the server's .env.local.
+ */
+function ApiKeysSection() {
+  return (
+    <section className="cz-section" aria-labelledby="cz-keys">
+      <h3 id="cz-keys" className="cz-section__title"><BarIcon.Settings /> API keys</h3>
+      {isDesktop ? (
+        <div className="cz-keys">
+          <p className="cz-keys__text">Claude (AI), market data and SEC EDGAR. Kept in your Mac&apos;s Keychain, entered in a separate window so this page never sees them.</p>
+          <button type="button" className="cz-keys__button" onClick={openDesktopSettings}>Enter API keys…</button>
+        </div>
+      ) : (
+        <div className="cz-keys">
+          <p className="cz-keys__text">The browser version reads keys from the app&apos;s server, never from this page. Put them in <code>.env.local</code> in the project folder, then restart the server:</p>
+          <pre className="cz-keys__env" tabIndex={0} aria-label="Example .env.local">{'ANTHROPIC_API_KEY=your-claude-key\nMARKET_PROVIDER=fmp\nMARKET_API_KEY=your-market-data-key\nSEC_USER_AGENT=Spreads/1.0 you@example.com'}</pre>
+          <p className="cz-keys__text">For Claude, <code>ant auth login</code> in a terminal also works.</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Settings › App: install the app, and whether it opens offline. */
 function AppSection() {
   const installable = useSyncExternalStore(onInstallAvailability, installAvailable)
   const ready = useSyncExternalStore(onServiceWorkerChange, offlineReadyNow)
@@ -132,7 +158,7 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
       ref={panelRef}
       className="cz-panel"
       role="dialog"
-      aria-label="Customise"
+      aria-label="Settings"
       tabIndex={-1}
       onKeyDown={(event) => {
         // The panel has switches but no text fields, so Esc on any of them closes it.
@@ -142,9 +168,11 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
       }}
     >
       <div className="cz-head">
-        <h2 className="cz-title">Customise</h2>
+        <h2 className="cz-title">Settings</h2>
         <button type="button" className="cz-icon-button" aria-label="Close" title="Close (Esc)" onClick={onClose}><PrefIcon.Close /></button>
       </div>
+
+      <ApiKeysSection />
 
       <section className="cz-section" aria-labelledby="cz-theme">
         <h3 id="cz-theme" className="cz-section__title"><PrefIcon.Theme /> Theme</h3>

@@ -10,11 +10,11 @@ import { activeRange, clickCell, expect, RIBBON_TOOLBAR, ribbonTab, test, waitFo
 test('Customise: Blackout and Paper themes, auto-hide file bar, reload, reset', async ({ app: page }) => {
   const html = page.locator('html')
   const bar = page.locator('header.app-bar')
-  const panel = page.getByRole('dialog', { name: 'Customise' })
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
 
   // Defaults: the file bar is in the layout and visible.
   await expect(bar).toBeInViewport()
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(panel).toBeVisible()
 
   await panel.getByRole('radio', { name: 'Blackout' }).click()
@@ -52,7 +52,7 @@ test('Customise: Blackout and Paper themes, auto-hide file bar, reload, reset', 
   // Reset to defaults: system scheme (light in the test browser), no variant, bar back in the layout.
   await page.mouse.move(700, 1)
   await expect(bar).toBeInViewport()
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await panel.getByRole('button', { name: 'Reset to defaults' }).click()
   await expect(html).not.toHaveAttribute('data-variant', /./)
   await expect(html).toHaveAttribute('data-theme', 'light')
@@ -67,7 +67,7 @@ test('Customise: Blackout and Paper themes, auto-hide file bar, reload, reset', 
 
 test('Customise: ribbon style Excel, Classic and Compact switch live and survive a reload', async ({ app: page }) => {
   const html = page.locator('html')
-  const panel = page.getByRole('dialog', { name: 'Customise' })
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
   const grid = page.locator('[data-u-comp=ribbon-grid-toolbar]')
   const classic = page.locator('[data-u-comp=ribbon-toolbar]')
   const tabs = page.locator('[data-u-comp=ribbon-header-menu] [role=tab]')
@@ -79,7 +79,7 @@ test('Customise: ribbon style Excel, Classic and Compact switch live and survive
   const caption = await page.locator('[data-u-comp=ribbon-grid-group][data-group-key="ribbon.start.history"]').evaluate((el) => getComputedStyle(el, '::after').content)
   expect(caption).toBe('"Clipboard"')
 
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const styles = panel.getByRole('radiogroup', { name: 'Ribbon style' })
   await expect(styles.getByRole('radio', { name: 'Excel' })).toHaveAttribute('aria-checked', 'true')
 
@@ -115,7 +115,7 @@ test('Customise: ribbon style Excel, Classic and Compact switch live and survive
   await expect.poll(() => page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('A1') as unknown as { getCellStyleData(): { bl?: number } | null }).getCellStyleData()?.bl)).toBe(1)
 
   // Reset puts the Excel ribbon back.
-  await page.getByRole('button', { name: 'Customise', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await panel.getByRole('button', { name: 'Reset to defaults' }).click()
   await expect(html).toHaveAttribute('data-ribbon', 'excel')
   await expect(grid).toBeVisible()
@@ -172,8 +172,8 @@ test('Excel ribbon: every visible button shows its name, except standard formatt
 })
 
 test('Customise › Layout: Phone forces the phone layout on a desktop, live, and mouse clicks still select', async ({ app: page }) => {
-  await page.getByRole('button', { name: 'Customise' }).click()
-  const panel = page.getByRole('dialog', { name: /Customise/ })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: /Settings/ })
   await panel.getByRole('radiogroup', { name: 'Layout', exact: true }).getByRole('radio', { name: 'Phone' }).click()
   await expect(page.locator('[data-phone-shell]')).toBeVisible()
   await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
@@ -183,8 +183,8 @@ test('Customise › Layout: Phone forces the phone layout on a desktop, live, an
   await expect.poll(() => activeRange(page)).toBe('C4')
   // Back to Auto: a wide window with a mouse is the desktop layout again.
   await page.locator('[data-phone-shell]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Customise' }).click()
-  await page.getByRole('dialog', { name: /Customise/ }).getByRole('radiogroup', { name: 'Layout', exact: true }).getByRole('radio', { name: 'Auto' }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await page.getByRole('dialog', { name: /Settings/ }).getByRole('radiogroup', { name: 'Layout', exact: true }).getByRole('radio', { name: 'Auto' }).click()
   await expect(page.locator('[data-phone-shell]')).toHaveCount(0)
   await expect(page.locator(RIBBON_TOOLBAR)).toBeVisible()
   expect(await page.evaluate(() => (window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { getZoom(): number }).getZoom())).toBe(1)

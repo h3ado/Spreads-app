@@ -198,7 +198,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.scheme.stealth': { title: 'Stealth', icon: 'wb-scheme-stealth-icon', tooltip: 'Black, with everything a dim grey', run: scheme('stealth') },
     'diagnostics.report-problem': { title: 'Report a Problem…', icon: 'diagnostics-report-icon', tooltip: 'Save a problem report file (nothing is sent anywhere)', run: () => openReportDialog('report') },
     'diagnostics.error-log': { title: 'Error Log', icon: 'diagnostics-log-icon', tooltip: 'Errors this app logged on this computer', run: () => openReportDialog('log') },
-    'workbook.customise': { title: 'Customise…', icon: 'wb-customise-icon', tooltip: 'Theme, layout and features', run: openCustomise },
+    'workbook.customise': { title: 'Settings…', icon: 'wb-customise-icon', tooltip: 'API keys, theme, layout and features', run: openCustomise },
   }
   for (const theme of THEMES) {
     actions[`workbook.theme.${theme.id}`] = {
@@ -284,7 +284,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           order: 60,
           title: 'Workbook Views',
           ...button('workbook.custom-views', 0),
-          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper, Stealth) and Customise…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.scheme.stealth', 'workbook.customise'], true),
+          ...dropdown('workbook.menu.scheme', 'Appearance', 'wb-scheme-icon', 'Theme (light, dark, Blackout, Paper, Stealth) and Settings…', 1, ['workbook.scheme.system', 'workbook.scheme.light', 'workbook.scheme.dark', 'workbook.scheme.blackout', 'workbook.scheme.paper', 'workbook.scheme.stealth', 'workbook.customise'], true),
         },
       },
       'ribbon.help': {
