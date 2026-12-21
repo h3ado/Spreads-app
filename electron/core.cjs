@@ -118,6 +118,40 @@ function validateSaveRequest(request, writable) {
 }
 
 /**
+ * A new name for a Spreads workbook, typed by the user: one file name (no folders), `.sheet`
+ * added when missing, no hidden names, no control or direction-override characters. Null when
+ * the name cannot be used. The page checks the same rule (src/app/file-name.ts) to explain why.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+function workbookFileName(value) {
+  if (typeof value !== 'string') return null
+  const typed = value.trim()
+  if (!typed || cleanText(typed) !== typed) return null
+  const name = /\.sheet$/i.test(typed) ? typed : `${typed}.sheet`
+  const base = name.slice(0, -'.sheet'.length).trim()
+  if (!base || base.startsWith('.') || /[/\\:]/.test(name) || name.length > 200) return null
+  return name
+}
+
+/**
+ * file:rename: `{ path, name }`. Only a Spreads workbook this window opened or saved, and only to
+ * another name in the same folder.
+ * @param {unknown} request
+ * @param {ReadonlySet<string>} owned
+ * @returns {{ from: string, to: string } | null}
+ */
+function validateRenameRequest(request, owned) {
+  if (!isObject(request)) return null
+  const from = validPath(request.path)
+  const name = workbookFileName(request.name)
+  if (!from || !name || !owned.has(from) || fileTypeOf(from)?.native !== true) return null
+  const to = path.join(path.dirname(from), name)
+  if (to === from) return null
+  return { from, to }
+}
+
+/**
  * file:read (Revert to Saved): a path this window already holds.
  * @param {unknown} request
  * @param {ReadonlySet<string>} readable
@@ -714,6 +748,8 @@ module.exports = {
   fileTypeOf,
   validateSaveAsRequest,
   validateSaveRequest,
+  validateRenameRequest,
+  workbookFileName,
   validateReadRequest,
   validateDocumentState,
   validateMenuCommands,

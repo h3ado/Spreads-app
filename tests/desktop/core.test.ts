@@ -221,3 +221,21 @@ describe('diagnostics: main-process errors', () => {
     expect(core.mainErrorEntry('x'.repeat(5000), 'o').message).toHaveLength(2000)
   })
 })
+
+describe('File › Rename…', () => {
+  const owned = new Set(['/Users/me/Reports/Q1.sheet', '/Users/me/Reports/data.xlsx'])
+  it('renames a workbook this window owns, inside its own folder, adding .sheet', () => {
+    expect(core.validateRenameRequest({ path: '/Users/me/Reports/Q1.sheet', name: 'Q1 final' }, owned)).toEqual({ from: '/Users/me/Reports/Q1.sheet', to: '/Users/me/Reports/Q1 final.sheet' })
+    expect(core.validateRenameRequest({ path: '/Users/me/Reports/Q1.sheet', name: 'q1.SHEET' }, owned)).toEqual({ from: '/Users/me/Reports/Q1.sheet', to: '/Users/me/Reports/q1.SHEET' })
+  })
+  it('refuses other files, other folders, hidden and odd names, and no change', () => {
+    const rename = (path: string, name: unknown) => core.validateRenameRequest({ path, name }, owned)
+    expect(rename('/Users/me/Reports/other.sheet', 'x')).toBeNull() // not this window's
+    expect(rename('/Users/me/Reports/data.xlsx', 'x')).toBeNull() // not a Spreads workbook
+    for (const name of ['../escape', 'a/b', 'a\\b', 'a:b', '.hidden', '.sheet', '  ', '', 'a\u202egnp.sheet', 'tab\there', 'x'.repeat(200), 42, null]) {
+      expect(rename('/Users/me/Reports/Q1.sheet', name)).toBeNull()
+    }
+    expect(rename('/Users/me/Reports/Q1.sheet', 'Q1')).toBeNull() // same name
+    expect(core.validateRenameRequest('nope', owned)).toBeNull()
+  })
+})

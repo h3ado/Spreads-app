@@ -907,6 +907,7 @@ function buildMenu() {
         { label: 'Close Window', accelerator: 'CmdOrCtrl+W', role: 'close' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', enabled: !!focused, click: () => sendMenu('save') },
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', enabled: !!focused, click: () => sendMenu('save-as') },
+        { label: 'Rename…', enabled: !!focused, click: () => sendMenu('rename') },
         { label: 'Revert to Saved', enabled: !!focused?.path && focused.dirty, click: () => void revertToSaved() },
         ...withSeparator(toTemplate(fileExtras)),
         ...(exports.length ? [{ type: /** @type {const} */ ('separator') }, { label: 'Export', submenu: toTemplate(exports) }] : []),
@@ -1078,6 +1079,29 @@ ipcMain.handle('file:save', async (event, request) => {
   if (!state || !valid) return false
   await writeAtomically(valid.path, valid.data)
   return true
+})
+
+// File › Rename…: renames this window's workbook in its folder; never replaces another file.
+ipcMain.handle('file:rename', async (event, request) => {
+  const state = stateOf(event)
+  const valid = state && core.validateRenameRequest(request, state.known)
+  if (!state || !valid) return { error: 'invalid' }
+  const target = await fsp.stat(valid.to).catch(() => null)
+  if (target) {
+    // A change of case only (Report.sheet → report.sheet) finds the same file on macOS's disk.
+    const source = await fsp.stat(valid.from).catch(() => null)
+    if (!source || source.ino !== target.ino || source.dev !== target.dev) return { error: 'exists' }
+  }
+  try {
+    await fsp.rename(valid.from, valid.to)
+  } catch (error) {
+    return { error: 'failed', message: error instanceof Error ? error.message : String(error) }
+  }
+  state.known.delete(valid.from)
+  state.known.add(valid.to)
+  if (recent.includes(valid.from)) recent = recent.filter((file) => file !== valid.from)
+  rememberRecent(valid.to)
+  return { path: valid.to, name: path.basename(valid.to) }
 })
 
 ipcMain.handle('file:read', async (event, request) => {

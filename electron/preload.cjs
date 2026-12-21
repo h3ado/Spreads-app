@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('desktop', {
   openFile: () => ipcRenderer.invoke('file:open'),
   saveFileAs: (request) => ipcRenderer.invoke('file:save-as', request),
   saveFile: (request) => ipcRenderer.invoke('file:save', request),
+  renameFile: (request) => ipcRenderer.invoke('file:rename', request),
   readFile: (request) => ipcRenderer.invoke('file:read', request),
   appInfo: () => ipcRenderer.invoke('app:info'),
   /** Backups to a folder chosen in a native dialog; the page names files inside it, never paths (electron/backup.cjs). */

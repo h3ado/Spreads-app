@@ -260,6 +260,22 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* A button (click to rename) that reads as the title. */
+  min-width: 0;
+  padding: 1px 4px;
+  margin: 0 -4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: text;
+}
+
+.app-bar__name:hover,
+.app-bar__name:focus-visible {
+  border-color: var(--sa-border, rgba(127, 127, 127, 0.45));
 }
 
 .app-bar__dirty {

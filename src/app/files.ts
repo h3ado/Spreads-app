@@ -50,6 +50,8 @@ interface DesktopBridge {
   openFile(): Promise<DesktopFile | null>
   saveFileAs(request: { defaultName: string; data: Uint8Array }): Promise<{ path: string; name: string } | null>
   saveFile(request: { path: string; data: Uint8Array }): Promise<boolean>
+  /** File › Rename…: renames a workbook this window owns, in its folder; never over another file. */
+  renameFile?(request: { path: string; name: string }): Promise<{ path: string; name: string } | { error: 'invalid' | 'exists' | 'failed'; message?: string }>
   /** Re-reads a file this window opened or saved (Revert to Saved). */
   readFile?(request: { path: string }): Promise<DesktopFile | null>
   appInfo?(): Promise<{ name: string; version: string; electron: string; chrome: string; platform: string } | null>
@@ -192,6 +194,33 @@ export async function saveFile(ref: FileRef, bytes: Uint8Array): Promise<void> {
     return
   }
   await writeHandle(ref.handle, bytes)
+}
+
+/** A rename the user should read about (shown as it is). */
+export class RenameError extends Error {}
+
+/**
+ * Renames the file a document was saved to, keeping it in its folder: the desktop shell does it
+ * natively; browsers that support it move the picked file (FileSystemFileHandle.move).
+ * `name` is the full file name, `.sheet` included (src/app/file-name.ts).
+ */
+export async function renameFile(ref: FileRef, name: string): Promise<SavedFile> {
+  if (ref.kind === 'desktop') {
+    if (!desktop?.renameFile) throw new RenameError('This version of the app cannot rename files. Use Save As instead.')
+    const result = await desktop.renameFile({ path: ref.path, name })
+    if ('path' in result) return { name: result.name, ref: { kind: 'desktop', path: result.path } }
+    if (result.error === 'exists') throw new RenameError(`There is already a file called “${name}” in that folder.`)
+    if (result.error === 'invalid') throw new RenameError('That name cannot be used for this file.')
+    throw new RenameError(`The file could not be renamed${result.message ? `: ${result.message}` : '.'}`)
+  }
+  const handle = ref.handle as FileSystemFileHandle & { move?: (name: string) => Promise<void> }
+  if (typeof handle.move !== 'function') throw new RenameError('This browser cannot rename files. Use Save As to save a copy under the new name.')
+  try {
+    await handle.move(name)
+  } catch (error) {
+    throw new RenameError(`The browser did not rename the file${error instanceof Error && error.message ? `: ${error.message}` : '.'}`)
+  }
+  return { name: handle.name, ref }
 }
 
 async function writeHandle(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {

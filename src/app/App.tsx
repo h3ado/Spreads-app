@@ -16,7 +16,8 @@ import type { SpreadsheetEngine } from '../univer/setup'
 import { getWorkbookActions } from '../workbook/current'
 import { emitDocumentEvent, setAppActions, setDocumentOpener } from './documents'
 import { type ExportChoice, liveTables, parquetChoices } from './formats'
-import { desktop, openFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
+import { desktop, openFile, RenameError, renameFile, saveFile, saveFileAs, type FileRef, type OpenedFile } from './files'
+import { RenameDialog } from './RenameDialog'
 import { isOnline, OFFLINE_SUMMARY, onConnectivityChange, SERVER_RESTARTED_EVENT } from './offline'
 import { applyUpdate, handleLaunchedFiles, installAvailable, onInstallAvailability, onServiceWorkerChange, promptInstall, registerServiceWorkerWhenIdle, updateAvailable } from './pwa'
 import { AppLogo, BarIcon } from './bar-icons'
@@ -111,6 +112,8 @@ export function App() {
   const [fileReport, setFileReport] = useState<FileReportView | null>(null)
   // An encrypted file waiting for its password (held only while the dialog is open).
   const [passwordRequest, setPasswordRequest] = useState<{ file: OpenedFile; error: string | null; busy?: boolean } | null>(null)
+  /** File › Rename…: the dialog's state while it is open. */
+  const [renameRequest, setRenameRequest] = useState<{ busy: boolean; error: string | null } | null>(null)
   /** Export › Excel workbook with password…: the dialog's state (never the password itself). */
   const [encryptRequest, setEncryptRequest] = useState<{ busy: boolean; error: string | null } | null>(null)
   // Export → Parquet: the dialog's choices while it is open.
@@ -342,6 +345,34 @@ export function App() {
     }
   }, [report, snapshot])
 
+  const openRename = useCallback(() => {
+    if (docRef.current.shared) {
+      report('error', 'A shared workbook keeps the name it was shared under.')
+      return
+    }
+    setRenameRequest({ busy: false, error: null })
+  }, [report])
+
+  /** Renames the document's file in its folder, or only its name when it has no file yet. */
+  const handleRename = useCallback(async (fileName: string) => {
+    const ref = docRef.current.ref
+    if (!ref) {
+      setDoc((d) => ({ ...d, name: baseName(fileName) }))
+      setRenameRequest(null)
+      report('info', `Renamed to ${baseName(fileName)}`)
+      return
+    }
+    setRenameRequest({ busy: true, error: null })
+    try {
+      const renamed = await renameFile(ref, fileName)
+      setDoc((d) => ({ ...d, name: baseName(renamed.name), ref: renamed.ref }))
+      setRenameRequest(null)
+      report('info', `Renamed to ${renamed.name}`)
+    } catch (error) {
+      setRenameRequest({ busy: false, error: error instanceof RenameError ? error.message : `Could not rename: ${error instanceof Error ? error.message : String(error)}` })
+    }
+  }, [report])
+
   const handleSave = useCallback(async (): Promise<boolean> => {
     const ref = docRef.current.ref
     if (!ref) return handleSaveAs()
@@ -488,6 +519,7 @@ export function App() {
       else if (action === 'open') void handleOpen()
       else if (action === 'save') void handleSave()
       else if (action === 'save-as') void handleSaveAs()
+      else if (action === 'rename') openRename()
       else if (action === 'export-xlsx') void handleExport('xlsx')
       else if (action === 'export-csv') void handleExport('csv')
       else if (action === 'print') getPrintActions()?.open('print')
@@ -506,7 +538,7 @@ export function App() {
         }, (error: unknown) => report('error', `Could not revert: ${error instanceof Error ? error.message : String(error)}`))
       }
     })
-  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs, openDecoded, report])
+  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs, openDecoded, openRename, report])
 
   // Desktop shell: files it opens in this window, saves it asks for before closing, and the menu bar's commands.
   useEffect(() => {
@@ -667,7 +699,7 @@ export function App() {
       <header ref={headerRef} className={`app-bar app-bar--labels-${settings.barLabels}${barHidden ? ' app-bar--hidden' : ''}`} data-hidden={barHidden ? 'true' : undefined}>
         <AppLogo />
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
-          <span className="app-bar__name">{doc.name}</span>
+          <button type="button" className="app-bar__name" title="Rename…" aria-label={`${doc.name}: rename`} onClick={openRename}>{doc.name}</button>
           {doc.dirty && <span className="app-bar__dirty" role="img" aria-label="Unsaved changes" />}
         </div>
         {branchChip.name && (
@@ -840,6 +872,16 @@ export function App() {
           error={encryptRequest.error}
           onSubmit={(password) => void exportEncrypted(password)}
           onCancel={() => setEncryptRequest(null)}
+        />
+      )}
+      {renameRequest && (
+        <RenameDialog
+          name={doc.name}
+          hasFile={!!doc.ref}
+          busy={renameRequest.busy}
+          error={renameRequest.error}
+          onSubmit={(fileName) => void handleRename(fileName)}
+          onCancel={() => setRenameRequest(null)}
         />
       )}
       {passwordRequest && (
