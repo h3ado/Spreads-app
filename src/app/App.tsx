@@ -36,6 +36,7 @@ import { sanitizeDrawingSources } from '../security/urls'
 import { getLayout, subscribeLayout } from '../phone/layout'
 import type { PhoneExport } from '../phone/ui/PhoneShell'
 import { MenuItem } from './menu-item'
+import { setWebHomeAtStart, webHomeAtStartSetting, webShowsHomeAtStart } from './home/start'
 
 // The Customise panel is its own chunk, loaded the first time it opens.
 const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
@@ -43,8 +44,8 @@ const CustomisePanel = lazy(() => import('./customise/CustomisePanel'))
 const ReportDialog = lazy(() => import('../diagnostics/ui/ReportDialog'))
 // Help → Backup (src/backup), likewise.
 const BackupDialog = lazy(() => import('../backup/ui/BackupDialog'))
-// The desktop app's first-run welcome sheet (the shell says when), likewise.
-const WelcomeDialog = lazy(() => import('./welcome/WelcomeDialog'))
+// The Home page (all your files): shown at start and from the file bar's Home button, likewise.
+const HomePage = lazy(() => import('./home/HomePage'))
 // The phone layout (src/phone): its own chunk, loaded only when the phone layout is showing.
 const PhoneShell = lazy(() => import('../phone/ui/PhoneShell'))
 
@@ -83,6 +84,13 @@ function blankWorkbook(): Partial<IWorkbookData> {
   }
 }
 
+/** The browser's recent files for Home (src/app/home/web-store.ts): kept after an open or a save. The desktop shell keeps its own. */
+function rememberWebRecent(file: { name: string; ref: FileRef | null }): void {
+  if (desktop) return
+  const handle = file.ref?.kind === 'web' ? file.ref.handle : null
+  void import('./home/web-store').then((m) => m.rememberWebRecent(file.name, handle), () => undefined)
+}
+
 export function App() {
   const containerRef = useRef<HTMLElement | null>(null)
   const engineRef = useRef<SpreadsheetEngine | null>(null)
@@ -97,6 +105,8 @@ export function App() {
   }, [])
   const phone = layout === 'phone'
   // A workbook to show once the grid has started (asked for before it was ready: a file the OS opened with the app, New).
+  // Set once the grid's first workbook is up: every later load (Open, New, a template, a file from the OS) closes Home.
+  const bootedRef = useRef(false)
   const pendingLoadRef = useRef<[Partial<IWorkbookData>, Omit<DocumentState, 'dirty'>, Provenance, string | undefined] | null>(null)
   const dirtyListenerRef = useRef<{ dispose(): void } | null>(null)
   const [doc, setDoc] = useState<DocumentState>({ name: UNTITLED, ref: null, dirty: false })
@@ -124,7 +134,9 @@ export function App() {
   const [customiseOpen, setCustomiseOpen] = useState(false)
   const [reportTab, setReportTab] = useState<ReportTab | null>(null)
   const [backupTab, setBackupTab] = useState<BackupTab | null>(null)
-  const [welcome, setWelcome] = useState<{ showAtStart: boolean } | null>(null)
+  // The Home page: open with its "Show Home at start" box. The browser decides at start here; the desktop shell answers below.
+  const [home, setHome] = useState<{ showAtStart: boolean } | null>(() => (!desktop && webShowsHomeAtStart() ? { showAtStart: webHomeAtStartSetting() } : null))
+  const homeButtonRef = useRef<HTMLButtonElement>(null)
   // Backups to a folder: the file bar says so when the browser's permission lapsed or a backup failed.
   const backupStatus = useSyncExternalStore(subscribeBackupStatus, getBackupStatus)
   // Errors logged this session that nobody has told the user about (src/diagnostics).
@@ -180,6 +192,7 @@ export function App() {
     })
     setDoc({ ...next, dirty: false })
     docRef.current = { ...next, dirty: false }
+    if (bootedRef.current) setHome(null)
     emitDocumentEvent({ type: 'loaded', name: next.name, shared: !!next.shared })
   }, [])
 
@@ -199,8 +212,10 @@ export function App() {
       if (import.meta.env.DEV || new URLSearchParams(location.search).has('perf')) (window as unknown as { __sheet?: unknown }).__sheet = engine.univerAPI
       const pending = pendingLoadRef.current
       pendingLoadRef.current = null
+      bootedRef.current = false
       if (pending) loadWorkbook(...pending)
       else loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null }, 'new')
+      bootedRef.current = true
       resolveEngine(engine)
       // Offline support starts after the grid, when the page is idle.
       registerServiceWorkerWhenIdle()
@@ -324,6 +339,7 @@ export function App() {
       if (!file) return
       setFileReport(null)
       await openDecoded(file)
+      rememberWebRecent(file)
     } catch (error) {
       report('error', `Could not open the file: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -333,8 +349,11 @@ export function App() {
   const handleSaveAs = useCallback(async (): Promise<boolean> => {
     try {
       const bytes = await snapshot('sheet')
-      const saved = await saveFileAs(docRef.current.name, bytes, 'sheet')
+      // A document without a file starts in the Spreads folder (Home). The desktop shell does this itself.
+      const startIn = !desktop && !docRef.current.ref ? await import('./home/web-store').then((m) => m.webFolderHandle(), () => null) : null
+      const saved = await saveFileAs(docRef.current.name, bytes, 'sheet', startIn ? { startIn } : {})
       if (!saved) return false
+      if (!docRef.current.shared) rememberWebRecent(saved)
       setDoc((d) => ({ ...d, name: d.shared ? d.name : baseName(saved.name), ref: d.shared ? null : saved.ref, dirty: false }))
       emitDocumentEvent({ type: 'saved', name: baseName(saved.name) })
       report('info', `Saved ${saved.name}`)
@@ -436,6 +455,41 @@ export function App() {
     }
   }, [report, snapshot])
 
+  /** Closes Home; going back to the workbook gives focus back to the Home button. */
+  const closeHome = useCallback((reason: 'back' | 'opened') => {
+    setHome(null)
+    if (reason === 'back') requestAnimationFrame(() => homeButtonRef.current?.focus())
+  }, [])
+  const toggleHome = useCallback(() => {
+    if (home) closeHome('back')
+    else setHome({ showAtStart: desktop ? true : webHomeAtStartSetting() })
+    // The desktop shell knows the box's state: ask it.
+    if (!home && desktop?.welcome) void desktop.welcome.state().then((answer) => answer && setHome((h) => h && { showAtStart: answer.showAtStart }), () => undefined)
+  }, [closeHome, home])
+  const homeActions = useMemo(() => ({
+    newWorkbook: () => {
+      // At start the empty Untitled workbook is already there: Home just closes.
+      const d = docRef.current
+      if (!d.dirty && !d.ref && d.name === UNTITLED && !d.shared) return true
+      if (!confirmDiscard()) return false
+      loadWorkbook(blankWorkbook(), { name: UNTITLED, ref: null }, 'new')
+      setStatus(null)
+      return true
+    },
+    open: () => void handleOpen(),
+    moreTemplates: () => getWorkbookActions()?.openTemplates(),
+    settings: desktop ? openDesktopSettings : undefined,
+    openFile: async (read: () => Promise<OpenedFile | null>) => {
+      if (!confirmDiscard()) return false
+      const file = await read()
+      if (!file) return false
+      setFileReport(null)
+      await openDecoded(file)
+      rememberWebRecent(file)
+      return true
+    },
+  }), [confirmDiscard, handleOpen, loadWorkbook, openDecoded])
+
   // Shell actions for the command palette, shortcuts, version history and files the OS opens with the installed app.
   useEffect(() => {
     setAppActions({
@@ -460,7 +514,10 @@ export function App() {
         setDoc((d) => ({ ...d, dirty: true }))
         return true
       },
-      openShared: (data, { name, unitId }) => loadWorkbook(data, { name, ref: null, shared: true }, 'collab', unitId),
+      openShared: (data, { name, unitId }) => {
+        setHome(null)
+        loadWorkbook(data, { name, ref: null, shared: true }, 'collab', unitId)
+      },
       confirmDiscard,
       info: () => ({ name: docRef.current.name, dirty: docRef.current.dirty, saved: docRef.current.ref !== null, shared: !!docRef.current.shared }),
     })
@@ -470,6 +527,7 @@ export function App() {
   useEffect(() => {
     handleLaunchedFiles(async (name, bytes) => {
       if (!confirmDiscard()) return
+      setHome(null)
       await openDecoded({ name, bytes, ref: null })
     })
     return onInstallAvailability(() => setInstallable(installAvailable()))
@@ -516,6 +574,7 @@ export function App() {
     if (!desktop) return
     return desktop.onMenu((action) => {
       if (action === 'new') handleNew()
+      else if (action === 'home') toggleHome()
       else if (action === 'open') void handleOpen()
       else if (action === 'save') void handleSave()
       else if (action === 'save-as') void handleSaveAs()
@@ -538,7 +597,7 @@ export function App() {
         }, (error: unknown) => report('error', `Could not revert: ${error instanceof Error ? error.message : String(error)}`))
       }
     })
-  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs, openDecoded, openRename, report])
+  }, [handleExport, handleNew, handleOpen, handleSave, handleSaveAs, openDecoded, openRename, report, toggleHome])
 
   // Desktop shell: files it opens in this window, saves it asks for before closing, and the menu bar's commands.
   useEffect(() => {
@@ -547,7 +606,7 @@ export function App() {
     stops.push(desktop.onSaveRequest?.(() => handleSave()))
     stops.push(desktop.onOpenFile?.((file) => {
       setFileReport(null)
-      setWelcome(null)
+      setHome(null)
       void openDecoded({ name: file.name, bytes: new Uint8Array(file.data), ref: { kind: 'desktop', path: file.path } })
     }))
     // The palette's commands, by id, as last sent to the shell.
@@ -571,15 +630,15 @@ export function App() {
     }
   }, [handleSave, openDecoded])
 
-  // Desktop app: the welcome sheet, once the grid is up, when the shell says this window shows it.
+  // Desktop app: Home at start, when the shell says this window shows it (asked once per window).
   useEffect(() => {
-    if (!engine || !desktop?.welcome) return
+    if (!desktop?.welcome) return
     let live = true
     desktop.welcome.state().then((answer) => {
-      if (live && answer?.show) setWelcome({ showAtStart: answer.showAtStart })
+      if (live && answer?.show) setHome({ showAtStart: answer.showAtStart })
     }, () => undefined)
     return () => { live = false }
-  }, [engine])
+  }, [])
 
   // Window title and unsaved-changes warning.
   useEffect(() => {
@@ -676,6 +735,7 @@ export function App() {
   }, [handleExport])
   const phoneNotify = useCallback((text: string, kind: 'info' | 'error' = 'info') => report(kind, text), [report])
   const phoneActions = useMemo(() => ({
+    home: toggleHome,
     newWorkbook: handleNew,
     newFromTemplate: () => getWorkbookActions()?.openTemplates(),
     open: () => void handleOpen(),
@@ -687,7 +747,7 @@ export function App() {
     customise: () => setCustomiseOpen(true),
     report: () => openReportDialog('report'),
     commands: () => getWorkbookActions()?.openPalette(),
-  }), [handleNew, handleOpen, handleSave, handleSaveAs, phoneExport])
+  }), [handleNew, handleOpen, handleSave, handleSaveAs, phoneExport, toggleHome])
 
   const barHidden = settings.autoHideBar && !barVisible
   const activeSheet = () => engineRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet() as { hasHiddenGridLines?(): boolean; setHiddenGridlines?(hidden: boolean): unknown } | undefined
@@ -714,6 +774,7 @@ export function App() {
           </button>
         )}
         <nav className="app-bar__actions">
+          <button ref={homeButtonRef} type="button" title="Home: all your files" aria-pressed={!!home} onClick={toggleHome}><BarIcon.Home /><span className="app-bar__label">Home</span></button>
           <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>
           <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>
           <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>
@@ -836,13 +897,20 @@ export function App() {
           <BackupDialog initialTab={backupTab} onClose={() => setBackupTab(null)} onOpened={(name) => report('info', `Opened ${name}`)} />
         </Suspense>
       )}
-      {welcome && desktop?.welcome && (
+      {home && (
         <Suspense fallback={null}>
-          <WelcomeDialog
-            bridge={desktop.welcome}
-            showAtStart={welcome.showAtStart}
-            actions={{ newWorkbook: () => { const d = docRef.current; if (d.dirty || d.ref || d.name !== UNTITLED) handleNew() }, open: () => void handleOpen(), newFromTemplate: () => getWorkbookActions()?.openTemplates() }}
-            onClose={() => setWelcome(null)}
+          <HomePage
+            actions={homeActions}
+            desktopHome={desktop?.home}
+            desktopWelcome={desktop?.welcome}
+            showAtStart={home.showAtStart}
+            onShowAtStartChange={(show) => {
+              if (desktop?.welcome) void desktop.welcome.setShowAtStart(show)
+              else setWebHomeAtStart(show)
+            }}
+            onClose={closeHome}
+            anchor={headerRef}
+            engineReady={!!engine}
           />
         </Suspense>
       )}

@@ -400,7 +400,7 @@ describe('what each preload can reach', () => {
     const { exposed, channels, keys } = runPreload(join(__dirname, '../../electron/preload.cjs'))
     expect(Object.keys(exposed)).toEqual(['desktop'])
     expect(channels.length).toBeGreaterThan(10)
-    // The welcome sheet's "Set up AI & market data" only opens the Settings window: no payload, no reply.
+    // Home's Settings… only opens the Settings window: no payload, no reply.
     expect(channels.filter((c) => /setting|secret|keychain|safe-?storage|credential|key/i.test(c))).toEqual(['welcome:open-settings'])
     expect(keys.filter((k) => /setting|secret|keychain|credential|apikey/i.test(k))).toEqual(['desktop.welcome.openSettings'])
     expect(channels).toContain('server:restarted')

@@ -110,7 +110,7 @@ test('F6 and Shift+F6 cycle through the grid, sheet tabs, app bar, ribbon and fo
     seen.push(await focused(page))
   }
   expect(seen[0]).toMatch(/^tab\|\|\|Sheet1$/)
-  expect(seen[1]).toMatch(/^button\|\|\|New$/)
+  expect(seen[1]).toMatch(/^button\|\|\|Home$/)
   expect(seen[2]).toMatch(/^tab\|\|\|Start$/)
   expect(seen[3]).toMatch(/^input\|\|Name Box\|$/)
   expect(seen[4]).toMatch(GRID)
@@ -157,7 +157,7 @@ test('F6 brings an auto-hidden file bar into view, and it hides again when focus
   const bar = page.locator('header.app-bar')
   await expect(bar).toHaveAttribute('data-hidden', 'true')
   await focusGrid(page)
-  await pressUntil(page, 'F6', /^button\|\|\|New$/, 6)
+  await pressUntil(page, 'F6', /^button\|\|\|Home$/, 6)
   await expect(bar).not.toHaveAttribute('data-hidden', 'true')
   await page.keyboard.press('F6')
   expect(await focused(page)).toMatch(/^tab\|\|\|Start$/)

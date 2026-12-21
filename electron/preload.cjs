@@ -27,15 +27,26 @@ contextBridge.exposeInMainWorld('desktop', {
     openFolder: () => ipcRenderer.invoke('backup:open-folder'),
   },
   /**
-   * The first-run welcome sheet (src/app/welcome): whether this window shows it, its "Show this at
-   * start" box, Spreads › Settings… and "Make Spreads the default app for .sheet files" (the shell
-   * asks natively before changing anything).
+   * Start-up and Home's shell calls (src/app/home; named after the first-run welcome sheet Home
+   * replaced): whether this window shows Home at start, its "Show Home at start" box, Spreads ›
+   * Settings… and "Make Spreads the default app for .sheet files" (the shell asks natively first).
    */
   welcome: {
     state: () => ipcRenderer.invoke('welcome:state'),
     setShowAtStart: (show) => ipcRenderer.invoke('welcome:set-show-at-start', show === true),
     openSettings: () => ipcRenderer.send('welcome:open-settings'),
     makeDefault: () => ipcRenderer.invoke('app:make-default'),
+  },
+  /**
+   * The Home page (src/app/home): the recent files and the Spreads folder the user chose in a
+   * native dialog. The page sends back only paths from the list; the shell checks each one.
+   */
+  home: {
+    list: (request) => ipcRenderer.invoke('home:list', request),
+    chooseFolder: () => ipcRenderer.invoke('home:choose-folder'),
+    open: (request) => ipcRenderer.invoke('home:open', request),
+    reveal: (request) => ipcRenderer.invoke('home:reveal', request),
+    forget: (request) => ipcRenderer.invoke('home:forget', request),
   },
   setDocumentState: (state) => ipcRenderer.send('document:state', state),
   /** Alerts (src/alerts): a native notification (plain text, checked by the shell); a click comes back as the rule id. */

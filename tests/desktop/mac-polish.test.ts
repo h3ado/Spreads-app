@@ -106,16 +106,21 @@ describe('Dock menu', () => {
   })
 })
 
-describe('welcome sheet', () => {
+describe('Home at start (welcome.json)', () => {
   const show = (state: unknown, firstWindow = true, hasFiles = false, shownThisLaunch = false) => polish.shouldShowWelcome(polish.parseWelcome(state), { firstWindow, hasFiles, shownThisLaunch })
-  it('shows once per profile, in the first window of a launch, without a file', () => {
+  it('shows in the first window of a launch, without a file, unless turned off', () => {
     expect(show(null)).toBe(true)
-    expect(show({ seen: true })).toBe(false)
-    expect(show({ seen: true, showAtStart: true })).toBe(true)
+    // The old welcome sheet's file (Show this at start off): Home still shows, it is on by default.
+    expect(show({ seen: true, showAtStart: false })).toBe(true)
+    expect(show({ seen: true, homeAtStart: false })).toBe(false)
+    expect(show({ seen: false, homeAtStart: false })).toBe(true)
+    expect(show({ seen: true, homeAtStart: true })).toBe(true)
     expect(show(null, false)).toBe(false)
     expect(show(null, true, true)).toBe(false)
-    expect(show({ seen: true, showAtStart: true }, true, false, true)).toBe(false)
-    expect(polish.parseWelcome({ seen: 'yes', showAtStart: 1 })).toEqual({ seen: false, showAtStart: false })
+    expect(show({ seen: true, homeAtStart: true }, true, false, true)).toBe(false)
+    expect(polish.parseWelcome({ seen: 'yes', homeAtStart: 0 })).toEqual({ seen: false, showAtStart: true })
+    expect(polish.serializeWelcome({ seen: true, showAtStart: false })).toEqual({ seen: true, homeAtStart: false })
+    expect(polish.parseWelcome(polish.serializeWelcome({ seen: true, showAtStart: false }))).toEqual({ seen: true, showAtStart: false })
   })
 })
 

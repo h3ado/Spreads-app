@@ -34,15 +34,49 @@ export interface DesktopMenuCommand {
   shortcut?: string | null
 }
 
-/** The welcome sheet's calls to the desktop shell (electron/preload.cjs `welcome`). */
+/** Start-up calls to the desktop shell (electron/preload.cjs `welcome`, named after the first-run sheet Home replaced). */
 export interface DesktopWelcomeBridge {
-  /** Whether this window shows the welcome sheet (asked once per window), and the "Show this at start" box. */
+  /** Whether this window shows Home at start (asked once per window), and the "Show Home at start" box. */
   state(): Promise<{ show: boolean; showAtStart: boolean } | null>
   setShowAtStart(show: boolean): Promise<boolean>
   /** Opens Spreads › Settings… */
   openSettings(): void
   /** Asks natively, then makes Spreads the default app for .sheet files (only .sheet). */
   makeDefault(): Promise<{ ok: boolean; message: string; cancelled?: boolean } | null>
+}
+
+/** A file in the Home page's lists, as the desktop shell describes it (electron/home.cjs). */
+export interface DesktopHomeFile {
+  path: string
+  name: string
+  /** Lower case, without the dot. */
+  ext: string
+  /** The containing folder for display, the home folder shown as ~. */
+  folder: string
+  modified: number | null
+  size: number | null
+  /** False for a recent file that is no longer there. */
+  exists: boolean
+}
+
+/** The Home page's calls to the desktop shell (electron/preload.cjs `home`). The shell checks every path. */
+export interface DesktopHomeBridge {
+  list(request: { recursive: boolean }): Promise<{
+    recent: DesktopHomeFile[]
+    folder: { path: string; name: string; display: string } | null
+    folderFiles: DesktopHomeFile[]
+    /** The folder could not be listed: gone (moved or deleted), no permission, or another failure. */
+    error?: 'missing' | 'denied' | 'failed'
+    /** The list is partial (too many files, or the time limit). */
+    note?: string
+  } | null>
+  chooseFolder(): Promise<{ path: string; name: string } | null>
+  /** Opens a listed file (recent, or inside the Spreads folder) for this window. */
+  open(request: { path: string }): Promise<DesktopFile | null>
+  /** Show in Finder, for a listed file. */
+  reveal(request: { path: string }): Promise<boolean>
+  /** Removes a file from the recent list (the file itself is untouched). */
+  forget(request: { path: string }): Promise<boolean>
 }
 
 /** What electron/preload.cjs exposes. The shell checks every argument again. */
@@ -68,8 +102,10 @@ interface DesktopBridge {
   onSaveRequest?(listener: () => Promise<boolean>): () => void
   /** Errors in the shell's main process, for the local error log (src/diagnostics). */
   onMainError?(listener: (entry: { message: string; stack?: string }) => void): () => void
-  /** The first-run welcome sheet (src/app/welcome). */
+  /** Home at start, Settings and the default app (src/app/home; named after the welcome sheet Home replaced). */
   welcome?: DesktopWelcomeBridge
+  /** The Home page's files (src/app/home). */
+  home?: DesktopHomeBridge
   /** Backups to a folder (src/backup/folder.ts DesktopBackupBridge). */
   backup?: import('../backup/folder').DesktopBackupBridge
 }
@@ -115,7 +151,8 @@ const LABEL: Record<SaveFormat, string> = {
   sheet: 'Spreads workbook', xlsx: 'Excel workbook', xlsm: 'Excel macro-enabled workbook', csv: 'CSV', pdf: 'PDF document',
   ods: 'OpenDocument spreadsheet', md: 'Markdown', html: 'Web page', parquet: 'Parquet file', zip: 'Zip archive', pptx: 'PowerPoint presentation', docx: 'Word document',
 }
-const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']
+/** Files the app opens (Open…, the Home page's lists). */
+export const OPEN_EXTENSIONS = [`.${NATIVE_EXTENSION}`, '.xlsx', '.xlsm', '.xls', '.xlsb', '.ods', '.csv', '.tsv', '.parquet']
 
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
@@ -166,7 +203,7 @@ export async function openFile(): Promise<OpenedFile | null> {
 }
 
 /** Shows a Save As dialog and writes the file. Resolves to null if the user cancels. */
-export async function saveFileAs(defaultName: string, bytes: Uint8Array, format: SaveFormat): Promise<SavedFile | null> {
+export async function saveFileAs(defaultName: string, bytes: Uint8Array, format: SaveFormat, options: { startIn?: FileSystemDirectoryHandle } = {}): Promise<SavedFile | null> {
   const name = defaultName.toLowerCase().endsWith(EXTENSION[format]) ? defaultName : `${defaultName}${EXTENSION[format]}`
   if (desktop) {
     const saved = await desktop.saveFileAs({ defaultName: name, data: bytes })
@@ -177,6 +214,8 @@ export async function saveFileAs(defaultName: string, bytes: Uint8Array, format:
       const handle = await window.showSaveFilePicker({
         suggestedName: name,
         types: [{ description: LABEL[format], accept: { [MIME[format]]: [EXTENSION[format]] } }],
+        // The Spreads folder (Home) for a document that has no file yet, where the browser supports it.
+        ...(options.startIn ? { startIn: options.startIn } : {}),
       })
       await writeHandle(handle, bytes)
       return { name: handle.name, ref: { kind: 'web', handle } }

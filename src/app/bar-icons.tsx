@@ -11,13 +11,16 @@ import type { ReactNode } from 'react'
  */
 export type IconTone = 'blue' | 'green' | 'teal' | 'amber' | 'orange' | 'purple' | 'red' | 'slate'
 
-const Svg = ({ children, tone }: { children: ReactNode; tone?: IconTone }) => (
+/** One icon in the file bar's drawing style (16×16 box, 1.2 stroke), coloured by `tone`. */
+export const Svg = ({ children, tone }: { children: ReactNode; tone?: IconTone }) => (
   <svg className="app-bar__icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={tone ? { color: `var(--sa-ic-${tone})` } : undefined}>
     {children}
   </svg>
 )
 
 export const BarIcon = {
+  /** The Home page (src/app/home): all your files. */
+  Home: () => <Svg tone="blue"><path d="M1.8 7.6 8 2.2l6.2 5.4" /><path d="M3.5 6.3v7.7h3.3v-4.2h2.4V14h3.3V6.3" /></Svg>,
   New: () => <Svg tone="green"><path d="M3.5 1.5h6l3 3v10h-9z" /><path d="M9.5 1.5v3h3" /><path d="M8 7.5v4.5M5.75 9.75h4.5" /></Svg>,
   Template: () => <Svg tone="teal"><path d="M2 2h12v12H2z" /><path d="M2 5.5h12M6 5.5V14" /><path d="M8 8h4M8 10.5h4" strokeWidth={0.9} /></Svg>,
   Open: () => <Svg tone="amber"><path d="M1.5 3.5h4l1.5 1.5h6.5v2" /><path d="M1.5 3.5v9h11l2-5.5h-11l-2 5.5" /></Svg>,

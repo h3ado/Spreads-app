@@ -691,6 +691,37 @@ function parseBackupConfig(stored) {
 }
 
 // ---------------------------------------------------------------------------
+// Home page (src/app/home, electron/home.cjs): recent files and the Spreads folder.
+// ---------------------------------------------------------------------------
+
+/**
+ * home:open / home:reveal / home:forget `{ path }`: an absolute, normalised path of a type the
+ * app opens. Whether the page was shown it is checked after this (electron/home.cjs `allowedHomePath`).
+ * @param {unknown} request @returns {{ path: string } | null}
+ */
+function validateHomePath(request) {
+  if (!isObject(request)) return null
+  const file = validPath(request.path)
+  if (!file || !fileTypeOf(file)) return null
+  return { path: file }
+}
+
+/** home:list `{ recursive }`: only the subfolder switch. @param {unknown} request */
+function validateHomeList(request) {
+  return { recursive: isObject(request) && request.recursive === true }
+}
+
+/** userData/home.json read back: the Spreads folder, if it is a valid absolute path. @param {unknown} stored */
+function parseHomeConfig(stored) {
+  return { folder: isObject(stored) ? validPath(stored.folder) : null }
+}
+
+/** Removes one file from the recent list. @param {readonly string[]} list @param {string} file */
+function forgetRecent(list, file) {
+  return list.filter((f) => f !== file)
+}
+
+// ---------------------------------------------------------------------------
 // Alerts (src/alerts): native notifications and background timers.
 // ---------------------------------------------------------------------------
 
@@ -774,4 +805,8 @@ module.exports = {
   validateChooseFolder,
   isInsideFolder,
   parseBackupConfig,
+  validateHomePath,
+  validateHomeList,
+  parseHomeConfig,
+  forgetRecent,
 }

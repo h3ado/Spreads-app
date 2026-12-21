@@ -9,7 +9,6 @@ import { createRelay } from '../../../server/relay/relay.mjs'
 import { expect, openApp, openPhoneApp, ribbon, ribbonMenu, ribbonTab, select, setValues, tapCell, test } from '../fixtures'
 import { openFixture } from './model-helpers'
 import { addSections, budgetModel, rollingModel } from './planning-helpers'
-import { installDesktopStub } from './desktop-helpers'
 
 /**
  * axe-core (WCAG 2.1 A/AA rules) over the app's own UI: the file bar, ribbon, formula
@@ -895,26 +894,8 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-// The desktop app's first-run welcome sheet (src/app/welcome) in every theme (Customise › Theme:
-// System, Light, Dark, Blackout, Paper, Stealth), with a stand-in for the shell's bridge.
-for (const theme of ['system', 'light', 'dark', 'blackout', 'paper', 'stealth'] as const) {
-  test(`axe: desktop welcome sheet (${theme} theme)`, async ({ page, problems }) => {
-    void problems
-    if (theme === 'system') await page.emulateMedia({ colorScheme: 'dark' })
-    await page.addInitScript((value) => localStorage.setItem('spreadsheet.ui', JSON.stringify({ theme: value })), theme)
-    await installDesktopStub(page)
-    await openApp(page)
-    const sheet = page.getByRole('dialog', { name: 'Welcome to Spreads' })
-    await expect(sheet).toBeVisible()
-    const found = (await scan(page)).map((v) => `open: ${v}`)
-    // With the shell's answer to "Make default" shown, and a choice focused.
-    await sheet.getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
-    await expect(sheet.getByRole('status')).not.toBeEmpty()
-    await sheet.getByRole('button', { name: /^Open…/ }).focus()
-    found.push(...(await scan(page)).map((v) => `answered: ${v}`))
-    expect(found).toEqual([])
-  })
-}
+// The Home page (src/app/home), which replaced the desktop welcome sheet, is scanned in every
+// theme in home.spec.ts.
 
 // Help › Spreads Help and Help › Open-Source Licences…: static pages of the desktop shell
 // (electron/help/), loaded as files as Electron loads them, in the light and dark schemes.

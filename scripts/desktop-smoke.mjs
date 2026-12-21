@@ -1,17 +1,18 @@
 // Launches the desktop app headlessly enough to check it starts: the local server answers,
 // the window loads the app with the grid, the preload bridge exists and Node does not.
 // Two launches share one throwaway profile:
-// 1. first run (SPREADSHEET_SMOKE=first-run, no file): the welcome sheet, Dock menu, About,
-//    Help pages, links to the (stubbed) default browser, window state written, closing the last
-//    window keeps the app until a Dock click;
+// 1. first run (SPREADSHEET_SMOKE=first-run, no file): Home at start (which replaced the welcome
+//    sheet) with a temporary Spreads folder holding a test .sheet, opened from Home; Dock menu,
+//    About, Help pages, links to the (stubbed) default browser, window state written, closing the
+//    last window keeps the app until a Dock click;
 // 2. the file flow (SPREADSHEET_SMOKE=flow, a CSV on the command line): open, edit, save, revert,
-//    Settings round trip; the welcome sheet is not shown again and the window comes back where
-//    run 1 left it.
+//    Settings round trip; Home is not shown for a window opened with a file, and the window comes
+//    back where run 1 left it.
 // Needs a build first (`npm run build`). Exits non-zero on failure.
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { smokeProblems, smokeReport } from './lib/desktop-smoke-report.mjs'
@@ -22,6 +23,14 @@ const dir = mkdtempSync(join(tmpdir(), 'sheet-smoke-'))
 const csv = join(dir, 'smoke-input.csv')
 const out = join(dir, 'smoke-output.sheet')
 writeFileSync(csv, 'Name,Value\nA,1\nB,2\n')
+// The Spreads folder Home lists (home:choose-folder picks it in smoke runs), with one workbook; a
+// workbook next to it, outside the folder, that the page must not be able to open.
+const homeFolder = join(dir, 'Spreads')
+mkdirSync(homeFolder)
+const homeSheet = (name) => JSON.stringify({ app: 'spreadsheet-app', formatVersion: 1, workbook: { id: 'home-smoke', name, sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 100, columnCount: 10, cellData: { 0: { 0: { v: 'from Home' } } } } } } })
+writeFileSync(join(homeFolder, 'Home smoke.sheet'), homeSheet('Home smoke'))
+writeFileSync(join(homeFolder, 'notes.txt'), 'not a workbook')
+writeFileSync(join(dir, 'outside.sheet'), homeSheet('Outside'))
 // A separate profile, so the run never touches the user's recent files or autosaves.
 const profile = join(dir, 'profile')
 // DESKTOP_SMOKE_APP=release/mac-arm64/Spreads.app/Contents/MacOS/Spreads checks the packaged app instead
@@ -35,7 +44,7 @@ function fail(message) {
 
 /** Runs the app once with `mode` and resolves with its stdout. @param {string} mode @param {string[]} files @param {number} ms */
 function launch(mode, files, ms) {
-  const env = { ...process.env, SPREADSHEET_SMOKE: mode, SPREADSHEET_SMOKE_SAVE_PATH: out, SPREADSHEET_USER_DATA: profile }
+  const env = { ...process.env, SPREADSHEET_SMOKE: mode, SPREADSHEET_SMOKE_SAVE_PATH: out, SPREADSHEET_USER_DATA: profile, SPREADSHEET_SMOKE_HOME_FOLDER: homeFolder }
   const child = spawn(packaged || electron, packaged ? files : ['.', ...files], { env, stdio: ['ignore', 'pipe', 'inherit'] })
   let output = ''
   child.stdout.on('data', (chunk) => { output += chunk })
@@ -61,19 +70,27 @@ console.log(JSON.stringify({ firstRun: first }, null, 2))
   const problems = []
   const isMac = process.platform === 'darwin'
   if (first.error) problems.push(`error: ${first.error}`)
-  if (first.welcomeShown !== true) problems.push('the welcome sheet did not show on the first launch')
-  if (JSON.stringify(first.welcome?.choices) !== JSON.stringify(['New workbook', 'Open…', 'New from Template…', 'Set up AI & market data'])) problems.push(`welcome choices: ${JSON.stringify(first.welcome?.choices)}`)
-  if (first.welcome?.focus !== 'New workbook') problems.push('the welcome sheet did not focus its first choice')
-  if (first.welcome?.checkbox !== false || first.welcome?.file?.seen !== true) problems.push('welcome.json was not written as seen (Show this at start off)')
+  if (first.homeShown !== true) problems.push('Home did not show on the first launch')
+  if (JSON.stringify(first.home?.actions) !== JSON.stringify(['New blank workbook', 'Open…', 'Settings…'])) problems.push(`Home actions: ${JSON.stringify(first.home?.actions)}`)
+  if (!(first.home?.templates >= 4)) problems.push(`Home templates: ${first.home?.templates}`)
+  if (first.home?.focus !== 'New blank workbook') problems.push('Home did not focus New blank workbook')
+  if (first.home?.checkbox !== true || first.home?.file?.seen !== true || first.home?.file?.homeAtStart !== true) problems.push(`welcome.json / Show Home at start: ${JSON.stringify(first.home)}`)
+  if (JSON.stringify(first.homeListed) !== JSON.stringify(['Home smoke.sheet'])) problems.push(`the Spreads folder list: ${JSON.stringify(first.homeListed)}`)
+  if (!/Spreads$/.test(first.homeFolderShown ?? '')) problems.push(`the Spreads folder name: ${first.homeFolderShown}`)
+  const refused = first.homeRefused ?? {}
+  if (refused.open !== null || refused.dotdot !== null || refused.reveal !== false || refused.forget !== false) problems.push(`a path outside the Spreads folder and recent files was not refused: ${JSON.stringify(refused)}`)
+  if (JSON.stringify(first.homeRevealed) !== JSON.stringify(['Home smoke.sheet'])) problems.push(`Show in Finder: ${JSON.stringify(first.homeRevealed)}`)
+  if (first.homeOpened !== true || !/^Home smoke( – Spreads)?$/.test(first.homeWindowTitle ?? '') || first.homeDocumentPath !== 'Home smoke.sheet') problems.push(`opening from Home: ${JSON.stringify({ opened: first.homeOpened, title: first.homeWindowTitle, path: first.homeDocumentPath })}`)
+  if (first.homeRecent !== 'Home smoke.sheet') problems.push('a file opened from Home was not added to the recent files')
+  if (first.homeClosed !== true) problems.push('Home did not close after opening a file')
   // A development run can never be the default app; the packed app plans lsregister + Launch Services for .sheet only.
   const plan = first.defaultApp ?? {}
   if (packaged) {
     if (plan.ok !== true || !/lsregister$/.test(plan.commands?.[0]?.file ?? '') || !/osascript$/.test(plan.commands?.[1]?.file ?? '')) problems.push(`default app plan: ${JSON.stringify(plan)}`)
     if (!/"sheet"/.test(plan.commands?.[1]?.args?.join(' ') ?? '') || /xlsx|csv/.test(JSON.stringify(plan))) problems.push('the default-app plan is not limited to .sheet')
   } else if (isMac && (plan.ok !== false || !/development run/.test(plan.reason ?? ''))) problems.push(`default app (dev run): ${JSON.stringify(plan)}`)
-  if (!first.defaultAppShown) problems.push('the welcome sheet did not show the default-app answer')
-  if (first.settingsOpened !== true) problems.push('"Set up AI & market data" did not open Settings')
-  if (first.welcomeClosed !== true) problems.push('Close did not close the welcome sheet')
+  if (!first.defaultAppShown) problems.push('Home did not show the default-app answer')
+  if (first.settingsOpened !== true) problems.push('Home\'s Settings… did not open Settings')
   if (first.shortcuts !== true) problems.push('Help › Keyboard Shortcuts did not open the shortcuts list')
   if (isMac && JSON.stringify(first.dockMenu?.slice(0, 1)) !== JSON.stringify(['New Window'])) problems.push(`Dock menu: ${JSON.stringify(first.dockMenu)}`)
   for (const item of ['Spreads Help', 'Keyboard Shortcuts', 'Open-Source Licences…', 'About Spreads']) if (!first.helpMenu?.includes(item)) problems.push(`Help menu lacks ${item}`)
@@ -89,7 +106,7 @@ console.log(JSON.stringify({ firstRun: first }, null, 2))
   const savedBounds = first.windowStateFile?.windows?.[0]
   if (!savedBounds || savedBounds.width !== 1000 || savedBounds.height !== 700) problems.push(`window-state.json: ${JSON.stringify(first.windowStateFile)}`)
   if (isMac && (first.afterLastClose?.windows !== 0 || first.afterLastClose?.quitting !== false)) problems.push('closing the last window quit the app on macOS')
-  if (first.afterActivate?.windows !== 1 || first.afterActivate?.welcome !== false) problems.push('a Dock click (activate) did not open one window without the welcome sheet')
+  if (first.afterActivate?.windows !== 1 || first.afterActivate?.welcome !== false) problems.push('a Dock click (activate) did not open one window without Home')
   if (JSON.stringify(first.afterActivate?.bounds) !== JSON.stringify(first.boundsSet)) problems.push('the reopened window did not take the closed window\'s place')
   if (first.errors?.length) problems.push(`console errors: ${first.errors.join(' | ')}`)
   if (problems.length) fail(`first run: ${problems.join('; ')}`)
@@ -106,8 +123,8 @@ if (!report) fail(`no report\n${output}`)
 console.log(JSON.stringify(report, null, 2))
 const problems = smokeProblems(report, { csv, out })
 if (problems.length) fail(problems.join('; '))
-// The second launch: no welcome sheet, and the window where run 1 left it.
-if (report.welcomeShown !== false) fail('the welcome sheet showed again on the second launch')
+// The second launch opens a file: no Home, and the window where run 1 left it.
+if (report.homeShown !== false) fail('Home showed in a window opened with a file')
 // Run 1 moved its last window just before quitting: the quit wrote that place.
 const saved = first.finalBounds ?? {}
 const start = report.startBounds ?? {}

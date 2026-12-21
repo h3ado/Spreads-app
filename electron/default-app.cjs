@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * "Make Spreads the default app for .sheet files" (welcome sheet, Settings › General).
+ * "Make Spreads the default app for .sheet files" (the Home page, Settings › General).
  *
  * Runs only after the user clicks the button AND confirms the native dialog main.cjs shows.
  * Only the `.sheet` type is ever changed: `.xlsx`, `.csv` and the other types Spreads opens keep

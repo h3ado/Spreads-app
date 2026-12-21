@@ -1,10 +1,12 @@
 /**
  * A tiny IndexedDB wrapper: one database, a few object stores, promise-based
- * get/put/delete/list. Used for autosave, version history and saved templates.
+ * get/put/delete/list. Used for autosave, version history, saved templates and the
+ * Home page's recent files and Spreads folder (web).
  */
 
 const DB_NAME = 'spreadsheet-workbooks'
-const DB_VERSION = 1
+// Version 2 (2026-12-21) added the `home` store. Upgrades only ever add stores that are missing.
+const DB_VERSION = 2
 
 export const STORES = {
   /** Saved versions of documents: { id, docKey, ... } (index: docKey). */
@@ -13,6 +15,11 @@ export const STORES = {
   recovery: 'recovery',
   /** Templates the user saved: { id, ... }. */
   templates: 'templates',
+  /**
+   * The Home page in the browser (src/app/home/web-store.ts): `{ key: 'recent', items }` (recent
+   * files' FileSystemFileHandles, or names only where the browser has none) and `{ key: 'folder', handle }`.
+   */
+  home: 'home',
 } as const
 
 export type StoreName = (typeof STORES)[keyof typeof STORES]
@@ -32,8 +39,17 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORES.versions)) db.createObjectStore(STORES.versions, { keyPath: 'id' }).createIndex('docKey', 'docKey')
       if (!db.objectStoreNames.contains(STORES.recovery)) db.createObjectStore(STORES.recovery, { keyPath: 'docKey' })
       if (!db.objectStoreNames.contains(STORES.templates)) db.createObjectStore(STORES.templates, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(STORES.home)) db.createObjectStore(STORES.home, { keyPath: 'key' })
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      // A newer version opened in another tab: let it upgrade, and open again on the next call.
+      db.onversionchange = () => {
+        db.close()
+        opening = null
+      }
+      resolve(db)
+    }
     request.onerror = () => {
       opening = null
       reject(request.error ?? new Error('Could not open browser storage.'))

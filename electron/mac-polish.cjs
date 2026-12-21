@@ -6,7 +6,7 @@
  *   displays that exist now;
  * - the About panel (version, build commit from an optional build-info.json, "Personal use");
  * - the Dock menu (New Window and the recent files);
- * - the first-run welcome sheet's flag (userData/welcome.json).
+ * - whether Home shows at start (userData/welcome.json).
  */
 const path = require('node:path')
 
@@ -171,20 +171,30 @@ function dockMenuTemplate(recent, actions) {
 }
 
 // ---------------------------------------------------------------------------
-// First-run welcome sheet (userData/welcome.json)
+// Home at start (userData/welcome.json; the file kept its name from the first-run welcome sheet,
+// which the Home page replaced on 2026-12-21)
 // ---------------------------------------------------------------------------
 
 /** @typedef {{ seen: boolean, showAtStart: boolean }} WelcomeState */
 
-/** @param {unknown} raw @returns {WelcomeState} */
+/**
+ * Reads welcome.json. "Show Home at start" is stored as `homeAtStart` and is on unless the user
+ * turned it off; the welcome sheet's old `showAtStart` (off by default) is no longer read.
+ * @param {unknown} raw @returns {WelcomeState}
+ */
 function parseWelcome(raw) {
   const r = /** @type {Record<string, unknown>} */ (raw && typeof raw === 'object' ? raw : {})
-  return { seen: r.seen === true, showAtStart: r.showAtStart === true }
+  return { seen: r.seen === true, showAtStart: r.homeAtStart !== false }
+}
+
+/** What welcome.json holds for a state. @param {WelcomeState} state */
+function serializeWelcome(state) {
+  return { seen: state.seen === true, homeAtStart: state.showAtStart !== false }
 }
 
 /**
- * Whether a window shows the welcome sheet: the first window of a launch, opened without a file,
- * when the sheet was never shown in this profile or "Show this at start" is on.
+ * Whether a window shows Home at start: the first window of a launch, opened without a file,
+ * on the first launch of the profile or while "Show Home at start" is on.
  * @param {WelcomeState} state @param {{ firstWindow: boolean, hasFiles: boolean, shownThisLaunch: boolean }} context
  */
 function shouldShowWelcome(state, context) {
@@ -207,5 +217,6 @@ module.exports = {
   DOCK_RECENT,
   dockMenuTemplate,
   parseWelcome,
+  serializeWelcome,
   shouldShowWelcome,
 }
