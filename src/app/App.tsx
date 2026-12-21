@@ -788,7 +788,7 @@ export function App() {
           </button>
         )}
         <button type="button" className="app-bar__settings" title="Customise: theme, layout and features" aria-label="Customise" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
-          <BarIcon.Settings />
+          <BarIcon.Customise />
         </button>
       </header>
       {((updateReady && !updateDismissed) || !online) && (

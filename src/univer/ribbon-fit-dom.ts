@@ -19,6 +19,7 @@
  */
 import { FIT_HYSTERESIS, FIT_STATES, type FitDecision, type FitGroup, type FitOpen, type FitState, FitWidthCache, TAB_PRIORITIES, decideFit, fitCss, measureGroupWidths, shrinkOrder } from './ribbon-fit'
 import { onDynamicRibbonChange, type RibbonGroupSpec, ribbonTabs } from './ribbon-layout'
+import { iconDom } from '../icons'
 
 const STYLE_ID = 'sa-ribbon-fit'
 const TOOLBAR = '[data-u-comp=ribbon-grid-toolbar]'
@@ -556,6 +557,12 @@ function inPortal(node: Node): boolean {
 function setIcon(button: HTMLButtonElement, group: HTMLElement, spec: RibbonGroupSpec | undefined): void {
   const holder = button.querySelector('.sa-fit-button__icon')
   if (!holder) return
+  // A group the icon kit draws has a 32 px icon of its own.
+  const kit = spec?.icon ? iconDom(spec.icon, 32, button.ownerDocument) : null
+  if (kit) {
+    holder.replaceChildren(kit)
+    return
+  }
   const cells = spec ? (spec.rows ? spec.rows.flat() : (spec.columns ?? []).flatMap((c) => (Array.isArray(c) ? c : [c]))) : []
   const ids = [...cells.filter((c) => c.size === 'L'), ...cells].map((c) => c.id)
   let svg: SVGElement | null = null

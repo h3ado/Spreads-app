@@ -158,6 +158,16 @@ describe('Excel ribbon CSS', () => {
     expect(css).not.toContain('cmd.small"]) svg')
     expect(css).toContain(`[data-u-comp='ribbon-grid-group'][data-group-key="g"]>.sa-fit-button svg{color:var(--sa-ic-blue)}`)
   })
+
+  it('leaves groups the icon kit draws untinted, with 32 px large icons', () => {
+    const tabs = [{ key: 't', groups: [{ key: 'g', caption: 'Number', order: 0, icon: 'group-number', columns: [{ id: 'cmd.big', size: 'L' }] }] }] as never
+    const css = ribbonCss(tabs)
+    expect(css).not.toContain('--sa-ic-')
+    expect(excelMenuConfig(tabs)['cmd.big'].gridLayout?.iconSize).toBe(32)
+    const start = ribbonCss().split('\n').filter((rule) => rule.includes('ribbon.start.') && rule.includes('--sa-ic-'))
+    expect(start).toEqual([])
+    expect(css).not.toContain('sa-fit-button svg')
+  })
 })
 
 describe('ribbon groups added at run time (plugins)', () => {

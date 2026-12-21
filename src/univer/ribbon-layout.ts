@@ -43,6 +43,12 @@ export interface RibbonGroupSpec {
   columns?: RibbonColumn[]
   /** …or row by row: two or three rows of small cells (Font, Alignment, Number). */
   rows?: RibbonCell[][]
+  /**
+   * The group's icon in the icon kit (src/icons): set for groups whose buttons the kit draws.
+   * Their large buttons get the kit's 32 px drawing and no tint, and the group folded into one
+   * button ("Number ▾") shows this icon at 32 px.
+   */
+  icon?: string
 }
 
 export interface RibbonTabSpec {
@@ -80,7 +86,7 @@ export interface CellPlace {
 /** Rows in a group: large buttons span all of them. */
 export const RIBBON_ROWS = 3
 
-const L = (id: string, title?: string): RibbonCell => ({ id, size: 'L', title })
+const L = (id: string, title?: string, extra: Partial<RibbonCell> = {}): RibbonCell => ({ id, size: 'L', title, ...extra })
 const S = (id: string, title?: string, extra: Partial<RibbonCell> = {}): RibbonCell => ({ id, size: 'S', title, ...extra })
 const I = (id: string, extra: Partial<RibbonCell> = {}): RibbonCell => ({ id, size: 'I', ...extra })
 
@@ -120,12 +126,12 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.start',
     groups: [
-      { key: 'ribbon.start.history', caption: 'Clipboard', order: 0, columns: [
+      { key: 'ribbon.start.history', caption: 'Clipboard', order: 0, icon: 'DocPasteOptionsIcon', columns: [
         L('sheet.menu.paste', 'Paste'),
         [S('ui.operation.activate-format-painter', 'Format Painter'), S('ui.command.clear-formatting', 'Clear Formats')],
         [I('univer.command.undo'), I('univer.command.redo')],
       ] },
-      { key: 'ribbon.start.format', caption: 'Font', order: 1, rows: [
+      { key: 'ribbon.start.format', caption: 'Font', order: 1, icon: 'group-font', rows: [
         [
           { id: 'sheet.command.set-range-font-family', size: 'I', span: 4, width: 150, minWidth: 120 },
           { id: 'sheet.command.set-range-fontsize', size: 'I', span: 2, width: 64 },
@@ -137,20 +143,20 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
           I('sheet.command.set-border-basic', { span: 2 }), I('sheet.command.set-background-color'), I('sheet.command.set-range-text-color'),
         ],
       ] },
-      { key: 'ribbon.start.layout', caption: 'Alignment', order: 2, rows: [
+      { key: 'ribbon.start.layout', caption: 'Alignment', order: 2, icon: 'group-alignment', rows: [
         [I('sheet.command.set-vertical-text-align'), I('sheet.command.set-horizontal-text-align'), I('sheet.command.set-text-rotation'), S('sheet.command.set-text-wrap', 'Wrap Text')],
         [S('sheet.command.set-shrink-to-fit', 'Shrink to Fit', { span: 3 }), S('sheet.command.add-worksheet-merge', 'Merge')],
       ] },
-      { key: 'ribbon.start.number', caption: 'Number', order: 3, rows: [
+      { key: 'ribbon.start.number', caption: 'Number', order: 3, icon: 'group-number', rows: [
         [{ id: 'sheet.operation.open.numfmt.panel', size: 'I', span: 4, width: 132 }],
         [I('sheet.command.numfmt.set.currency'), I('sheet.command.numfmt.set.percent'), I('sheet.command.numfmt.add.decimal.command'), I('sheet.command.numfmt.subtract.decimal.command')],
       ] },
-      { key: 'ribbon.start.styles', caption: 'Styles', order: 4, columns: [L('workbook.menu.cell-styles', 'Cell Styles')] },
-      { key: 'ribbon.start.others', caption: 'Tools', order: 5, columns: [
+      { key: 'ribbon.start.styles', caption: 'Styles', order: 4, icon: 'wb-styles-icon', columns: [L('workbook.menu.cell-styles', 'Cell Styles')] },
+      { key: 'ribbon.start.others', caption: 'Tools', order: 5, icon: 'ProtectIcon', columns: [
         L('sheet.command.add-range-protection-from-toolbar', 'Protect Range'),
         [S('file-formats.ribbon.copy-as', 'Copy as', { icon: 'file-formats-copy-as-icon' }), S('ui.operation.open-feature-search', 'Search'), S('base-ui.operation.toggle-shortcut-panel', 'Shortcuts')],
       ] },
-      { key: 'ribbon.start.assistant', caption: 'Assistant', order: 6, columns: [L('ai-assistant.toggle', 'Assistant'), L('ai-assistant.actions', 'AI Actions')] },
+      { key: 'ribbon.start.assistant', caption: 'Assistant', order: 6, icon: 'ai-assistant-icon', columns: [L('ai-assistant.toggle', 'Assistant'), L('ai-assistant.actions', 'AI Actions', { icon: 'ai-actions-icon' })] },
     ],
   },
   {
@@ -376,7 +382,12 @@ export const PARKED_DOC_ITEMS: readonly string[] = [
   'docs.operation.open-page-setting', 'doc.menu.zoom-ratio',
 ]
 const PARKED_COLUMN = 60
-/** Icon sizes, set on every item so Univer's own defaults (an 18 px Undo, say) do not mix in. */
+/**
+ * Icon sizes, set on every item so Univer's own defaults (an 18 px Undo, say) do not mix in. Large
+ * buttons in groups the icon kit draws (`icon` set) get its 32 px drawing; the others keep 26 px
+ * until the kit draws their tab.
+ */
+const KIT_LARGE_ICON = 32
 const LARGE_ICON = 26
 const SMALL_ICON = 16
 
@@ -471,6 +482,7 @@ export function excelMenuConfig(tabs: RibbonTabSpec[] = EXCEL_RIBBON): Record<st
   for (const tab of tabs) {
     for (const group of tab.groups) {
       config[group.key] = { order: group.order }
+      const largeIcon = group.icon ? KIT_LARGE_ICON : LARGE_ICON
       groupCells(group).forEach((cell, i) => {
         if (config[cell.id]) return
         const large = cell.size === 'L'
@@ -481,7 +493,7 @@ export function excelMenuConfig(tabs: RibbonTabSpec[] = EXCEL_RIBBON): Record<st
           rowSpan: large ? 2 : 1,
           columnSpan: 1,
           showLabel: cell.size !== 'I',
-          iconSize: large ? LARGE_ICON : SMALL_ICON,
+          iconSize: large ? largeIcon : SMALL_ICON,
           ...(width === undefined ? {} : { width, minWidth: Math.min(cell.minWidth ?? width, width) }),
         }
         config[cell.id] = { gridLayout: layout, ...(titles.has(cell.id) ? { title: titles.get(cell.id) } : {}), ...(cell.icon ? { icon: cell.icon } : {}) }
@@ -502,7 +514,7 @@ const quote = (text: string) => `"${text.replace(/["\\]/g, (c) => `\\${c}`)}"`
  * each button its item id as `data-u-command`; the cell around a button is the grid item).
  */
 /**
- * Icon colour family of each ribbon group, by meaning (the --sa-ic-* colours of src/app/app.css,
+ * Icon colour family of each ribbon group not yet drawn by the icon kit (src/icons), by meaning (the --sa-ic-* colours of src/app/app.css,
  * the same as the file bar's; plain when Customise › Coloured icons is off or in Stealth).
  * Groups not listed (e.g. added by plugins) are slate.
  */
@@ -531,7 +543,8 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
     for (const group of tab.groups) {
       const tone = groupTone(group.caption)
       const ids = byTone.get(tone) ?? new Set<string>()
-      for (const column of group.columns ?? []) if (!Array.isArray(column) && column.size === 'L') ids.add(column.id)
+      // The icon kit draws its own colours: no tint on its groups.
+      if (!group.icon) for (const column of group.columns ?? []) if (!Array.isArray(column) && column.size === 'L') ids.add(column.id)
       byTone.set(tone, ids)
     }
   }
@@ -544,7 +557,7 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
       const groupSel = `[data-u-comp='ribbon-grid-group'][data-group-key=${quote(group.key)}]`
       rules.push(`${groupSel}{--sa-group-caption:${quote(group.caption)}}`)
       // A group folded into one large button when space is short ("Number ▾", "Tools ▾") has no command.
-      rules.push(`${groupSel}>.sa-fit-button svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
+      if (!group.icon) rules.push(`${groupSel}>.sa-fit-button svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
       if (groupRows(group) !== RIBBON_ROWS) rules.push(`${groupSel}{--sa-group-rows:${groupRows(group)};--sa-group-align:space-evenly}`)
       for (const [id, place] of placeGroup(group)) {
         rules.push(`${groupSel}>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command=${quote(id)}]){grid-area:${place.row}/${place.column}/span ${place.rowSpan}/span ${place.columnSpan}!important}`)
