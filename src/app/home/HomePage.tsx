@@ -155,10 +155,10 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
 
   // Focus on New when Home opens, and again if the grid took it while starting.
   useEffect(() => {
-    firstAction.current?.focus()
+    firstAction.current?.focus({ preventScroll: true })
   }, [])
   useEffect(() => {
-    if (engineReady && root.current && !root.current.contains(document.activeElement)) firstAction.current?.focus()
+    if (engineReady && root.current && !root.current.contains(document.activeElement)) firstAction.current?.focus({ preventScroll: true })
   }, [engineReady])
 
   const load = useCallback(async () => {
