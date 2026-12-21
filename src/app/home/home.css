@@ -1,4 +1,5 @@
-/* The Home page (HomePage.tsx): over the workbook, below the file bar. App colours (--sa-*), so every theme applies. */
+/* The Home page (HomePage.tsx): over the workbook and the file bar, which is hidden while Home is
+   open (Home has New, Open and templates; Back to workbook / Esc bring the bar back). App colours (--sa-*), so every theme applies. */
 
 .hm {
   position: absolute;
@@ -621,4 +622,9 @@
 :root[data-layout='phone'] .hm-icon-button {
   width: 44px;
   height: 44px;
+}
+
+/* The file bar is hidden while Home is open (App.tsx adds app-bar--home); Home then starts at the top. */
+.app-bar.app-bar--home {
+  display: none;
 }

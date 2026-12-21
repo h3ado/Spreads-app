@@ -50,8 +50,8 @@ test.describe('Home page (browser)', () => {
     await expect(home(page)).toBeVisible()
     await expect(home(page).getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await expect(home(page).getByRole('button', { name: /^New blank workbook/ })).toBeFocused()
-    // The file bar stays usable above it.
-    await expect(homeButton(page)).toBeVisible()
+    // The file bar is hidden while Home is open (Home has New, Open and templates).
+    await expect(page.locator('header.app-bar')).toBeHidden()
     await expect(home(page).getByText('No recent files yet. Workbooks you open or save appear here.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(home(page)).toHaveCount(0)
@@ -160,9 +160,9 @@ test.describe('Home page (browser)', () => {
     })
     await openApp(page)
     await expect(home(page)).toBeVisible()
-    // Below the file bar, which stays usable.
-    const bar = await page.locator('header.app-bar').boundingBox()
-    expect((await home(page).boundingBox())!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1)
+    // The file bar is hidden while Home is open; Home starts at the top.
+    await expect(page.locator('header.app-bar')).toBeHidden()
+    expect((await home(page).boundingBox())!.y).toBeLessThanOrEqual(1)
     const box = home(page).getByRole('checkbox', { name: 'Show Home at start' })
     await expect(box).toBeChecked()
     await box.uncheck()
@@ -171,11 +171,12 @@ test.describe('Home page (browser)', () => {
     await page.waitForFunction(() => !!(window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet?.getActiveWorkbook())
     await page.waitForTimeout(500)
     await expect(home(page)).toHaveCount(0)
-    // A document opened another way (the file bar's New) closes Home.
+    // Home's own New closes Home and brings the file bar back.
     await homeButton(page).click()
     await expect(home(page)).toBeVisible()
-    await page.locator('.app-bar__actions').getByRole('button', { name: 'New', exact: true }).click()
+    await home(page).getByRole('button', { name: /^New blank workbook/ }).click()
     await expect(home(page)).toHaveCount(0)
+    await expect(page.locator('header.app-bar')).toBeVisible()
   })
 
   for (const theme of ['light', 'dark'] as const) {
@@ -239,11 +240,12 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await openApp(page)
     await page.waitForTimeout(500)
     await expect(home(page)).toHaveCount(0)
-    // A document opened another way (the file bar's New) closes Home.
+    // Home's own New closes Home and brings the file bar back.
     await homeButton(page).click()
     await expect(home(page)).toBeVisible()
-    await page.locator('.app-bar__actions').getByRole('button', { name: 'New', exact: true }).click()
+    await home(page).getByRole('button', { name: /^New blank workbook/ }).click()
     await expect(home(page)).toHaveCount(0)
+    await expect(page.locator('header.app-bar')).toBeVisible()
   })
 
   for (const theme of ['system', 'light', 'dark', 'blackout', 'paper', 'stealth'] as const) {

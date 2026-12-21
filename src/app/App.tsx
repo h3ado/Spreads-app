@@ -762,7 +762,7 @@ export function App() {
       {settings.autoHideBar && barHidden && (
         <button type="button" className="app-bar-handle" aria-label="Show the file bar" title="Show the file bar" onClick={() => autoHideRef.current!.tap()}>▾</button>
       )}
-      <header ref={headerRef} className={`app-bar app-bar--labels-${settings.barLabels}${barHidden ? ' app-bar--hidden' : ''}`} data-hidden={barHidden ? 'true' : undefined}>
+      <header ref={headerRef} className={`app-bar app-bar--labels-${settings.barLabels}${barHidden ? ' app-bar--hidden' : ''}${home ? ' app-bar--home' : ''}`} data-hidden={barHidden ? 'true' : undefined}>
         <AppLogo />
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
           <button type="button" className="app-bar__name" title="Rename…" aria-label={`${doc.name}: rename`} onClick={openRename}>{doc.name}</button>

@@ -122,7 +122,7 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   const fileAccess = desktop || webFileAccess()
   const folderAccess = desktop || webFolderAccess()
 
-  // Below the file bar (it stays usable); over everything else.
+  // At the top while the file bar is hidden for Home (App.tsx), below it if a bar is ever shown.
   useLayoutEffect(() => {
     const bar = anchor.current
     const place = () => {
