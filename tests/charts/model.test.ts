@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   CHART_LABELS, CHART_SPEC_VERSION, CHART_SUBTYPES, CHART_TYPES, changeType, createSpec, migrateSpec, subtypeLabel, tableOptionsOf,
 } from '../../src/charts/model'
+import { classicWithPalette } from '../../src/charts/styles/model'
+import { PALETTES } from '../../src/charts/options/common'
 import { specOf } from './helpers'
 
 const source = { sheetId: 's1', range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 2 } }
@@ -55,7 +57,8 @@ describe('migrateSpec', () => {
 
   it('fills fields a file is missing with defaults', () => {
     const migrated = migrateSpec({ version: 1, id: 'c', type: 'pie', source })
-    expect(migrated).toEqual(createSpec({ id: 'c', type: 'pie', source }))
+    // A version-2 chart is read as the built-in Classic style (with its palette), following the app theme.
+    expect(migrated).toEqual({ ...createSpec({ id: 'c', type: 'pie', source }), style: classicWithPalette(PALETTES.default) })
   })
 
   it('drops unknown fields and repairs invalid values', () => {

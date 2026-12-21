@@ -3,7 +3,8 @@ import { columnName } from '../a1'
 import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
 import { type AxisSpec, type ChartSpec, dataTableShown, migrateSpec, tableOptionsOf } from '../../charts/model'
 import { boxData } from '../../charts/options/boxplot'
-import { seriesColor, THEME } from '../../charts/options/common'
+import { exportStyleOf, seriesColor, THEME } from '../../charts/options/common'
+import { BUILT_IN_STYLES, CHART_FONTS, type ChartStyleValues } from '../../charts/styles/model'
 import { histogramBins, paretoItems } from '../../charts/options/histogram'
 import { waterfall } from '../../charts/stats'
 import { totalIndexes } from '../../charts/options/waterfall'
@@ -138,13 +139,65 @@ function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
 
 // ------------------------------------------------------------------ classic charts
 
-function rich(textValue: string, size?: number): string {
-  const paragraphs = textValue.split('\n').map((line) => `<a:p><a:pPr><a:defRPr${size ? ` sz="${size}"` : ''}/></a:pPr><a:r><a:rPr lang="en-US"${size ? ` sz="${size}"` : ''}/>${xmlText('a:t', line)}</a:r></a:p>`)
+/**
+ * The chart style being exported (src/charts/styles), set by chartAnchor for one chart at
+ * a time. Null for Classic, whose charts are written exactly as before (Excel's own text
+ * and gridline colours); otherwise its text, title and gridline colours and font are written.
+ */
+let LOOK: ChartStyleValues | null = null
+const CLASSIC_LOOK = BUILT_IN_STYLES[0].values
+
+function lookOf(spec: ChartSpec): ChartStyleValues | null {
+  if (!spec.style) return null
+  const values = exportStyleOf(spec).values
+  const keys: Array<keyof ChartStyleValues> = ['background', 'plotFill', 'text', 'title', 'gridColor', 'gridStyle', 'font', 'titleSize', 'titleWeight', 'axisLabelSize', 'axisLine', 'border', 'lineWidth', 'markers']
+  return keys.some((key) => values[key] !== CLASSIC_LOOK[key]) ? values : null
+}
+
+/** Run properties of styled text: colour, size, bold and the style's font. */
+function runProps(color: string, size?: number, bold?: boolean): string {
+  const font = CHART_FONTS[LOOK?.font ?? 'system']?.excel ?? 'Calibri'
+  return `${size ? ` sz="${size}"` : ''}${bold === undefined ? '' : ` b="${bold ? 1 : 0}"`}><a:solidFill>${colorXml(color)}</a:solidFill><a:latin typeface="${escapeXml(font)}"/>`
+}
+
+function rich(textValue: string, size?: number, role: 'title' | 'text' = 'text'): string {
+  const look = LOOK
+  const props = look
+    ? role === 'title' ? runProps(look.title, size ?? look.titleSize * 100, look.titleWeight === 'bold') : runProps(look.text, size)
+    : null
+  const paragraphs = textValue.split('\n').map((line) => props
+    ? `<a:p><a:pPr><a:defRPr${props}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US"${props}</a:rPr>${xmlText('a:t', line)}</a:r></a:p>`
+    : `<a:p><a:pPr><a:defRPr${size ? ` sz="${size}"` : ''}/></a:pPr><a:r><a:rPr lang="en-US"${size ? ` sz="${size}"` : ''}/>${xmlText('a:t', line)}</a:r></a:p>`)
   return `<c:rich><a:bodyPr/><a:lstStyle/>${paragraphs.join('')}</c:rich>`
 }
 
+/** Text properties (c:txPr) for axis labels, the legend or an automatic title, in the style's colours. */
+function lookTxPr(role: 'title' | 'text', rotation?: number | null): string {
+  if (!LOOK && (rotation === null || rotation === undefined)) return ''
+  const rot = rotation === null || rotation === undefined ? '' : ` rot="${Math.round(-rotation * 60000)}" vert="horz"`
+  const props = LOOK
+    ? `<a:defRPr${role === 'title' ? runProps(LOOK.title, LOOK.titleSize * 100, LOOK.titleWeight === 'bold') : runProps(LOOK.text, LOOK.axisLabelSize * 100)}</a:defRPr>`
+    : '<a:defRPr/>'
+  return `<c:txPr><a:bodyPr${rot}/><a:lstStyle/><a:p><a:pPr>${props}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
+}
+
 function titleXml(textValue: string): string {
-  return `<c:title><c:tx>${rich(textValue)}</c:tx><c:overlay val="0"/></c:title>`
+  return `<c:title><c:tx>${rich(textValue, undefined, 'title')}</c:tx><c:overlay val="0"/></c:title>`
+}
+
+/** Gridlines in the style's colour and dash (none when the style has none). */
+function styledGridlines(axis: AxisSpec): string {
+  if (!LOOK) return gridlinesXml(axis)
+  if (LOOK.gridStyle === 'none') return ''
+  const line = `<c:spPr><a:ln w="9525"><a:solidFill>${colorXml(LOOK.gridColor)}</a:solidFill>${LOOK.gridStyle === 'dashed' ? '<a:prstDash val="dash"/>' : ''}</a:ln></c:spPr>`
+  return `${axis.gridlines ? `<c:majorGridlines>${line}</c:majorGridlines>` : ''}${axis.minorGridlines ? `<c:minorGridlines>${line}</c:minorGridlines>` : ''}`
+}
+
+/** An axis's line (c:spPr) and label text (c:txPr), in CT_CatAx/CT_ValAx order after tickLblPos. */
+function axisLookXml(axis: AxisSpec): string {
+  if (!LOOK) return rotationXml(axis)
+  const line = LOOK.axisLine ? `<c:spPr><a:ln w="9525"><a:solidFill>${colorXml(LOOK.text)}</a:solidFill></a:ln></c:spPr>` : '<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>'
+  return `${line}${lookTxPr('text', axis.labelRotation)}`
 }
 
 function strCache(values: string[]): string {
@@ -212,14 +265,14 @@ function serXml(o: SerOptions): string {
   const override = spec.series[String(ref.index)] ?? {}
   const labels = override.labels ?? spec.dataLabels
   const lineLike = kind === 'line' || kind === 'scatter' || kind === 'radar' || kind === 'stock'
-  const width = override.lineWidth ?? 3
+  const width = override.lineWidth ?? (LOOK ? LOOK.lineWidth * 1.5 : 3)
   let spPr: string
   if (kind === 'stock') spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
   else if (kind === 'scatter' && !o.scatterLines) spPr = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>'
   else if (lineLike) spPr = `<c:spPr>${lineXml(color, width, override.dash)}</c:spPr>`
   else if (kind === 'pie') spPr = ''
   else spPr = `<c:spPr><a:solidFill>${colorXml(color)}</a:solidFill></c:spPr>`
-  const markerFallback = o.markers === false || kind === 'stock' ? 'none' : 'circle'
+  const markerFallback = (o.markers === false && !LOOK?.markers) || kind === 'stock' ? 'none' : 'circle'
   const marker = lineLike ? (kind === 'stock' ? '<c:marker><c:symbol val="none"/></c:marker>' : markerXml(override.marker, color, markerFallback)) : ''
   const head = `<c:idx val="${idx}"/><c:order val="${idx}"/>${txXml(spec, ref)}${spPr}`
   const host = kind === 'bar' ? (o.stacked ? 'stackedBar' : 'bar') : kind === 'pie' ? 'pie' : kind === 'area' ? 'area' : kind === 'radar' ? 'radar' : kind === 'scatter' || kind === 'bubble' ? 'scatter' : 'line'
@@ -243,7 +296,7 @@ function serXml(o: SerOptions): string {
         const point = override.points?.[String(i)]
         const fill = point?.color ?? seriesColor(spec, i)
         const explosion = point?.explode ? `<c:explosion val="${Math.round(point.explode)}"/>` : ''
-        return `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${explosion}<c:spPr><a:solidFill>${colorXml(fill)}</a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`
+        return `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${explosion}<c:spPr><a:solidFill>${colorXml(fill)}</a:solidFill><a:ln w="12700"><a:solidFill>${LOOK ? colorXml(LOOK.background) : '<a:srgbClr val="FFFFFF"/>'}</a:solidFill></a:ln></c:spPr></c:dPt>`
       }).join('')
       return `<c:ser>${head}${slices}${lbl}${catXml(refs, 'cat')}${valXml(ref, 'val')}</c:ser>`
     }
@@ -294,7 +347,7 @@ function stockGroupsXml(spec: ChartSpec, refs: DataRefs, shown: SeriesRef[], ctx
 }
 
 function axisTitle(axis: AxisSpec): string {
-  return axis.title ? `<c:title><c:tx>${rich(axis.title, 1000)}</c:tx><c:overlay val="0"/></c:title>` : ''
+  return axis.title ? `<c:title><c:tx>${rich(axis.title, LOOK ? LOOK.axisLabelSize * 100 : 1000)}</c:tx><c:overlay val="0"/></c:title>` : ''
 }
 
 /**
@@ -307,12 +360,12 @@ function catAxXml(id: number, cross: number, position: string, axis: AxisSpec, d
     ? '<c:auto val="1"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>'
     : '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>'
   const format = date && axis.format ? `<c:numFmt formatCode="${escapeXml(axis.format)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>'
-  return `<${tag}><c:axId val="${id}"/>${scalingOf(axis, false)}<c:delete val="${deleted ? 1 : 0}"/><c:axPos val="${position}"/>${gridlinesXml(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${rotationXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt)}${tail}</${tag}>`
+  return `<${tag}><c:axId val="${id}"/>${scalingOf(axis, false)}<c:delete val="${deleted ? 1 : 0}"/><c:axPos val="${position}"/>${styledGridlines(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${axisLookXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt)}${tail}</${tag}>`
 }
 
 function valAxXml(id: number, cross: number, position: string, axis: AxisSpec, crosses: 'autoZero' | 'max' = 'autoZero', between: 'between' | 'midCat' = 'between', crossesAt: number | null = null): string {
   const format = axis.format ? `<c:numFmt formatCode="${escapeXml(axis.format)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>'
-  return `<c:valAx><c:axId val="${id}"/>${scalingOf(axis, true)}<c:delete val="0"/><c:axPos val="${position}"/>${gridlinesXml(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${rotationXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt, crosses)}<c:crossBetween val="${between}"/>${dispUnitsXml(axis)}</c:valAx>`
+  return `<c:valAx><c:axId val="${id}"/>${scalingOf(axis, true)}<c:delete val="0"/><c:axPos val="${position}"/>${styledGridlines(axis)}${axisTitle(axis)}${format}${ticksXml(axis)}${axisLookXml(axis)}<c:crossAx val="${cross}"/>${crossesXml(crossesAt, crosses)}<c:crossBetween val="${between}"/>${dispUnitsXml(axis)}</c:valAx>`
 }
 
 function legendXml(spec: ChartSpec, seriesCount: number, hiddenEntries: number[] = []): string {
@@ -322,7 +375,7 @@ function legendXml(spec: ChartSpec, seriesCount: number, hiddenEntries: number[]
   const pos = { top: 't', bottom: 'b', left: 'l', right: 'r' }[spec.legend.position]
   // Series left out of the legend (Excel: select the legend entry and delete it).
   const entries = hiddenEntries.map((i) => `<c:legendEntry><c:idx val="${i}"/><c:delete val="1"/></c:legendEntry>`).join('')
-  return `<c:legend><c:legendPos val="${pos}"/>${entries}<c:overlay val="0"/></c:legend>`
+  return `<c:legend><c:legendPos val="${pos}"/>${entries}<c:overlay val="0"/>${lookTxPr('text')}</c:legend>`
 }
 
 /**
@@ -342,7 +395,9 @@ function titlePart(spec: ChartSpec, seriesCount: number, linked: { ref: string; 
   if (linked) return `<c:title><c:tx><c:strRef><c:f>${escapeXml(linked.ref)}</c:f>${strCache([linked.text])}</c:strRef></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
   const subtitle = spec.subtitle ? `\n${spec.subtitle}` : ''
   if (spec.title === null) {
-    return seriesCount === 1 && !subtitle ? '<c:autoTitleDeleted val="0"/>' : '<c:autoTitleDeleted val="1"/>'
+    // An automatic title (the series name) has no text of its own; a styled one still gets the style's colours.
+    const auto = LOOK ? `<c:title><c:overlay val="0"/>${lookTxPr('title')}</c:title>` : ''
+    return seriesCount === 1 && !subtitle ? `${auto}<c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>'
   }
   if (spec.title === '' && !subtitle) return '<c:autoTitleDeleted val="1"/>'
   return `${titleXml(`${spec.title}${subtitle}`)}<c:autoTitleDeleted val="0"/>`
@@ -492,7 +547,7 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
   if (spec.extraRanges?.length) ctx.report.approximated(PART, `Chart "${name}": only the first area of its multi-area source was exported`)
   const hidden = shown.flatMap((ref, i) => (spec.series[String(ref.index)]?.legendHidden ? [i] : []))
   const linked = linkedTitle(ctx, spec)
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="${spec.includeHidden ? 0 : 1}"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill, spec.chartArea.border)}</c:chartSpace>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill ?? LOOK?.plotFill ?? null, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="${spec.includeHidden ? 0 : 1}"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill ?? (LOOK ? LOOK.background : null), spec.chartArea.border ?? (LOOK?.border ? LOOK.gridColor : null))}</c:chartSpace>`
 }
 
 // ------------------------------------------------------------------ chartEx
@@ -639,7 +694,23 @@ export function chartAnchor(ctx: ExportContext, sheet: ExportSheet, drawing: Uni
   // default is the closest classic chart, because a file Excel must repair is worse.
   const chartExType = CHARTEX_LAYOUT[spec.type] !== undefined
   const chartEx = chartExType && ctx.chartEx !== 'classic'
-  const markup = chartEx ? chartExXml(ctx, spec, refs, name) : chartExType ? classicStandIn(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
+  LOOK = chartEx ? null : lookOf(spec)
+  let markup: string | null
+  try {
+    markup = chartEx ? chartExXml(ctx, spec, refs, name) : chartExType ? classicStandIn(ctx, spec, refs, name) : classicChartXml(ctx, spec, refs, name)
+  } finally {
+    LOOK = null
+  }
+  const styled = spec.style ? exportStyleOf(spec) : null
+  if (styled && markup) {
+    const styleName = BUILT_IN_STYLES.find((s) => s.id === styled.id)?.name ?? 'custom'
+    const lost = [
+      styled.values.barRadius > 0 && ['column', 'bar', 'combo', 'histogram', 'waterfall'].includes(spec.type) ? 'rounded bar corners are square' : '',
+      chartEx ? "the text, gridline and background colours are Excel's" : '',
+      spec.style?.followApp ? 'it no longer follows the app theme' : '',
+    ].filter(Boolean)
+    if (styled.id !== 'classic') ctx.report.approximated(PART, `Chart "${name}": its ${styleName} chart style was exported as series colours, fonts and text and gridline colours${lost.length ? `; ${lost.join(', ')}` : ''}`)
+  }
   if (!markup) {
     ctx.report.dropped(PART, `Chart "${name}" on ${sheet.name} could not be expressed as an Excel chart and was left out`)
     return null

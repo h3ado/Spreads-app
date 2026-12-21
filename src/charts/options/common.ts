@@ -6,7 +6,10 @@
 import type { ChartTable, TableSeries } from '../data'
 import { pointCount } from '../data'
 import { axisFormatter, formatValue } from '../format'
-import { type AxisSpec, type ChartSpec, DISPLAY_UNIT_FACTORS, DISPLAY_UNIT_LABELS, type PaletteId, type SeriesOverride } from '../model'
+import {
+  type Appearance, type AppVariant, CHART_FONTS, type ChartStyleValues, isDarkColor, resolveStyle, type ResolvedStyle,
+} from '../styles/model'
+import { type AxisSpec, type ChartSpec, DISPLAY_UNIT_FACTORS, DISPLAY_UNIT_LABELS, PALETTE_COLORS, type PaletteId, type SeriesOverride } from '../model'
 
 export type Dict = Record<string, unknown>
 
@@ -27,13 +30,7 @@ export interface ChartOption extends Dict {
  * The order is the colour-blind safety mechanism, so slots are assigned in
  * sequence and never shuffled.
  */
-export const PALETTES: Record<PaletteId, readonly string[]> = {
-  default: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
-  aqua: ['#00b894', '#008a17', '#ee7fac', '#f2a600', '#257de0', '#f47230', '#6a4ce2', '#ec4647'],
-  sunset: ['#f47230', '#257de0', '#f2a600', '#ee7fac', '#008a17', '#00b894', '#6a4ce2', '#ec4647'],
-  violet: ['#6a4ce2', '#f47230', '#257de0', '#00b894', '#008a17', '#ee7fac', '#f2a600', '#ec4647'],
-  forest: ['#008a17', '#00b894', '#257de0', '#f47230', '#6a4ce2', '#ee7fac', '#f2a600', '#ec4647'],
-}
+export const PALETTES: Record<PaletteId, readonly string[]> = PALETTE_COLORS
 
 export const PALETTE_LABELS: Record<PaletteId, string> = {
   default: 'Classic',
@@ -96,6 +93,108 @@ export function setChartTheme(mode: ChartTheme): void {
   Object.assign(THEME, THEMES[mode])
 }
 
+/** The app's theme variant (Terminal, Blackout…), for charts that follow the app theme. */
+let appVariant: AppVariant = null
+
+export function setChartVariant(variant: AppVariant): void {
+  appVariant = variant
+}
+
+/** What "Follow app theme" follows: the chart mode set by the controller and the app's variant. */
+export function currentAppearance(): Appearance {
+  return { scheme: THEME.mode, variant: appVariant }
+}
+
+/**
+ * Style settings the builders read while a chart is built (see withStyle). Outside a
+ * build they hold Classic's values, so a builder called on its own draws as before.
+ */
+export interface StyleTokens {
+  id: string
+  palette: readonly string[] | null
+  titleColor: string
+  titleSize: number
+  titleWeight: number
+  axisLabelSize: number
+  lineWidth: number
+  markers: boolean
+  barRadius: number
+  /** Stock candles in the style's up/down colours (otherwise Excel's hollow/filled in ink). */
+  candles: boolean
+  values: ChartStyleValues | null
+}
+
+const CLASSIC_TOKENS: StyleTokens = {
+  id: 'classic', palette: null, titleColor: '', titleSize: 14, titleWeight: 600, axisLabelSize: 11, lineWidth: 2, markers: false, barRadius: 2, candles: false, values: null,
+}
+
+export const STYLE: StyleTokens = { ...CLASSIC_TOKENS }
+
+/** A colour part-way to another (both `#rrggbb`). */
+function blend(from: string, to: string, amount: number): string {
+  const channel = (offset: number) => {
+    const a = parseInt(from.slice(offset, offset + 2), 16)
+    const b = parseInt(to.slice(offset, offset + 2), 16)
+    return Math.round(a + (b - a) * amount).toString(16).padStart(2, '0')
+  }
+  return `#${channel(1)}${channel(3)}${channel(5)}`
+}
+
+/**
+ * Runs `build` with the theme tokens and style settings of a chart style, then puts
+ * the previous ones back. Builders are synchronous, so the swap is invisible outside.
+ */
+export function withStyle<T>(style: ResolvedStyle, build: () => T): T {
+  const savedTheme = { ...THEME }
+  const savedStyle = { ...STYLE }
+  const v = style.values
+  const mode: ChartTheme = isDarkColor(v.background) ? 'dark' : 'light'
+  const base = THEMES[mode]
+  Object.assign(THEME, {
+    mode,
+    surface: v.background,
+    ink: v.title,
+    inkSecondary: v.text,
+    grid: v.gridColor,
+    axis: blend(v.gridColor, v.text, mode === 'dark' ? 0.21 : 0.29),
+    border: base.border,
+    wash: base.wash,
+    increase: v.up,
+    decrease: v.down,
+    total: base.total,
+    font: CHART_FONTS[v.font]?.css ?? FONT,
+  })
+  Object.assign(STYLE, {
+    id: style.id,
+    palette: v.palette,
+    titleColor: v.title,
+    titleSize: v.titleSize,
+    titleWeight: v.titleWeight === 'bold' ? 600 : 400,
+    axisLabelSize: v.axisLabelSize,
+    lineWidth: v.lineWidth,
+    markers: v.markers,
+    barRadius: v.barRadius,
+    candles: style.id !== 'classic' && style.id !== 'night',
+    values: v,
+  } satisfies StyleTokens)
+  try {
+    return build()
+  } finally {
+    Object.assign(THEME, savedTheme)
+    Object.assign(STYLE, savedStyle)
+  }
+}
+
+/** The style a spec is drawn with now (its own, or Night/Terminal when it follows the app theme). */
+export function styleOfSpec(spec: Pick<ChartSpec, 'style' | 'palette'>, appearance: Appearance = currentAppearance()): ResolvedStyle {
+  return resolveStyle(spec.style, PALETTES[spec.palette] ?? PALETTES.default, appearance)
+}
+
+/** The style a spec is exported with: its own values, whatever the app theme. */
+export function exportStyleOf(spec: Pick<ChartSpec, 'style' | 'palette'>): ResolvedStyle {
+  return resolveStyle(spec.style, PALETTES[spec.palette] ?? PALETTES.default, { scheme: 'light', variant: null })
+}
+
 /** A palette hue as drawn in the current mode. User-picked colours are kept as they are. */
 export function themed(color: string): string {
   return THEME.mode === 'dark' ? DARK_STEPS[color.toLowerCase()] ?? color : color
@@ -119,10 +218,15 @@ export function mix(hex: string, target: number, amount: number): string {
  * from the first in the legend.
  */
 export function paletteColor(palette: PaletteId, index: number): string {
-  const colors = PALETTES[palette] ?? PALETTES.default
+  // Inside a styled build the style's palette is used as it is (it is already right for its background).
+  if (STYLE.palette) return lapColor(STYLE.palette, index, false)
+  return lapColor(PALETTES[palette] ?? PALETTES.default, index, true)
+}
+
+function lapColor(colors: readonly string[], index: number, theme: boolean): string {
   const base = colors[index % colors.length]
   const lap = Math.floor(index / colors.length) % 3
-  const hue = themed(base)
+  const hue = theme ? themed(base) : base
   return lap === 0 ? hue : lap === 1 ? mix(hue, 255, 0.45) : mix(hue, 0, 0.35)
 }
 
@@ -131,7 +235,11 @@ export function seriesOverride(spec: ChartSpec, index: number): SeriesOverride {
 }
 
 export function seriesColor(spec: ChartSpec, index: number): string {
-  return seriesOverride(spec, index).color || paletteColor(spec.palette, index)
+  const own = seriesOverride(spec, index).color
+  if (own) return own
+  // Outside a build (editor swatches, Excel export) a styled chart's colours are its style's palette.
+  if (!STYLE.palette && spec.style) return lapColor(spec.style.values.palette, index, false)
+  return paletteColor(spec.palette, index)
 }
 
 export function seriesName(spec: ChartSpec, series: TableSeries): string {
@@ -177,6 +285,8 @@ export interface Env {
   /** Map charts: region lookup of the loaded map, or why it could not load. */
   regions?: ReadonlyMap<string, string>
   mapError?: string
+  /** Draw with this style instead of the spec's own (previews, export pictures). */
+  style?: ResolvedStyle
 }
 
 export const DEFAULT_ENV: Env = { width: 480, height: 300 }
@@ -203,10 +313,10 @@ export function frame(spec: ChartSpec, table: ChartTable, legendItems: string[],
       left: 16,
       top: 10,
       itemGap: 4,
-      textStyle: { color: THEME.ink, fontSize: 14, fontWeight: 600, fontFamily: THEME.font, overflow: 'truncate', width: Math.max(80, env.width - 32) },
+      textStyle: { color: STYLE.titleColor || THEME.ink, fontSize: STYLE.titleSize, fontWeight: STYLE.titleWeight, fontFamily: THEME.font, overflow: 'truncate', width: Math.max(80, env.width - 32) },
       subtextStyle: { color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font },
     }
-    box.top = 14 + (text ? 22 : 0) + (spec.subtitle ? 18 : 0) + 8
+    box.top = 14 + (text ? STYLE.titleSize + 8 : 0) + (spec.subtitle ? 18 : 0) + 8
   }
 
   const show = spec.legend.show === 'auto' ? showLegendByDefault : spec.legend.show
@@ -281,7 +391,7 @@ export function gridOf(box: Frame['box']): Dict {
 }
 
 // Functions, not constants: the theme can change between builds (dark mode).
-const axisLabelStyle = () => ({ color: THEME.inkSecondary, fontSize: 11, fontFamily: THEME.font })
+const axisLabelStyle = () => ({ color: THEME.inkSecondary, fontSize: STYLE.axisLabelSize, fontFamily: THEME.font })
 const axisNameStyle = () => ({ color: THEME.inkSecondary, fontSize: 12, fontFamily: THEME.font })
 
 export interface CategoryAxisInit {

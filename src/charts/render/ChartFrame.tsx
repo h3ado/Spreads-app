@@ -5,13 +5,15 @@
  * cells or its size change, and disposes it on unmount.
  */
 import { getPresentActions } from '../../present/sources'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChartController, ChartData } from '../controller'
 import { getController } from '../current'
 import { emptyTable } from '../data'
 import { migrateSpec } from '../model'
 import { buildOption, emptyOption, type Env } from '../options'
+import { BUILT_IN_STYLES } from '../styles/model'
+import { loadUserStyles } from '../styles/store'
 import { type EChart, echarts } from './echarts'
 import './chart.css'
 
@@ -67,7 +69,9 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
   // scaled to fit, so text and marks zoom with the cells instead of being squeezed into a small box.
   const zoom = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && unitId ? controller.zoomOf(unitId, chartId) : 1))
   const mapInfo = useSyncExternalStore(controller?.subscribeState ?? noop, () => (controller && spec?.type === 'map' ? controller.mapStateOf(spec.subtype) : null))
-  const theme = useSyncExternalStore(controller?.subscribeState ?? noop, () => controller?.getAppliedTheme() ?? 'light')
+  // Mode and app variant: charts that follow the app theme redraw when either changes.
+  const appearance = useSyncExternalStore(controller?.subscribeState ?? noop, () => controller?.getAppearanceKey() ?? 'light|')
+  const theme = appearance.startsWith('dark') ? 'dark' : 'light'
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   // Draw at the zoomed resolution so a chart at 200% is as sharp as one at 100%.
@@ -145,7 +149,7 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
         : buildOption(spec, chartData.table, { ...size, refs: chartData.refs, linkedTitle: chartData.linkedTitle, regions: mapInfo?.regions, mapError: mapInfo?.error })
     // Replace the previous option on the same instance: no re-creation, no stale series left behind.
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
-  }, [chart, spec, chartData, size, theme, mapInfo])
+  }, [chart, spec, chartData, size, appearance, mapInfo])
 
   const openEditor = useCallback(() => {
     if (controller && chartId) {
@@ -234,40 +238,101 @@ function ChartMenu({ controller, chartId, position, onClose }: ChartMenuProps) {
     }
   }, [onClose])
 
+  const [stylesOpen, setStylesOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const submenu = useRef<HTMLDivElement>(null)
   const run = (action: () => void) => () => {
     onClose()
     action()
   }
   // Keep the menu on screen near the right and bottom edges.
   const left = Math.max(8, Math.min(position.x, window.innerWidth - 176))
-  const top = Math.max(8, Math.min(position.y, window.innerHeight - 150))
+  const top = Math.max(8, Math.min(position.y, window.innerHeight - 290))
+  // The style list opens to the right, or to the left when there is no room.
+  const flip = left + 176 + 196 > window.innerWidth
+  const styles = stylesOpen ? [...BUILT_IN_STYLES.map((style) => ({ ...style, mine: false })), ...loadUserStyles().map((style) => ({ ...style, mine: true }))] : []
+  const current = controller.find(chartId)?.spec.style?.id
+
+  useEffect(() => {
+    if (stylesOpen) submenu.current?.querySelector('button')?.focus()
+  }, [stylesOpen])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    const active = document.activeElement as HTMLButtonElement | null
+    const inSub = !!active && !!submenu.current?.contains(active)
+    if (event.key === 'ArrowRight' && active === trigger.current) {
+      event.preventDefault()
+      setStylesOpen(true)
+      return
+    }
+    if ((event.key === 'ArrowLeft' || event.key === 'Escape') && inSub) {
+      event.preventDefault()
+      event.stopPropagation()
+      setStylesOpen(false)
+      trigger.current?.focus()
+      return
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
-    const items = [...(ref.current?.querySelectorAll('button') ?? [])]
-    const index = items.indexOf(document.activeElement as HTMLButtonElement)
+    const scope = inSub ? submenu.current : menuRef.current
+    const items = [...(scope?.querySelectorAll<HTMLButtonElement>(':scope > button') ?? [])]
+    const index = items.indexOf(active as HTMLButtonElement)
     items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
   }
 
+  const dark = controller.getAppliedTheme() === 'dark' ? ' sc-chart-menu--dark' : ''
   return createPortal(
+    // The menu and its style list are siblings in one host, so neither menu nests in the other.
     <div
       ref={ref}
-      className={`sc-chart-menu${controller.getAppliedTheme() === 'dark' ? ' sc-chart-menu--dark' : ''}`}
-      role="menu"
+      className="sc-chart-menu-host"
       style={{ left, top }}
       onKeyDown={onKeyDown}
       onContextMenu={(event) => event.preventDefault()}
       {...KEEP_FROM_GRID}
     >
-      <button type="button" role="menuitem" onClick={run(() => controller.openEditor(chartId))}>Edit chart</button>
-      <button type="button" role="menuitem" onClick={run(() => controller.duplicateChart(chartId))}>Duplicate</button>
-      <button type="button" role="menuitem" onClick={run(() => controller.downloadPng(chartId))}>Download PNG</button>
-      <button type="button" role="menuitem" onClick={run(() => void getPresentActions()?.copyChartPicture(chartId))}>Copy as picture</button>
-      <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('pptx', { type: 'chart', id: chartId }))}>Export to PowerPoint…</button>
-      <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('docx', { type: 'chart', id: chartId }))}>Export to Word…</button>
-      <div className="sc-chart-menu__separator" role="separator" />
-      <button type="button" role="menuitem" className="sc-chart-menu__danger" onClick={run(() => controller.deleteChart(chartId))}>Delete</button>
+      <div ref={menuRef} className={`sc-chart-menu${dark}`} role="menu" aria-label="Chart actions">
+        <button type="button" role="menuitem" onClick={run(() => controller.openEditor(chartId))}>Edit chart</button>
+        <button type="button" role="menuitem" onClick={run(() => controller.duplicateChart(chartId))}>Duplicate</button>
+        <button
+          ref={trigger}
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={stylesOpen}
+          className="sc-chart-menu__parent"
+          onClick={() => setStylesOpen((open) => !open)}
+        >
+          Chart style<span aria-hidden="true">›</span>
+        </button>
+        <button type="button" role="menuitem" onClick={run(() => controller.downloadPng(chartId))}>Download PNG</button>
+        <button type="button" role="menuitem" onClick={run(() => void getPresentActions()?.copyChartPicture(chartId))}>Copy as picture</button>
+        <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('pptx', { type: 'chart', id: chartId }))}>Export to PowerPoint…</button>
+        <button type="button" role="menuitem" onClick={run(() => getPresentActions()?.openExport('docx', { type: 'chart', id: chartId }))}>Export to Word…</button>
+        <div className="sc-chart-menu__separator" role="separator" />
+        <button type="button" role="menuitem" className="sc-chart-menu__danger" onClick={run(() => controller.deleteChart(chartId))}>Delete</button>
+      </div>
+      {stylesOpen && (
+        <div ref={submenu} className={`sc-chart-menu${dark} sc-chart-menu__sub${flip ? ' sc-chart-menu__sub--left' : ''}`} role="menu" aria-label="Chart style">
+          {styles.map((style, i) => (
+            <Fragment key={style.id}>
+              {style.mine && !styles[i - 1]?.mine && <div className="sc-chart-menu__separator" role="separator" />}
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={current === style.id}
+                onClick={run(() => controller.applyChartStyle([chartId], style, { label: `Chart style: ${style.name}` }))}
+              >
+                <span className="sc-chart-menu__swatches" aria-hidden="true">
+                  {style.values.palette.slice(0, 4).map((color, k) => <span key={k} style={{ background: color }} />)}
+                </span>
+                {style.name}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+      )}
     </div>,
     document.body,
   )

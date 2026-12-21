@@ -16,7 +16,7 @@ import type { ChartSpec } from '../model'
 import { serialToTime } from './cartesian'
 import {
   baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, maxAbsOf,
-  type SeriesOption, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis, valueFormat, visibleSeries,
+  type SeriesOption, STYLE, THEME, tooltipBase, tooltipRow, tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
 
 export type StockSubtype = 'hlc' | 'ohlc' | 'vhlc' | 'vohlc'
@@ -105,8 +105,9 @@ export function guessStockSubtype(table: ChartTable): StockSubtype {
 
 /** Up and down candle colours: the chart's own, or Excel's hollow/filled in the theme's ink. */
 export function stockColors(spec: ChartSpec): { up: { fill: string; border: string }; down: { fill: string; border: string }; line: string } {
-  const up = spec.options.stock?.up
-  const down = spec.options.stock?.down
+  // A chart style with its own up/down colours (Terminal: green and red) colours the candles.
+  const up = spec.options.stock?.up ?? (STYLE.candles ? THEME.increase : undefined)
+  const down = spec.options.stock?.down ?? (STYLE.candles ? THEME.decrease : undefined)
   return {
     up: up ? { fill: up, border: up } : { fill: THEME.surface, border: THEME.ink },
     down: down ? { fill: down, border: down } : { fill: THEME.ink, border: THEME.ink },

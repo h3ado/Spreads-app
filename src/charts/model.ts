@@ -7,12 +7,14 @@
 import { CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
 import type { ErrorBarType, ErrorDirection, TrendType } from './trend'
 import { safeCssColor } from '../security/css-color'
+import { type ChartStyleRef, classicWithPalette, readStyleRef } from './styles/model'
 
 /**
  * 1: first release. 2: per-series trendlines, error bars, labels, markers and
  * lines, per-point overrides, axis and layout extras, theme-free fills.
+ * 3: chart styles (`style`, src/charts/styles); a version-2 `palette` becomes Classic with that palette.
  */
-export const CHART_SPEC_VERSION = 2
+export const CHART_SPEC_VERSION = 3
 
 export { CHART_COMPONENT_KEY, CHART_LABELS, CHART_TYPES, type ChartType } from './catalog'
 
@@ -49,6 +51,19 @@ export interface CellRange {
 export type LegendPosition = 'top' | 'bottom' | 'left' | 'right'
 export type SeriesKind = 'column' | 'line' | 'area'
 export type PaletteId = 'default' | 'aqua' | 'sunset' | 'violet' | 'forest'
+const PALETTE_IDS = ['default', 'aqua', 'sunset', 'violet', 'forest'] as const
+
+/**
+ * Colours of the original palettes (also exported as PALETTES from options/common.ts).
+ * Every one is the same eight hues in an order checked with the palette validator.
+ */
+export const PALETTE_COLORS: Record<PaletteId, readonly string[]> = {
+  default: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  aqua: ['#00b894', '#008a17', '#ee7fac', '#f2a600', '#257de0', '#f47230', '#6a4ce2', '#ec4647'],
+  sunset: ['#f47230', '#257de0', '#f2a600', '#ee7fac', '#008a17', '#00b894', '#6a4ce2', '#ec4647'],
+  violet: ['#6a4ce2', '#f47230', '#257de0', '#00b894', '#008a17', '#ee7fac', '#f2a600', '#ec4647'],
+  forest: ['#008a17', '#00b894', '#257de0', '#f47230', '#6a4ce2', '#ee7fac', '#f2a600', '#ec4647'],
+}
 export type BinRule = 'auto' | 'scott' | 'count' | 'width'
 
 export type DisplayUnits = 'none' | 'hundreds' | 'thousands' | 'millions' | 'billions'
@@ -273,6 +288,11 @@ export interface ChartSpec {
    * false: rows hidden by hand, by a filter or by a slicer are left out, as in Excel.
    */
   includeHidden?: boolean
+  /**
+   * The chart's style, with its values resolved (src/charts/styles/model.ts), so the chart looks
+   * the same where the style is not installed. Absent: Classic with `palette`, following the app theme.
+   */
+  style?: ChartStyleRef
 }
 
 /**
@@ -578,6 +598,15 @@ const UPGRADES: Record<number, (raw: Json) => Json> = {
     next.options = options
     return next
   },
+  // Chart styles: the palette picked before becomes the built-in Classic style with that palette.
+  2: (raw) => {
+    const next: Json = { ...raw, version: 3 }
+    if (raw.style === undefined) {
+      const id = pick(raw.palette, PALETTE_IDS, 'default')
+      next.style = classicWithPalette(PALETTE_COLORS[id])
+    }
+    return next
+  },
 }
 
 /**
@@ -655,7 +684,13 @@ export function migrateSpec(input: unknown): ChartSpec | null {
     dataTable: migrateDataTable(raw.dataTable),
     extraRanges: Array.isArray(raw.extraRanges) ? raw.extraRanges.map(migrateRange).filter((r): r is CellRange => r !== null) : [],
     ...(raw.includeHidden === true ? { includeHidden: true } : {}),
+    ...styleOf(raw.style),
   }
+}
+
+function styleOf(raw: unknown): { style?: ChartStyleRef } {
+  const style = readStyleRef(raw)
+  return style ? { style } : {}
 }
 
 /** Stored stock chart options: safe CSS colours only. */

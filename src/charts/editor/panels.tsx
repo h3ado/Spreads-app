@@ -12,6 +12,7 @@ import { stockColors, stockLayout } from '../options/stock'
 import { formatSourceRef, parseSourceRef } from '../ranges'
 import { Checkbox, ColorField, NUMBER_FORMATS, NumberField, Section, Select, Slider, TextField } from './fields'
 import { Thumbnail } from './thumbnails'
+import { ChartStyleSection } from './styles'
 import { useRef, useState } from 'react'
 import {
   addTemplate, applyTemplate, type ChartTemplate, loadTemplates, readTemplates, removeTemplate, templatesToJson, toTemplate,
@@ -634,7 +635,8 @@ function DataTableSection({ spec, update }: { spec: ChartSpec; update: PanelProp
 
 // ------------------------------------------------------------------ Style
 
-export function StylePanel({ chart, table, update }: PanelProps) {
+export function StylePanel(props: PanelProps) {
+  const { chart, table, update } = props
   const { spec } = chart
   const palettes = Object.keys(PALETTES) as PaletteId[]
   const bars = spec.type === 'column' || spec.type === 'bar' || spec.type === 'combo'
@@ -645,8 +647,16 @@ export function StylePanel({ chart, table, update }: PanelProps) {
       {spec[key][part] && <button type="button" className="sc-link" onClick={() => update({ [key]: { ...spec[key], [part]: null } })}>Reset</button>}
     </div>
   )
+  // A palette picked here replaces the palette of the chart's style (the rest of the style stays).
+  const paletteOn = (id: PaletteId) => spec.palette === id && (!spec.style || spec.style.values.palette.join() === PALETTES[id].join())
+  const pickPalette = (id: PaletteId) => update((current) => ({
+    ...current,
+    palette: id,
+    ...(current.style ? { style: { ...current.style, values: { ...current.style.values, palette: [...PALETTES[id]] } } } : {}),
+  }))
   return (
     <>
+      <ChartStyleSection {...props} />
       <Section title="Chart and plot area">
         <div className="sc-checklist">
           {fill('chartArea', 'fill', 'Chart fill')}
@@ -668,9 +678,9 @@ export function StylePanel({ chart, table, update }: PanelProps) {
               key={id}
               type="button"
               role="radio"
-              aria-checked={spec.palette === id}
-              className={`sc-palette${spec.palette === id ? ' sc-palette--selected' : ''}`}
-              onClick={() => update({ palette: id })}
+              aria-checked={paletteOn(id)}
+              className={`sc-palette${paletteOn(id) ? ' sc-palette--selected' : ''}`}
+              onClick={() => pickPalette(id)}
             >
               <span className="sc-palette__name">{PALETTE_LABELS[id]}</span>
               <span className="sc-palette__colors" aria-hidden="true">

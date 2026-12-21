@@ -11,7 +11,11 @@
  */
 import type { FUniver, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
 import { SheetInterceptorService } from '@univerjs/preset-sheets-core'
-import { CommandType, ICommandService, IUniverInstanceService } from '@univerjs/presets'
+import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService } from '@univerjs/presets'
+import { themeVariant } from '../app/theme'
+import { nameUndoEntry } from '../history/undo/recorder'
+import { applyStyle, type ChartStyleValues } from './styles/model'
+import { defaultStyleRef } from './styles/store'
 import type { ISheetFloatDom } from '@univerjs/preset-sheets-drawing'
 import {
   DrawingApplyType, IDrawingManagerService, InsertSheetDrawingCommand, ISheetDrawingService, RemoveSheetDrawingCommand,
@@ -22,7 +26,7 @@ import { formatValue } from './format'
 import {
   CHART_COMPONENT_KEY, type CellRange, type ChartSpec, type ChartType, changeType, createSpec, migrateSpec, tableOptionsOf,
 } from './model'
-import { type ChartTheme, resolveTitle, setChartTheme } from './options/common'
+import { type ChartTheme, resolveTitle, setChartTheme, setChartVariant, styleOfSpec } from './options/common'
 import { type ChartThemeSetting, resolveTheme } from './theme'
 import { guessTotals } from './options/waterfall'
 import { guessStockSubtype, stockAltText } from './options/stock'
@@ -199,8 +203,15 @@ export class ChartController {
   /** The mode charts are drawn in now: `system` resolved against the OS setting. */
   getAppliedTheme = (): ChartTheme => resolveTheme(this.theme, this.media?.matches ?? false)
 
+  /** Theme key charts redraw on: the mode plus the app's variant (Terminal charts follow it). */
+  getAppearanceKey = (): string => `${this.getAppliedTheme()}|${this.variant ?? ''}`
+
+  private variant: ReturnType<typeof themeVariant> = null
+
   private applyTheme(): void {
     setChartTheme(this.getAppliedTheme())
+    this.variant = themeVariant()
+    setChartVariant(this.variant)
     for (const refs of this.index.values()) this.invalidate(refs.map((chart) => chart.id))
     this.bump()
   }
@@ -719,6 +730,9 @@ export class ChartController {
     const sheetId = fSheet.getSheetId()
     const id = newId()
     let spec = createSpec({ id, type: 'column', source: { sheetId, range: { startRow, endRow, startColumn, endColumn } }, extraRanges })
+    // New charts start in the default style (Settings or the editor's "Use for new charts").
+    const initial = defaultStyleRef()
+    spec = applyStyle(spec, initial, initial.followApp)
     const { table } = this.read(unitId, spec)
     const picked = choice ?? recommendChart(table)
     spec = changeType(spec, picked.type, picked.subtype ?? (picked.type === 'stock' ? guessStockSubtype(table) : undefined))
@@ -815,7 +829,7 @@ export class ChartController {
     const chart = this.find(chartId)
     if (!instance) return false
     const link = document.createElement('a')
-    link.href = instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })
+    link.href = instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: this.backgroundOf(chart) })
     const name = (chart?.spec.title || 'chart').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'chart'
     link.download = `${name}.png`
     link.click()
@@ -826,10 +840,61 @@ export class ChartController {
   pngDataUrl(chartId: string): string | null {
     const instance = this.instances.get(chartId)
     try {
-      return instance ? instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' }) : null
+      return instance ? instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: this.backgroundOf(this.find(chartId)) }) : null
     } catch {
       return null
     }
+  }
+
+  /** The colour behind a chart picture: its fill, or its style's background. */
+  private backgroundOf(chart: ChartRef | null): string {
+    if (!chart) return '#ffffff'
+    return chart.spec.chartArea.fill ?? styleOfSpec(chart.spec).values.background
+  }
+
+  /**
+   * Applies a chart style to several charts as ONE named undo step (the charts may be on
+   * different sheets). Only the look changes (src/charts/styles/model.ts applyStyle).
+   * Returns how many charts changed.
+   */
+  applyChartStyle(chartIds: readonly string[], style: { id: string; values: ChartStyleValues }, options: { followApp?: boolean; label?: string } = {}): number {
+    const unitId = this.workbook()?.getUnitId()
+    if (!unitId) return 0
+    const bySheet = new Map<string, ISheetFloatDom[]>()
+    let count = 0
+    for (const id of chartIds) {
+      const chart = this.find(id, unitId)
+      const drawing = chart && this.drawing(chart)
+      if (!chart || !drawing) continue
+      const next = applyStyle(chart.spec, style, options.followApp ?? false)
+      if (JSON.stringify(next) === JSON.stringify(chart.spec)) continue
+      const data = { ...(drawing.data as object), spec: { ...next, id: chart.id } } as unknown as ISheetFloatDom['data']
+      const list = bySheet.get(chart.sheetId) ?? []
+      list.push({ ...drawing, data })
+      bySheet.set(chart.sheetId, list)
+      count++
+    }
+    if (!count) return 0
+    const redos: IMutationInfo[] = []
+    const undos: IMutationInfo[] = []
+    for (const drawings of bySheet.values()) {
+      const { redo, undo, objects, unitId: unit, subUnitId } = this.drawingService.getBatchUpdateOp(drawings)
+      if (!redo || !undo) continue
+      redos.push({ id: SetDrawingApplyMutation.id, params: { unitId: unit, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE } })
+      undos.push({ id: SetDrawingApplyMutation.id, params: { unitId: unit, subUnitId, op: undo, objects, type: DrawingApplyType.UPDATE } })
+    }
+    for (const redo of redos) this.commandService.syncExecuteCommand(redo.id, redo.params)
+    const item = { unitID: unitId, undoMutations: undos, redoMutations: redos }
+    this.univer.__getInjector().get(IUndoRedoService).pushUndoRedo(item)
+    nameUndoEntry(item, options.label ?? 'Chart style')
+    return count
+  }
+
+  /** Charts floating on a sheet (`sheetId`), or in the whole active workbook. */
+  chartIdsIn(scope: { sheetId: string } | 'workbook'): string[] {
+    const unitId = this.workbook()?.getUnitId()
+    if (!unitId) return []
+    return this.charts(unitId).filter((chart) => scope === 'workbook' || chart.sheetId === scope.sheetId).map((chart) => chart.id)
   }
 
   attachInstance(chartId: string, instance: ChartInstance): void {

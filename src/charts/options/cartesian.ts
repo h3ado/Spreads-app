@@ -9,7 +9,7 @@ import { formatValue, serialToDate } from '../format'
 import { type ChartSpec, dataTableShown, type SeriesKind } from '../model'
 import {
   axisRoom, axisTicks, baseOption, categoryAxis, type ChartOption, DEFAULT_ENV, type Dict, emptyOption, type Env, frame, gridOf,
-  isLarge, maxAbsOf, seriesColor, seriesName, seriesOverride, type SeriesOption, THEME, tooltipBase, tooltipRow,
+  isLarge, maxAbsOf, seriesColor, seriesName, seriesOverride, type SeriesOption, STYLE, THEME, tooltipBase, tooltipRow,
   tooltipTitle, valueAxis, valueFormat, visibleSeries,
 } from './common'
 import {
@@ -151,7 +151,8 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
 
     if (kind === 'column') {
       // Rounded data end, square at the baseline. Stacked segments stay square and are parted by a hairline of surface.
-      const radius = stack ? 0 : horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0]
+      const r = STYLE.barRadius
+      const radius = stack ? 0 : horizontal ? [0, r, r, 0] : [r, r, 0, 0]
       return {
         ...common,
         type: 'bar',
@@ -169,10 +170,10 @@ export function buildCartesian(spec: ChartSpec, table: ChartTable, env: Env = DE
 
     const markers = override.marker
       ? override.marker.symbol !== 'none'
-      : type === 'line' && subtype === 'markers'
+      : (type === 'line' && subtype === 'markers') || STYLE.markers
     const smooth = override.smooth ?? (type === 'line' && subtype === 'smooth')
     const area = kind === 'area'
-    const width = override.lineWidth ?? 2
+    const width = override.lineWidth ?? STYLE.lineWidth
     return {
       ...common,
       type: 'line',
