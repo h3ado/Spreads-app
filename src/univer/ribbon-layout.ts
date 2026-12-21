@@ -241,41 +241,41 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.data',
     groups: [
-      { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, columns: [
+      { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, icon: 'connections-icon-get', columns: [
         L('connections.menu.get-data', 'Get Data'),
         [S('query.from-table', 'From Table/Range'), S('query.from-connection', 'From Connection'), S('query.clean-by-example', 'Clean by Example')],
       ] },
-      { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, columns: [
+      { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, icon: 'connections-icon-refresh', columns: [
         L('connections.refresh-all', 'Refresh All'),
         [S('query.open-panel', 'Queries'), S('connections.open-panel', 'Connections'), S('links.edit-links', 'Edit Links')],
         [S('query.edit', 'Edit Query'), S('query.refresh-all', 'Refresh Queries')],
       ] },
-      { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, columns: [
+      { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, icon: 'linked-icon-stocks', columns: [
         [S('linked.convert-stocks', 'Stocks'), S('linked.convert-geography', 'Geography'), S('linked.refresh', 'Refresh Types')],
         [S('linked.data-selector', 'Data Selector', { icon: 'linked-selector-icon' })],
       ] },
-      { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, columns: [
+      { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, icon: 'AscendingIcon', columns: [
         L('sheet.menu.sheets-sort', 'Sort'), L('sheet.command.smart-toggle-filter', 'Filter'),
         [S('sheet-tools.custom-sort', 'Custom Sort'), S('sheet-tools.menu.filter', 'Advanced'), S('sheet.operation.open-table-selector', 'Table')],
       ] },
-      { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, columns: [
+      { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, icon: 'sheet-tools-icon-split', columns: [
         [S('sheet-tools.text-to-columns', 'Text to Columns'), S('sheet-tools.flash-fill', 'Flash Fill'), S('sheet-tools.remove-duplicates', 'Remove Duplicates')],
         [S('sheet-tools.flash-fill-preview', 'Fill Preview'), S('sheet-tools.consolidate', 'Consolidate'), S('suggestions.add-totals-row', 'Totals Row', { icon: 'suggest-totals-icon' })],
       ] },
-      { key: 'ribbon.data.rules', caption: 'Rules', order: 4.5, columns: [
+      { key: 'ribbon.data.rules', caption: 'Rules', order: 4.5, icon: 'DataValidationIcon', columns: [
         [S('sheet.menu.data-validation', 'Data Validation'), S('sheet.operation.open.conditional.formatting.panel', 'Conditional')],
       ] },
-      { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, columns: [
+      { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, icon: 'sheet-whatif-icon', columns: [
         L('sheet-data.pivot', 'PivotTable'),
         // What-If Analysis is small so the Automate group fits the Data tab at 2200 px.
         [S('sheet-whatif.menu', 'What-If Analysis'), S('sheet-whatif.forecast-sheet', 'Forecast Sheet'), S('sheet-data.open-panel', 'Data Tables')],
         [S('sheet-data.relationships', 'Relationships'), S('sheet-data.refresh-all', 'Refresh Pivots'), S('bigsheet.export-parquet', 'Export Parquet')],
         [S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet'), S('sheet-data.import', 'Import File')],
       ] },
-      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
-      { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
-      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
-      { key: 'ribbon.data.others', caption: 'Find', order: 8, columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
+      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, icon: 'sheet-tools-icon-group', columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
+      { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, icon: 'sheet-analysis-data-icon', columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
+      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, icon: 'schedules-icon', columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
+      { key: 'ribbon.data.others', caption: 'Find', order: 8, icon: 'SearchIcon', columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
     ],
   },
   {

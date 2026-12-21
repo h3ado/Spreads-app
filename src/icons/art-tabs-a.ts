@@ -49,7 +49,7 @@ const GLYPHS = {
   cross: 'M-1.5 -1.5l3 3M1.5 -1.5l-3 3',
   arrow: 'M-2.1 0h4M.3 -1.8l1.8 1.8-1.8 1.8',
   down: 'M0 -2.1v4M-1.8 .3l1.8 1.8 1.8-1.8',
-  refresh: 'M0 -2.2A2.2 2.2 0 1 1 -2.2 0',
+  refresh: 'M-2.2 .2A2.2 2.2 0 0 1 1.5 -1.6M2.2 -.2A2.2 2.2 0 0 1 -1.5 1.6',
   question: 'M-1.3 -1.1a1.35 1.35 0 1 1 1.9 1.2c-.45.25-.6.5-.6 1',
   info: 'M0 -.5v2.6',
   bang: 'M0 -2.2v2.4',
@@ -63,7 +63,7 @@ const badge = (cx: number, cy: number, r: number, glyph: Glyph, paint: Paint = '
   if (glyph === 'bolt') g.push(fill('M.7 -2.7L-1.7 .5h1.6l-.6 2.3 2.5-3.3H.2z', 'W'))
   else if (glyph === 'clock') g.push(line('M0 -2v2l1.4 1', 'W', 1.1, R))
   else g.push(line(GLYPHS[glyph], 'W', 1.3, R))
-  if (glyph === 'refresh') g.push(fill('M-2.2 -2.3l1.5 2h-3z', 'W'))
+  if (glyph === 'refresh') g.push(fill('M2.8 -2.6l.1 2.4-2.3-.6zM-2.8 2.6l-.1-2.4 2.3.6z', 'W'))
   if (glyph === 'question' || glyph === 'bang') g.push(circle(0, 2, 0.7, 'W', 'none'))
   if (glyph === 'info') g.push(circle(0, -2, 0.75, 'W', 'none'))
   return [circle(cx, cy, r, paint, 'P', { strokeWidth: r > 5 ? 1.5 : 1 }), group({ transform: `translate(${cx} ${cy}) scale(${k})` }, ...g)]
@@ -780,7 +780,253 @@ const FORMULAS: Record<string, IconArt> = {
   },
 }
 
-export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS }
+// ------------------------------------------------------------------ Data
 
-// keep tree-shaken helpers referenced until the next tabs use them
-void [doc16, doc32, drum16, folderOpen16, gear16, magnifier16, magnifier32, pencil16, sheet16, sheet32, sparkle, cycle, calendar, BUTT]
+/** A database drum at any size: centre x, top y, half-width r, height h. */
+const drum = (cx: number, y: number, r: number, h: number, paint: Paint = 'B', bands = 1): Shape[] => {
+  const ry = r * 0.42
+  return [
+    path(`M${cx - r} ${y}v${h}c0 ${ry * 1.3} ${2 * r} ${ry * 1.3} ${2 * r} 0v${-h}`, paint),
+    ...Array.from({ length: bands }, (_, i) => line(`M${cx - r} ${y + ((i + 1) * h) / (bands + 1)}c0 ${ry * 1.3} ${2 * r} ${ry * 1.3} ${2 * r} 0`, 'L', 0.8)),
+    ['ellipse', { cx, cy: y, rx: r, ry, fill: 'P', stroke: 'L' }] as Shape,
+  ]
+}
+/** A filter funnel at any size: top-left (x, y), width w. */
+const funnel = (x: number, y: number, w: number, paint: Paint = 'b'): Shape[] => {
+  const k = w / 13
+  return [path(`M${x} ${y}h${w}l${-5 * k} ${5.5 * k}v${5 * k}l${-3 * k} ${1.5 * k}V${y + 5.5 * k}z`, paint, 'L', R)]
+}
+/** Sort letters: A over Z (or Z over A), at the left of a 16 or 32 grid. */
+const az = (big: boolean, desc = false): Shape[] => {
+  const A = big ? 'M2.5 13.5l3.6-10h2.2l3.6 10H9.6l-.8-2.4H5.6l-.8 2.4zM6.1 9.4h2.2L7.2 5.8z' : 'M1 7l2.1-6h1.3L6.5 7H5.3l-.45-1.4H2.65L2.2 7zM2.95 4.6h1.6l-.8-2.4z'
+  const Z = big ? 'M2.8 18.5h8.4v1.8l-5.8 6.4h5.9v1.8H2.6v-1.8l5.8-6.4H2.8z' : 'M1.2 9h5.1v1l-3.6 4h3.7v1H1v-1l3.6-4H1.2z'
+  return desc
+    ? [group({ transform: `translate(0 ${big ? 15 : 8})` }, fill(A, 'b')), group({ transform: `translate(0 ${big ? -15 : -8})` }, fill(Z, 'L'))]
+    : [fill(A, 'b'), fill(Z, 'L')]
+}
+/** Rows with an outline bracket (Group, Ungroup): the bracket's box shows minus or plus. */
+const outline = (glyph: 'minus' | 'plus', big: boolean): Shape[] => big
+  ? [
+    rect(11.5, 3.5, 18, 25, 'P'), rect(12, 10, 17, 11, 'G', 'none'), line('M11.5 9.5h18M11.5 15.5h18M11.5 21.5h18', 'S'), line('M11.5 9.5h18M11.5 21.5h18', 'g'), rect(11.5, 3.5, 18, 25, 'none'),
+    line('M6 9.5v12h4', 'L', 1.6), line('M6 9.5h4', 'L', 1.6),
+    rect(1.5, 22.5, 9, 7, 'P', 'L', { rx: 1 }), line(glyph === 'minus' ? 'M3.5 26h5' : 'M3.5 26h5M6 23.5v5', 'b', 1.6),
+  ]
+  : [
+    rect(5.5, 1.5, 10, 13, 'P'), rect(6, 5, 9, 5, 'G', 'none'), line('M5.5 4.5h10M5.5 7.5h10M5.5 10.5h10', 'S'), line('M5.5 4.5h10M5.5 10.5h10', 'g'), rect(5.5, 1.5, 10, 13, 'none'),
+    line('M2.5 4.5v6h2M2.5 4.5h2', 'L', 1),
+    rect(0.5, 10.5, 4, 4, 'P', 'L'), line(glyph === 'minus' ? 'M1.5 12.5h2' : 'M1.5 12.5h2M2.5 11.5v2', 'b', 1),
+  ]
+/** A bell (alerts). */
+const bell16 = (): Shape[] => [
+  path('M8 1.8a4 4 0 0 1 4 4v3.4l1.6 2.3H2.4L4 9.2V5.8a4 4 0 0 1 4-4z', 'a', 'L', R),
+  path('M6.3 12.5a1.7 1.7 0 0 0 3.4 0', 'S', 'L'),
+  line('M6 4.5a2 2 0 0 1 1.5-1', 'A', 1),
+]
+/** A side panel: a window frame, blue header, list rows with little icons. */
+const panel16 = (row: (y: number) => Shape[]): Shape[] => [
+  rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }),
+  path('M1.5 4.5V2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2z', 'b', 'L'),
+  ...row(6), ...row(9.5),
+  line('M7 7.5h5.5M7 11h4', 'S', 1.2),
+]
+/** A small globe: blue sea, green land. */
+const globe = (cx: number, cy: number, r: number): Shape[] => [
+  circle(cx, cy, r, 'b'),
+  path(`M${cx - r * 0.6} ${cy - r * 0.6}c${r * 0.5} ${r * 0.1} ${r * 0.7} ${r * 0.5} ${r * 0.4} ${r * 0.9}s${-r * 0.1} ${r * 0.7} ${r * 0.3} ${r * 1.1}c${-r * 0.6} ${-r * 0.1} ${-r * 1} ${-r * 0.6} ${-r * 1.05} ${-r * 1.1}z`, 'g', 'none'),
+  path(`M${cx + r * 0.2} ${cy - r * 0.95}c${r * 0.2} ${r * 0.4} ${r * 0.7} ${r * 0.3} ${r * 0.75} ${r * 0.75}c${-r * 0.2} ${r * 0.3} ${-r * 0.6} ${r * 0.2} ${-r * 0.75} ${r * 0.6}c${-r * 0.2} ${-r * 0.3} ${-r * 0.2} ${-r * 0.9} 0 ${-r * 1.35}z`, 'g', 'none'),
+  circle(cx, cy, r, 'none'),
+]
+/** A rising stock line with an arrow on a card. */
+const stocks = (big: boolean): Shape[] => big
+  ? [
+    rect(2.5, 4.5, 27, 23, 'P', 'L', { rx: 1.5 }),
+    line('M6.5 8v16h20', 'L'),
+    rect(9.5, 15.5, 3, 6, 'r', 'L'), line('M11 13.5v2M11 21.5v1.5', 'L'),
+    rect(15.5, 12.5, 3, 6, 'g', 'L'), line('M17 10.5v2M17 18.5v2', 'L'),
+    line('M8 20l6-5 4 2 7-8', 'b', 2, R), tip(27, 7, -50, 4),
+  ]
+  : [rect(1.5, 2.5, 13, 11, 'P', 'L', { rx: 1 }), rect(4.5, 7.5, 2, 3.5, 'r', 'L'), rect(8, 5.5, 2, 3.5, 'g', 'L'), line('M3 11l3.5-3 2 1 4-4.5', 'b', 1.2, R), tip(13.5, 3.8, -48, 2.4)]
+
+const DATA: Record<string, IconArt> = {
+  /** Get Data: a database drum with a green arrow into a sheet. */
+  'connections-icon-get': {
+    s: [...drum(5, 2.5, 4, 8), ...table(8.5, 7.5, 7, 7, 2, 3), line('M7.5 6.5h3.5v1', 'g', 1.3), tip(11, 8.8, 90, 2.2, 'g')],
+    l: [
+      ...drum(10, 4, 8, 17, 'B', 2),
+      ...table(15.5, 14.5, 15, 15, 3, 4),
+      line('M14 10.5h7.5v1.5', 'g', 2.4), tip(21.5, 15, 90, 4, 'g'),
+    ],
+  },
+  /** From Table/Range: a table with a blue arrow out. */
+  'query-icon-table': { s: [...table(0.5, 1.5, 11, 10, 2, 4), ...badge(11.5, 11.5, 3.8, 'arrow', 'b')] },
+  /** From Connection: a drum with a blue chain link. */
+  'query-icon-connection': { s: [...drum(6, 2.5, 4.5, 8), circle(11.5, 11.5, 4.3, 'P', 'none'), ...chain(11.5, 11.5, 0.62)] },
+  /** Clean by Example: a column of cells, one amber example, and a magic wand. */
+  'query-icon-example': {
+    s: [rect(0.5, 1.5, 6, 13, 'P'), line('M.5 4.5h6M.5 7.5h6M.5 11h6', 'S'), rect(1, 2, 5, 2.5, 'A', 'none'), line('M.5 4.5h6', 'a'), rect(0.5, 1.5, 6, 13, 'none'), line('M8.5 14.5l5-5', 'L', 2.2), line('M8.5 14.5l5-5', 'S', 0.8), sparkle(13, 4, 3, 'a')],
+  },
+  /** Refresh All: a drum with green round arrows. */
+  'connections-icon-refresh': {
+    s: [...drum(6, 2.5, 4.5, 8), ...badge(11.5, 11.5, 3.8, 'refresh', 'g')],
+    l: [...drum(12, 4, 9, 17, 'B', 2), ...badge(24, 24, 7, 'refresh', 'g')],
+  },
+  /** Queries: a pane listing tables. */
+  'query-icon-panel': { s: panel16((y) => [rect(3.5, y, 2.5, 2, 'G', 'g')]) },
+  /** Connections: a pane listing drums. */
+  'connections-icon-panel': { s: panel16((y) => [path(`M3.5 ${y}v2c0 .5 2.5 .5 2.5 0v-2`, 'B', 'L'), ['ellipse', { cx: 4.75, cy: y, rx: 1.25, ry: 0.5, fill: 'P', stroke: 'L' }] as Shape]) },
+  /** Edit Links: a chain link with a pencil. */
+  'links-edit-icon': { s: [...chain(6.5, 6.5, 0.8), ...pencil16(0, 0)] },
+  /** Edit Query: a table with a pencil. */
+  'query-icon-edit': { s: [...table(0.5, 1.5, 11, 10, 2, 4), ...pencil16(0, 0)] },
+  /** Refresh Queries: a table with green round arrows. */
+  'query-icon-refresh': { s: [...table(0.5, 1.5, 11, 10, 2, 4), ...badge(11.5, 11.5, 3.8, 'refresh', 'g')] },
+  /** Stocks: a small price chart with a rising blue arrow. */
+  'linked-icon-stocks': { s: stocks(false), l: stocks(true) },
+  /** Geography: a globe. */
+  'linked-icon-geography': { s: [...globe(8, 8, 6.5), line('M1.5 8h13', 'P', 0.6, { opacity: 0.6 })] },
+  /** Refresh Types: a globe with green round arrows. */
+  'linked-icon-refresh': { s: [...globe(6.5, 6.5, 5.5), ...badge(11.5, 11.5, 3.8, 'refresh', 'g')] },
+  /** Data Selector: a list card with ticks beside chosen rows. */
+  'linked-selector-icon': {
+    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), rect(2, 6, 12, 3, 'B', 'none'), line('M3 4l.8.8 1.4-1.5M3 7.5l.8.8 1.4-1.5', 'g', 1, R), circle(4, 11.5, 0.9, 'S', 'none'), line('M7 4h5M7 7.5h5M7 11.5h4', 'L', 1)],
+  },
+  /** Sort: A over Z with a blue down arrow. */
+  AscendingIcon: {
+    s: [...az(false), line('M11.5 1.5v11', 'b', 1.4), tip(11.5, 15, 90, 2.8)],
+    l: [...az(true), line('M22 3v22', 'b', 2.6), tip(22, 30, 90, 5.5), line('M26.5 6h3M26.5 11h3', 'S', 1.6)],
+  },
+  /** Filter: a blue funnel over table rows. */
+  FilterIcon: {
+    s: funnel(1.5, 2.5, 13),
+    l: [
+      ...table(1.5, 14.5, 17, 15, 2, 4),
+      ...funnel(12.5, 2.5, 18),
+      path('M15 3.5h13', 'none', 'B', { strokeWidth: 1.4 }),
+    ],
+  },
+  /** Custom Sort: bars of falling length with up and down arrows. */
+  'sheet-tools-icon-sort': {
+    s: [rect(0.5, 1.5, 9, 3, 'b'), rect(0.5, 6.5, 6.5, 3, 'g'), rect(0.5, 11.5, 4, 3, 'a'), line('M12.5 2v11', 'b', 1.2), tip(12.5, 15, 90, 2.4), tip(12.5, 0.5, -90, 2.4)],
+  },
+  /** Advanced filter: a funnel with a gear. */
+  'sheet-tools-icon-filter': { s: [...funnel(0.5, 1.5, 11), group({ transform: 'translate(7.5 7.5) scale(.5)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 2 }] as Shape))] },
+  /** Table: a banded table with a green header. */
+  TableIcon: { s: table(1.5, 1.5, 13, 13, 3, 5, { band: true }) },
+  /** Text to Columns: a cell of text split by a blue arrow into two columns. */
+  'sheet-tools-icon-split': {
+    s: [rect(0.5, 4.5, 6, 7, 'P'), line('M2 7h3M2 9h2', 'L', 1), line('M7 8h1.6', 'b', 1.2), tip(10.2, 8, 0, 2.2), rect(10.5, 2.5, 5, 11, 'P'), line('M13 2.5v11', 'g'), line('M10.5 5.5h5M10.5 8.5h5', 'S'), rect(10.5, 2.5, 5, 11, 'none')],
+    l: [
+      rect(1.5, 9.5, 12, 13, 'P'), line('M4 13.5h7M4 17h4M4 20h6', 'L', 1.4),
+      line('M14.5 16h3', 'b', 2), tip(20.5, 16, 0, 3.8),
+      rect(21.5, 4.5, 9, 23, 'P'), rect(22, 5, 8, 3.5, 'G', 'none'), line('M26 4.5v23', 'g'), line('M21.5 8.5h9', 'g'), line('M21.5 14.5h9M21.5 20.5h9', 'S'), rect(21.5, 4.5, 9, 23, 'none'),
+    ],
+  },
+  /** Flash Fill: a column being filled, with an amber lightning bolt. */
+  'sheet-tools-icon-flash': {
+    s: [rect(0.5, 1.5, 7, 13, 'P'), line('M.5 4.5h7M.5 7.5h7M.5 10.5h7', 'S'), rect(1, 2, 6, 2.5, 'G', 'none'), rect(1, 5, 6, 2.5, 'G', 'none'), rect(0.5, 1.5, 7, 13, 'none'), path('M12.5 1L8.5 8.5h3l-1.3 6.5 5-8.5h-3z', 'a', 'L', R)],
+  },
+  /** Remove Duplicates: two identical rows, the second crossed out in red. */
+  'sheet-tools-icon-duplicates': { s: [rect(0.5, 1.5, 12, 4, 'G'), line('M2.5 3.5h7', 'L', 1), rect(0.5, 6.5, 9, 4, 'G'), line('M2.5 8.5h5', 'L', 1), ...badge(11.5, 11.5, 3.8, 'cross', 'r')] },
+  /** Fill Preview: a filling column with an eye. */
+  'sheet-tools-icon-flash-preview': {
+    s: [rect(0.5, 1.5, 7, 9, 'P'), line('M.5 4.5h7M.5 7.5h7', 'S'), rect(1, 2, 6, 2.5, 'G', 'none'), rect(0.5, 1.5, 7, 9, 'none'), path('M11.5.5L8.5 6h2.3l-1 4.5 3.7-6h-2.3z', 'a', 'L', R), ...eye(10.5, 12.5, 4.5)],
+  },
+  /** Consolidate: two small sheets combining into one. */
+  'sheet-tools-icon-consolidate': {
+    s: [rect(0.5, 0.5, 5, 4, 'G'), rect(10.5, 0.5, 5, 4, 'G'), line('M3 5l3.2 3.2M13 5L9.8 8.2', 'b', 1), ...table(4.5, 8.5, 7, 7, 2, 3)],
+  },
+  /** Totals Row: a table whose last row is an amber totals row with a sum sign. */
+  'suggest-totals-icon': {
+    s: [...table(1.5, 1.5, 13, 13, 2, 4), rect(2, 11, 12, 3, 'A', 'none'), line('M1.5 11h13', 'a'), line('M10.5 11.8h-2l1 .9-1 .9h2', 'L', 0.9, R), rect(1.5, 1.5, 13, 13, 'none')],
+  },
+  /** Data Validation: a cell list with a green tick and a red cross. */
+  DataValidationIcon: {
+    s: [rect(0.5, 1.5, 9, 5, 'P'), rect(0.5, 9.5, 9, 5, 'P'), line('M2 4h5M2 12h4', 'S', 1.2), ...badge(12.5, 4, 3, 'check', 'g'), ...badge(12.5, 12, 3, 'cross', 'r')],
+    l: [
+      rect(1.5, 3.5, 17, 10, 'P'), rect(1.5, 18.5, 17, 10, 'P'),
+      line('M4.5 8.5h10M4.5 23.5h7', 'S', 1.8),
+      rect(14.5, 18.5, 4, 10, 'S'), path('M15.3 22.7l1.2 1.5 1.2-1.5z', 'L', 'none'),
+      ...badge(25, 8.5, 5.5, 'check', 'g'), ...badge(25, 23.5, 5.5, 'cross', 'r'),
+    ],
+  },
+  /** Conditional formatting: a grid of cells coloured by value. */
+  ConditionsDoubleIcon: {
+    s: [
+      rect(1.5, 1.5, 13, 13, 'P'),
+      rect(2, 2, 4, 4, 'g', 'none'), rect(6, 2, 4.5, 4, 'a', 'none'), rect(10.5, 2, 3.5, 4, 'r', 'none'),
+      rect(2, 6, 4, 4.5, 'a', 'none'), rect(6, 6, 4.5, 4.5, 'g', 'none'),
+      rect(10.5, 10.5, 3.5, 3.5, 'g', 'none'), rect(2, 10.5, 4, 3.5, 'r', 'none'),
+      line('M6 1.5v13M10.5 1.5v13M1.5 6h13M1.5 10.5h13', 'L', 0.6, { opacity: 0.55 }),
+      rect(1.5, 1.5, 13, 13, 'none'),
+    ],
+  },
+  /** What-If Analysis: a table and a blue question badge. */
+  'sheet-whatif-icon': {
+    s: [...table(0.5, 1.5, 11, 10, 2, 4), ...badge(11.5, 11.5, 3.8, 'question', 'b')],
+    l: [...table(1.5, 3.5, 23, 21, 3, 5), ...badge(24, 24, 7, 'question', 'b')],
+  },
+  /** Forecast Sheet: a solid green history line running on into a dashed blue forecast with its band. */
+  'sheet-forecast-icon': {
+    s: [path('M8.5 7L15 2.5v8z', 'B', 'none'), line('M1 12l2.5-3 2 1.5 3-3.5', 'g', 1.4, R), line('M8.5 7l6.5-.5', 'b', 1.2, { strokeDasharray: '1.5 1', ...BUTT }), line('M1 14.5h14', 'L'), line('M8.5 2v12.5', 'S', 1, { strokeDasharray: '1 1', ...BUTT })],
+  },
+  /** Data Tables: two tables, one behind the other. */
+  'sheet-data-icon': { s: [...table(4.5, 0.5, 11, 9, 2, 3), ...table(0.5, 5.5, 11, 10, 2, 3)] },
+  /** Relationships: two tables joined by a line between key columns. */
+  'sheet-data-model-icon': { s: [...table(0.5, 0.5, 7, 8, 1, 3), ...table(8.5, 7.5, 7, 8, 1, 3), line('M4 9v3.5h4.5', 'b', 1.2), circle(4, 9.5, 1, 'b', 'none'), circle(8.5, 12.5, 1, 'b', 'none')] },
+  /** Export Parquet: a columnar file with an orange arrow out. */
+  'bigsheet-export-icon': {
+    s: [...doc16(), rect(5, 6, 2, 7, 'B', 'none'), rect(7.5, 6, 2, 7, 'G', 'none'), path('M8.5 10h3V8l3.8 3.5-3.8 3.5v-2h-3z', 'o', 'L', R)],
+  },
+  /** Open Data Sheet: an open folder with a green sheet. */
+  'bigsheet-open-icon': { s: [...folderOpen16(), rect(4.5, 6, 7, 1.5, 'G', 'none'), line('M4.5 7.5h7', 'g', 0.8)] },
+  /** To Data Sheet: a table becoming a database drum. */
+  'bigsheet-convert-icon': { s: [...table(0.5, 0.5, 7, 7, 2, 3), line('M4 9v3h2', 'b', 1.1), tip(8, 12, 0, 2), ...drum(12, 7.5, 3.5, 6)] },
+  /** Import File: a drum with a green arrow in. */
+  'sheet-data-import-icon': { s: [...drum(6, 2.5, 4.5, 8), ...badge(11.5, 11.5, 3.8, 'down', 'g')] },
+  /** Group: rows held by an outline bracket with a minus box. */
+  'sheet-tools-icon-group': { s: outline('minus', false), l: outline('minus', true) },
+  /** Ungroup: rows with a plus box. */
+  'sheet-tools-icon-ungroup': { s: outline('plus', false) },
+  /** Subtotal: rows with amber subtotal rows and a sum sign. */
+  'sheet-tools-icon-subtotal': {
+    s: [rect(4.5, 1.5, 11, 13, 'P'), line('M4.5 4.5h11M4.5 10.5h11', 'S'), rect(5, 7.5, 10, 3, 'A', 'none'), rect(5, 11, 10, 3.5, 'A', 'none'), line('M4.5 7.5h11M4.5 10.5h11', 'a'), rect(4.5, 1.5, 11, 13, 'none'), line('M3.5 2h-3l1.6 2.5L.5 7h3', 'b', 1, R)],
+  },
+  /** Data Analysis: chart bars under a magnifier. */
+  'sheet-analysis-data-icon': {
+    s: [rect(0.5, 6.5, 2.5, 7, 'b'), rect(3.5, 3.5, 2.5, 10, 'g'), rect(6.5, 8.5, 2.5, 5, 'a'), line('M0 13.5h9'), line('M13 13l2.5 2.5', 'L', 2), circle(11, 11, 3, 'B', 'L'), line('M9.7 10.6a1.4 1.4 0 0 1 1.1-1.1', 'P', 0.9)],
+    l: [
+      rect(1.5, 13.5, 5, 13, 'b'), rect(7.5, 6.5, 5, 20, 'g'), rect(13.5, 16.5, 5, 10, 'a'), line('M0 26.5h19', 'L', 1.4),
+      line('M25 25l5.5 5.5', 'L', 4.4), line('M25 25l5.5 5.5', 'S', 2),
+      circle(21.5, 21.5, 6, 'B', 'L', { strokeWidth: 1.5 }),
+      line('M18.6 20.8a3 3 0 0 1 2.2-2.2', 'P', 1.4),
+    ],
+  },
+  /** Solver: a red and white target with a blue arrow in its centre. */
+  'sheet-analysis-solver-icon': {
+    s: [circle(7, 9, 6, 'r'), circle(7, 9, 4, 'P'), circle(7, 9, 2, 'r'), line('M7 9l6.5-6.5', 'L', 1.2), path('M13.5 2.5l-.2-2 2.2 2.2-2 .2z', 'b', 'L', R), tip(7.2, 8.8, 135, 2.2, 'L')],
+  },
+  /** Schedules: a calendar with a clock. */
+  'schedules-icon': {
+    s: [...calendar(0.5, 2.5, 11, 10, 'b'), circle(11.5, 11.5, 4, 'P'), line('M11.5 9.3v2.2l1.5 1', 'g', 1.1, R)],
+    l: [
+      ...calendar(1.5, 4.5, 22, 20, 'b', true),
+      circle(23, 23, 7.5, 'P', 'L', { strokeWidth: 1.5 }),
+      line('M23 17.5v1M28.5 23h-1M23 28.5v-1M17.5 23h1', 'S', 1.2),
+      line('M23 19.5V23l2.5 2', 'g', 1.8, R),
+    ],
+  },
+  /** Alerts: an amber bell with a red dot. */
+  'alerts-icon': { s: [...bell16(), circle(12.5, 3.5, 2.3, 'r', 'P')] },
+  /** Find & Replace: a magnifier over a page with a highlighted word. */
+  SearchIcon: {
+    s: [...page(1.5, 0.5, 9, 11, 3), rect(3, 5, 5, 2, 'A', 'none'), line('M3 9h4', 'S'), line('M12 12l3 3', 'L', 2.2), circle(10, 10, 3.2, 'B', 'L'), line('M8.6 9.8a1.6 1.6 0 0 1 1.3-1.3', 'P', 0.9)],
+    l: [
+      ...page(2.5, 1.5, 19, 24, 5),
+      rect(5.5, 9, 10, 3.5, 'A', 'none'), line('M5.5 15.5h9M5.5 19h6', 'S', 1.4),
+      ...magnifier32(20, 19, 7),
+    ],
+  },
+}
+
+export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS, ...DATA }
+
