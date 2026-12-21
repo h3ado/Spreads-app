@@ -501,12 +501,50 @@ const quote = (text: string) => `"${text.replace(/["\\]/g, (c) => `\\${c}`)}"`
  * button's place in its group (Univer gives the group element its key as `data-group-key` and
  * each button its item id as `data-u-command`; the cell around a button is the grid item).
  */
+/**
+ * Icon colour family of each ribbon group, by meaning (the --sa-ic-* colours of src/app/app.css,
+ * the same as the file bar's; plain when Customise › Coloured icons is off or in Stealth).
+ * Groups not listed (e.g. added by plugins) are slate.
+ */
+const GROUP_TONES: Record<string, readonly string[]> = {
+  blue: ['Font', 'Number', 'Number Format', 'Function Library', 'Defined Names', 'Calculation', 'Data Types', 'Engine'],
+  teal: ['Clipboard', 'Tables', 'Sort & Filter', 'Filters', 'Data Tools', 'Outline', 'Queries & Connections', 'Get & Transform Data', 'Bank'],
+  purple: ['Alignment', 'Assistant', 'AI Review', 'Suggestions', 'Automate', 'Code', 'Controls', 'Plugins'],
+  amber: ['Styles', 'Themes', 'Illustrations', 'Media', 'Charts', 'Dashboard', 'Notebook', 'Templates', 'Comments'],
+  green: ['Analysis', 'Analyze', 'Forecast & Data Tables', 'Scenarios', 'Market Data', 'Model', 'Planning', 'Timeline', 'Circularity', 'PivotTable Analyze', 'In-Cell'],
+  orange: ['Page Setup', 'Scale to Fit', 'Print', 'Sheet Options', 'Share', 'Branches', 'Compare', 'History'],
+  red: ['Protect', 'Sign-Off', 'Formula Auditing', 'Tests', 'Rules', 'Accessibility'],
+}
+const TONE_OF_CAPTION = new Map(Object.entries(GROUP_TONES).flatMap(([tone, captions]) => captions.map((caption) => [caption, tone] as const)))
+
+/** The colour family of a ribbon group's icons. */
+export function groupTone(caption: string): string {
+  return TONE_OF_CAPTION.get(caption) ?? 'slate'
+}
+
 export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
   const rules: string[] = []
+  // Icon colours, keyed on each button's command so every ribbon style gets them (the fill and
+  // text colour swatches keep their own colours: only currentColor follows).
+  const byTone = new Map<string, Set<string>>()
+  for (const tab of tabs) {
+    for (const group of tab.groups) {
+      const tone = groupTone(group.caption)
+      const ids = byTone.get(tone) ?? new Set<string>()
+      for (const [id] of placeGroup(group)) ids.add(id)
+      byTone.set(tone, ids)
+    }
+  }
+  for (const [tone, ids] of byTone) {
+    if (!ids.size) continue
+    rules.push(`:is(${[...ids].map((id) => `[data-u-command=${quote(id)}]`).join(',')}) svg{color:var(--sa-ic-${tone})}`)
+  }
   for (const tab of tabs) {
     for (const group of tab.groups) {
       const groupSel = `[data-u-comp='ribbon-grid-group'][data-group-key=${quote(group.key)}]`
       rules.push(`${groupSel}{--sa-group-caption:${quote(group.caption)}}`)
+      // The Excel style's whole group too (its collapsed "Number ▾" / "Tools ▾" buttons have no command).
+      rules.push(`${groupSel} svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
       if (groupRows(group) !== RIBBON_ROWS) rules.push(`${groupSel}{--sa-group-rows:${groupRows(group)};--sa-group-align:space-evenly}`)
       for (const [id, place] of placeGroup(group)) {
         rules.push(`${groupSel}>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command=${quote(id)}]){grid-area:${place.row}/${place.column}/span ${place.rowSpan}/span ${place.columnSpan}!important}`)
