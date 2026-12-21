@@ -80,26 +80,32 @@
   --sa-focus: #9a9a9a;
 }
 
-/* Terminal: amber and orange on true black, square and dense, like a market data terminal. A dark
-   scheme. The app's own panels use a monospace font; the grid keeps each cell's own font. */
+/* Terminal: a market-data-terminal look. True black, white and grey text, orange accents and an
+   orange cell selection, dense and square. A dark scheme. The app's own panels use a monospace font;
+   the grid keeps each cell's own font. */
 :root[data-theme='dark'][data-variant='terminal'] {
   --sa-bg: #000;
-  --sa-surface: #0a0702;
-  --sa-text: #ffb340;
-  --sa-muted: #d08a2a;
-  --sa-border: #4a3010;
-  --sa-hover: #1f1406;
-  --sa-selected: #3d2304;
+  --sa-surface: #0b0b0b;
+  --sa-text: #ececec;
+  --sa-muted: #9a9a9a;
+  --sa-border: #2b2b2b;
+  --sa-hover: #1a1a1a;
+  --sa-selected: #2e1a04;
   --sa-accent: #ff8c1a;
   --sa-accent-text: #000;
-  --sa-danger: #ff5a4f;
-  --sa-good: #3ddc84;
-  --sa-warn: #ffd23f;
-  --sa-input-bg: #070502;
+  --sa-danger: #ff4d4d;
+  --sa-good: #36d17a;
+  --sa-warn: #ffc233;
+  --sa-input-bg: #0d0d0d;
   --sa-shadow: transparent;
   --sa-overlay: rgb(0 0 0 / 65%);
-  --sa-dot: #c98a2e;
-  --sa-focus: #ffd23f;
+  --sa-dot: #8a8a8a;
+  --sa-focus: #ff8c1a;
+}
+
+/* Headings and active items in the app's own panels are orange. */
+:root[data-variant='terminal'] :is(.cz-title, .cz-section__title, .hm-heading, .hm-greeting) {
+  color: #ff8c1a;
 }
 
 :root[data-variant='terminal'] body {

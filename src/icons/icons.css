@@ -70,13 +70,11 @@
   --ico-shade: #c4bfb4;
 }
 
-/* One colour: Coloured icons off, Stealth and Terminal (amber, from the text colour). Later and as specific as any block above. */
+/* One colour: Coloured icons off, and Stealth. Later and as specific as any block above. */
 [data-icon-colors='off'],
 [data-icon-colors='off'][data-theme],
 [data-variant='stealth'],
-[data-variant='stealth'][data-theme],
-[data-variant='terminal'],
-[data-variant='terminal'][data-theme] {
+[data-variant='stealth'][data-theme] {
   --ico-line: currentColor;
   --ico-paper: color-mix(in srgb, currentColor 7%, var(--sa-bg, #fff));
   --ico-shade: color-mix(in srgb, currentColor 32%, var(--sa-bg, #fff));
@@ -104,4 +102,36 @@
 :is(button:disabled, [aria-disabled='true'], [data-disabled='true']) .sa-ico {
   opacity: 0.42;
   filter: grayscale(1);
+}
+
+/* Terminal: grey and white outlines on dark paper, every accent orange. */
+[data-variant='terminal'][data-theme] {
+  --ico-line: #d9d9d9;
+  --ico-paper: #1c1c1c;
+  --ico-shade: #6e6e6e;
+  --ico-on: #000;
+  --ico-green: #ff8c1a;
+  --ico-blue: #ff8c1a;
+  --ico-red: #ff8c1a;
+  --ico-amber: #ff8c1a;
+  --ico-purple: #ff8c1a;
+  --ico-teal: #ff8c1a;
+  --ico-orange: #ff8c1a;
+  --ico-green-soft: #3a2205;
+  --ico-blue-soft: #3a2205;
+  --ico-amber-soft: #3a2205;
+}
+
+/* Coloured icons off in Terminal: grey only. */
+[data-variant='terminal'][data-icon-colors='off'][data-theme] {
+  --ico-green: #bdbdbd;
+  --ico-blue: #bdbdbd;
+  --ico-red: #bdbdbd;
+  --ico-amber: #bdbdbd;
+  --ico-purple: #bdbdbd;
+  --ico-teal: #bdbdbd;
+  --ico-orange: #bdbdbd;
+  --ico-green-soft: #2a2a2a;
+  --ico-blue-soft: #2a2a2a;
+  --ico-amber-soft: #2a2a2a;
 }

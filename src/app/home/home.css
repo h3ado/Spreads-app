@@ -853,30 +853,34 @@
   border-radius: 3px;
 }
 
-/* Terminal: a black rail with amber text and an orange marker. */
+/* Terminal: a black rail with white text and an orange marker. */
 :root[data-variant='terminal'] .hm {
   --hm-rail-bg: #000;
-  --hm-rail-text: #ffb340;
-  --hm-rail-hover: #1f1406;
-  --hm-rail-on: #2a1a06;
+  --hm-rail-text: #ececec;
+  --hm-rail-hover: #1a1a1a;
+  --hm-rail-on: #1f1206;
   --hm-rail-mark: #ff8c1a;
   --hm-link: #ff8c1a;
 }
 
 :root[data-variant='terminal'] .hm-rail {
-  border-right: 1px solid #4a3010;
+  border-right: 1px solid #2b2b2b;
+}
+
+:root[data-variant='terminal'] .hm-rail__item--on {
+  color: #ff8c1a;
 }
 
 :root[data-variant='terminal'] .hm-thumb {
   --hm-th-accent: #ff8c1a;
   background-color: #000;
   background-image:
-    linear-gradient(#3a2508 1px, transparent 1px),
-    linear-gradient(90deg, #3a2508 1px, transparent 1px);
-  border-color: #4a3010;
+    linear-gradient(#262626 1px, transparent 1px),
+    linear-gradient(90deg, #262626 1px, transparent 1px);
+  border-color: #2b2b2b;
 }
 
 :root[data-variant='terminal'] .hm-thumb::before {
-  background: #1f1406;
-  border-bottom-color: #4a3010;
+  background: #141414;
+  border-bottom-color: #2b2b2b;
 }

@@ -196,7 +196,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.scheme.blackout': { title: 'Blackout', icon: 'wb-scheme-blackout-icon', tooltip: 'True black, for OLED screens', run: scheme('blackout') },
     'workbook.scheme.paper': { title: 'Paper', icon: 'wb-scheme-paper-icon', tooltip: 'Warm paper and ink, like an e-reader', run: scheme('paper') },
     'workbook.scheme.stealth': { title: 'Stealth', icon: 'wb-scheme-stealth-icon', tooltip: 'Black, with everything a dim grey', run: scheme('stealth') },
-    'workbook.scheme.terminal': { title: 'Terminal', icon: 'wb-scheme-terminal-icon', tooltip: 'Amber and orange on black, like a market data terminal', run: scheme('terminal') },
+    'workbook.scheme.terminal': { title: 'Terminal', icon: 'wb-scheme-terminal-icon', tooltip: 'Black, white and grey with orange highlights, like a market data terminal', run: scheme('terminal') },
     'diagnostics.report-problem': { title: 'Report a Problem…', icon: 'diagnostics-report-icon', tooltip: 'Save a problem report file (nothing is sent anywhere)', run: () => openReportDialog('report') },
     'diagnostics.error-log': { title: 'Error Log', icon: 'diagnostics-log-icon', tooltip: 'Errors this app logged on this computer', run: () => openReportDialog('log') },
     'workbook.customise': { title: 'Settings…', icon: 'wb-customise-icon', tooltip: 'API keys, theme, layout and features', run: openCustomise },

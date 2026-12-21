@@ -35,7 +35,7 @@ const THEMES: Array<{ id: ColorSchemeSetting; name: string; hint: string }> = [
   { id: 'blackout', name: 'Blackout', hint: 'True black, for OLED screens and dark rooms' },
   { id: 'paper', name: 'Paper', hint: 'Warm paper and ink, like an e-reader' },
   { id: 'stealth', name: 'Stealth', hint: 'Black, with everything a dim grey' },
-  { id: 'terminal', name: 'Terminal', hint: 'Amber and orange on black, like a market data terminal' },
+  { id: 'terminal', name: 'Terminal', hint: 'Black, white and grey with orange highlights, like a market data terminal' },
 ]
 
 const RIBBON_STYLES: Array<{ id: RibbonStyle; name: string; hint: string; icon: () => ReactNode }> = [
