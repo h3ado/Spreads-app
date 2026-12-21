@@ -194,7 +194,7 @@ const INSERT: Record<string, IconArt> = {
   'objects-textbox-icon': {
     s: [
       rect(2.5, 2.5, 11, 11, 'P', 'L'),
-      fill('M4.2 11.2l2.3-6.4h1.3l2.3 6.4H8.9l-.5-1.4H5.9l-.5 1.4zM6.25 8.7h1.8l-.9-2.6z', 'L'),
+      fill('M4.2 11.2l2.3-6.4h1.3l2.3 6.4H8.9l-.5-1.4H5.9l-.5 1.4zM6.25 8.7h1.8l-.9-2.6z', 'b'),
       line('M10.5 10.5h1.5', 'S', 1.2),
       ...[[2.5, 2.5], [13.5, 2.5], [2.5, 13.5], [13.5, 13.5]].map(([x, y]) => rect(x - 1.5, y - 1.5, 3, 3, 'b', 'P', { strokeWidth: 0.8 })),
     ],
@@ -210,12 +210,12 @@ const INSERT: Record<string, IconArt> = {
       rect(3.5, 8.5, 2.5, 4, 'b', 'L'),
       rect(7, 5.5, 2.5, 7, 'g', 'L'),
       rect(10.5, 7.5, 2.5, 5, 'a', 'L'),
-      line('M3 12.5h10.5', 'L'),
+      line('M3 12.5h10.5', 'S'),
       line('M3.5 6l3.5-2.5 3 1.5 3.5-2.5', 'r', 1.1, R),
     ],
     l: [
       rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }),
-      line('M6.5 8.5v16h20', 'L'),
+      line('M6.5 8.5v16h20', 'S', 1.2),
       line('M6.5 12.5h20M6.5 16.5h20M6.5 20.5h20', 'S', 1, { strokeDasharray: '1 1.5', strokeLinecap: 'butt' }),
       rect(9.5, 15.5, 4, 9, 'b', 'L'),
       rect(15.5, 10.5, 4, 14, 'g', 'L'),
@@ -263,7 +263,7 @@ const INSERT: Record<string, IconArt> = {
       rect(8.5, 12.5, 15, 4, 'B', 'b', { rx: 1 }),
       rect(8.5, 18.5, 15, 4, 'B', 'b', { rx: 1 }),
       rect(8.5, 24.5, 15, 3, 'P', 'S', { rx: 1 }),
-      line('M11 14.5h7M11 20.5h5', 'L', 1.2),
+      line('M11 14.5h7M11 20.5h5', 'b', 1.2),
     ],
   },
   /** Timeline: a panel with a month track and a chosen span. */
@@ -276,7 +276,7 @@ const INSERT: Record<string, IconArt> = {
     ],
     l: [
       rect(1.5, 6.5, 29, 19, 'P', 'L', { rx: 1.5 }),
-      line('M4.5 10.5h9', 'L', 1.6),
+      line('M4.5 10.5h9', 'b', 1.6),
       line('M23 10.5h4', 'S', 1.6),
       line('M4.5 14.5h23', 'S'),
       line('M6.5 17v4M11 17v4M15.5 17v4M20 17v4M24.5 17v4', 'S'),
@@ -320,7 +320,7 @@ const INSERT: Record<string, IconArt> = {
       path('M12.4 3l1.1 1.3 1.1-1.3z', 'L', 'none'),
       rect(0.5, 5.5, 11, 9, 'P'),
       rect(1, 8, 10, 3, 'B', 'none'),
-      line('M2.5 7h5M2.5 9.5h6M2.5 12.5h4', 'L', 1),
+      line('M2.5 7h5M2.5 12.5h4', 'S', 1), line('M2.5 9.5h6', 'b', 1),
     ],
   },
   /** Date: a calendar with a red header. */
@@ -386,13 +386,13 @@ const PAGE_LAYOUT: Record<string, IconArt> = {
   'wb-themes-icon': {
     s: [
       rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }),
-      fill('M3 8.5l2-5.5h1.2l2 5.5H7.1l-.45-1.3H4.55l-.45 1.3zM4.9 6.2h1.4L5.6 4.2z', 'L'),
+      fill('M3 8.5l2-5.5h1.2l2 5.5H7.1l-.45-1.3H4.55l-.45 1.3zM4.9 6.2h1.4L5.6 4.2z', 'r'),
       fill('M11.4 4.6c1 0 1.6.5 1.6 1.5v2.4h-1v-.4c-.25.3-.6.5-1.1.5-.75 0-1.3-.45-1.3-1.1 0-.7.55-1.1 1.6-1.1h.8c0-.5-.3-.8-.8-.8-.35 0-.7.1-1 .35l-.4-.75c.45-.3 1-.45 1.6-.45zm.6 2.3h-.65c-.5 0-.7.15-.7.4s.2.45.55.45c.4 0 .7-.2.8-.5z', 'b'),
       rect(3.5, 10.5, 3, 2.5, 'g', 'L'), rect(6.5, 10.5, 3, 2.5, 'a', 'L'), rect(9.5, 10.5, 3, 2.5, 'b', 'L'),
     ],
     l: [
       rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }),
-      fill('M5 17.5l4.4-11.5h2.4l4.4 11.5h-2.3l-1-2.8H8.3l-1 2.8zM9 12.8h3l-1.5-4.4z', 'L'),
+      fill('M5 17.5l4.4-11.5h2.4l4.4 11.5h-2.3l-1-2.8H8.3l-1 2.8zM9 12.8h3l-1.5-4.4z', 'r'),
       fill('M22.8 8.8c2.2 0 3.4 1.1 3.4 3.2v5.5h-2.1v-1c-.55.75-1.4 1.2-2.5 1.2-1.6 0-2.7-.95-2.7-2.3 0-1.5 1.2-2.3 3.4-2.3h1.8c0-1-.6-1.6-1.6-1.6-.75 0-1.4.25-2 .7l-.8-1.5c.9-.6 2-.9 3.1-.9zm.9 4.9h-1.4c-1 0-1.45.3-1.45.85s.45.95 1.2.95c.8 0 1.4-.4 1.65-1z', 'b'),
       rect(5.5, 21.5, 7, 4, 'g', 'L', { rx: 0.5 }), rect(12.5, 21.5, 7, 4, 'a', 'L', { rx: 0.5 }), rect(19.5, 21.5, 7, 4, 'b', 'L', { rx: 0.5 }),
     ],
@@ -493,7 +493,7 @@ const PAGE_LAYOUT: Record<string, IconArt> = {
       rect(2, 2, 12, 3, 'G', 'none'), rect(2, 5, 3, 9, 'G', 'none'),
       line('M1.5 5.5h13M5.5 1.5v13', 'g'),
       line('M10 5.5v9M5.5 10h9', 'S'),
-      line('M7 3.5h2M11 3.5h2M3.5 7v2M3.5 11v2', 'L', 1),
+      line('M7 3.5h2M11 3.5h2M3.5 7v2M3.5 11v2', 'g', 1),
       rect(1.5, 1.5, 13, 13, 'none'),
     ],
   },
@@ -544,7 +544,7 @@ const fx = (x: number, y: number, k = 1, paint: Paint = 'b', w = 1.3): Shape =>
 const tag = (x: number, y: number, w: number, h: number, big = false): Shape[] => [
   path(`M${x} ${y - h / 2}h${w}l${h / 2} ${h / 2}-${h / 2} ${h / 2}h${-w}z`, 'a', 'L', R),
   circle(x + w + h / 2 - (big ? 3.5 : 2.2), y, big ? 1.4 : 0.8, 'P'),
-  line(`M${x + (big ? 3 : 1.8)} ${y}h${w * 0.55}`, 'L', big ? 1.6 : 1),
+  line(`M${x + (big ? 3 : 1.8)} ${y}h${w * 0.55}`, 'o', big ? 1.6 : 1),
 ]
 /** A calculator, x..x+w, y..y+h: grey body, green display, keys, an amber equals key. */
 const calculator = (x: number, y: number, w: number, h: number, big = false): Shape[] => {
@@ -606,7 +606,7 @@ const FORMULAS: Record<string, IconArt> = {
       rect(1.5, 4.5, 23, 14, 'g', 'L', { rx: 1.5 }),
       rect(3.5, 6.5, 19, 10, 'none', 'G', { rx: 1 }),
       ['ellipse', { cx: 13, cy: 11.5, rx: 4, ry: 3.8, fill: 'G', stroke: 'none' }],
-      line('M14.6 9.6c-.4-.5-1-.8-1.7-.8-.9 0-1.6.5-1.6 1.2s.7 1 1.6 1.2 1.6.5 1.6 1.2-.7 1.2-1.6 1.2c-.8 0-1.4-.4-1.8-.9M13 7.6v7.8', 'L', 1),
+      line('M14.6 9.6c-.4-.5-1-.8-1.7-.8-.9 0-1.6.5-1.6 1.2s.7 1 1.6 1.2 1.6.5 1.6 1.2-.7 1.2-1.6 1.2c-.8 0-1.4-.4-1.8-.9M13 7.6v7.8', 'g', 1.2),
       ...coins(23, 30, 6.5, 3, true),
     ],
   },
@@ -628,11 +628,11 @@ const FORMULAS: Record<string, IconArt> = {
   },
   /** Text: a big A beside text lines, a blue text cursor. */
   TextFunctionIcon: {
-    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), fill('M3 11.5l2.6-7.5h1.5l2.6 7.5H8.2l-.55-1.7H5l-.55 1.7zM5.4 8.4h1.9l-.95-3z', 'L'), line('M11.5 4v8M10.5 4h2M10.5 12h2', 'b', 1)],
+    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), fill('M3 11.5l2.6-7.5h1.5l2.6 7.5H8.2l-.55-1.7H5l-.55 1.7zM5.4 8.4h1.9l-.95-3z', 'b'), line('M11.5 4v8M10.5 4h2M10.5 12h2', 'a', 1.1)],
     l: [
       rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }),
-      fill('M5 22.5L10.4 8h3l5.4 14.5h-2.8l-1.3-3.7H9.2l-1.3 3.7zM10 16.4h4.4L12.2 10z', 'L'),
-      line('M23.5 8v16M21 8h5M21 24h5', 'b', 1.6),
+      fill('M5 22.5L10.4 8h3l5.4 14.5h-2.8l-1.3-3.7H9.2l-1.3 3.7zM10 16.4h4.4L12.2 10z', 'b'),
+      line('M23.5 8v16M21 8h5M21 24h5', 'a', 1.8),
       line('M6 25.5h11', 'S', 1.4),
     ],
   },
@@ -662,14 +662,14 @@ const FORMULAS: Record<string, IconArt> = {
     s: [
       rect(1.5, 1.5, 6, 6, 'B', 'L', { rx: 1 }), rect(8.5, 1.5, 6, 6, 'G', 'L', { rx: 1 }),
       rect(1.5, 8.5, 6, 6, 'G', 'L', { rx: 1 }), rect(8.5, 8.5, 6, 6, 'A', 'L', { rx: 1 }),
-      line('M4.5 3v3M3 4.5h3M10 4.5h3M10.4 9.9l2.2 2.2M12.6 9.9l-2.2 2.2M3 11.5h3', 'L', 1.1),
-      circle(4.5, 9.9, 0.6, 'L', 'none'), circle(4.5, 13.1, 0.6, 'L', 'none'),
-    ].map((sh, i) => (i === 3 ? rect(8.5, 8.5, 6, 6, 'A', 'L', { rx: 1 }) : sh)).map((sh) => sh),
+      line('M4.5 3v3M3 4.5h3', 'b', 1.3), line('M10 4.5h3M3 11.5h3', 'g', 1.3), line('M10.4 9.9l2.2 2.2M12.6 9.9l-2.2 2.2', 'o', 1.3),
+      circle(4.5, 9.9, 0.7, 'g', 'none'), circle(4.5, 13.1, 0.7, 'g', 'none'),
+    ],
     l: [
       rect(2.5, 2.5, 13, 13, 'B', 'L', { rx: 2 }), rect(16.5, 2.5, 13, 13, 'G', 'L', { rx: 2 }),
       rect(2.5, 16.5, 13, 13, 'G', 'L', { rx: 2 }), rect(16.5, 16.5, 13, 13, 'A', 'L', { rx: 2 }),
-      line('M9 5.5v7M5.5 9h7M19.5 9h7M20.5 20l5 5M25.5 20l-5 5M5.5 23h7', 'L', 2),
-      circle(9, 19.6, 1.2, 'L', 'none'), circle(9, 26.4, 1.2, 'L', 'none'),
+      line('M9 5.5v7M5.5 9h7', 'b', 2.2), line('M19.5 9h7M5.5 23h7', 'g', 2.2), line('M20.5 20l5 5M25.5 20l-5 5', 'o', 2.2),
+      circle(9, 19.6, 1.3, 'g', 'none'), circle(9, 26.4, 1.3, 'g', 'none'),
     ],
   },
   /** Statistical: bars under a bell curve. */
@@ -708,7 +708,7 @@ const FORMULAS: Record<string, IconArt> = {
   /** Remove Arrows: a blue trace arrow struck out by a red cross. */
   'sheet-audit-icon-remove': { s: [...traceCell(0.5, 0.5), line('M3 3l6 6', 'b', 1), tip(10.5, 10.5, 45, 2.2), ...badge(11.5, 4.5, 3.6, 'cross', 'r')] },
   /** Show Formulas: a cell showing its formula, under an eye. */
-  'sheet-audit-icon-show': { s: [rect(0.5, 6.5, 15, 8, 'P'), rect(1, 7, 4, 7, 'G', 'none'), line('M5.5 6.5v8', 'g'), fx(1.4, 8, 0.6, 'b', 1), line('M8 10.5h2M11.5 10.5h2.5', 'L', 1.1), ...eye(8, 3.2, 4.5)] },
+  'sheet-audit-icon-show': { s: [rect(0.5, 6.5, 15, 8, 'P'), rect(1, 7, 4, 7, 'G', 'none'), line('M5.5 6.5v8', 'g'), fx(1.4, 8, 0.6, 'b', 1), line('M8 10.5h2M11.5 10.5h2.5', 'S', 1.1), ...eye(8, 3.2, 4.5)] },
   /** Error Checking: a sheet with an amber warning triangle. */
   'sheet-audit-icon-errors': { s: [...sheet16(0.5, 0.5, 11, 10), path('M11 7.5l4.5 7.5h-9z', 'a', 'L', R), line('M11 10v2', 'L', 1.2), circle(11, 13.5, 0.6, 'L', 'none')] },
   /** Evaluate Formula: fx under a magnifier. */
@@ -717,7 +717,7 @@ const FORMULAS: Record<string, IconArt> = {
   'sheet-audit-icon-goto': { s: [...sheet16(0.5, 0.5, 15, 15), rect(9.5, 9.5, 5, 4, 'a', 'L'), line('M3 5c2-2.5 7-2.5 8 2.5', 'b', 1.3), tip(11.3, 9.2, 80, 2.4)] },
   /** Trace Number: a cell with a number and a dotted blue trail back to its source. */
   'sheet-audit-icon-trace-number': {
-    s: [rect(7.5, 8.5, 8, 6, 'G', 'L'), fill('M9.7 10h1.1v3.5H10V11l-.5.3-.3-.6zM12 10.9c0-.6.5-.9 1.1-.9.7 0 1.1.4 1.1.9 0 .5-.3.8-.8 1.2l-.4.4h1.2v.6H12v-.6l1-.9c.3-.3.4-.5.4-.6s-.1-.4-.4-.4-.4.2-.4.4z', 'L'), ...traceCell(0.5, 0.5), line('M3 5v5.5h3', 'b', 1, { strokeDasharray: '1 1', ...BUTT }), tip(7.5, 10.5, 0, 2)],
+    s: [rect(7.5, 8.5, 8, 6, 'G', 'L'), fill('M9.7 10h1.1v3.5H10V11l-.5.3-.3-.6zM12 10.9c0-.6.5-.9 1.1-.9.7 0 1.1.4 1.1.9 0 .5-.3.8-.8 1.2l-.4.4h1.2v.6H12v-.6l1-.9c.3-.3.4-.5.4-.6s-.1-.4-.4-.4-.4.2-.4.4z', 'b'), ...traceCell(0.5, 0.5), line('M3 5v5.5h3', 'b', 1, { strokeDasharray: '1 1', ...BUTT }), tip(7.5, 10.5, 0, 2)],
   },
   /** Watch Window: a window with a blue title bar and an eye. */
   'sheet-audit-icon-watch': {
@@ -736,7 +736,7 @@ const FORMULAS: Record<string, IconArt> = {
   },
   /** Model Map: green, blue and amber sheets joined by lines. */
   'sheet-audit-icon-model-map': {
-    s: [line('M4 4.5L12 4.5M4 4.5L8 12', 'L', 1), rect(0.5, 1.5, 6, 5, 'G', 'L'), rect(9.5, 1.5, 6, 5, 'B', 'L'), rect(5, 9.5, 6, 5, 'A', 'L'), line('M1 3.7h5M10 3.7h5M5.5 11.7h5', 'L', 0.6)],
+    s: [line('M4 4.5L12 4.5M4 4.5L8 12', 'L', 1), rect(0.5, 1.5, 6, 5, 'G', 'L'), rect(9.5, 1.5, 6, 5, 'B', 'L'), rect(5, 9.5, 6, 5, 'A', 'L'), line('M1 3.7h5M10 3.7h5M5.5 11.7h5', 'S', 0.6)],
     l: [
       line('M8 8.5h16M8 8.5l8 15M24 8.5l-8 15', 'L', 1.4),
       ...table(1.5, 3.5, 12, 10, 2, 3),
@@ -746,10 +746,10 @@ const FORMULAS: Record<string, IconArt> = {
   },
   /** Explain Number: a cell with a number and a purple AI sparkle. */
   'ai-explain-number-icon': {
-    s: [rect(0.5, 4.5, 11, 8, 'P'), fill('M2.6 6.5h1.2v4.5H2.8V7.6l-.6.3-.3-.7zM5.5 7.7c0-.8.6-1.3 1.4-1.3.9 0 1.4.5 1.4 1.2 0 .6-.3 1-1 1.6l-.5.5h1.5v.9H5.5v-.8l1.3-1.2c.4-.4.5-.6.5-.8s-.2-.5-.5-.5-.5.2-.5.5z', 'L'), sparkle(12, 4.5, 4, 'p'), sparkle(13.5, 12, 1.8, 'p', 'none')],
+    s: [rect(0.5, 4.5, 11, 8, 'P'), fill('M2.6 6.5h1.2v4.5H2.8V7.6l-.6.3-.3-.7zM5.5 7.7c0-.8.6-1.3 1.4-1.3.9 0 1.4.5 1.4 1.2 0 .6-.3 1-1 1.6l-.5.5h1.5v.9H5.5v-.8l1.3-1.2c.4-.4.5-.6.5-.8s-.2-.5-.5-.5-.5.2-.5.5z', 'b'), sparkle(12, 4.5, 4, 'p'), sparkle(13.5, 12, 1.8, 'p', 'none')],
     l: [
       rect(1.5, 9.5, 21, 15, 'P', 'L', { rx: 1 }),
-      fill('M5 13h2.4v9H5.6v-6.7l-1.2.6-.6-1.4zM10.5 15.4c0-1.6 1.2-2.6 2.8-2.6 1.8 0 2.8 1 2.8 2.4 0 1.2-.6 2-2 3.2l-1 1h3V22h-5.6v-1.6l2.6-2.4c.8-.8 1-1.2 1-1.6s-.4-1-1-1-1 .4-1 1z', 'L'),
+      fill('M5 13h2.4v9H5.6v-6.7l-1.2.6-.6-1.4zM10.5 15.4c0-1.6 1.2-2.6 2.8-2.6 1.8 0 2.8 1 2.8 2.4 0 1.2-.6 2-2 3.2l-1 1h3V22h-5.6v-1.6l2.6-2.4c.8-.8 1-1.2 1-1.6s-.4-1-1-1-1 .4-1 1z', 'b'),
       line('M18 15.5h2M18 19h2', 'S', 1.4),
       sparkle(24, 8, 7, 'p'),
       sparkle(27.5, 22, 3, 'p'),
@@ -888,7 +888,7 @@ const DATA: Record<string, IconArt> = {
   'linked-icon-refresh': { s: [...globe(6.5, 6.5, 5.5), ...badge(11.5, 11.5, 3.8, 'refresh', 'g')] },
   /** Data Selector: a list card with ticks beside chosen rows. */
   'linked-selector-icon': {
-    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), rect(2, 6, 12, 3, 'B', 'none'), line('M3 4l.8.8 1.4-1.5M3 7.5l.8.8 1.4-1.5', 'g', 1, R), circle(4, 11.5, 0.9, 'S', 'none'), line('M7 4h5M7 7.5h5M7 11.5h4', 'L', 1)],
+    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), rect(2, 6, 12, 3, 'B', 'none'), line('M3 4l.8.8 1.4-1.5M3 7.5l.8.8 1.4-1.5', 'g', 1, R), circle(4, 11.5, 0.9, 'S', 'none'), line('M7 4h5M7 11.5h4', 'S', 1), line('M7 7.5h5', 'b', 1)],
   },
   /** Sort: A over Z with a blue down arrow. */
   AscendingIcon: {
@@ -914,9 +914,9 @@ const DATA: Record<string, IconArt> = {
   TableIcon: { s: table(1.5, 1.5, 13, 13, 3, 5, { band: true }) },
   /** Text to Columns: a cell of text split by a blue arrow into two columns. */
   'sheet-tools-icon-split': {
-    s: [rect(0.5, 4.5, 6, 7, 'P'), line('M2 7h3M2 9h2', 'L', 1), line('M7 8h1.6', 'b', 1.2), tip(10.2, 8, 0, 2.2), rect(10.5, 2.5, 5, 11, 'P'), line('M13 2.5v11', 'g'), line('M10.5 5.5h5M10.5 8.5h5', 'S'), rect(10.5, 2.5, 5, 11, 'none')],
+    s: [rect(0.5, 4.5, 6, 7, 'P'), line('M2 7h3M2 9h2', 'b', 1), line('M7 8h1.6', 'b', 1.2), tip(10.2, 8, 0, 2.2), rect(10.5, 2.5, 5, 11, 'P'), line('M13 2.5v11', 'g'), line('M10.5 5.5h5M10.5 8.5h5', 'S'), rect(10.5, 2.5, 5, 11, 'none')],
     l: [
-      rect(1.5, 9.5, 12, 13, 'P'), line('M4 13.5h7M4 17h4M4 20h6', 'L', 1.4),
+      rect(1.5, 9.5, 12, 13, 'P'), line('M4 13.5h7M4 17h4M4 20h6', 'b', 1.4),
       line('M14.5 16h3', 'b', 2), tip(20.5, 16, 0, 3.8),
       rect(21.5, 4.5, 9, 23, 'P'), rect(22, 5, 8, 3.5, 'G', 'none'), line('M26 4.5v23', 'g'), line('M21.5 8.5h9', 'g'), line('M21.5 14.5h9M21.5 20.5h9', 'S'), rect(21.5, 4.5, 9, 23, 'none'),
     ],
@@ -926,7 +926,7 @@ const DATA: Record<string, IconArt> = {
     s: [rect(0.5, 1.5, 7, 13, 'P'), line('M.5 4.5h7M.5 7.5h7M.5 10.5h7', 'S'), rect(1, 2, 6, 2.5, 'G', 'none'), rect(1, 5, 6, 2.5, 'G', 'none'), rect(0.5, 1.5, 7, 13, 'none'), path('M12.5 1L8.5 8.5h3l-1.3 6.5 5-8.5h-3z', 'a', 'L', R)],
   },
   /** Remove Duplicates: two identical rows, the second crossed out in red. */
-  'sheet-tools-icon-duplicates': { s: [rect(0.5, 1.5, 12, 4, 'G'), line('M2.5 3.5h7', 'L', 1), rect(0.5, 6.5, 9, 4, 'G'), line('M2.5 8.5h5', 'L', 1), ...badge(11.5, 11.5, 3.8, 'cross', 'r')] },
+  'sheet-tools-icon-duplicates': { s: [rect(0.5, 1.5, 12, 4, 'G'), line('M2.5 3.5h7', 'g', 1), rect(0.5, 6.5, 9, 4, 'G'), line('M2.5 8.5h5', 'g', 1), ...badge(11.5, 11.5, 3.8, 'cross', 'r')] },
   /** Fill Preview: a filling column with an eye. */
   'sheet-tools-icon-flash-preview': {
     s: [rect(0.5, 1.5, 7, 9, 'P'), line('M.5 4.5h7M.5 7.5h7', 'S'), rect(1, 2, 6, 2.5, 'G', 'none'), rect(0.5, 1.5, 7, 9, 'none'), path('M11.5.5L8.5 6h2.3l-1 4.5 3.7-6h-2.3z', 'a', 'L', R), ...eye(10.5, 12.5, 4.5)],
@@ -937,7 +937,7 @@ const DATA: Record<string, IconArt> = {
   },
   /** Totals Row: a table whose last row is an amber totals row with a sum sign. */
   'suggest-totals-icon': {
-    s: [...table(1.5, 1.5, 13, 13, 2, 4), rect(2, 11, 12, 3, 'A', 'none'), line('M1.5 11h13', 'a'), line('M10.5 11.8h-2l1 .9-1 .9h2', 'L', 0.9, R), rect(1.5, 1.5, 13, 13, 'none')],
+    s: [...table(1.5, 1.5, 13, 13, 2, 4), rect(2, 11, 12, 3, 'A', 'none'), line('M1.5 11h13', 'a'), line('M10.5 11.8h-2l1 .9-1 .9h2', 'o', 0.9, R), rect(1.5, 1.5, 13, 13, 'none')],
   },
   /** Data Validation: a cell list with a green tick and a red cross. */
   DataValidationIcon: {
