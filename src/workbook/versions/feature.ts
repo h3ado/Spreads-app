@@ -14,6 +14,7 @@
 import type { FUniver, IDisposable, IWorkbookData } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
 import { appActions, documentOpener, onDocumentEvent } from '../../app/documents'
+import { whenStill } from '../../app/motion'
 import { idbAll, idbAvailable, idbDelete, idbGet, idbPut, STORES } from '../idb'
 import { currentVersionBranch, emitVersionAdded, setVersionImporter } from './events'
 import { versionsToDropTagged } from './thinning'
@@ -104,6 +105,8 @@ export class VersionsFeature {
   private changes = 0
   private loads = 0
   private saving: Promise<void> | null = null
+  /** A timed autosave waiting for the user to stop scrolling or dragging. */
+  private waiting: (() => void) | null = null
   /** The recovery copy found at startup, before this session wrote anything. */
   readonly startupRecovery: Promise<RecoveryRecord | null>
   lastAutosave: number | null = null
@@ -157,7 +160,16 @@ export class VersionsFeature {
     this.timer = null
     if (seconds > 0) {
       globalThis.localStorage?.setItem(INTERVAL_KEY, String(seconds))
-      this.timer = setInterval(() => void this.autosave(), seconds * 1000)
+      // Copying a big workbook takes a few hundred ms: the timed save waits until the user is not
+      // scrolling or dragging and the page is idle, so it never lands as a hitch mid-gesture.
+      // Saves when the page is hidden or closed (above) still happen at once.
+      this.timer = setInterval(() => {
+        if (this.waiting) return
+        this.waiting = whenStill(() => {
+          this.waiting = null
+          void this.autosave()
+        })
+      }, seconds * 1000)
     }
   }
 
@@ -272,6 +284,8 @@ export class VersionsFeature {
   }
 
   dispose(): void {
+    this.waiting?.()
+    this.waiting = null
     setVersionImporter(null)
     if (this.timer) clearInterval(this.timer)
     this.disposables.forEach((d) => d.dispose())
