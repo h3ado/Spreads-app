@@ -19,6 +19,11 @@ const PILOT = [
   'ai-assistant-icon', 'ai-actions-icon', 'group-font', 'group-alignment', 'group-number',
 ]
 
+/** Keys of the Insert, Page Layout, Formulas and Data tabs (src/icons/art-tabs-a.ts). */
+const { ART_TABS_A } = await import('../../src/icons/art-tabs-a')
+const TABS_A = Object.keys(ART_TABS_A)
+const TABS_A_RIBBON = ['ribbon.insert', 'ribbon.pageLayout', 'ribbon.formulas', 'ribbon.data']
+
 /** A stand-in for Univer's IconManager. */
 function fakeManager() {
   const map = new Map<string, unknown>([['BoldIcon', 'univer-bold'], ['OtherIcon', 'univer-other']])
@@ -45,6 +50,29 @@ describe('icon kit', () => {
     for (const group of start.groups) {
       expect(group.icon, group.caption).toBeTruthy()
       expect(kit.hasLargeIcon(group.icon!), group.icon).toBe(true)
+    }
+  })
+
+  it('draws the Insert, Page Layout, Formulas and Data tabs: every key, 32 px for large buttons and group icons', () => {
+    expect(TABS_A.length).toBeGreaterThan(100)
+    for (const key of TABS_A) {
+      expect(kit.hasIcon(key), key).toBe(true)
+      for (const size of [16, 32]) {
+        const html = renderToStaticMarkup(kit.icon(key, size)!)
+        expect(html, key).toMatch(/^<svg[^>]* viewBox="0 0 (16 16|32 32)"/)
+        expect(html, key).not.toMatch(/(fill|stroke)="#/)
+        expect(html, key).not.toContain('NaN')
+      }
+    }
+    for (const tab of EXCEL_RIBBON.filter((t) => TABS_A_RIBBON.includes(t.key))) {
+      for (const group of tab.groups) {
+        expect(group.icon, group.caption).toBeTruthy()
+        expect(kit.hasLargeIcon(group.icon!), group.icon).toBe(true)
+        for (const column of group.columns ?? []) {
+          // a cell's own icon (set in the layout) is a kit key; large cells' Univer keys are checked in e2e (icons.spec.ts)
+          for (const cell of Array.isArray(column) ? column : [column]) if (cell.icon) expect(kit.hasIcon(cell.icon), cell.icon).toBe(true)
+        }
+      }
     }
   })
 

@@ -162,25 +162,25 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.insert',
     groups: [
-      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, columns: [L('sheet-data.pivot', 'PivotTable')] },
-      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, columns: [
+      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, icon: 'sheet-data-pivot-icon', columns: [L('sheet-data.pivot', 'PivotTable')] },
+      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, icon: 'sheet-data-calc-field-icon', columns: [
         [S('sheet-data.menu.pivot-calc', 'Fields, Items & Sets'), S('sheet-data.pivot-refresh', 'Refresh'), S('sheet-data.refresh-all', 'Refresh Pivots')],
         [S('sheet-data.pivot-auto-refresh', 'Auto Refresh')],
       ] },
-      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, columns: [
+      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, icon: 'objects-shapes-icon', columns: [
         L('objects.menu.shapes', 'Shapes'),
         [S('objects.insert-shape.textbox', 'Text Box'), S('objects.insert-linked-picture', 'Linked Picture')],
       ] },
-      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.7, columns: [L('sheet-chart.ribbon', 'Charts'), L('sheet-sparkline.ribbon', 'Sparklines')] },
-      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.8, columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
+      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.7, icon: 'sheet-chart-icon', columns: [L('sheet-chart.ribbon', 'Charts'), L('sheet-sparkline.ribbon', 'Sparklines', { icon: 'sheet-sparkline-icon' })] },
+      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.8, icon: 'dashboard-slicer-icon', columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
       // Univer's own Insert group: pictures, links and comments.
-      { key: 'ribbon.insert.media', caption: 'Media', order: 1, columns: [
+      { key: 'ribbon.insert.media', caption: 'Media', order: 1, icon: 'AddImageIcon', columns: [
         L('sheet.menu.image', 'Pictures'),
         L('sheet.operation.insert-hyper-link-toolbar', 'Link'),
         [S('sheet.operation.show-comment-modal', 'New Comment'), S('sheet.operation.toggle-comment-panel', 'Comments')],
       ] },
-      { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, columns: [L('objects.menu.controls', 'Controls')] },
-      { key: 'ribbon.insert.cell', caption: 'In-Cell', order: 2, columns: [
+      { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, icon: 'objects-controls-icon', columns: [L('objects.menu.controls', 'Controls')] },
+      { key: 'ribbon.insert.cell', caption: 'In-Cell', order: 2, icon: 'DataBarIcon', columns: [
         [S('data-validation.command.insert-quick-rule', 'Checkbox'), S('sheet.menu.quick-dropdown', 'Dropdown'), S('sheet.menu.quick-date', 'Date')],
         [S('sheet.command.add-data-bar-conditional-rule', 'Data Bar'), S('sheet.command.add-icon-set-conditional-rule', 'Icon Set')],
       ] },
@@ -189,21 +189,21 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.pageLayout',
     groups: [
-      { key: 'ribbon.pageLayout.themes', caption: 'Themes', order: 0, columns: [L('workbook.menu.themes', 'Themes')] },
-      { key: 'ribbon.pageLayout.setup', caption: 'Page Setup', order: 1, columns: [
+      { key: 'ribbon.pageLayout.themes', caption: 'Themes', order: 0, icon: 'wb-themes-icon', columns: [L('workbook.menu.themes', 'Themes')] },
+      { key: 'ribbon.pageLayout.setup', caption: 'Page Setup', order: 1, icon: 'print-margins-icon', columns: [
         L('print.menu.margins', 'Margins'), L('print.menu.orientation', 'Orientation'), L('print.menu.size', 'Size'), L('print.menu.area', 'Print Area'), L('print.menu.breaks', 'Breaks'),
         L('print.titles', 'Print Titles'),
-        [S('print.page-setup', 'Page Setup')],
+        [S('print.page-setup', 'Page Setup', { icon: 'print-setup-icon' })],
       ] },
-      { key: 'ribbon.pageLayout.scale', caption: 'Scale to Fit', order: 2, columns: [[S('print.menu.width', 'Width'), S('print.menu.height', 'Height'), S('print.menu.scale', 'Scale')]] },
-      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, columns: [[S('print.gridlines', 'Gridlines'), S('print.headings', 'Headings')]] },
-      { key: 'ribbon.pageLayout.view', caption: 'Print', order: 4, columns: [L('print.view.break-preview', 'Page Break Preview'), L('print.open-preview', 'Print…'), L('print.export-pdf', 'Export PDF…')] },
+      { key: 'ribbon.pageLayout.scale', caption: 'Scale to Fit', order: 2, icon: 'print-scale-icon', columns: [[S('print.menu.width', 'Width', { icon: 'print-width-icon' }), S('print.menu.height', 'Height', { icon: 'print-height-icon' }), S('print.menu.scale', 'Scale')]] },
+      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, icon: 'print-grid-icon', columns: [[S('print.gridlines', 'Gridlines'), S('print.headings', 'Headings')]] },
+      { key: 'ribbon.pageLayout.view', caption: 'Print', order: 4, icon: 'print-icon', columns: [L('print.view.break-preview', 'Page Break Preview'), L('print.open-preview', 'Print…'), L('print.export-pdf', 'Export PDF…')] },
     ],
   },
   {
     key: 'ribbon.formulas',
     groups: [
-      { key: 'ribbon.formulas.basic', caption: 'Function Library', order: 0, columns: [
+      { key: 'ribbon.formulas.basic', caption: 'Function Library', order: 0, icon: 'FunctionIcon', columns: [
         L('formula-ui.operation.insert-function.common', 'Common Functions'),
         L('formula-ui.operation.insert-function.financial', 'Financial'),
         L('formula-ui.operation.insert-function.logical', 'Logical'),
@@ -214,11 +214,11 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('formula-ui.operation.insert-function.statistical', 'Statistical'), S('formula-ui.operation.insert-function.engineering', 'Engineering'), S('formula-ui.operation.insert-function.information', 'Information')],
         [S('formula-ui.operation.insert-function.database', 'Database')],
       ] },
-      { key: 'ribbon.formulas.names', caption: 'Defined Names', order: 1, columns: [
+      { key: 'ribbon.formulas.names', caption: 'Defined Names', order: 1, icon: 'sheet-audit-icon-names', columns: [
         L('sheet-audit.name-manager', 'Name Manager'),
         [S('sheet-audit.use-in-formula', 'Use in Formula'), S('sheet-audit.create-names', 'Create from Selection'), S('sheet-audit.apply-names', 'Apply Names')],
       ] },
-      { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, columns: [
+      { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, icon: 'sheet-audit-icon-watch', columns: [
         [S('sheet-audit.trace-precedents', 'Trace Precedents'), S('sheet-audit.trace-dependents', 'Trace Dependents'), S('sheet-audit.menu.remove-arrows', 'Remove Arrows')],
         [S('sheet-audit.show-formulas', 'Show Formulas'), S('sheet-audit.menu.error-checking', 'Error Checking'), S('sheet-audit.evaluate-formula', 'Evaluate Formula')],
         [S('sheet-audit.go-to-special', 'Go To Special'), S('sheet-audit.trace-number', 'Trace Number')],
@@ -227,55 +227,55 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('sheet-audit.model-map', 'Model Map'),
       ] },
       // Model review with Claude (src/ai/index.ts, src/ai/review).
-      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, columns: [
+      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, icon: 'ai-audit-model-icon', columns: [
         L('ai-assistant.explain-number', 'Explain Number'),
         L('ai-assistant.audit-model', 'Audit Model'),
       ] },
-      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, columns: [
+      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, icon: 'sheet-audit-icon-calc', columns: [
         L('sheet-audit.menu.calculation', 'Calculation Options'),
         [S('sheet-audit.calculate-now', 'Calculate Now'), S('sheet-audit.calculate-sheet', 'Calculate Sheet')],
       ] },
-      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
+      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, icon: 'CalculationOptionsIcon', columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
     ],
   },
   {
     key: 'ribbon.data',
     groups: [
-      { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, columns: [
+      { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, icon: 'connections-icon-get', columns: [
         L('connections.menu.get-data', 'Get Data'),
         [S('query.from-table', 'From Table/Range'), S('query.from-connection', 'From Connection'), S('query.clean-by-example', 'Clean by Example')],
       ] },
-      { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, columns: [
+      { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, icon: 'connections-icon-refresh', columns: [
         L('connections.refresh-all', 'Refresh All'),
         [S('query.open-panel', 'Queries'), S('connections.open-panel', 'Connections'), S('links.edit-links', 'Edit Links')],
         [S('query.edit', 'Edit Query'), S('query.refresh-all', 'Refresh Queries')],
       ] },
-      { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, columns: [
+      { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, icon: 'linked-icon-stocks', columns: [
         [S('linked.convert-stocks', 'Stocks'), S('linked.convert-geography', 'Geography'), S('linked.refresh', 'Refresh Types')],
         [S('linked.data-selector', 'Data Selector', { icon: 'linked-selector-icon' })],
       ] },
-      { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, columns: [
+      { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, icon: 'AscendingIcon', columns: [
         L('sheet.menu.sheets-sort', 'Sort'), L('sheet.command.smart-toggle-filter', 'Filter'),
         [S('sheet-tools.custom-sort', 'Custom Sort'), S('sheet-tools.menu.filter', 'Advanced'), S('sheet.operation.open-table-selector', 'Table')],
       ] },
-      { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, columns: [
+      { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, icon: 'sheet-tools-icon-split', columns: [
         [S('sheet-tools.text-to-columns', 'Text to Columns'), S('sheet-tools.flash-fill', 'Flash Fill'), S('sheet-tools.remove-duplicates', 'Remove Duplicates')],
         [S('sheet-tools.flash-fill-preview', 'Fill Preview'), S('sheet-tools.consolidate', 'Consolidate'), S('suggestions.add-totals-row', 'Totals Row', { icon: 'suggest-totals-icon' })],
       ] },
-      { key: 'ribbon.data.rules', caption: 'Rules', order: 4.5, columns: [
+      { key: 'ribbon.data.rules', caption: 'Rules', order: 4.5, icon: 'DataValidationIcon', columns: [
         [S('sheet.menu.data-validation', 'Data Validation'), S('sheet.operation.open.conditional.formatting.panel', 'Conditional')],
       ] },
-      { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, columns: [
+      { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, icon: 'sheet-whatif-icon', columns: [
         L('sheet-data.pivot', 'PivotTable'),
         // What-If Analysis is small so the Automate group fits the Data tab at 2200 px.
         [S('sheet-whatif.menu', 'What-If Analysis'), S('sheet-whatif.forecast-sheet', 'Forecast Sheet'), S('sheet-data.open-panel', 'Data Tables')],
         [S('sheet-data.relationships', 'Relationships'), S('sheet-data.refresh-all', 'Refresh Pivots'), S('bigsheet.export-parquet', 'Export Parquet')],
         [S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet'), S('sheet-data.import', 'Import File')],
       ] },
-      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
-      { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
-      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
-      { key: 'ribbon.data.others', caption: 'Find', order: 8, columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
+      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, icon: 'sheet-tools-icon-group', columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
+      { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, icon: 'sheet-analysis-data-icon', columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
+      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, icon: 'schedules-icon', columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
+      { key: 'ribbon.data.others', caption: 'Find', order: 8, icon: 'SearchIcon', columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
     ],
   },
   {
