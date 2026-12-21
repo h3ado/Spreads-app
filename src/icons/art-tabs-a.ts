@@ -533,7 +533,254 @@ const PAGE_LAYOUT: Record<string, IconArt> = {
   },
 }
 
-export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT }
+// ------------------------------------------------------------------ Formulas
+
+/** The "fx" mark, top-left at (x, y), k = 1 for about 6.5 × 7 px. */
+const fx = (x: number, y: number, k = 1, paint: Paint = 'b', w = 1.3): Shape =>
+  group({ transform: `translate(${x} ${y}) scale(${k})` },
+    line('M3 0h-.8A1.4 1.4 0 0 0 .8 1.4V7M0 2.7h2.7', paint, w / k),
+    line('M3.7 3l2.7 4M6.4 3l-2.7 4', paint, w / k))
+/** A name tag (amber label with a hole), pointing right, left edge x, centre y, length w, height h. */
+const tag = (x: number, y: number, w: number, h: number, big = false): Shape[] => [
+  path(`M${x} ${y - h / 2}h${w}l${h / 2} ${h / 2}-${h / 2} ${h / 2}h${-w}z`, 'a', 'L', R),
+  circle(x + w + h / 2 - (big ? 3.5 : 2.2), y, big ? 1.4 : 0.8, 'P'),
+  line(`M${x + (big ? 3 : 1.8)} ${y}h${w * 0.55}`, 'L', big ? 1.6 : 1),
+]
+/** A calculator, x..x+w, y..y+h: grey body, green display, keys, an amber equals key. */
+const calculator = (x: number, y: number, w: number, h: number, big = false): Shape[] => {
+  const out: Shape[] = [rect(x, y, w, h, 'S', 'L', { rx: big ? 2 : 1 }), rect(x + (big ? 2 : 1.5), y + (big ? 2 : 1.5), w - (big ? 4 : 3), big ? 5 : 2.5, 'G', 'L', { rx: 0.5 })]
+  const top = y + (big ? 9 : 5)
+  const cols = 3
+  const rows = big ? 3 : 2
+  const kw = (w - (big ? 4 : 3) - (cols - 1) * (big ? 1.5 : 1)) / cols
+  const kh = (y + h - (big ? 2 : 1.5) - top - (rows - 1) * (big ? 1.5 : 1)) / rows
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const last = i === cols - 1 && j === rows - 1
+    out.push(rect(x + (big ? 2 : 1.5) + i * (kw + (big ? 1.5 : 1)), top + j * (kh + (big ? 1.5 : 1)), kw, kh, last ? 'a' : 'P', 'none', { rx: 0.4 }))
+  }
+  if (big) out.push(line(`M${x + 4.5} ${y + 4.5}h${w - 9}`, 'g', 1.4))
+  return out
+}
+/** Cells for tracing: a small cell at (x, y) with a blue dot. */
+const traceCell = (x: number, y: number, paint: Paint = 'P'): Shape[] => [rect(x, y, 4, 4, paint), circle(x + 2, y + 2, 0.9, 'b', 'none')]
+/** A window with a blue title bar. */
+const window16 = (x: number, y: number, w: number, h: number, big = false): Shape[] => [
+  rect(x, y, w, h, 'P', 'L', { rx: big ? 1.5 : 1 }),
+  path(`M${x} ${y + (big ? 5 : 3)}V${y + (big ? 1.5 : 1)}a${big ? 1.5 : 1} ${big ? 1.5 : 1} 0 0 1 ${big ? 1.5 : 1} ${-(big ? 1.5 : 1)}h${w - (big ? 3 : 2)}a${big ? 1.5 : 1} ${big ? 1.5 : 1} 0 0 1 ${big ? 1.5 : 1} ${big ? 1.5 : 1}V${y + (big ? 5 : 3)}z`, 'b', 'L'),
+]
+/** An eye, centre (cx, cy), half-width r. */
+const eye = (cx: number, cy: number, r: number, iris: Paint = 'b'): Shape[] => [
+  path(`M${cx - r} ${cy}c${r * 0.5} ${-r * 0.75} ${r * 1.5} ${-r * 0.75} ${2 * r} 0c${-r * 0.5} ${r * 0.75} ${-r * 1.5} ${r * 0.75} ${-2 * r} 0z`, 'P', 'L', R),
+  circle(cx, cy, r * 0.42, iris, 'L'),
+  circle(cx, cy, r * 0.16, 'L', 'none'),
+]
+/** Coins: an amber stack of n coins, centre x, bottom y, half-width r. */
+const coins = (cx: number, y: number, r: number, n: number, big = false): Shape[] => {
+  const t = big ? 3 : 1.8
+  const ry = big ? 2 : 1.1
+  const out: Shape[] = []
+  for (let i = 0; i < n; i++) {
+    const cy = y - ry - i * t
+    out.push(path(`M${cx - r} ${cy - t}v${t}a${r} ${ry} 0 0 0 ${2 * r} 0v${-t}`, 'a', 'L'))
+    out.push(['ellipse', { cx, cy: cy - t, rx: r, ry, fill: 'A', stroke: 'L' }])
+  }
+  return out
+}
+
+const FORMULAS: Record<string, IconArt> = {
+  /** Common Functions (Insert Function): a blue fx on a paper card with a green formula line. */
+  FunctionIcon: {
+    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), fx(4, 3.5, 1.05, 'b', 1.5), line('M3.5 12.5h9', 'g', 1.2)],
+    l: [
+      rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }),
+      rect(3, 4, 26, 4, 'B', 'none'), line('M2.5 8.5h27'),
+      circle(6, 6, 0.9, 'r', 'none'), circle(9, 6, 0.9, 'a', 'none'), circle(12, 6, 0.9, 'g', 'none'),
+      fx(8, 11.5, 2, 'b', 2.6),
+      line('M6.5 25h19', 'g', 1.8),
+    ],
+  },
+  /** Financial: an amber coin stack in front of a green banknote. */
+  FinancialFunctionIcon: {
+    s: [rect(0.5, 2.5, 12, 7, 'g', 'L', { rx: 1 }), ['ellipse', { cx: 6.5, cy: 6, rx: 2.4, ry: 2.2, fill: 'G', stroke: 'none' }], ...coins(11, 15, 3.5, 3)],
+    l: [
+      rect(1.5, 4.5, 23, 14, 'g', 'L', { rx: 1.5 }),
+      rect(3.5, 6.5, 19, 10, 'none', 'G', { rx: 1 }),
+      ['ellipse', { cx: 13, cy: 11.5, rx: 4, ry: 3.8, fill: 'G', stroke: 'none' }],
+      line('M14.6 9.6c-.4-.5-1-.8-1.7-.8-.9 0-1.6.5-1.6 1.2s.7 1 1.6 1.2 1.6.5 1.6 1.2-.7 1.2-1.6 1.2c-.8 0-1.4-.4-1.8-.9M13 7.6v7.8', 'L', 1),
+      ...coins(23, 30, 6.5, 3, true),
+    ],
+  },
+  /** Logical: a fork from a blue node to a green tick and a red cross. */
+  LogicalFunctionIcon: {
+    s: [
+      line('M4 8h2.5l3-4M6.5 8l3 4', 'L', 1.1, R),
+      path('M4 8l-2.5-2.5L-1 8l2.5 2.5z', 'b', 'L', { ...R, transform: 'translate(2.5 0)' }),
+      ...badge(12, 3.8, 3.2, 'check', 'g'),
+      ...badge(12, 12.2, 3.2, 'cross', 'r'),
+    ],
+    l: [
+      line('M8.5 16h5l6-8M13.5 16l6 8', 'L', 1.8, R),
+      path('M2 16l5-5 5 5-5 5z', 'b', 'L', R),
+      fill('M6.2 13.8h1.6v3.2H6.2zM6.2 17.6h1.6v1.4H6.2z', 'W'),
+      ...badge(24, 8, 6.5, 'check', 'g'),
+      ...badge(24, 24, 6.5, 'cross', 'r'),
+    ],
+  },
+  /** Text: a big A beside text lines, a blue text cursor. */
+  TextFunctionIcon: {
+    s: [rect(1.5, 1.5, 13, 13, 'P', 'L', { rx: 1 }), fill('M3 11.5l2.6-7.5h1.5l2.6 7.5H8.2l-.55-1.7H5l-.55 1.7zM5.4 8.4h1.9l-.95-3z', 'L'), line('M11.5 4v8M10.5 4h2M10.5 12h2', 'b', 1)],
+    l: [
+      rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }),
+      fill('M5 22.5L10.4 8h3l5.4 14.5h-2.8l-1.3-3.7H9.2l-1.3 3.7zM10 16.4h4.4L12.2 10z', 'L'),
+      line('M23.5 8v16M21 8h5M21 24h5', 'b', 1.6),
+      line('M6 25.5h11', 'S', 1.4),
+    ],
+  },
+  /** Date & Time: a calendar with a clock in front. */
+  DateFunctionIcon: {
+    s: [...calendar(0.5, 2.5, 11, 10, 'r'), circle(11.5, 11.5, 4, 'P'), line('M11.5 9.3v2.2l1.5 1', 'b', 1.1, R)],
+    l: [
+      ...calendar(1.5, 4.5, 22, 20, 'r', true),
+      circle(23, 23, 7.5, 'P', 'L', { strokeWidth: 1.5 }),
+      line('M23 17.5v1M28.5 23h-1M23 28.5v-1M17.5 23h1', 'S', 1.2),
+      line('M23 19.5V23l2.5 2', 'b', 1.8, R),
+    ],
+  },
+  /** Lookup & Reference: a table with a highlighted row under a magnifier. */
+  LookupFunctionIcon: {
+    s: [...table(0.5, 0.5, 12, 11, 3, 4), rect(1, 6, 11, 2.5, 'A', 'none'), line('M.5 6.2h12M.5 8.8h12', 'a'), ...magnifier16(10.5, 10.5, 2.8).map((sh, i) => (i === 0 ? line('M12.5 12.5l2.5 2.5', 'L', 2) : sh))],
+    l: [
+      ...table(1.5, 2.5, 24, 22, 3, 5),
+      rect(2, 15.6, 23, 4.2, 'A', 'none'), line('M1.5 15.5h24M1.5 20h24', 'a'),
+      line('M24 24l6 6', 'L', 4), line('M24 24l6 6', 'S', 1.8),
+      circle(20, 20, 6, 'B', 'L', { strokeWidth: 1.5, fillOpacity: 0.85 }),
+      line('M16.8 19a3.5 3.5 0 0 1 2.6-2.6', 'P', 1.4),
+    ],
+  },
+  /** Math & Trig: four tiles with plus, minus, times and divide. */
+  MathFunctionIcon: {
+    s: [
+      rect(1.5, 1.5, 6, 6, 'B', 'L', { rx: 1 }), rect(8.5, 1.5, 6, 6, 'G', 'L', { rx: 1 }),
+      rect(1.5, 8.5, 6, 6, 'G', 'L', { rx: 1 }), rect(8.5, 8.5, 6, 6, 'A', 'L', { rx: 1 }),
+      line('M4.5 3v3M3 4.5h3M10 4.5h3M10.4 9.9l2.2 2.2M12.6 9.9l-2.2 2.2M3 11.5h3', 'L', 1.1),
+      circle(4.5, 9.9, 0.6, 'L', 'none'), circle(4.5, 13.1, 0.6, 'L', 'none'),
+    ].map((sh, i) => (i === 3 ? rect(8.5, 8.5, 6, 6, 'A', 'L', { rx: 1 }) : sh)).map((sh) => sh),
+    l: [
+      rect(2.5, 2.5, 13, 13, 'B', 'L', { rx: 2 }), rect(16.5, 2.5, 13, 13, 'G', 'L', { rx: 2 }),
+      rect(2.5, 16.5, 13, 13, 'G', 'L', { rx: 2 }), rect(16.5, 16.5, 13, 13, 'A', 'L', { rx: 2 }),
+      line('M9 5.5v7M5.5 9h7M19.5 9h7M20.5 20l5 5M25.5 20l-5 5M5.5 23h7', 'L', 2),
+      circle(9, 19.6, 1.2, 'L', 'none'), circle(9, 26.4, 1.2, 'L', 'none'),
+    ],
+  },
+  /** Statistical: bars under a bell curve. */
+  StatisticalFunctionIcon: {
+    s: [rect(2.5, 9.5, 2.5, 4, 'B'), rect(5.5, 5.5, 2.5, 8, 'b'), rect(8.5, 5.5, 2.5, 8, 'b'), rect(11.5, 9.5, 2.5, 4, 'B'), line('M1 13.5h14'), line('M1 12C4 12 4.5 3 8 3s4 9 7 9', 'r', 1.1)],
+  },
+  /** Engineering: a gear and an amber set square. */
+  EngineeringFunctionIcon: {
+    s: [group({ transform: 'translate(-1 -1) scale(.75)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 1.33 }] as Shape)), path('M6.5 14.5h8v-8z', 'a', 'L', R), path('M10 12.5h2.5V10z', 'P', 'L', R)],
+  },
+  /** Information: a blue i. */
+  InformationFunctionIcon: { s: [...badge(8, 8, 6.5, 'info', 'b')].map((sh, i) => (i === 0 ? circle(8, 8, 6.5, 'b', 'L') : sh)) },
+  /** Database: a database drum with an fx badge. */
+  DatabaseFunctionIcon: {
+    s: [...drum16('B'), circle(11.5, 11.5, 3.8, 'b', 'P'), line('M12.1 9.4h-.3a.8.8 0 0 0-.8.8v3.6M10.1 11.1h2', 'W', 1)],
+  },
+  /** Name Manager: an amber name tag over a table. */
+  'sheet-audit-icon-names': {
+    s: [...table(1.5, 1.5, 13, 9, 3, 3), ...tag(1.5, 11.5, 8, 5)],
+    l: [...table(2.5, 2.5, 27, 18, 3, 3), ...tag(2.5, 23.5, 18, 10, true)],
+  },
+  /** Use in Formula: a name tag and a blue arrow into fx. */
+  'sheet-audit-icon-use-name': { s: [...tag(0.5, 5, 7, 5), line('M7 11.5h3.5', 'b', 1.2), tip(12.5, 11.5, 0, 2.2), fx(9, 1, 0.75, 'b', 1.2)] },
+  /** Create from Selection: a selected table and a name tag with a plus. */
+  'sheet-audit-icon-create-names': { s: [...table(1.5, 1.5, 12, 8, 3, 3), rect(1.5, 1.5, 12, 8, 'none', 'b', { strokeWidth: 1.2 }), ...tag(0.5, 12.5, 6, 4), ...badge(11.5, 11.5, 3.8, 'plus', 'g')] },
+  /** Apply Names: a name tag with a green tick. */
+  'sheet-audit-icon-apply-names': { s: [...tag(0.5, 6, 9, 6), ...badge(11.5, 11.5, 3.8, 'check', 'g')] },
+  /** Trace Precedents: blue arrows from two cells into a green one. */
+  'sheet-audit-icon-precedents': {
+    s: [...traceCell(0.5, 0.5), ...traceCell(0.5, 11.5), rect(10.5, 5.5, 5, 5, 'G', 'L'), line('M3 3l6 3.8M3 13l6-3.8', 'b', 1), tip(10.5, 7.2, 32, 2), tip(10.5, 8.8, -32, 2)],
+  },
+  /** Trace Dependents: blue arrows from a green cell out to two cells. */
+  'sheet-audit-icon-dependents': {
+    s: [rect(0.5, 5.5, 5, 5, 'G', 'L'), ...traceCell(11.5, 0.5), ...traceCell(11.5, 11.5), circle(3, 8, 0.9, 'b', 'none'), line('M3 8l7 -4.5M3 8l7 4.5', 'b', 1), tip(11.6, 2.6, -33, 2), tip(11.6, 13.4, 33, 2)],
+  },
+  /** Remove Arrows: a blue trace arrow struck out by a red cross. */
+  'sheet-audit-icon-remove': { s: [...traceCell(0.5, 0.5), line('M3 3l6 6', 'b', 1), tip(10.5, 10.5, 45, 2.2), ...badge(11.5, 4.5, 3.6, 'cross', 'r')] },
+  /** Show Formulas: a cell showing its formula, under an eye. */
+  'sheet-audit-icon-show': { s: [rect(0.5, 6.5, 15, 8, 'P'), rect(1, 7, 4, 7, 'G', 'none'), line('M5.5 6.5v8', 'g'), fx(1.4, 8, 0.6, 'b', 1), line('M8 10.5h2M11.5 10.5h2.5', 'L', 1.1), ...eye(8, 3.2, 4.5)] },
+  /** Error Checking: a sheet with an amber warning triangle. */
+  'sheet-audit-icon-errors': { s: [...sheet16(0.5, 0.5, 11, 10), path('M11 7.5l4.5 7.5h-9z', 'a', 'L', R), line('M11 10v2', 'L', 1.2), circle(11, 13.5, 0.6, 'L', 'none')] },
+  /** Evaluate Formula: fx under a magnifier. */
+  'sheet-audit-icon-evaluate': { s: [rect(0.5, 1.5, 11, 9, 'P', 'L', { rx: 1 }), fx(2.5, 2.5, 0.95, 'b', 1.3), line('M12 12l3 3', 'L', 2.2), circle(10, 10, 3.2, 'B', 'L'), line('M8.6 9.8a1.6 1.6 0 0 1 1.3-1.3', 'P', 0.9)] },
+  /** Go To Special: a curved blue arrow jumping to an amber cell. */
+  'sheet-audit-icon-goto': { s: [...sheet16(0.5, 0.5, 15, 15), rect(9.5, 9.5, 5, 4, 'a', 'L'), line('M3 5c2-2.5 7-2.5 8 2.5', 'b', 1.3), tip(11.3, 9.2, 80, 2.4)] },
+  /** Trace Number: a cell with a number and a dotted blue trail back to its source. */
+  'sheet-audit-icon-trace-number': {
+    s: [rect(7.5, 8.5, 8, 6, 'G', 'L'), fill('M9.7 10h1.1v3.5H10V11l-.5.3-.3-.6zM12 10.9c0-.6.5-.9 1.1-.9.7 0 1.1.4 1.1.9 0 .5-.3.8-.8 1.2l-.4.4h1.2v.6H12v-.6l1-.9c.3-.3.4-.5.4-.6s-.1-.4-.4-.4-.4.2-.4.4z', 'L'), ...traceCell(0.5, 0.5), line('M3 5v5.5h3', 'b', 1, { strokeDasharray: '1 1', ...BUTT }), tip(7.5, 10.5, 0, 2)],
+  },
+  /** Watch Window: a window with a blue title bar and an eye. */
+  'sheet-audit-icon-watch': {
+    s: [...window16(0.5, 1.5, 15, 13), ...eye(8, 9, 5)],
+    l: [...window16(1.5, 3.5, 29, 25, true), line('M4.5 6.5h6', 'W', 1.4), ...eye(16, 18, 10), line('M5 25.5h22', 'S', 1.2)],
+  },
+  /** Model Check: an amber clipboard with a checklist of green ticks. */
+  'finance-icon-check': {
+    s: [rect(2.5, 2.5, 11, 12, 'a', 'L', { rx: 1 }), rect(4, 4.5, 8, 9, 'P', 'none'), rect(5.5, 1.5, 5, 2.5, 'S', 'L', { rx: 0.5 }), line('M5 7l.8.8 1.4-1.5M5 10.5l.8.8 1.4-1.5', 'g', 1.1, R), line('M8.5 7h2.5M8.5 10.5h2.5', 'S', 1.1)],
+    l: [
+      rect(4.5, 4.5, 23, 25, 'a', 'L', { rx: 2 }), rect(7.5, 8.5, 17, 18, 'P', 'none', { rx: 0.5 }),
+      rect(10.5, 2.5, 11, 5, 'S', 'L', { rx: 1.5 }),
+      line('M10 13l1.6 1.6 3-3.2M10 20l1.6 1.6 3-3.2', 'g', 2, R),
+      line('M17 13h5M17 20h5', 'S', 1.8),
+    ],
+  },
+  /** Model Map: green, blue and amber sheets joined by lines. */
+  'sheet-audit-icon-model-map': {
+    s: [line('M4 4.5L12 4.5M4 4.5L8 12', 'L', 1), rect(0.5, 1.5, 6, 5, 'G', 'L'), rect(9.5, 1.5, 6, 5, 'B', 'L'), rect(5, 9.5, 6, 5, 'A', 'L'), line('M1 3.7h5M10 3.7h5M5.5 11.7h5', 'L', 0.6)],
+    l: [
+      line('M8 8.5h16M8 8.5l8 15M24 8.5l-8 15', 'L', 1.4),
+      ...table(1.5, 3.5, 12, 10, 2, 3),
+      ...table(18.5, 3.5, 12, 10, 2, 3, { head: 'B' }),
+      ...table(10, 19.5, 12, 10, 2, 3, { head: 'A' }),
+    ],
+  },
+  /** Explain Number: a cell with a number and a purple AI sparkle. */
+  'ai-explain-number-icon': {
+    s: [rect(0.5, 4.5, 11, 8, 'P'), fill('M2.6 6.5h1.2v4.5H2.8V7.6l-.6.3-.3-.7zM5.5 7.7c0-.8.6-1.3 1.4-1.3.9 0 1.4.5 1.4 1.2 0 .6-.3 1-1 1.6l-.5.5h1.5v.9H5.5v-.8l1.3-1.2c.4-.4.5-.6.5-.8s-.2-.5-.5-.5-.5.2-.5.5z', 'L'), sparkle(12, 4.5, 4, 'p'), sparkle(13.5, 12, 1.8, 'p', 'none')],
+    l: [
+      rect(1.5, 9.5, 21, 15, 'P', 'L', { rx: 1 }),
+      fill('M5 13h2.4v9H5.6v-6.7l-1.2.6-.6-1.4zM10.5 15.4c0-1.6 1.2-2.6 2.8-2.6 1.8 0 2.8 1 2.8 2.4 0 1.2-.6 2-2 3.2l-1 1h3V22h-5.6v-1.6l2.6-2.4c.8-.8 1-1.2 1-1.6s-.4-1-1-1-1 .4-1 1z', 'L'),
+      line('M18 15.5h2M18 19h2', 'S', 1.4),
+      sparkle(24, 8, 7, 'p'),
+      sparkle(27.5, 22, 3, 'p'),
+      sparkle(12, 28.5, 1.8, 'p', 'none'),
+    ],
+  },
+  /** Audit Model: a sheet under a magnifier with a purple sparkle. */
+  'ai-audit-model-icon': {
+    s: [...sheet16(0.5, 0.5, 11, 10), line('M12 12l3 3', 'L', 2.2), circle(9.5, 9.5, 3.6, 'P', 'L'), sparkle(9.5, 9.5, 2.6, 'p', 'none')],
+    l: [
+      ...sheet32(1.5, 2.5, 22, 20),
+      line('M24 24l6 6', 'L', 4.4), line('M24 24l6 6', 'S', 2),
+      circle(19, 19, 7.5, 'P', 'L', { strokeWidth: 1.5 }),
+      sparkle(19, 19, 5, 'p', 'none'),
+      sparkle(28, 6, 3, 'p'),
+    ],
+  },
+  /** Calculation Options: a calculator. */
+  'sheet-audit-icon-calc': { s: calculator(2.5, 0.5, 11, 15), l: calculator(5.5, 1.5, 21, 29, true) },
+  /** Calculate Now: a calculator with a lightning badge. */
+  'sheet-audit-icon-calc-now': { s: [...calculator(1.5, 0.5, 10, 13), ...badge(11.5, 11.5, 3.8, 'bolt', 'a')] },
+  /** Calculate Sheet: a sheet with a calculator in front. */
+  'sheet-audit-icon-calc-sheet': { s: [...sheet16(0.5, 0.5, 11, 10), rect(7.5, 5.5, 8, 10, 'P', 'none'), ...calculator(8.5, 6.5, 7, 9).slice(0, 2), rect(10, 11.5, 1.6, 1.4, 'P', 'none'), rect(12.4, 11.5, 1.6, 1.4, 'a', 'none'), rect(10, 13.5, 4, 0.8, 'P', 'none')] },
+  /** Engine Settings: two gears, grey and blue. */
+  CalculationOptionsIcon: {
+    s: [group({ transform: 'translate(-1.5 -1.5) scale(.8)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 1.25 }] as Shape)), group({ transform: 'translate(7.5 7.5) scale(.5)' }, ...gear16('b').map(([t, a]) => [t, { ...a, strokeWidth: 2 }] as Shape))],
+    l: [group({ transform: 'translate(0 0) scale(1.3)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 0.77 }] as Shape)), group({ transform: 'translate(15 15) scale(1)' }, ...gear16('b'))],
+  },
+}
+
+export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS }
 
 // keep tree-shaken helpers referenced until the next tabs use them
 void [doc16, doc32, drum16, folderOpen16, gear16, magnifier16, magnifier32, pencil16, sheet16, sheet32, sparkle, cycle, calendar, BUTT]

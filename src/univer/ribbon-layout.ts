@@ -203,7 +203,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.formulas',
     groups: [
-      { key: 'ribbon.formulas.basic', caption: 'Function Library', order: 0, columns: [
+      { key: 'ribbon.formulas.basic', caption: 'Function Library', order: 0, icon: 'FunctionIcon', columns: [
         L('formula-ui.operation.insert-function.common', 'Common Functions'),
         L('formula-ui.operation.insert-function.financial', 'Financial'),
         L('formula-ui.operation.insert-function.logical', 'Logical'),
@@ -214,11 +214,11 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('formula-ui.operation.insert-function.statistical', 'Statistical'), S('formula-ui.operation.insert-function.engineering', 'Engineering'), S('formula-ui.operation.insert-function.information', 'Information')],
         [S('formula-ui.operation.insert-function.database', 'Database')],
       ] },
-      { key: 'ribbon.formulas.names', caption: 'Defined Names', order: 1, columns: [
+      { key: 'ribbon.formulas.names', caption: 'Defined Names', order: 1, icon: 'sheet-audit-icon-names', columns: [
         L('sheet-audit.name-manager', 'Name Manager'),
         [S('sheet-audit.use-in-formula', 'Use in Formula'), S('sheet-audit.create-names', 'Create from Selection'), S('sheet-audit.apply-names', 'Apply Names')],
       ] },
-      { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, columns: [
+      { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, icon: 'sheet-audit-icon-watch', columns: [
         [S('sheet-audit.trace-precedents', 'Trace Precedents'), S('sheet-audit.trace-dependents', 'Trace Dependents'), S('sheet-audit.menu.remove-arrows', 'Remove Arrows')],
         [S('sheet-audit.show-formulas', 'Show Formulas'), S('sheet-audit.menu.error-checking', 'Error Checking'), S('sheet-audit.evaluate-formula', 'Evaluate Formula')],
         [S('sheet-audit.go-to-special', 'Go To Special'), S('sheet-audit.trace-number', 'Trace Number')],
@@ -227,15 +227,15 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('sheet-audit.model-map', 'Model Map'),
       ] },
       // Model review with Claude (src/ai/index.ts, src/ai/review).
-      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, columns: [
+      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, icon: 'ai-audit-model-icon', columns: [
         L('ai-assistant.explain-number', 'Explain Number'),
         L('ai-assistant.audit-model', 'Audit Model'),
       ] },
-      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, columns: [
+      { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, icon: 'sheet-audit-icon-calc', columns: [
         L('sheet-audit.menu.calculation', 'Calculation Options'),
         [S('sheet-audit.calculate-now', 'Calculate Now'), S('sheet-audit.calculate-sheet', 'Calculate Sheet')],
       ] },
-      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
+      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, icon: 'CalculationOptionsIcon', columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
     ],
   },
   {
