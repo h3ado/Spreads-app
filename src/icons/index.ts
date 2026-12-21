@@ -8,14 +8,21 @@
  *                           the kit draws, Univer's own (BoldIcon…) and the app's (wb-styles-icon…)
  */
 import { createElement, type ReactElement } from 'react'
-import { ART } from './art'
+import { addArt, ART } from './art'
 import { rootAttrs, toDom, toReact, type RenderOptions } from './kit'
 import './icons.css'
 
 export type { RenderOptions } from './kit'
 
-/** Every key the kit draws. */
-export const ICON_KEYS: readonly string[] = Object.keys(ART)
+/** Every key the kit draws so far (all of them once `loadAllArt` has resolved). */
+export const iconKeys = (): string[] => Object.keys(ART)
+
+let allArt: Promise<void> | null = null
+/** Fetches the other tabs' drawings (a lazy chunk); resolves once every key is drawn. */
+export function loadAllArt(): Promise<void> {
+  allArt ??= Promise.all([import('./art-tabs-a'), import('./art-tabs-b')]).then(([a, b]) => addArt(a.ART_TABS_A, b.ART_TABS_B))
+  return allArt
+}
 
 export const hasIcon = (name: string): boolean => Object.prototype.hasOwnProperty.call(ART, name)
 /** Whether the kit has a separate 32 px drawing of this icon. */
@@ -83,6 +90,8 @@ export interface IconRegistry {
  * draws, whenever the other one was registered. Returns the undo.
  */
 export function installIconKit(icons: IconRegistry): () => void {
+  // The other tabs' drawings: fetched right after start-up, before anyone opens another tab.
+  void loadAllArt().catch(() => undefined)
   const target = icons as Partial<IconRegistry>
   const own = { get: Object.getOwnPropertyDescriptor(icons, 'get'), has: Object.getOwnPropertyDescriptor(icons, 'has') }
   const get = icons.get.bind(icons)

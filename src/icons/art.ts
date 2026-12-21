@@ -11,8 +11,6 @@ import {
   gear16, group, line, magnifier16, padlock16, padlock32, path, pencil16, person16, rect, sheet16, sheet32, sparkle,
   type IconArt, type Shape,
 } from './kit'
-import { ART_TABS_A } from './art-tabs-a'
-import { ART_TABS_B } from './art-tabs-b'
 
 // ------------------------------------------------------------------ glyphs
 
@@ -384,20 +382,21 @@ const ART_START: Record<string, IconArt> = {
 }
 
 /**
- * Every drawing: phase 1 here, then the other tabs in their own files (so they can be drawn in
- * parallel): art-tabs-a.ts (Insert, Page Layout, Formulas, Data) and art-tabs-b.ts (View, Finance,
- * Review, Developer, Help, app icons and context-menu icons).
+ * Every drawing the kit has so far: the file bar and Start tab (what the first screen shows) at
+ * start-up, then the other tabs' files, art-tabs-a.ts (Insert, Page Layout, Formulas, Data) and
+ * art-tabs-b.ts (View, Finance, Review, Developer, Help, app icons, context menus), added by
+ * `addArt` once index.ts `loadAllArt` has fetched them (a lazy chunk right after start-up, to keep
+ * the start-up JS within its budget). Until then those keys fall back to Univer's own icons.
  */
-export const ART: Record<string, IconArt> = mergeArt(ART_START, ART_TABS_A, ART_TABS_B)
+export const ART: Record<string, IconArt> = {}
+addArt(ART_START)
 
-/** Later files win for a key drawn twice, unless only the earlier one has a 32 px drawing. */
-function mergeArt(...sets: Array<Record<string, IconArt>>): Record<string, IconArt> {
-  const out: Record<string, IconArt> = {}
+/** Adds drawings: later sets win for a key drawn twice, unless only the earlier one has a 32 px drawing. */
+export function addArt(...sets: Array<Record<string, IconArt>>): void {
   for (const set of sets) {
     for (const [key, art] of Object.entries(set)) {
-      const before = out[key]
-      out[key] = before && before.l && !art.l ? { ...art, l: before.l } : art
+      const before = ART[key]
+      ART[key] = before && before.l && !art.l ? { ...art, l: before.l } : art
     }
   }
-  return out
 }

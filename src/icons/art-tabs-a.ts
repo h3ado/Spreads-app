@@ -1028,5 +1028,11 @@ const DATA: Record<string, IconArt> = {
   },
 }
 
-export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS, ...DATA }
+/** Keys the two batches each left to the other: hyperlink (cell menu) and sheet background (View). */
+const SHARED: Record<string, IconArt> = {
+  LinkIcon: { s: [...chain(8, 8, 1)], l: [...chain(16, 16, 2)] },
+  AddImageIcon: { s: [...picture(0.5, 1.5, 12, 9), ...badge(11.5, 11.5, 3.8, 'plus', 'g')], l: [...picture(1.5, 3.5, 24, 18), ...badge(23.5, 23.5, 7, 'plus', 'g')] },
+}
+
+export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS, ...DATA, ...SHARED }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { EXCEL_RIBBON } from '../../src/univer/ribbon-layout'
 
@@ -61,6 +61,9 @@ function fakeManager() {
 }
 
 describe('icon kit', () => {
+  // The other tabs' drawings are a lazy chunk (fetched right after start-up in the app).
+  beforeAll(() => kit.loadAllArt())
+
   it('draws every pilot and tabs-B key, as an <svg> on its 16 or 32 grid', () => {
     for (const key of [...PILOT, ...TABS_B]) {
       expect(kit.hasIcon(key), key).toBe(true)

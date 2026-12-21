@@ -7,12 +7,8 @@ import { cellPoint, clickCell, contextMenu, expect, RIBBON_TOOLBAR, ribbonTab, t
  * `<svg class="sa-ico">`, not a line drawing.
  */
 
-/** Buttons whose icon key belongs to another tab's drawings (art-tabs-a.ts: Insert, Page Layout). */
-const DRAWN_ELSEWHERE = new Set([
-  'objects.menu.controls.developer', // objects-controls-icon, Insert › Controls
-  'print.view.break-preview', // print-breakview-icon, Page Layout › Print
-  'sheet.menu.worksheet-background-image', // AddImageIcon, Insert › Pictures
-])
+/** Every button is checked here now: the keys drawn in art-tabs-a.ts are in the merged kit too. */
+const DRAWN_ELSEWHERE = new Set<string>()
 
 const TABS: Array<[string, string]> = [['View', 'ribbon.view'], ['Finance', 'ribbon.finance'], ['Review', 'ribbon.review'], ['Developer', 'ribbon.developer'], ['Help', 'ribbon.help']]
 
@@ -32,7 +28,8 @@ for (const [name, key] of TABS) {
 }
 
 /** Context-menu entries whose icon is another tab's drawing (Insert: link, chart, pivot, picture; Data: linked types). */
-const MENU_ELSEWHERE = /^(Link|Insert Link|Chart|Insert Chart|Sparklines?|PivotTable|Data Type|Linked Data|Paste Linked Picture)/i
+/** Menu rows not checked: none (a pattern that never matches). */
+const MENU_ELSEWHERE = /(?!)/
 
 test('cell, row and column context menus: every icon is the kit\'s', async ({ app: page }) => {
   const menuIcons = async (menu: import('@playwright/test').Locator) => menu.evaluate((root, skip) => {

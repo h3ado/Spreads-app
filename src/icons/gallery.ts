@@ -3,7 +3,7 @@
  * input, so none of this reaches the production bundle). Every icon at 16 and 32 px, at 1× and 2×,
  * on light, dark, blackout, paper and Stealth, with colours on and off.
  */
-import { ICON_KEYS, hasLargeIcon, iconDom } from './index'
+import { hasLargeIcon, iconDom, iconKeys, loadAllArt } from './index'
 
 interface Theme { label: string; theme: string; variant?: string; bg: string; text: string; filter?: string }
 const THEMES: Theme[] = [
@@ -34,7 +34,8 @@ const zoomed = (svg: SVGSVGElement) => {
   return svg
 }
 
-const keys = ICON_KEYS.filter((k) => !only || only.includes(k))
+await loadAllArt()
+const keys = iconKeys().filter((k) => !only || only.includes(k))
 for (const t of THEMES) {
   for (const colours of t.variant === 'stealth' ? [true] : [true, false]) {
     const section = document.createElement('section')
