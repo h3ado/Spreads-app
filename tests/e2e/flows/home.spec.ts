@@ -145,7 +145,7 @@ test.describe('Home page (browser)', () => {
     await expect.poll(() => rowNames(page)).toEqual(['Costs.csv', 'Old.csv', 'Sales.csv'])
 
     // Open… from Home goes through the normal Open (the stand-in picker gives Costs.csv).
-    await home(page).getByRole('button', { name: /^Open…/ }).click()
+    await home(page).getByRole('button', { name: /^Open/ }).click()
     await expect(home(page)).toHaveCount(0)
     await expect(page).toHaveTitle(/Costs – Spreads/)
   })
@@ -218,7 +218,7 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await missing.getByRole('button', { name: 'Remove from list: Old report.xlsx' }).click()
     await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv'])
     await home(page).getByRole('checkbox', { name: 'Show Home at start' }).uncheck()
-    await home(page).getByRole('button', { name: /^Settings…/ }).click()
+    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
     await home(page).getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
     await expect(home(page).locator('.hm-default [role=status]')).toHaveText(/development run/)
     await home(page).locator('.hm-row', { hasText: 'Sales.csv' }).locator('.hm-row__open').click()
@@ -279,7 +279,7 @@ test.describe('Home page (phone layout)', () => {
     const box = await home(page).boundingBox()
     expect(box?.y).toBe(0)
     // One column: the file list is under the start actions.
-    const side = await home(page).locator('.hm-side').boundingBox()
+    const side = await home(page).locator('.hm-rail').boundingBox()
     const main = await home(page).locator('.hm-main').boundingBox()
     expect(main!.y).toBeGreaterThanOrEqual(side!.y + side!.height - 1)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)

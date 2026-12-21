@@ -9,7 +9,8 @@ import './home.css'
 
 /**
  * The Home page: every workbook the user has, in one place over the workbook (the file bar stays).
- * Left: New, Open…, a row of templates, Settings (desktop). Main: the recent files and the files
+ * Like Excel's start screen: a green rail (Home, New, Open, Settings; Back to workbook), a greeting,
+ * a row of New tiles (blank workbook and templates as thumbnails), then the recent files and the files
  * in the Spreads folder (Recent / Spreads folder / All), searchable and sortable.
  *
  * Desktop: the lists come from the shell (electron/home.cjs over `desktop.home`), which checks
@@ -56,6 +57,12 @@ const TABS: Array<{ id: HomeTab; label: string }> = [
   { id: 'recent', label: 'Recent' },
   { id: 'folder', label: 'Spreads folder' },
 ]
+
+/** "Good morning" / "Good afternoon" / "Good evening", as Excel's start screen greets. */
+export function greeting(now: Date): string {
+  const hour = now.getHours()
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+}
 
 /** The templates shown on Home (the gallery has the rest). */
 const SHORT_TEMPLATES = GENERAL_TEMPLATES.filter((t) => ['budget', 'invoice', 'todo', 'gantt'].includes(t.id))
@@ -118,6 +125,8 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   const [showAtStart, setShowAtStart] = useState(initialShowAtStart)
   const [defaultResult, setDefaultResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Browser only: the API key instructions (the desktop app opens its Settings window instead). */
+  const [keysOpen, setKeysOpen] = useState(false)
   const desktop = !!desktopHome
   const fileAccess = desktop || webFileAccess()
   const folderAccess = desktop || webFolderAccess()
@@ -367,56 +376,29 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
 
   return (
     <section ref={root} className="hm" style={{ top }} aria-labelledby="hm-title" data-testid="home" onKeyDown={onRootKeyDown}>
-      <div className="hm-side">
-        <div className="hm-brand">
-          <AppLogo size={34} grid />
-          <h1 id="hm-title">Home</h1>
+      <nav className="hm-rail" aria-label="Home">
+        <div className="hm-rail__brand">
+          <AppLogo size={30} grid />
+          <span className="hm-rail__name">Spreads</span>
         </div>
-        <ul className="hm-actions" aria-label="Start">
-          <li>
-            <button ref={firstAction} type="button" className="hm-action" onClick={() => { if (actions.newWorkbook()) onClose('opened') }}>
-              <BarIcon.New /><span><span className="hm-action__label">New blank workbook</span><span className="hm-action__hint">An empty workbook in this window</span></span>
-            </button>
-          </li>
-          <li>
-            <button type="button" className="hm-action" onClick={() => { onClose('opened'); actions.open() }}>
-              <BarIcon.Open /><span><span className="hm-action__label">Open…</span><span className="hm-action__hint">A Spreads, Excel, CSV or other file</span></span>
-            </button>
-          </li>
-        </ul>
-        <h2 className="hm-side__heading" id="hm-templates">Templates</h2>
-        <ul className="hm-templates" aria-labelledby="hm-templates">
-          {SHORT_TEMPLATES.map((template) => (
-            <li key={template.id}>
-              <button
-                type="button"
-                className="hm-template"
-                title={template.description}
-                onClick={() => void openTemplate({ ...template, group: 'General' }).then((opened) => { if (opened) onClose('opened') })}
-              >
-                <BarIcon.Template /><span>{template.title}</span>
-              </button>
-            </li>
-          ))}
-          <li>
-            <button type="button" className="hm-template hm-template--more" onClick={() => { onClose('opened'); actions.moreTemplates() }}>More templates…</button>
-          </li>
-        </ul>
-        {actions.settings && (
-          <>
-            <h2 className="hm-side__heading">App</h2>
-            <button type="button" className="hm-action hm-action--small" onClick={actions.settings}>
-              <BarIcon.Settings /><span><span className="hm-action__label">Settings…</span><span className="hm-action__hint">Claude, market data and more (⌘,)</span></span>
-            </button>
-            {desktopWelcome && (
-              <div className="hm-default">
-                <button type="button" className="hm-link" disabled={busy} onClick={() => void makeDefault()}>Make Spreads the default app for .sheet files</button>
-                <p className={`hm-small${defaultResult && !defaultResult.ok ? ' hm-error' : ''}`} role="status" aria-live="polite">{busy ? 'Waiting for your answer…' : defaultResult?.text ?? ''}</p>
-              </div>
-            )}
-          </>
-        )}
-        <div className="hm-side__foot">
+        <span className="hm-rail__item hm-rail__item--on" aria-current="page"><BarIcon.Home /><span>Home</span></span>
+        <button type="button" className="hm-rail__item" onClick={() => { if (actions.newWorkbook()) onClose('opened') }}><BarIcon.New /><span>New</span></button>
+        <button type="button" className="hm-rail__item" onClick={() => { onClose('opened'); actions.open() }}><BarIcon.Open /><span>Open</span></button>
+        <button
+          type="button"
+          className={`hm-rail__item${keysOpen ? ' hm-rail__item--on' : ''}`}
+          title={actions.settings ? 'Settings: Claude and market data API keys, SEC name, sharing (⌘,)' : 'Where to put API keys'}
+          onClick={() => (actions.settings ? actions.settings() : setKeysOpen((open) => !open))}
+        >
+          <BarIcon.Settings /><span>Settings &amp; API keys</span>
+        </button>
+        <div className="hm-rail__foot">
+          {desktopWelcome && (
+            <div className="hm-default">
+              <button type="button" className="hm-link" disabled={busy} onClick={() => void makeDefault()}>Make Spreads the default app for .sheet files</button>
+              <p className={`hm-small${defaultResult && !defaultResult.ok ? ' hm-error' : ''}`} role="status" aria-live="polite">{busy ? 'Waiting for your answer…' : defaultResult?.text ?? ''}</p>
+            </div>
+          )}
           <label className="hm-check">
             <input
               type="checkbox"
@@ -428,12 +410,48 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
             />
             Show Home at start
           </label>
-          <button type="button" className="hm-button" onClick={back}>Back to workbook</button>
+          <button type="button" className="hm-rail__back" onClick={back}>Back to workbook</button>
         </div>
-      </div>
+      </nav>
 
       <div className="hm-main">
-        <h2 className="hm-sr" id="hm-files">Your files</h2>
+        <h1 id="hm-title" className="hm-sr">Home</h1>
+        {keysOpen && (
+          <section className="hm-keys" aria-labelledby="hm-keys-title">
+            <h2 className="hm-heading" id="hm-keys-title">Settings &amp; API keys</h2>
+            <p>The browser version reads keys from the app&apos;s server, never from this page. Put them in <code>.env.local</code> in the project folder, then restart <code>npm run dev</code> (or <code>npm run serve</code>):</p>
+            <pre className="hm-keys__env" tabIndex={0} aria-label="Example .env.local">{'ANTHROPIC_API_KEY=your-claude-key\nMARKET_PROVIDER=fmp\nMARKET_API_KEY=your-market-data-key\nSEC_USER_AGENT=Spreads/1.0 you@example.com'}</pre>
+            <p className="hm-muted">For Claude you can run <code>ant auth login</code> in a terminal instead of adding a key. In the Spreads desktop app, this button opens Settings, where keys are kept in your Mac&apos;s Keychain.</p>
+            <button type="button" className="hm-button" onClick={() => setKeysOpen(false)}>Done</button>
+          </section>
+        )}
+        <p className="hm-greeting" aria-hidden="true">{greeting(new Date())}</p>
+        <section className="hm-new" aria-labelledby="hm-new-title">
+          <h2 className="hm-heading" id="hm-new-title">New</h2>
+          <ul className="hm-tiles">
+            <li>
+              <button ref={firstAction} type="button" className="hm-tile" onClick={() => { if (actions.newWorkbook()) onClose('opened') }}>
+                <span className="hm-thumb hm-thumb--blank" aria-hidden="true" />
+                <span className="hm-tile__name">New blank workbook</span>
+              </button>
+            </li>
+            {SHORT_TEMPLATES.map((template) => (
+              <li key={template.id}>
+                <button
+                  type="button"
+                  className="hm-tile"
+                  title={template.description}
+                  onClick={() => void openTemplate({ ...template, group: 'General' }).then((opened) => { if (opened) onClose('opened') })}
+                >
+                  <span className={`hm-thumb hm-thumb--${template.id}`} aria-hidden="true"><span /><span /><span /></span>
+                  <span className="hm-tile__name">{template.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="hm-more" onClick={() => { onClose('opened'); actions.moreTemplates() }}>More templates…</button>
+        </section>
+        <h2 className="hm-heading" id="hm-files">Your files</h2>
         <div className="hm-toolbar">
           <div className="hm-tabs" role="tablist" aria-label="Which files" onKeyDown={onTabsKeyDown}>
             {TABS.map((t) => (

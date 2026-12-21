@@ -37,27 +37,30 @@
 }
 
 [data-theme='dark'] {
-  --ico-line: #d2d6dc;
-  --ico-paper: #41444b;
-  --ico-shade: #6c727c;
-  --ico-on: #15171a;
-  --ico-green: #3cc27a;
-  --ico-green-soft: #2b5741;
-  --ico-blue: #5ea1f2;
-  --ico-blue-soft: #2c4567;
-  --ico-red: #f06a5f;
-  --ico-amber: #f5c34b;
-  --ico-amber-soft: #6e5622;
-  --ico-purple: #ad8bff;
-  --ico-teal: #37c4bd;
-  --ico-orange: #f69353;
+  /* Light objects on the dark background, as desktop Office does: near-white paper and pale tints
+     (as in light mode), bright accents, and a light grey outline that shows on the dark bar yet
+     stays darker than the paper so document edges read. */
+  --ico-line: #c9ced6;
+  --ico-paper: #f1f3f6;
+  --ico-shade: #8d949e;
+  --ico-on: #fff;
+  --ico-green: #34b56f;
+  --ico-green-soft: #a9dcbc;
+  --ico-blue: #4f97ef;
+  --ico-blue-soft: #b7d1f2;
+  --ico-red: #ef5d51;
+  --ico-amber: #f4bb3a;
+  --ico-amber-soft: #f1d58e;
+  --ico-purple: #a17cff;
+  --ico-teal: #2bb8b1;
+  --ico-orange: #f5843f;
 }
 
-/* Blackout: the same, on true black (paper a little darker so it does not glow). */
+/* Blackout: the same, on true black (paper a touch dimmer so it does not glow). */
 [data-theme='dark'][data-variant='blackout'] {
-  --ico-line: #d8d8d8;
-  --ico-paper: #2e2e30;
-  --ico-shade: #5e6168;
+  --ico-line: #c4c7cc;
+  --ico-paper: #e6e8eb;
+  --ico-shade: #85898f;
 }
 
 /* Paper (e-ink): warm paper fill and near-black ink; accents stay. */
@@ -95,7 +98,8 @@
 
 /* Disabled buttons: Univer dims the button's text colour, which a many-coloured icon does not
    use, so dim and grey the icon itself. */
-:is(button:disabled, [aria-disabled='true'], [data-disabled]) .sa-ico {
+/* (data-disabled="false" is set on enabled split buttons, so only "true" counts.) */
+:is(button:disabled, [aria-disabled='true'], [data-disabled='true']) .sa-ico {
   opacity: 0.42;
   filter: grayscale(1);
 }

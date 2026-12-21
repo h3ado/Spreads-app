@@ -6,7 +6,7 @@
   inset: 0;
   z-index: 1500;
   display: grid;
-  grid-template-columns: minmax(220px, 260px) 1fr;
+  grid-template-columns: 200px 1fr;
   background: var(--sa-bg);
   color: var(--sa-text);
   font-size: 13px;
@@ -38,121 +38,6 @@
   min-height: 1.4em;
 }
 
-/* ----- left column ----- */
-
-.hm-side {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 18px 14px 14px;
-  border-right: 1px solid var(--sa-border);
-  background: var(--sa-surface);
-  overflow: auto;
-}
-
-.hm-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.hm-brand .app-bar__logo {
-  margin: 0;
-}
-
-.hm-brand h1 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.hm-actions,
-.hm-templates {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.hm-action {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  padding: 9px 10px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  /* The page background: muted text meets AA there in every theme (Stealth). */
-  background: var(--sa-bg);
-  border: 1px solid var(--sa-border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.hm-action:hover,
-.hm-template:hover {
-  background: var(--sa-hover);
-}
-
-.hm-action > span {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.hm-action .app-bar__icon {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-
-.hm-action__label {
-  font-weight: 600;
-}
-
-.hm-action__hint {
-  color: var(--sa-muted);
-  font-size: 12px;
-}
-
-.hm-action--small .app-bar__icon {
-  width: 16px;
-  height: 16px;
-}
-
-.hm-side__heading {
-  margin: 10px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  /* Text colour: muted text on the surface is below AA in some themes. */
-  color: var(--sa-text);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.hm-template {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  padding: 6px 8px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.hm-template--more {
-  color: var(--sa-text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .hm-default {
   margin-top: 2px;
 }
@@ -168,16 +53,6 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
-}
-
-.hm-side__foot {
-  margin-top: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  border-top: 1px solid var(--sa-border);
 }
 
 .hm-check {
@@ -496,6 +371,8 @@
   border-color: var(--sa-border);
 }
 
+
+
 /* ----- narrow windows and the phone layout: one column ----- */
 
 @media (max-width: 760px) {
@@ -505,7 +382,7 @@
     overflow: auto;
   }
 
-  .hm-side {
+  .hm-rail {
     border-right: none;
     border-bottom: 1px solid var(--sa-border);
     overflow: visible;
@@ -570,7 +447,7 @@
   overflow: auto;
 }
 
-:root[data-layout='phone'] .hm-side {
+:root[data-layout='phone'] .hm-rail {
   border-right: none;
   border-bottom: 1px solid var(--sa-border);
   overflow: visible;
@@ -612,8 +489,8 @@
   grid-area: size;
 }
 
-:root[data-layout='phone'] .hm-action,
-:root[data-layout='phone'] .hm-template,
+:root[data-layout='phone'] .hm-rail__item,
+:root[data-layout='phone'] .hm-tile,
 :root[data-layout='phone'] .hm-tab,
 :root[data-layout='phone'] .hm-button {
   min-height: 44px;
@@ -627,4 +504,322 @@
 /* The file bar is hidden while Home is open (App.tsx adds app-bar--home); Home then starts at the top. */
 .app-bar.app-bar--home {
   display: none;
+}
+
+/* ----- Excel-like start screen: a green rail, a greeting, New tiles, then the files ----- */
+
+.hm {
+  --hm-rail-bg: #1d6f42;
+  --hm-rail-text: #fff;
+  --hm-rail-hover: rgb(255 255 255 / 12%);
+  --hm-rail-on: rgb(0 0 0 / 22%);
+  --hm-link: #1d6f42;
+}
+
+:root[data-theme='dark'] .hm {
+  --hm-rail-bg: #174f30;
+  --hm-link: #6fd19a;
+}
+
+/* Stealth looks like nothing: a plain rail. */
+:root[data-variant='stealth'] .hm {
+  --hm-rail-bg: var(--sa-surface);
+  --hm-rail-text: var(--sa-text);
+  --hm-rail-hover: var(--sa-hover);
+  --hm-rail-on: var(--sa-selected);
+  --hm-link: var(--sa-text);
+}
+
+.hm-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 0 12px;
+  overflow-y: auto;
+  background: var(--hm-rail-bg);
+  color: var(--hm-rail-text);
+}
+
+.hm-rail__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hm-rail__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.hm-rail__item:hover {
+  background: var(--hm-rail-hover);
+}
+
+.hm-rail__item--on {
+  cursor: default;
+  font-weight: 600;
+  background: var(--hm-rail-on);
+  border-left-color: var(--hm-rail-text);
+}
+
+/* Icons on the green rail: white paper, so the kit's outline stays readable. */
+.hm-rail .sa-ico,
+.hm-rail .app-bar__icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.hm-rail__item:focus-visible,
+.hm-rail__back:focus-visible,
+.hm-rail .hm-link:focus-visible {
+  outline: 2px solid var(--hm-rail-text);
+  outline-offset: -3px;
+}
+
+.hm-rail__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 12px 16px 0;
+  border-top: 1px solid rgb(255 255 255 / 18%);
+  font-size: 12px;
+}
+
+.hm-rail .hm-check,
+.hm-rail .hm-link,
+.hm-rail .hm-small {
+  color: inherit;
+}
+
+.hm-rail__back {
+  padding: 6px 10px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.hm-rail__back:hover {
+  background: var(--hm-rail-hover);
+}
+
+:root[data-variant='stealth'] .hm-rail__foot { border-top-color: var(--sa-border); }
+:root[data-variant='stealth'] .hm-rail__back { border-color: var(--sa-border); }
+
+.hm-main {
+  padding: 22px 32px 0;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.hm-greeting {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.hm-heading {
+  margin: 10px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hm-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 132px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.hm-tile__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A miniature sheet: column header, gridlines and a little content per template. */
+.hm-thumb {
+  --hm-th-accent: #1d6f42;
+  position: relative;
+  display: block;
+  height: 96px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(#e1e4e8 1px, transparent 1px),
+    linear-gradient(90deg, #e1e4e8 1px, transparent 1px);
+  background-size: 100% 12px, 26px 100%;
+  background-position: 0 11px, 13px 0;
+  border: 1px solid var(--sa-border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.hm-thumb::before {
+  /* The column-letter strip along the top. */
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11px;
+  background: #f3f4f6;
+  border-bottom: 1px solid #d6d9de;
+}
+
+.hm-tile:hover .hm-thumb,
+.hm-tile:focus-visible .hm-thumb {
+  border-color: var(--hm-th-accent);
+  box-shadow: 0 0 0 1px var(--hm-th-accent);
+}
+
+.hm-tile:focus-visible {
+  outline: none;
+}
+
+.hm-tile:focus-visible .hm-tile__name {
+  text-decoration: underline;
+}
+
+.hm-thumb--blank::after {
+  /* The selected cell A1. */
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 13px;
+  width: 26px;
+  height: 12px;
+  border: 2px solid var(--hm-th-accent);
+  box-sizing: border-box;
+}
+
+/* Template thumbnails: a title bar and two blocks in the template's colour. */
+.hm-thumb > span {
+  position: absolute;
+  display: block;
+}
+
+.hm-thumb > span:nth-child(1) { top: 16px; left: 8px; width: 60px; height: 7px; background: var(--hm-th-accent); }
+.hm-thumb > span:nth-child(2) { top: 30px; left: 8px; right: 8px; height: 10px; background: color-mix(in srgb, var(--hm-th-accent) 22%, #fff); }
+.hm-thumb > span:nth-child(3) { top: 46px; left: 8px; right: 30px; bottom: 12px; background: repeating-linear-gradient(#fff 0 6px, color-mix(in srgb, var(--hm-th-accent) 12%, #fff) 6px 12px); border: 1px solid color-mix(in srgb, var(--hm-th-accent) 30%, #fff); }
+
+.hm-thumb--budget { --hm-th-accent: #1d6f42; }
+.hm-thumb--invoice { --hm-th-accent: #2b579a; }
+.hm-thumb--todo { --hm-th-accent: #8a5a00; }
+.hm-thumb--gantt { --hm-th-accent: #6b3fa0; }
+.hm-thumb--gantt > span:nth-child(3) {
+  background:
+    linear-gradient(90deg, transparent 0 10%, var(--hm-th-accent) 10% 45%, transparent 45%) 0 2px / 100% 6px no-repeat,
+    linear-gradient(90deg, transparent 0 30%, var(--hm-th-accent) 30% 70%, transparent 70%) 0 14px / 100% 6px no-repeat,
+    linear-gradient(90deg, transparent 0 55%, var(--hm-th-accent) 55% 90%, transparent 90%) 0 26px / 100% 6px no-repeat;
+  border: 0;
+}
+
+/* Thumbnails stay paper-white in dark themes (they show the workbook), but dimmed a little. */
+:root[data-theme='dark'] .hm-thumb {
+  filter: brightness(0.88);
+}
+
+.hm-more {
+  align-self: flex-start;
+  margin: 6px 0 4px;
+  padding: 0;
+  font: inherit;
+  color: var(--hm-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.hm-more:hover {
+  text-decoration: underline;
+}
+
+/* Office-style tabs: words with an underline, not pills. */
+.hm-tabs {
+  gap: 18px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.hm-tab {
+  padding: 4px 0 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.hm-tab:hover {
+  background: none;
+  border-bottom-color: var(--sa-border);
+}
+
+.hm-tab[aria-selected='true'] {
+  background: none;
+  border-bottom-color: var(--hm-rail-bg);
+}
+
+.hm-search,
+.hm-sort select,
+.hm-button {
+  border-radius: 3px;
+}
+
+.hm-keys {
+  max-width: 640px;
+  margin: 0 0 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--sa-border);
+  border-left: 3px solid var(--hm-rail-bg);
+  border-radius: 3px;
+  background: var(--sa-surface);
+}
+
+.hm-keys p {
+  margin: 0 0 8px;
+}
+
+.hm-keys__env {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-size: 12px;
+  background: var(--sa-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 3px;
 }
