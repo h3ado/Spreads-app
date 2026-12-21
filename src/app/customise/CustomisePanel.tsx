@@ -200,7 +200,7 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
         <div className="cz-accent">
           <span className="cz-accent__label" id="cz-accent">Accent colour</span>
           <div className="cz-accent__choices" role="radiogroup" aria-labelledby="cz-accent">
-            <button type="button" role="radio" aria-checked={settings.accent === null} className={`cz-accent__default${settings.accent === null ? ' cz-accent--on' : ''}`} title="The theme's own accent colour" onClick={() => setUiSettings({ accent: null })}>Default</button>
+            <button type="button" role="radio" aria-checked={settings.accent === null} className={`cz-accent__default${settings.accent === null ? ' cz-accent--on' : ''}`} title="Spreads green (Paper, Stealth and Terminal keep their own colours)" onClick={() => setUiSettings({ accent: null })}>Default</button>
             {ACCENT_PRESETS.map((preset) => (
               <button
                 key={preset.hex}

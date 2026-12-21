@@ -220,9 +220,9 @@
 
 .cb-modal__box button.cb-primary,
 .cb-primary {
-  /* Darkened so white 13 px text keeps 4.5:1 on the accent (#3370ff alone gives 4.3:1). */
-  background: color-mix(in srgb, var(--sa-accent) 75%, black);
-  border-color: color-mix(in srgb, var(--sa-accent) 75%, black);
+  /* The accent with its own text colour (accentCssVars picks black or white for 4.5:1). */
+  background: var(--sa-accent);
+  border-color: var(--sa-accent);
   color: var(--sa-accent-text);
 }
 

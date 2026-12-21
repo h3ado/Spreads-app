@@ -12,7 +12,7 @@
  * light end. Cells with their own fill keep it.
  */
 import type { FUniver, IDisposable } from '@univerjs/presets'
-import { accentScale } from '../app/accent'
+import { accentScale, canvasDarkInput, effectiveAccent } from '../app/accent'
 import { applyDocumentScheme, onColorSchemeChange, themeVariant, type ThemeVariant } from '../app/theme'
 import { getUiSettings } from '../app/ui-settings'
 import { getController as getChartController } from '../charts/current'
@@ -81,7 +81,7 @@ const STEALTH_PRIMARY = {
  * Univer's palette for a variant and accent colour, built on the palette Univer started with.
  * A chosen accent replaces Univer's `primary` scale (selection, active tab, buttons), also on Paper.
  */
-export function variantPalette(base: Palette, variant: ThemeVariant | null, accent: string | null = null): Palette {
+export function variantPalette(base: Palette, variant: ThemeVariant | null, accent: string | null = null, dark = false): Palette {
   let palette = base
   if (variant === 'blackout') palette = { ...base, gray: { ...(base.gray as object), ...BLACKOUT_GRAYS } }
   // Stealth: Blackout's black, with greyscale accents (the page is also drawn in greyscale, app.css).
@@ -92,7 +92,13 @@ export function variantPalette(base: Palette, variant: ThemeVariant | null, acce
     // Greyscale accents: the selection, buttons and links turn ink-grey.
     palette = { ...base, gray: { ...(base.gray as object), ...PAPER_GRAYS }, primary: { ...(base.primary as object), ...PAPER_PRIMARY }, indigo: { ...(base.indigo as object), ...PAPER_PRIMARY } }
   }
-  if (accent) palette = { ...palette, primary: { ...(palette.primary as object), ...accentScale(accent) } }
+  if (accent) {
+    const scale = accentScale(accent)
+    // The cell selection is drawn in primary.600, which the canvas flips in dark mode (a vivid
+    // green came out pale mint): hand it the pre-flipped colour so the accent itself is drawn.
+    if (dark) scale[600] = canvasDarkInput(accent)
+    palette = { ...palette, primary: { ...(palette.primary as object), ...scale } }
+  }
   return palette
 }
 
@@ -102,11 +108,11 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
   const apply = () => {
     const scheme = applyDocumentScheme()
     const variant = themeVariant()
-    const accent = getUiSettings().accent
-    const key = `${variant}|${accent}`
+    const accent = effectiveAccent(getUiSettings().accent, variant, scheme)
+    const key = `${variant}|${accent}|${scheme}`
     try {
       if (themes && base && key !== appliedKey) {
-        themes.setTheme(variantPalette(base, variant, accent))
+        themes.setTheme(variantPalette(base, variant, accent, scheme === 'dark'))
         appliedKey = key
       }
       if (api.isDarkMode() !== (scheme === 'dark')) api.toggleDarkMode(scheme === 'dark')

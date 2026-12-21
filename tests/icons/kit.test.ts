@@ -29,7 +29,7 @@ const TABS_B = [
   'wb-scheme-paper-icon', 'wb-scheme-stealth-icon', 'wb-customise-icon', 'HideGridlinesIcon', 'ExpandIcon', 'FreezeToSelectedIcon',
   'FreezeRowIcon', 'FreezeColumnIcon', 'CancelFreezeIcon', 'ZoomInIcon', 'suggest-icon', 'dashboard-mode-icon', 'dashboard-settings-icon',
   'dashboard-input-icon', 'dashboard-unmark-icon', 'dashboard-share-icon', 'dashboard-arrange-icon', 'notebook-icon',
-  'finance-icon-refresh', 'finance-icon-market', 'finance-icon-check', 'finance-icon-integrity', 'finance-icon-colour',
+  'finance-icon-refresh', 'finance-icon-market', 'finance-icon-check', 'finance-icon-integrity-shield', 'finance-icon-colour',
   'finance-icon-build', 'finance-icon-circularity', 'finance-icon-avg-interest', 'finance-icon-timeline', 'finance-icon-timeline-edit',
   'finance-icon-scenario-pick', 'finance-icon-scenarios', 'finance-icon-compare', 'finance-icon-tornado', 'finance-icon-grid',
   'bank-icon-import', 'bank-icon-learn', 'bank-icon-reconcile', 'bank-icon-duplicates', 'bank-icon-rules', 'variance-icon',

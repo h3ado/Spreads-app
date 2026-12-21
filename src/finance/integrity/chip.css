@@ -8,3 +8,10 @@
 .fin-chip__n--error { background: var(--dk-surface-fde2e1, #fde2e1); color: var(--dk-text-9b1c1c, #9b1c1c); }
 .fin-chip__n--warning { background: var(--dk-surface-fff1d6, #fff1d6); color: var(--dk-text-8a5300, #8a5300); }
 .fin-chip--ok .fin-chip__n--error, .fin-chip--ok .fin-chip__n--warning { background: transparent; color: var(--dk-text-2b6a2b, #2b6a2b); }
+.fin-chip__badge { display: contents; }
+/* With the kit's shield: the shield is the icon, the counts a small pill over its lower right corner. */
+.fin-chip--art { position: relative; width: 32px; height: 32px; min-width: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+.fin-chip--art .fin-chip__art { width: 32px; height: 32px; }
+.fin-chip--art .fin-chip__badge { position: absolute; right: -8px; bottom: -3px; display: inline-flex; gap: 1px; padding: 0 1px; border-radius: 8px; border: 1px solid var(--dk-surface-c8ccd2, #c8ccd2); background: var(--dk-surface-f4f5f7, #f4f5f7); font: 600 10px/13px system-ui, sans-serif; }
+.fin-chip--art.fin-chip--ok .fin-chip__badge { border-color: var(--dk-surface-9cc79c, #9cc79c); background: var(--dk-surface-e8f4e8, #e8f4e8); }
+.fin-chip--art .fin-chip__n { min-width: 9px; padding: 0 2px; }

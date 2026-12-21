@@ -9,6 +9,22 @@ type Rgb = [number, number, number]
 
 export const ACCENT_PATTERN = /^#[0-9a-f]{6}$/
 
+/** The app's default accent when none is picked: the Home screen's green (the user's choice over blue). */
+export const DEFAULT_ACCENT = '#1d6f42'
+
+/** Dark themes use the same green (the user wants it to match Home's light rail). */
+export const DEFAULT_ACCENT_DARK = DEFAULT_ACCENT
+
+/**
+ * The accent in effect: the one picked in Settings, else the default green, except in the themes
+ * with a fixed look of their own (Paper's ink, Stealth's grey, Terminal's orange).
+ */
+export function effectiveAccent(picked: string | null, variant: string | null, scheme: 'light' | 'dark' = 'light'): string | null {
+  if (picked) return picked
+  if (variant === 'paper' || variant === 'stealth' || variant === 'terminal') return null
+  return scheme === 'dark' ? DEFAULT_ACCENT_DARK : DEFAULT_ACCENT
+}
+
 export function normaliseAccent(value: unknown): string | null {
   return typeof value === 'string' && ACCENT_PATTERN.test(value.toLowerCase()) ? value.toLowerCase() : null
 }
@@ -49,13 +65,15 @@ export function accentCssVars(hex: string, scheme: 'light' | 'dark'): Record<str
   const text = contrast(accent, '#ffffff') >= contrast(accent, '#111111') ? '#ffffff' : '#111111'
   return {
     '--sa-accent': accent,
+    // The accent exactly as picked, for large fills (Home's rail), never lifted for dark text.
+    '--sa-accent-base': hex,
     '--sa-accent-text': text,
-    '--sa-selected': `color-mix(in srgb, ${accent} ${scheme === 'dark' ? 28 : 14}%, var(--sa-bg))`,
+    '--sa-selected': `color-mix(in srgb, ${accent} ${scheme === 'dark' ? 22 : 12}%, var(--sa-bg))`,
     '--sa-focus': scheme === 'dark' ? mix(accent, '#ffffff', 0.25) : mix(accent, '#000000', 0.15),
   }
 }
 
-export const ACCENT_VARS = ['--sa-accent', '--sa-accent-text', '--sa-selected', '--sa-focus'] as const
+export const ACCENT_VARS = ['--sa-accent', '--sa-accent-base', '--sa-accent-text', '--sa-selected', '--sa-focus'] as const
 
 /** A 50–900 scale around the accent (500), the shape of Univer's palette colours. */
 export function accentScale(hex: string): Record<number, string> {
@@ -71,6 +89,17 @@ export function accentScale(hex: string): Record<number, string> {
     800: mix(hex, '#000000', 0.42),
     900: mix(hex, '#000000', 0.56),
   }
+}
+
+/**
+ * The colour to hand Univer's canvas in dark mode so that `hex` is what gets drawn. The canvas
+ * flips each colour as c' = c + 1 − ⅔(r+g+b) (core `invertColorByMatrix`); that map is its own
+ * inverse, so applying it here cancels it out (up to clamping).
+ */
+export function canvasDarkInput(hex: string): string {
+  const rgb = toRgb(hex).map((c) => c / 255)
+  const shift = 1 - (2 / 3) * (rgb[0] + rgb[1] + rgb[2])
+  return toHex(rgb.map((c) => (c + shift) * 255) as Rgb)
 }
 
 /** The picks offered in Customise (the free colour picker covers the rest). */

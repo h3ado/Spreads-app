@@ -509,17 +509,38 @@
 /* ----- Excel-like start screen: a green rail, a greeting, New tiles, then the files ----- */
 
 .hm {
-  --hm-rail-bg: #1d6f42;
+  /* Light themes: the rail is the app's accent (green by default), so Home follows
+     the accent picked in Settings. */
+  --hm-rail-bg: var(--sa-accent-base, #1d6f42);
   --hm-rail-text: #fff;
   --hm-rail-hover: rgb(255 255 255 / 12%);
   --hm-rail-on: rgb(0 0 0 / 22%);
-  --hm-link: #1d6f42;
-  --hm-rail-mark: #8fe0b0;
+  --hm-link: var(--sa-accent-base, #1d6f42);
+  --hm-rail-mark: color-mix(in srgb, var(--sa-accent-base, #1d6f42) 35%, #fff);
 }
 
 :root[data-theme='dark'] .hm {
-  --hm-rail-bg: #174f30;
-  --hm-link: #6fd19a;
+  /* Dark themes (Dark, Blackout): the same green rail as light, with the theme's dark page. */
+  --hm-rail-bg: var(--sa-accent-base, #1d6f42);
+  --hm-rail-text: #fff;
+  --hm-rail-hover: rgb(255 255 255 / 12%);
+  --hm-rail-on: rgb(0 0 0 / 22%);
+  --hm-rail-mark: color-mix(in srgb, var(--sa-accent-base, #1d6f42) 35%, #fff);
+  --hm-link: var(--sa-accent);
+}
+
+/* Paper: paper and ink. */
+:root[data-variant='paper'] .hm {
+  --hm-rail-bg: var(--sa-surface);
+  --hm-rail-text: var(--sa-text);
+  --hm-rail-hover: var(--sa-hover);
+  --hm-rail-on: var(--sa-selected);
+  --hm-rail-mark: var(--sa-text);
+  --hm-link: var(--sa-text);
+}
+
+:root[data-variant='paper'] .hm-rail {
+  border-right: 1px solid var(--sa-border);
 }
 
 /* Stealth looks like nothing: a plain rail. */
@@ -738,6 +759,7 @@
 .hm-thumb > span:nth-child(2) { top: 30px; left: 8px; right: 8px; height: 10px; background: color-mix(in srgb, var(--hm-th-accent) 22%, #fff); }
 .hm-thumb > span:nth-child(3) { top: 46px; left: 8px; right: 30px; bottom: 12px; background: repeating-linear-gradient(#fff 0 6px, color-mix(in srgb, var(--hm-th-accent) 12%, #fff) 6px 12px); border: 1px solid color-mix(in srgb, var(--hm-th-accent) 30%, #fff); }
 
+.hm-thumb--blank { --hm-th-accent: var(--sa-accent, #1d6f42); }
 .hm-thumb--budget { --hm-th-accent: #1d6f42; }
 .hm-thumb--invoice { --hm-th-accent: #2b579a; }
 .hm-thumb--todo { --hm-th-accent: #8a5a00; }
@@ -776,7 +798,7 @@
     linear-gradient(90deg, transparent 0 55%, var(--hm-th-accent) 55% 90%, transparent 90%) 0 26px / 100% 6px no-repeat;
   border: 0;
 }
-:root[data-theme='dark'] .hm-thumb--blank { --hm-th-accent: #4fc47f; }
+:root[data-theme='dark'] .hm-thumb--blank { --hm-th-accent: var(--sa-accent); }
 :root[data-theme='dark'] .hm-thumb--budget { --hm-th-accent: #3fb36f; }
 :root[data-theme='dark'] .hm-thumb--invoice { --hm-th-accent: #5b8fd6; }
 :root[data-theme='dark'] .hm-thumb--todo { --hm-th-accent: #c99a3a; }
@@ -884,3 +906,9 @@
   background: #141414;
   border-bottom-color: #2b2b2b;
 }
+
+:root[data-variant='paper'] .hm-rail__foot { border-top-color: var(--sa-border); }
+:root[data-variant='paper'] .hm-rail__back { background: var(--sa-hover); color: var(--sa-text); }
+
+/* The rail's tick boxes take the theme's accent, not the browser's own colour. */
+.hm-rail input[type='checkbox'] { accent-color: var(--hm-rail-mark); }

@@ -141,7 +141,8 @@
 }
 
 .vbc-kw {
-  color: var(--sa-accent-text);
+  /* --sa-accent-text is the text on an accent fill; keywords sit on the code background. */
+  color: var(--sa-focus);
   font-weight: 600;
 }
 

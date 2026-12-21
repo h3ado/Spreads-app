@@ -9,7 +9,7 @@
  * the workbook feature (src/workbook/darkmode.ts), and the chart chunk reads the resolved
  * scheme when it loads.
  */
-import { ACCENT_VARS, accentCssVars } from './accent'
+import { ACCENT_VARS, accentCssVars, effectiveAccent } from './accent'
 import { type ColorSchemeSetting, getUiSettings, onUiSettings, setUiSettings } from './ui-settings'
 
 export type { ColorSchemeSetting } from './ui-settings'
@@ -51,7 +51,7 @@ export function applyDocumentScheme(): 'light' | 'dark' {
     else delete root.dataset.variant
     root.style.colorScheme = scheme
     // The accent picked in Customise overrides the theme's own accent variables.
-    const accent = getUiSettings().accent
+    const accent = effectiveAccent(getUiSettings().accent, variant, scheme)
     for (const name of ACCENT_VARS) root.style.removeProperty(name)
     if (accent) for (const [name, value] of Object.entries(accentCssVars(accent, scheme))) root.style.setProperty(name, value)
     syncThemeColor(scheme)

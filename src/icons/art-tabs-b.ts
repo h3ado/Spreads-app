@@ -346,7 +346,7 @@ const FIN: Record<string, IconArt> = {
   /** Model Check: a sheet with a green tick. */
   'finance-icon-check': { s: [...sheet16(), ...badge16('check', 'g')], l: [...sheet32(2.5, 3.5, 25, 22), ...badge32('check', 'g')] },
   /** Check Model (integrity): a shield with a tick. */
-  'finance-icon-integrity': {
+  'finance-icon-integrity-shield': {
     s: [shield(8, 1.5, 12, 13.5, 'G'), line('M5.3 8.2l1.9 1.9 3.6-3.9', 'g', 1.8, J)],
     l: [shield(16, 2.5, 24, 27, 'G'), path('M16 5.5l9 2.6V13c0 6-3.6 9.2-9 11z', 'g', 'none'), line('M10.5 15.5l4 4 7.5-8', 'L', 4.2, J), line('M10.5 15.5l4 4 7.5-8', 'W', 2.2, J)],
   },
