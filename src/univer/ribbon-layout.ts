@@ -189,15 +189,15 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
     key: 'ribbon.pageLayout',
     groups: [
-      { key: 'ribbon.pageLayout.themes', caption: 'Themes', order: 0, columns: [L('workbook.menu.themes', 'Themes')] },
-      { key: 'ribbon.pageLayout.setup', caption: 'Page Setup', order: 1, columns: [
+      { key: 'ribbon.pageLayout.themes', caption: 'Themes', order: 0, icon: 'wb-themes-icon', columns: [L('workbook.menu.themes', 'Themes')] },
+      { key: 'ribbon.pageLayout.setup', caption: 'Page Setup', order: 1, icon: 'print-margins-icon', columns: [
         L('print.menu.margins', 'Margins'), L('print.menu.orientation', 'Orientation'), L('print.menu.size', 'Size'), L('print.menu.area', 'Print Area'), L('print.menu.breaks', 'Breaks'),
         L('print.titles', 'Print Titles'),
-        [S('print.page-setup', 'Page Setup')],
+        [S('print.page-setup', 'Page Setup', { icon: 'print-setup-icon' })],
       ] },
-      { key: 'ribbon.pageLayout.scale', caption: 'Scale to Fit', order: 2, columns: [[S('print.menu.width', 'Width'), S('print.menu.height', 'Height'), S('print.menu.scale', 'Scale')]] },
-      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, columns: [[S('print.gridlines', 'Gridlines'), S('print.headings', 'Headings')]] },
-      { key: 'ribbon.pageLayout.view', caption: 'Print', order: 4, columns: [L('print.view.break-preview', 'Page Break Preview'), L('print.open-preview', 'Print…'), L('print.export-pdf', 'Export PDF…')] },
+      { key: 'ribbon.pageLayout.scale', caption: 'Scale to Fit', order: 2, icon: 'print-scale-icon', columns: [[S('print.menu.width', 'Width', { icon: 'print-width-icon' }), S('print.menu.height', 'Height', { icon: 'print-height-icon' }), S('print.menu.scale', 'Scale')]] },
+      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, icon: 'print-grid-icon', columns: [[S('print.gridlines', 'Gridlines'), S('print.headings', 'Headings')]] },
+      { key: 'ribbon.pageLayout.view', caption: 'Print', order: 4, icon: 'print-icon', columns: [L('print.view.break-preview', 'Page Break Preview'), L('print.open-preview', 'Print…'), L('print.export-pdf', 'Export PDF…')] },
     ],
   },
   {
