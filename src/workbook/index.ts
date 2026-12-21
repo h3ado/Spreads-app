@@ -11,6 +11,7 @@
  *
  * @returns a function that removes everything this installed.
  */
+import { installTerminalNumbers } from './terminal-numbers'
 import { IconManager, IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, ThemeService } from '@univerjs/presets'
@@ -326,6 +327,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
   window.addEventListener('keydown', onKeyDown, true)
   disposables.push({ dispose: () => window.removeEventListener('keydown', onKeyDown, true) })
   disposables.push(installColorScheme(univerAPI, injector.get(ThemeService)))
+  // Terminal theme: green up / red down numbers, on screen only.
+  disposables.push(installTerminalNumbers(injector, univerAPI))
   disposables.push(installUiPrefs(injector))
   // Backups of Version History to a chosen folder: follows new versions, loads its code only when used.
   disposables.push({ dispose: installBackup() })

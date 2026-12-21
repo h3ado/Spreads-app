@@ -104,11 +104,11 @@
   filter: grayscale(1);
 }
 
-/* Terminal: grey and white outlines on dark paper, every accent orange. */
+/* Terminal: crisp white line art on black (the paper is the background), every accent orange. */
 [data-variant='terminal'][data-theme] {
-  --ico-line: #d9d9d9;
-  --ico-paper: #1c1c1c;
-  --ico-shade: #6e6e6e;
+  --ico-line: #f2f2f2;
+  --ico-paper: #000;
+  --ico-shade: #8c8c8c;
   --ico-on: #000;
   --ico-green: #ff8c1a;
   --ico-blue: #ff8c1a;
@@ -117,9 +117,9 @@
   --ico-purple: #ff8c1a;
   --ico-teal: #ff8c1a;
   --ico-orange: #ff8c1a;
-  --ico-green-soft: #3a2205;
-  --ico-blue-soft: #3a2205;
-  --ico-amber-soft: #3a2205;
+  --ico-green-soft: #2b1a05;
+  --ico-blue-soft: #2b1a05;
+  --ico-amber-soft: #2b1a05;
 }
 
 /* Coloured icons off in Terminal: grey only. */
