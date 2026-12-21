@@ -481,3 +481,79 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* ----- The composer follows the app theme (--sa-*), so every theme, Terminal included, matches; the
+   message box no longer pushes Send past the panel's edge. ----- */
+.ai-panel {
+  color: var(--sa-text, var(--dk-text-1f2328, #1f2328));
+}
+
+.ai-composer {
+  background: var(--sa-bg, var(--dk-surface-fff, #fff));
+  border-top-color: var(--sa-border, var(--dk-surface-eaeef2, #eaeef2));
+}
+
+.ai-input {
+  align-items: stretch;
+  min-width: 0;
+}
+
+.ai-input textarea {
+  min-width: 0;
+  color: var(--sa-text, var(--dk-text-1f2328, #1f2328));
+  background: var(--sa-input-bg, var(--dk-surface-fff, #fff));
+  border-color: var(--sa-border, var(--dk-surface-d0d7de, #d0d7de));
+}
+
+.ai-input textarea::placeholder {
+  color: var(--sa-muted, var(--dk-text-57606a, #57606a));
+}
+
+.ai-input textarea:focus-visible {
+  outline: 2px solid var(--sa-focus, var(--sa-accent, #1f6feb));
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+.ai-input > button {
+  flex: none;
+  align-self: flex-end;
+  min-width: 64px;
+}
+
+.ai-panel .ai-primary {
+  font-weight: 600;
+}
+
+/* Terminal: an orange Send with black text (the standard themes keep the deeper blue, which white
+   text needs for contrast). */
+:root[data-variant='terminal'] .ai-panel .ai-primary {
+  background: var(--sa-accent);
+  border-color: var(--sa-accent);
+  color: var(--sa-accent-text);
+}
+
+.ai-panel .ai-quick button {
+  color: var(--sa-muted, var(--dk-text-57606a, #57606a));
+  background: transparent;
+  border-color: var(--sa-border, var(--dk-surface-d0d7de, #d0d7de));
+  border-radius: 4px;
+}
+
+.ai-panel .ai-quick button:hover:not(:disabled) {
+  color: var(--sa-text, var(--dk-text-1f2328, #1f2328));
+  background: var(--sa-hover, var(--dk-surface-f3f4f6, #f3f4f6));
+}
+
+.ai-composer .ai-usage,
+.ai-composer .ai-hint {
+  color: var(--sa-muted, var(--dk-text-57606a, #57606a));
+}
+
+:root[data-variant='terminal'] .ai-panel :is(button, textarea) {
+  border-radius: 0;
+}
+
+:root[data-variant='terminal'] .ai-panel {
+  font-family: 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
