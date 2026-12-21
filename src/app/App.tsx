@@ -478,7 +478,9 @@ export function App() {
     },
     open: () => void handleOpen(),
     moreTemplates: () => getWorkbookActions()?.openTemplates(),
-    settings: desktop ? openDesktopSettings : undefined,
+    // Desktop: the Keychain Settings window. Browser: close Home and open the Settings panel, whose
+    // API keys section has the write-only key fields.
+    settings: desktop ? openDesktopSettings : () => { setHome(null); setCustomiseOpen(true) },
     openFile: async (read: () => Promise<OpenedFile | null>) => {
       if (!confirmDiscard()) return false
       const file = await read()

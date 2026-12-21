@@ -390,7 +390,7 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
         <button
           type="button"
           className={`hm-rail__item${keysOpen ? ' hm-rail__item--on' : ''}`}
-          title={actions.settings ? 'Settings: Claude and market data API keys, SEC name, sharing (⌘,)' : 'Where to put API keys'}
+          title="Settings: Claude and market data API keys, SEC name, theme and more"
           onClick={() => (actions.settings ? actions.settings() : setKeysOpen((open) => !open))}
         >
           <BarIcon.Settings /><span>Settings &amp; API keys</span>
