@@ -1,5 +1,7 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { appLocale } from './locale'
+import { getQuickAccess, type QuickAccessId, subscribeQuickAccess, toggleQuickAccess } from './quick-access'
+import { QuickIcon } from './quick-icons'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
@@ -132,6 +134,26 @@ export function App() {
   docRef.current = doc
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const [customiseOpen, setCustomiseOpen] = useState(false)
+  // The quick access toolbar (src/app/quick-access.ts): what is pinned to the bar, and the "…" menu.
+  const pinned = useSyncExternalStore(subscribeQuickAccess, getQuickAccess)
+  const on = (id: QuickAccessId) => pinned.includes(id)
+  const [quickOpen, setQuickOpen] = useState(false)
+  useEffect(() => {
+    if (!quickOpen) return
+    // Pinning a command moves the menu, so it cannot close on mouse-leave: outside click or Escape.
+    const onDown = (event: MouseEvent) => {
+      if (!(event.target as Element | null)?.closest?.('.app-bar__quick, .app-bar__more')) setQuickOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setQuickOpen(false)
+    }
+    document.addEventListener('mousedown', onDown, true)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown, true)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [quickOpen])
   // "Show Home at start", for the Settings panel: the browser keeps it; the desktop shell answers.
   const [homeAtStart, setHomeAtStart] = useState(() => (desktop ? true : webHomeAtStartSetting()))
   const changeHomeAtStart = (show: boolean) => {
@@ -763,6 +785,23 @@ export function App() {
   const barHidden = settings.autoHideBar && !barVisible
   const activeSheet = () => engineRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet() as { hasHiddenGridLines?(): boolean; setHiddenGridlines?(hidden: boolean): unknown } | undefined
 
+
+  const quickItems: Array<{ id: QuickAccessId; label: string; run: () => void }> = [
+    { id: 'home', label: 'Home', run: toggleHome },
+    { id: 'new', label: 'New', run: handleNew },
+    { id: 'template', label: 'New from Template…', run: () => getWorkbookActions()?.openTemplates() },
+    { id: 'open', label: 'Open', run: () => void handleOpen() },
+    { id: 'save', label: 'Save', run: () => void handleSave() },
+    { id: 'saveAs', label: 'Save As', run: () => void handleSaveAs() },
+    { id: 'undo', label: 'Undo', run: () => void engineRef.current?.univerAPI.undo() },
+    { id: 'redo', label: 'Redo', run: () => void engineRef.current?.univerAPI.redo() },
+    { id: 'share', label: 'Share…', run: () => void getCollab()?.afterSignIn('share') },
+    { id: 'openShared', label: 'Open Shared…', run: () => void getCollab()?.afterSignIn('open') },
+    { id: 'history', label: 'Version History', run: () => getWorkbookActions()?.openVersions() },
+    { id: 'print', label: 'Print', run: () => getPrintActions()?.open('print') },
+    { id: 'export', label: 'Export', run: () => setExportOpen(true) },
+  ]
+
   return (
     <div className={`app${settings.autoHideBar ? ' app--autohide' : ''}${phone ? ' app--phone' : ''}`}>
       {phone && (
@@ -785,17 +824,19 @@ export function App() {
           </button>
         )}
         <nav className="app-bar__actions">
-          <button ref={homeButtonRef} type="button" title="Home: all your files" aria-pressed={!!home} onClick={toggleHome}><BarIcon.Home /><span className="app-bar__label">Home</span></button>
-          <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>
-          <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>
-          <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>
-          <button type="button" title="Save" onClick={() => void handleSave()}><BarIcon.Save /><span className="app-bar__label">Save</span></button>
-          <button type="button" title="Save As" onClick={() => void handleSaveAs()}><BarIcon.SaveAs /><span className="app-bar__label">Save As</span></button>
-          <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}><BarIcon.Share /><span className="app-bar__label">Share…</span></button>
-          <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>
-          <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>
-          <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>
-          <div className="app-bar__menu">
+          {on('home') && <button ref={homeButtonRef} type="button" title="Home: all your files" aria-pressed={!!home} onClick={toggleHome}><BarIcon.Home /><span className="app-bar__label">Home</span></button>}
+          {on('new') && <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>}
+          {on('template') && <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>}
+          {on('open') && <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>}
+          {on('save') && <button type="button" title="Save" onClick={() => void handleSave()}><BarIcon.Save /><span className="app-bar__label">Save</span></button>}
+          {on('saveAs') && <button type="button" title="Save As" onClick={() => void handleSaveAs()}><BarIcon.SaveAs /><span className="app-bar__label">Save As</span></button>}
+          {on('share') && <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}><BarIcon.Share /><span className="app-bar__label">Share…</span></button>}
+          {on('openShared') && <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>}
+          {on('history') && <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>}
+          {on('print') && <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>}
+          {on('undo') && <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => void engineRef.current?.univerAPI.undo()}><QuickIcon.Undo /></button>}
+          {on('redo') && <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={() => void engineRef.current?.univerAPI.redo()}><QuickIcon.Redo /></button>}
+          {(on('export') || exportOpen) && <div className="app-bar__menu">
             <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
               <BarIcon.Export /><span className="app-bar__label">Export</span> ▾
             </button>
@@ -813,6 +854,20 @@ export function App() {
                 <MenuItem label="PDF…" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }} />
                 <MenuItem label="PowerPoint (.pptx)…" description="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }} />
                 <MenuItem label="Word (.docx)…" description="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }} />
+              </div>
+            )}
+          </div>}
+          <div className="app-bar__menu">
+            <button type="button" className="app-bar__more" title="More commands, and which ones stay on this bar" aria-label="Customize Quick Access Toolbar" aria-haspopup="menu" aria-expanded={quickOpen} onClick={() => setQuickOpen((open) => !open)}><QuickIcon.More /></button>
+            {quickOpen && (
+              <div className="app-bar__popup app-bar__quick" role="menu" aria-label="Quick access toolbar">
+                <p className="app-bar__quick-title">Tick a command to keep it on the bar</p>
+                {quickItems.map((item) => (
+                  <div key={item.id} className="app-bar__quick-row">
+                    <input type="checkbox" aria-label={`Keep ${item.label} on the bar`} checked={on(item.id)} onChange={() => toggleQuickAccess(item.id)} />
+                    <button type="button" role="menuitem" onClick={() => { setQuickOpen(false); item.run() }}>{item.label}</button>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -858,6 +913,7 @@ export function App() {
             Backup failed
           </button>
         )}
+        <button type="button" className="app-bar__search" title="Search every command (Ctrl+Shift+P)" aria-label="Search commands" onClick={() => getWorkbookActions()?.openPalette()}><QuickIcon.Search /></button>
         <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
           <BarIcon.Settings />
         </button>

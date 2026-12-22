@@ -106,6 +106,9 @@ export async function waitForApp(page: Page): Promise<void> {
  */
 export async function openApp(page: Page, path = '/'): Promise<void> {
   await page.addInitScript(() => {
+    // Every file command on the bar, as the tests click them there (a new profile starts with
+    // Home, Save, Undo and Redo, the rest under "…": src/app/quick-access.ts).
+    if (!localStorage.getItem('spreads.quickAccess')) localStorage.setItem('spreads.quickAccess', JSON.stringify(['home', 'new', 'template', 'open', 'save', 'saveAs', 'share', 'openShared', 'history', 'print', 'export']))
     const w = window as unknown as Record<string, unknown>
     delete w.showOpenFilePicker
     delete w.showSaveFilePicker
@@ -130,6 +133,7 @@ export async function waitForPhone(page: Page): Promise<void> {
 /** Opens the app in the phone layout (a phone-sized, touch project; see playwright.config.ts). */
 export async function openPhoneApp(page: Page, path = '/'): Promise<void> {
   await page.addInitScript(() => {
+    if (!localStorage.getItem('spreads.quickAccess')) localStorage.setItem('spreads.quickAccess', JSON.stringify(['home', 'new', 'template', 'open', 'save', 'saveAs', 'share', 'openShared', 'history', 'print', 'export']))
     const w = window as unknown as Record<string, unknown>
     delete w.showOpenFilePicker
     delete w.showSaveFilePicker
@@ -402,6 +406,7 @@ export async function openUser(browser: Browser, origin: string, path = '/'): Pr
   const page = await context.newPage()
   problems.watch(page)
   await page.addInitScript(() => {
+    if (!localStorage.getItem('spreads.quickAccess')) localStorage.setItem('spreads.quickAccess', JSON.stringify(['home', 'new', 'template', 'open', 'save', 'saveAs', 'share', 'openShared', 'history', 'print', 'export']))
     const w = window as unknown as Record<string, unknown>
     delete w.showOpenFilePicker
     delete w.showSaveFilePicker
