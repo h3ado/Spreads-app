@@ -131,7 +131,10 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
         // other scheme's shade (a pale mint) until another cell was clicked. Selecting the same
         // range again rebuilds it in the new palette.
         const selected = sheet?.getActiveRange()
-        if (sheet && selected) sheet.setActiveSelection(selected)
+        // The selection is drawn from its own copy of the palette, taken when it was made: tell
+        // Univer to take the palette again, or the rectangle keeps the old scheme's shade.
+        ;(api.getActiveWorkbook() as unknown as { showSelection?: () => void } | null)?.showSelection?.()
+        void selected
         ;(sheet as { refreshCanvas?: () => void } | undefined)?.refreshCanvas?.()
       } catch {
         // No sheet in view.

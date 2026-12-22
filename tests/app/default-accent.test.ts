@@ -12,7 +12,8 @@ describe('default accent', () => {
   it('is the Home screen green in light and dark, and the fixed-look themes keep their own', () => {
     expect(DEFAULT_ACCENT).toBe('#1d6f42')
     expect(effectiveAccent(null, null, 'light')).toBe('#1d6f42')
-    expect(effectiveAccent(null, 'blackout', 'dark')).toBe('#1d6f42')
+    // Blackout has its own blue accent.
+    expect(effectiveAccent(null, 'blackout', 'dark')).toBe('#2563eb')
     for (const variant of ['paper', 'stealth', 'terminal']) expect(effectiveAccent(null, variant, 'dark')).toBeNull()
     expect(effectiveAccent('#7c3aed', 'terminal', 'dark')).toBe('#7c3aed')
   })

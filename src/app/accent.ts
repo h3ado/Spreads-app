@@ -11,6 +11,7 @@ export const ACCENT_PATTERN = /^#[0-9a-f]{6}$/
 
 /** The app's default accent when none is picked: the Home screen's green (the user's choice over blue). */
 export const DEFAULT_ACCENT = '#1d6f42'
+export const BLACKOUT_ACCENT = '#2563eb'
 
 /** Dark themes use the same green (the user wants it to match Home's light rail). */
 export const DEFAULT_ACCENT_DARK = DEFAULT_ACCENT
@@ -22,6 +23,8 @@ export const DEFAULT_ACCENT_DARK = DEFAULT_ACCENT
 export function effectiveAccent(picked: string | null, variant: string | null, scheme: 'light' | 'dark' = 'light'): string | null {
   if (picked) return picked
   if (variant === 'paper' || variant === 'stealth' || variant === 'terminal') return null
+  // Blackout's own accent is blue: on pure black it reads better than the green.
+  if (variant === 'blackout') return BLACKOUT_ACCENT
   return scheme === 'dark' ? DEFAULT_ACCENT_DARK : DEFAULT_ACCENT
 }
 
