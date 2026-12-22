@@ -971,3 +971,34 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
 @container sa-footer (max-width: 420px) {
   footer .sa-status-views { display: none; }
 }
+
+/* The right end of the title bar: Share, Search and Settings as one evenly spaced cluster. */
+.app-bar__right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--sa-border);
+}
+
+.app-bar__right > .app-bar__menu > button,
+.app-bar__right > .app-bar__settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.app-bar__right .app-bar__searchbox {
+  height: 28px;
+  box-sizing: border-box;
+  width: 220px;
+}
+
+@media (max-width: 900px) {
+  .app-bar__right .app-bar__searchbox { width: 120px; }
+}

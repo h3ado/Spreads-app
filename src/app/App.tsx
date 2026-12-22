@@ -915,23 +915,25 @@ export function App() {
             Backup failed
           </button>
         )}
-        <div className="app-bar__menu">
-          <button type="button" className="app-bar__share" title="Share: invite people, send a copy" aria-label="Sharing options" aria-haspopup="menu" aria-expanded={shareOpen} onClick={() => setShareOpen((open) => !open)}><QuickIcon.Share /></button>
-          {shareOpen && (
-            <div className="app-bar__popup app-bar__popup--right" role="menu" aria-label="Sharing options" onMouseLeave={() => setShareOpen(false)}>
-              <p className="app-bar__quick-title">Sharing options</p>
-              <MenuItem label="Invite people…" description="Share this workbook for live editing, and copy its links" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('share') }} />
-              <MenuItem label="Open a shared workbook…" description="One that someone shared with you" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('open') }} />
-              <MenuItem label="Send a copy: Excel workbook (.xlsx)" description="Saves a copy you can attach to a message" onClick={() => { setShareOpen(false); void handleExport('xlsx') }} />
-              <MenuItem label="Send a copy: PDF…" onClick={() => { setShareOpen(false); getPrintActions()?.open('pdf') }} />
-              {installable && <MenuItem label="Install the app…" description="On this computer, in its own window" onClick={() => { setShareOpen(false); void promptInstall() }} />}
-            </div>
-          )}
+        <div className="app-bar__right">
+          <div className="app-bar__menu">
+            <button type="button" className="app-bar__share" title="Share: invite people, send a copy" aria-label="Sharing options" aria-haspopup="menu" aria-expanded={shareOpen} onClick={() => setShareOpen((open) => !open)}><QuickIcon.Share /></button>
+            {shareOpen && (
+              <div className="app-bar__popup app-bar__popup--right" role="menu" aria-label="Sharing options" onMouseLeave={() => setShareOpen(false)}>
+                <p className="app-bar__quick-title">Sharing options</p>
+                <MenuItem label="Invite people…" description="Share this workbook for live editing, and copy its links" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('share') }} />
+                <MenuItem label="Open a shared workbook…" description="One that someone shared with you" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('open') }} />
+                <MenuItem label="Send a copy: Excel workbook (.xlsx)" description="Saves a copy you can attach to a message" onClick={() => { setShareOpen(false); void handleExport('xlsx') }} />
+                <MenuItem label="Send a copy: PDF…" onClick={() => { setShareOpen(false); getPrintActions()?.open('pdf') }} />
+                {installable && <MenuItem label="Install the app…" description="On this computer, in its own window" onClick={() => { setShareOpen(false); void promptInstall() }} />}
+              </div>
+            )}
+          </div>
+          <BarSearch />
+          <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
+            <BarIcon.Settings />
+          </button>
         </div>
-        <BarSearch />
-        <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
-          <BarIcon.Settings />
-        </button>
       </header>
       {((updateReady && !updateDismissed) || !online) && (
         <div className="sa-sw-toasts">
