@@ -18,6 +18,7 @@ import { Db } from './db'
 import { Dollar } from './dollar'
 import { Xmatch } from './xmatch'
 import { installEngineGuard } from './engine-guard'
+import { installOtherFormulaPositions } from './other-formula-trees'
 import { fastFunctions } from './fast'
 import { ByCol, ByRow, MapFunction, Reduce, Scan } from './eta-lambda'
 import { Gamma, TDist } from './gamma'
@@ -191,6 +192,8 @@ export interface FormulaExtensionContext {
 export function installFormulaExtensions({ univerAPI, thread, perf = true }: FormulaExtensionContext): void {
   // On both threads: the worker calculates cell formulas, but either side may evaluate one.
   installEngineGuard(univerAPI)
+  // Conditional-format and validation formulas sit at their own cells: no false circular references, ROW() is right.
+  installOtherFormulaPositions()
   // Constructs Excel accepts and Univer's parser does not (A1#, a LAMBDA named by LET…) are rewritten on the way in.
   installFormulaRewrites(univerAPI)
   // IF("FALSE",…) and IF("",…): text conditions as Excel reads them.
