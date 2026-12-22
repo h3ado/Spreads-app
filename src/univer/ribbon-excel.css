@@ -241,3 +241,18 @@
   font-weight: 500;
   color: var(--sa-text) !important;
 }
+
+/* A tab pressed but not drawn yet: it takes the selected look at once, and the old tab gives it up. */
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title][data-tab-pending] {
+  font-weight: 650;
+  box-shadow: inset 0 -3px 0 -0.5px var(--sa-accent);
+}
+[data-tabs-pending] [data-u-comp='ribbon-grid-menu'] [role='tab'][title][aria-selected='true']:not([data-tab-pending]),
+[data-u-comp='ribbon-header-menu'][data-tabs-pending] [role='tab'][title][aria-selected='true']:not([data-tab-pending]) {
+  box-shadow: none;
+  font-weight: 500;
+}
+/* No colour fade on the tabs: a switch should look instant. */
+[data-u-comp='ribbon-grid-menu'] [role='tab'][title] {
+  transition: none !important;
+}
