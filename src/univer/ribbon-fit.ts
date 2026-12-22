@@ -217,6 +217,9 @@ export function fitCss(states: Readonly<Record<string, FitState>>, specs: Readon
     rules.push(
       `${i} [data-u-command]${notField}:has(>svg)>span,${i} [data-u-command]${notField}>button:first-child:has(>svg)>span,${i} [data-u-command][role=button]${notField}:has(>svg)>div>span{display:none!important}`,
       `${i} [data-u-command]${notField}:has(>svg),${i} [data-u-command]${notField}>button:first-child:has(>svg){gap:0!important}`,
+      // A button with a reserved width (the Scenario picker's 132px) gives it up with its name:
+      // otherwise an icon sat alone in the middle of an empty box.
+      `${i}${GRID}>div:has([data-u-command]${notField}),${i} [data-u-command]${notField}{width:auto!important;min-width:0!important}`,
     )
   }
   if (collapsed.length) {

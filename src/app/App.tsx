@@ -815,124 +815,128 @@ export function App() {
         <button type="button" className="app-bar-handle" aria-label="Show the file bar" title="Show the file bar" onClick={() => autoHideRef.current!.tap()}>▾</button>
       )}
       <header ref={headerRef} className={`app-bar app-bar--labels-${settings.barLabels}${barHidden ? ' app-bar--hidden' : ''}${home ? ' app-bar--home' : ''}`} data-hidden={barHidden ? 'true' : undefined}>
-        <AppLogo />
+        <div className="app-bar__left">
+          <AppLogo />
+          <nav className="app-bar__actions">
+            {on('home') && <button ref={homeButtonRef} type="button" title="Home: all your files" aria-pressed={!!home} onClick={toggleHome}><BarIcon.Home /><span className="app-bar__label">Home</span></button>}
+            {on('new') && <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>}
+            {on('template') && <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>}
+            {on('open') && <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>}
+            {on('save') && <button type="button" title="Save" onClick={() => void handleSave()}><BarIcon.Save /><span className="app-bar__label">Save</span></button>}
+            {on('saveAs') && <button type="button" title="Save As" onClick={() => void handleSaveAs()}><BarIcon.SaveAs /><span className="app-bar__label">Save As</span></button>}
+            {on('share') && <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}><BarIcon.Share /><span className="app-bar__label">Share…</span></button>}
+            {on('openShared') && <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>}
+            {on('history') && <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>}
+            {on('print') && <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>}
+            {on('undo') && <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => void engineRef.current?.univerAPI.undo()}><QuickIcon.Undo /></button>}
+            {on('redo') && <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={() => void engineRef.current?.univerAPI.redo()}><QuickIcon.Redo /></button>}
+            {(on('export') || exportOpen) && <div className="app-bar__menu">
+              <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
+                <BarIcon.Export /><span className="app-bar__label">Export</span> ▾
+              </button>
+              {exportOpen && (
+                <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
+                  <MenuItem label="Excel workbook (.xlsx)" onClick={() => void handleExport('xlsx')} />
+                  <MenuItem label="Excel workbook with password (.xlsx)…" description="Encrypt with Password: Excel asks for the password to open the file" onClick={() => void handleExport('xlsx-password')} />
+                  <MenuItem label="Excel macro-enabled workbook (.xlsm)" description="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')} />
+                  <MenuItem label="OpenDocument spreadsheet (.ods)" description="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')} />
+                  <MenuItem label="Current sheet as CSV" onClick={() => void handleExport('csv')} />
+                  <MenuItem label="Current sheet as Markdown (.md)" onClick={() => void handleExport('md')} />
+                  <MenuItem label="All sheets as Markdown (.md)" onClick={() => void handleExport('md-all')} />
+                  <MenuItem label="Web page (.html)" onClick={() => void handleExport('html')} />
+                  <MenuItem label="Parquet (.parquet)…" description="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')} />
+                  <MenuItem label="PDF…" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }} />
+                  <MenuItem label="PowerPoint (.pptx)…" description="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }} />
+                  <MenuItem label="Word (.docx)…" description="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }} />
+                </div>
+              )}
+            </div>}
+            <div className="app-bar__menu">
+              <button type="button" className="app-bar__more" title="More commands, and which ones stay on this bar" aria-label="Customize Quick Access Toolbar" aria-haspopup="menu" aria-expanded={quickOpen} onClick={() => setQuickOpen((open) => !open)}><QuickIcon.More /></button>
+              {quickOpen && (
+                <div className="app-bar__popup app-bar__quick" role="menu" aria-label="Quick access toolbar">
+                  <p className="app-bar__quick-title">Tick a command to keep it on the bar</p>
+                  {quickItems.map((item) => (
+                    <div key={item.id} className="app-bar__quick-row">
+                      <input type="checkbox" aria-label={`Keep ${item.label} on the bar`} checked={on(item.id)} onChange={() => toggleQuickAccess(item.id)} />
+                      <button type="button" role="menuitem" onClick={() => { setQuickOpen(false); item.run() }}>{item.label}</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}><BarIcon.Install /><span className="app-bar__label">Install app</span></button>}
+          </nav>
+        </div>
         <div className="app-bar__doc" title={doc.dirty ? 'Unsaved changes' : undefined}>
           <button type="button" className="app-bar__name" title="Rename…" aria-label={`${doc.name}: rename`} onClick={openRename}>{doc.name}</button>
           {doc.dirty && <span className="app-bar__dirty" role="img" aria-label="Unsaved changes" />}
         </div>
-        {branchChip.name && (
-          <button type="button" className="app-bar__branch" title="This workbook is on a branch. Click to switch branches or merge (Review › Branches)." onClick={openBranchesFromChip}>
-            Branch: {branchChip.name}
-          </button>
-        )}
-        <nav className="app-bar__actions">
-          {on('home') && <button ref={homeButtonRef} type="button" title="Home: all your files" aria-pressed={!!home} onClick={toggleHome}><BarIcon.Home /><span className="app-bar__label">Home</span></button>}
-          {on('new') && <button type="button" title="New" onClick={handleNew}><BarIcon.New /><span className="app-bar__label">New</span></button>}
-          {on('template') && <button type="button" title="New from Template…" onClick={() => getWorkbookActions()?.openTemplates()}><BarIcon.Template /><span className="app-bar__label">New from Template…</span></button>}
-          {on('open') && <button type="button" title="Open" onClick={() => void handleOpen()}><BarIcon.Open /><span className="app-bar__label">Open</span></button>}
-          {on('save') && <button type="button" title="Save" onClick={() => void handleSave()}><BarIcon.Save /><span className="app-bar__label">Save</span></button>}
-          {on('saveAs') && <button type="button" title="Save As" onClick={() => void handleSaveAs()}><BarIcon.SaveAs /><span className="app-bar__label">Save As</span></button>}
-          {on('share') && <button type="button" title="Share this workbook for live editing, or manage its share links" onClick={() => void getCollab()?.afterSignIn('share')}><BarIcon.Share /><span className="app-bar__label">Share…</span></button>}
-          {on('openShared') && <button type="button" title="Open a workbook shared on the collaboration server" onClick={() => void getCollab()?.afterSignIn('open')}><BarIcon.OpenShared /><span className="app-bar__label">Open Shared…</span></button>}
-          {on('history') && <button type="button" title="Autosaved and saved versions of this document" onClick={() => getWorkbookActions()?.openVersions()}><BarIcon.History /><span className="app-bar__label">Version History</span></button>}
-          {on('print') && <button type="button" title="Print Preview (Ctrl+P)" onClick={() => getPrintActions()?.open('print')}><BarIcon.Print /><span className="app-bar__label">Print</span></button>}
-          {on('undo') && <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={() => void engineRef.current?.univerAPI.undo()}><QuickIcon.Undo /></button>}
-          {on('redo') && <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={() => void engineRef.current?.univerAPI.redo()}><QuickIcon.Redo /></button>}
-          {(on('export') || exportOpen) && <div className="app-bar__menu">
-            <button type="button" title="Export to another format" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
-              <BarIcon.Export /><span className="app-bar__label">Export</span> ▾
+        <div className="app-bar__end">
+          {branchChip.name && (
+            <button type="button" className="app-bar__branch" title="This workbook is on a branch. Click to switch branches or merge (Review › Branches)." onClick={openBranchesFromChip}>
+              Branch: {branchChip.name}
             </button>
-            {exportOpen && (
-              <div className="app-bar__popup" role="menu" onMouseLeave={() => setExportOpen(false)}>
-                <MenuItem label="Excel workbook (.xlsx)" onClick={() => void handleExport('xlsx')} />
-                <MenuItem label="Excel workbook with password (.xlsx)…" description="Encrypt with Password: Excel asks for the password to open the file" onClick={() => void handleExport('xlsx-password')} />
-                <MenuItem label="Excel macro-enabled workbook (.xlsm)" description="Keeps the VBA macros of an imported .xlsm (they never run in this app)" onClick={() => void handleExport('xlsm')} />
-                <MenuItem label="OpenDocument spreadsheet (.ods)" description="OpenDocument spreadsheet, for LibreOffice" onClick={() => void handleExport('ods')} />
-                <MenuItem label="Current sheet as CSV" onClick={() => void handleExport('csv')} />
-                <MenuItem label="Current sheet as Markdown (.md)" onClick={() => void handleExport('md')} />
-                <MenuItem label="All sheets as Markdown (.md)" onClick={() => void handleExport('md-all')} />
-                <MenuItem label="Web page (.html)" onClick={() => void handleExport('html')} />
-                <MenuItem label="Parquet (.parquet)…" description="A range or a data table as a Parquet file" onClick={() => void handleExport('parquet')} />
-                <MenuItem label="PDF…" onClick={() => { setExportOpen(false); getPrintActions()?.open('pdf') }} />
-                <MenuItem label="PowerPoint (.pptx)…" description="The selection as a native table, a chart or a notebook as 16:9 slides" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('pptx') }} />
-                <MenuItem label="Word (.docx)…" description="The selection as a table, a chart or a notebook as a Word document" onClick={() => { setExportOpen(false); getPresentActions()?.openExport('docx') }} />
-              </div>
-            )}
-          </div>}
-          <div className="app-bar__menu">
-            <button type="button" className="app-bar__more" title="More commands, and which ones stay on this bar" aria-label="Customize Quick Access Toolbar" aria-haspopup="menu" aria-expanded={quickOpen} onClick={() => setQuickOpen((open) => !open)}><QuickIcon.More /></button>
-            {quickOpen && (
-              <div className="app-bar__popup app-bar__quick" role="menu" aria-label="Quick access toolbar">
-                <p className="app-bar__quick-title">Tick a command to keep it on the bar</p>
-                {quickItems.map((item) => (
-                  <div key={item.id} className="app-bar__quick-row">
-                    <input type="checkbox" aria-label={`Keep ${item.label} on the bar`} checked={on(item.id)} onChange={() => toggleQuickAccess(item.id)} />
-                    <button type="button" role="menuitem" onClick={() => { setQuickOpen(false); item.run() }}>{item.label}</button>
-                  </div>
-                ))}
-              </div>
-            )}
+          )}
+          <CollabBar sheetNameOf={(sheetId) => engineRef.current?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheetName() ?? null} />
+          <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
+            {status?.text}
           </div>
-          {installable && <button type="button" title="Install this app on your computer" onClick={() => void promptInstall()}><BarIcon.Install /><span className="app-bar__label">Install app</span></button>}
-        </nav>
-        <CollabBar sheetNameOf={(sheetId) => engineRef.current?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheetName() ?? null} />
-        <div className={`app-bar__status${status?.kind === 'error' ? ' app-bar__status--error' : ''}`} role="status">
-          {status?.text}
-        </div>
-        {problems > 0 && (
-          <button type="button" className="app-bar__problems" title="Errors were logged on this computer. Open Report a Problem to look at them." onClick={() => openReportDialog('log')}>
-            {problems === 1 ? '1 problem logged' : `${problems} problems logged`}
-          </button>
-        )}
-        {alertsUnseen > 0 && (
-          <button type="button" className="app-bar__alerts" title="Alerts fired since you last looked. Open the Alerts log." onClick={() => openAlertsDialog('log')}>
-            {alertsUnseen === 1 ? '1 alert' : `${alertsUnseen} alerts`}
-          </button>
-        )}
-        {circularity.text && (
-          <button
-            type="button"
-            className={`app-bar__circ app-bar__circ--${circularity.tone}`}
-            data-testid="circularity-chip"
-            title={circularity.suggestBreak ? 'The model is diverging. Open Circularity to break the loop with the circuit breaker.' : 'Circular references and iterative calculation. Open Circularity.'}
-            onClick={openCircularityFromChip}
-          >
-            {circularity.text}{circularity.suggestBreak ? ' — break?' : ''}
-          </button>
-        )}
-        {!online && (
-          <span className="app-bar__offline" role="status" title={OFFLINE_SUMMARY}>
-            Offline
-          </span>
-        )}
-        {backupStatus.state === 'paused' && (
-          <button type="button" className="app-bar__backup" title="The browser needs your permission again to write to the backup folder" onClick={() => void reconnectBackup()}>
-            Backup paused — click to reconnect
-          </button>
-        )}
-        {backupStatus.state === 'error' && (
-          <button type="button" className="app-bar__backup app-bar__backup--error" title={backupStatus.message ?? 'The last backup failed'} onClick={() => openBackupDialog('backup')}>
-            Backup failed
-          </button>
-        )}
-        <div className="app-bar__right">
-          <div className="app-bar__menu">
-            <button type="button" className="app-bar__share" title="Share: invite people, send a copy" aria-label="Sharing options" aria-haspopup="menu" aria-expanded={shareOpen} onClick={() => setShareOpen((open) => !open)}><QuickIcon.Share /></button>
-            {shareOpen && (
-              <div className="app-bar__popup app-bar__popup--right" role="menu" aria-label="Sharing options" onMouseLeave={() => setShareOpen(false)}>
-                <p className="app-bar__quick-title">Sharing options</p>
-                <MenuItem label="Invite people…" description="Share this workbook for live editing, and copy its links" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('share') }} />
-                <MenuItem label="Open a shared workbook…" description="One that someone shared with you" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('open') }} />
-                <MenuItem label="Send a copy: Excel workbook (.xlsx)" description="Saves a copy you can attach to a message" onClick={() => { setShareOpen(false); void handleExport('xlsx') }} />
-                <MenuItem label="Send a copy: PDF…" onClick={() => { setShareOpen(false); getPrintActions()?.open('pdf') }} />
-                {installable && <MenuItem label="Install the app…" description="On this computer, in its own window" onClick={() => { setShareOpen(false); void promptInstall() }} />}
-              </div>
-            )}
+          {problems > 0 && (
+            <button type="button" className="app-bar__problems" title="Errors were logged on this computer. Open Report a Problem to look at them." onClick={() => openReportDialog('log')}>
+              {problems === 1 ? '1 problem logged' : `${problems} problems logged`}
+            </button>
+          )}
+          {alertsUnseen > 0 && (
+            <button type="button" className="app-bar__alerts" title="Alerts fired since you last looked. Open the Alerts log." onClick={() => openAlertsDialog('log')}>
+              {alertsUnseen === 1 ? '1 alert' : `${alertsUnseen} alerts`}
+            </button>
+          )}
+          {circularity.text && (
+            <button
+              type="button"
+              className={`app-bar__circ app-bar__circ--${circularity.tone}`}
+              data-testid="circularity-chip"
+              title={circularity.suggestBreak ? 'The model is diverging. Open Circularity to break the loop with the circuit breaker.' : 'Circular references and iterative calculation. Open Circularity.'}
+              onClick={openCircularityFromChip}
+            >
+              {circularity.text}{circularity.suggestBreak ? ' — break?' : ''}
+            </button>
+          )}
+          {!online && (
+            <span className="app-bar__offline" role="status" title={OFFLINE_SUMMARY}>
+              Offline
+            </span>
+          )}
+          {backupStatus.state === 'paused' && (
+            <button type="button" className="app-bar__backup" title="The browser needs your permission again to write to the backup folder" onClick={() => void reconnectBackup()}>
+              Backup paused — click to reconnect
+            </button>
+          )}
+          {backupStatus.state === 'error' && (
+            <button type="button" className="app-bar__backup app-bar__backup--error" title={backupStatus.message ?? 'The last backup failed'} onClick={() => openBackupDialog('backup')}>
+              Backup failed
+            </button>
+          )}
+          <div className="app-bar__right">
+            <div className="app-bar__menu">
+              <button type="button" className="app-bar__share" title="Share: invite people, send a copy" aria-label="Sharing options" aria-haspopup="menu" aria-expanded={shareOpen} onClick={() => setShareOpen((open) => !open)}><QuickIcon.Share /></button>
+              {shareOpen && (
+                <div className="app-bar__popup app-bar__popup--right" role="menu" aria-label="Sharing options" onMouseLeave={() => setShareOpen(false)}>
+                  <p className="app-bar__quick-title">Sharing options</p>
+                  <MenuItem label="Invite people…" description="Share this workbook for live editing, and copy its links" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('share') }} />
+                  <MenuItem label="Open a shared workbook…" description="One that someone shared with you" onClick={() => { setShareOpen(false); void getCollab()?.afterSignIn('open') }} />
+                  <MenuItem label="Send a copy: Excel workbook (.xlsx)" description="Saves a copy you can attach to a message" onClick={() => { setShareOpen(false); void handleExport('xlsx') }} />
+                  <MenuItem label="Send a copy: PDF…" onClick={() => { setShareOpen(false); getPrintActions()?.open('pdf') }} />
+                  {installable && <MenuItem label="Install the app…" description="On this computer, in its own window" onClick={() => { setShareOpen(false); void promptInstall() }} />}
+                </div>
+              )}
+            </div>
+            <BarSearch />
+            <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
+              <BarIcon.Settings />
+            </button>
           </div>
-          <BarSearch />
-          <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
-            <BarIcon.Settings />
-          </button>
         </div>
       </header>
       {((updateReady && !updateDismissed) || !online) && (

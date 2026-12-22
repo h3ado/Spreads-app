@@ -1076,3 +1076,33 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   height: 1px;
   flex: none;
 }
+
+/* The title bar in three parts: commands left, the workbook's name in the middle, the rest right.
+   Equal side columns centre the name when both sides fit; when one side is long (every command
+   pinned), the name moves over instead of being covered. */
+.app-bar {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+}
+
+.app-bar__left,
+.app-bar__end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.app-bar__left {
+  min-width: max-content;
+}
+
+.app-bar__end {
+  justify-content: flex-end;
+}
+
+.app-bar .app-bar__doc {
+  position: static;
+  transform: none;
+  max-width: 34vw;
+}
