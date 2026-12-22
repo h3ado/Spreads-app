@@ -8,6 +8,7 @@ import type { IDisposable } from '@univerjs/presets'
 const TABS = '[data-u-comp=ribbon-header-menu]'
 
 const INSTALLED = Symbol.for('spreads.ribbon-collapse')
+const HANDLED = Symbol.for('spreads.ribbon-collapse.handled')
 
 export function installRibbonCollapse(): IDisposable {
   // Only ever one listener: a second one (the app set up again without a reload) would undo
@@ -27,6 +28,10 @@ export function installRibbonCollapse(): IDisposable {
   const onClick = (event: MouseEvent) => {
     const tab = tabOf(event.target)
     if (!tab) return
+    // One click, one change, however many copies of this listener a hot reload has left behind.
+    const seen = event as MouseEvent & { [HANDLED]?: boolean }
+    if (seen[HANDLED]) return
+    seen[HANDLED] = true
     const label = labelOf(tab)
     if (!label) return
     // The tab Univer marks as selected is the open one (it is marked before this click changes it).
