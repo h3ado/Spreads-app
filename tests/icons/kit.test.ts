@@ -109,8 +109,29 @@ describe('icon kit', () => {
     }
   })
 
+  it('draws the buttons Excel\'s ribbon added in pass 2 (art-tabs-c): every key, on the palette, and every icon the layout or src/xl names', async () => {
+    const { ART_TABS_C } = await import('../../src/icons/art-tabs-c')
+    const keys = Object.keys(ART_TABS_C)
+    expect(keys.length).toBeGreaterThan(40)
+    for (const key of keys) {
+      for (const size of [16, 32]) {
+        const html = renderToStaticMarkup(kit.icon(key, size)!)
+        expect(html, key).toMatch(/^<svg[^>]* viewBox="0 0 (16 16|32 32)"/)
+        expect(html, key).not.toMatch(/(fill|stroke)="#/)
+        expect(html, key).not.toContain('NaN')
+      }
+    }
+    // Every xl-…-icon the xl module asks for is drawn.
+    const source = (await import('node:fs')).readFileSync('src/xl/index.ts', 'utf8') + (await import('node:fs')).readFileSync('src/workbook/index.ts', 'utf8')
+    for (const [, key] of source.matchAll(/'(xl-[a-z0-9-]+-icon)'/g)) expect(kit.hasIcon(key), key).toBe(true)
+    // Large buttons of the seven Excel tabs that the new art draws have a 32 px drawing.
+    for (const tab of EXCEL_RIBBON) for (const group of tab.groups) for (const column of group.columns ?? []) {
+      if (!Array.isArray(column) && column.id.startsWith('xl.') && column.icon) expect(kit.hasLargeIcon(column.icon), column.icon).toBe(true)
+    }
+  })
+
   it('has 32 px drawings for the folded groups of the View, Finance, Review, Developer and Help tabs', () => {
-    for (const tab of ['ribbon.view', 'ribbon.finance', 'ribbon.review', 'ribbon.developer', 'ribbon.help']) {
+    for (const tab of ['ribbon.view', 'ribbon.finance', 'ribbon.review', 'ribbon.automate', 'ribbon.collaborate', 'ribbon.spreads', 'ribbon.developer', 'ribbon.help']) {
       for (const group of EXCEL_RIBBON.find((t) => t.key === tab)!.groups) {
         expect(group.icon, group.caption).toBeTruthy()
         expect(kit.hasLargeIcon(group.icon!), group.icon).toBe(true)

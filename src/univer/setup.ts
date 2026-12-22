@@ -74,6 +74,7 @@ import { takeFormulaWorker } from './formula-worker'
 import { installWorkbook } from '../workbook'
 import { installExtraIcons } from './extra-icons'
 import { installRibbonArrangement } from './ribbon-arrange'
+import { installExcelCommands } from '../xl'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -164,7 +165,7 @@ export function createSpreadsheet(container: HTMLElement) {
   installRibbonCollapse()
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installExcelCommands, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

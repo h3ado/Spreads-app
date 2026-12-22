@@ -23,7 +23,8 @@ import { CommandType, ICommandService, IContextService } from '@univerjs/presets
 import { map, Observable } from 'rxjs'
 import { getUiSettings, onUiSettings, setUiSettings } from '../app/ui-settings'
 import { loadAllArt } from '../icons'
-import { RIBBON_DROPS, RIBBON_MOVES, type RibbonMove } from './ribbon-layout'
+import { type Entry, ribbonNodes } from '../xl/nodes'
+import { RIBBON_DROPS, RIBBON_GROUP_MOVES, RIBBON_MOVES, TICK_BOXES, type RibbonMove } from './ribbon-layout'
 
 type Node = Record<string, unknown>
 type Item = Record<string, unknown>
@@ -34,6 +35,12 @@ const INSERT = 'ribbon.insert'
 const LAYOUT = 'ribbon.pageLayout'
 const DATA = 'ribbon.data'
 const VIEW = 'ribbon.view'
+const AUTOMATE = 'ribbon.automate'
+const COLLABORATE = 'ribbon.collaborate'
+const SPREADS = 'ribbon.spreads'
+
+/** A tick box's drawing: the box with or without its tick (src/icons). */
+export const tickIcon = (on$: Observable<boolean>): Observable<string> => on$.pipe(map((on) => (on ? 'xl-tick-on-icon' : 'xl-tick-off-icon')))
 
 const isNode = (value: unknown): value is Node => !!value && typeof value === 'object'
 
@@ -57,9 +64,6 @@ const ALIGN: ReadonlyArray<[key: string, command: string, value: number, icon: s
   ['center', 'sheet.command.set-horizontal-text-align', 2, 'HorizontallyIcon', 'Center'],
   ['right', 'sheet.command.set-horizontal-text-align', 3, 'RightJustifyingIcon', 'Align Right'],
 ]
-
-/** A dropdown entry: [key, name, command, its parameters]. */
-type Entry = [key: string, title: string, commandId: string, params?: object | (() => object)]
 
 const FN = 'formula-ui.operation.insert-function'
 const AUTOSUM: Entry[] = [
@@ -126,9 +130,7 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
     return typeof node?.menuItemFactory === 'function' ? (node.menuItemFactory as Factory)(accessor) : {}
   }
 
-  const button = (id: string, title: string, icon: string, tooltip: string, commandId: string, order: number, extra: Item = {}) => ({
-    [id]: { order, menuItemFactory: () => ({ id, commandId, type: MenuItemType.BUTTON, icon, title, tooltip, ...extra }) },
-  })
+  const { button, menu } = ribbonNodes({ commands, contexts, disposables, target })
   /** A second button for the item registered as `of`, with that item's state. */
   const alias = (id: string, of: string, order: number, look: Item) => ({
     [id]: {
@@ -137,29 +139,6 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         const base = original(of, accessor)
         return { type: MenuItemType.BUTTON, ...base, id, commandId: (base.commandId as string | undefined) ?? of, ...look }
       },
-    },
-  })
-  /**
-   * A dropdown. Univer runs a dropdown entry by its menu id (`commandId` only counts on buttons),
-   * so each entry is a command of its own that passes on to the real one.
-   */
-  const menu = (id: string, title: string, icon: string, tooltip: string, order: number, entries: Entry[]) => ({
-    [id]: {
-      order,
-      menuItemFactory: () => ({ id, type: MenuItemType.SUBITEMS, icon, title, tooltip }),
-      ...Object.fromEntries(entries.map(([key, label, commandId, params], i) => {
-        const entry = `${id}.${key}`
-        // Run once the dropdown has gone: Univer's Find dialog closes itself when focus moves, and a
-        // closing menu hands the focus back to its button. Find is also only ready once the grid has
-        // settled, a few seconds after it appears (Univer's own button is disabled until then).
-        const ready = () => commands.hasCommand(commandId) && (!commandId.startsWith('ui.operation.open-') || !!contexts.getContextValue('FIND_REPLACE_AVAILABLE'))
-        const run = (tries = 0) => {
-          if (tries < 120 && (document.querySelector('[role=menu]') || !ready())) return void setTimeout(() => run(tries + 1), 50)
-          if (commands.hasCommand(commandId)) void commands.executeCommand(commandId, typeof params === 'function' ? params() : params ?? (commandId.startsWith('sheet.command.') ? target() : undefined))
-        }
-        disposables.push(commands.registerCommand({ id: entry, type: CommandType.COMMAND, handler: () => (setTimeout(run, 0), true) }))
-        return [entry, { order: i, menuItemFactory: () => ({ id: entry, type: MenuItemType.BUTTON, title: label }) }]
-      })),
     },
   })
   const alignButtons = Object.assign({}, ...ALIGN.map(([key, command, value, icon, title], i) => ({
@@ -180,6 +159,34 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
   const formulaBar$ = new Observable<boolean>((subscriber) => {
     subscriber.next(getUiSettings().formulaBar)
     return onUiSettings((settings) => subscriber.next(settings.formulaBar))
+  })
+
+  // The app's own tabs, after Excel's seven and Finance: what Excel's tabs have no place for.
+  // (A new tab is merged under the ribbon's root; the rest below merges into tabs that exist.)
+  menus.mergeMenu({
+    ribbon: {
+      [AUTOMATE]: {
+        order: 4.6,
+        title: 'Automate',
+        'ribbon.automate.queries': { order: 0, title: 'Queries' },
+        'ribbon.data.model': { order: 1, title: 'Data Model' },
+        'ribbon.automate.types': { order: 3, title: 'Data Types' },
+        'ribbon.automate.tools': { order: 4, title: 'Data Tools' },
+      },
+      [COLLABORATE]: {
+        order: 4.7,
+        title: 'Collaborate',
+        'ribbon.collaborate.protect': { order: 7, title: 'Protect' },
+      },
+      [SPREADS]: {
+        order: 4.8,
+        title: 'Spreads',
+        'ribbon.spreads.edit': { order: 0, title: 'Edit' },
+        'ribbon.spreads.assistant': { order: 1, title: 'Assistant' },
+        'ribbon.spreads.audit': { order: 3, title: 'Formula Tools' },
+        'ribbon.view.appearance': { order: 6, title: 'Appearance' },
+      },
+    },
   })
 
   menus.mergeMenu({
@@ -206,7 +213,9 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
           ['sheet', 'Delete Sheet', 'sheet.command.remove-sheet-confirm'],
         ]),
         ...menu('xl.cells.format', 'Format', 'xl-format-cells-icon', 'Row height, column width, hiding, and the sheet: rename, protect, lock cells', 2, [
+          ['row-height-ask', 'Row Height…', 'xl.row-height'],
           ['row-height', 'AutoFit Row Height', 'sheet.command.set-row-is-auto-height'],
+          ['column-width-ask', 'Column Width…', 'xl.column-width'],
           ['column-width', 'AutoFit Column Width', 'sheet.command.set-col-auto-width'],
           ['hide-rows', 'Hide Rows', 'sheet.command.set-rows-hidden', rows],
           ['hide-columns', 'Hide Columns', 'sheet.command.set-col-hidden', columns],
@@ -215,6 +224,8 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
           ['unhide-columns', 'Unhide Columns', 'sheet.command.set-col-visible-on-cols', columns],
           ['unhide-sheet', 'Unhide Sheet', 'xl.unhide-sheet'],
           ['rename', 'Rename Sheet', 'sheet.operation.rename-sheet'],
+          ['move-copy', 'Move or Copy Sheet…', 'xl.move-copy-sheet'],
+          ['tab-colour', 'Tab Colour…', 'xl.tab-colour'],
           ['protect', 'Protect Sheet', 'workbook.protect-sheet'],
           ['lock', 'Lock Cell', 'workbook.lock-cell'],
         ]),
@@ -223,15 +234,20 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         order: 92,
         title: 'Editing',
         ...menu('xl.autosum', 'AutoSum', 'xl-autosum-icon', 'Add up the cells above or beside, or use another function', 0, AUTOSUM),
-        ...menu('xl.fill', 'Fill', 'xl-fill-icon', 'Copy the first cell of the selection into the rest', 1, [
+        ...menu('xl.fill', 'Fill', 'xl-fill-icon', 'Copy the first cell of the selection into the rest, or continue a series', 1, [
           ['down', 'Down', 'sheet.command.copy-down'],
           ['right', 'Right', 'sheet.command.copy-right'],
+          ['up', 'Up', 'xl.fill-up'],
+          ['left', 'Left', 'xl.fill-left'],
+          ['series', 'Series…', 'xl.fill-series'],
           ['flash', 'Flash Fill', 'sheet-tools.flash-fill'],
         ]),
-        ...menu('xl.clear', 'Clear', 'xl-clear-icon', 'Clear everything, only the formats or only the contents', 2, [
+        ...menu('xl.clear', 'Clear', 'xl-clear-icon', 'Clear everything, or only the formats, contents, comments or hyperlinks', 2, [
           ['all', 'Clear All', 'sheet.command.clear-selection-all'],
           ['formats', 'Clear Formats', 'sheet.command.clear-selection-format'],
           ['contents', 'Clear Contents', 'sheet.command.clear-selection-content'],
+          ['comments', 'Clear Comments and Notes', 'xl.clear-comments'],
+          ['hyperlinks', 'Clear Hyperlinks', 'xl.clear-hyperlinks'],
         ]),
         ...menu('xl.sort-filter', 'Sort & Filter', 'xl-sort-filter-icon', 'Sort the selection, or filter it', 3, [
           ['asc', 'Sort A to Z', 'sheet.command.sort-range-asc'],
@@ -265,7 +281,8 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
       'ribbon.insert.comments': { order: 0.9, title: 'Comments' },
     },
     [LAYOUT]: {
-      'ribbon.pageLayout.options': alias('xl.gridlines-view', 'sheet.command.toggle-gridlines', -1, { title: 'View Gridlines', tooltip: 'Show or hide the gridlines on screen' }),
+      'ribbon.pageLayout.options': { title: 'Gridlines', ...alias('xl.gridlines-view', 'sheet.command.toggle-gridlines', -1, { title: 'View Gridlines', tooltip: 'Show or hide the gridlines on screen' }) },
+      'ribbon.pageLayout.headings': { order: 3.5, title: 'Headings' },
     },
     'ribbon.formulas': {
       'ribbon.formulas.basic': {
@@ -280,11 +297,10 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         ...alias('xl.filter-clear', 'sheet.command.clear-filter-criteria', 40, { title: 'Clear', tooltip: 'Clear the filter: show every row again', icon: 'xl-filter-clear-icon' }),
         ...alias('xl.filter-reapply', 'sheet.command.re-calc-filter', 41, { title: 'Reapply', tooltip: 'Filter again, after the data changed', icon: 'xl-filter-reapply-icon' }),
       },
-      'ribbon.data.model': { order: 50, title: 'Data Model' },
     },
     'ribbon.developer': { 'ribbon.developer.data': { order: 0.5, title: 'Data Sheets' } },
     [VIEW]: {
-      'ribbon.view.Visibility': button('xl.formula-bar', 'Formula Bar', 'xl-formula-bar-icon', 'Show or hide the formula bar', 'xl.formula-bar', 5, { activated$: formulaBar$ }),
+      'ribbon.view.Visibility': button('xl.formula-bar', 'Formula Bar', 'xl-tick-on-icon', 'Show or hide the formula bar', 'xl.formula-bar', 5, { activated$: formulaBar$, icon: tickIcon(formulaBar$) }),
       'ribbon.view.zoom': {
         order: 1.5,
         title: 'Zoom',
@@ -302,7 +318,6 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         ...alias('xl.macros.record', 'scripts.record-macro', 1, {}),
         ...alias('xl.macros.relative', 'scripts.toggle-relative-references', 2, {}),
       },
-      'ribbon.view.appearance': { order: 90, title: 'Appearance' },
     },
   })
 
@@ -310,9 +325,11 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
 
   const redraw = () => (menus.menuChanged$ as unknown as { next(): void }).next()
   const pending = new Set<RibbonMove | readonly [string, string]>([...RIBBON_MOVES, ...RIBBON_DROPS])
+  /** Tick boxes not yet given their box drawing (the button's own code may register late). */
+  const pendingTicks = new Set<string>(TICK_BOXES)
   let busy = false
   const arrange = () => {
-    if (busy || !pending.size) return
+    if (busy) return
     busy = true
     try {
       let changed = false
@@ -327,6 +344,28 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         pending.delete(op)
         changed = true
         if (tab) menus.mergeMenu({ [tab]: { [group]: { [key]: { ...node, order } } } })
+      }
+      // Whole groups that go to one of the app's own tabs (the buttons a feature adds to the
+      // group later are caught too: the group is taken again whenever it reappears on its old tab).
+      for (const [group, from, tab, order] of RIBBON_GROUP_MOVES) {
+        const source = root()?.[from]
+        const node = isNode(source) ? source[group] : null
+        if (!isNode(source) || !isNode(node)) continue
+        delete source[group]
+        changed = true
+        menus.mergeMenu({ [tab]: { [group]: { ...node, order } } })
+      }
+      for (const id of [...pendingTicks]) {
+        const tree = root()
+        const node = tree && find(tree, id)
+        if (!node || typeof node.menuItemFactory !== 'function') continue
+        pendingTicks.delete(id)
+        const factory = node.menuItemFactory as Factory
+        node.menuItemFactory = (accessor: unknown) => {
+          const base = factory(accessor)
+          return base.activated$ && typeof base.icon === 'string' ? { ...base, icon: tickIcon(base.activated$ as Observable<boolean>) } : base
+        }
+        changed = true
       }
       if (changed) redraw()
     } finally {

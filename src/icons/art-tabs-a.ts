@@ -18,11 +18,11 @@ const R = { strokeLinejoin: 'round' } as const
 const BUTT = { strokeLinecap: 'butt' } as const
 
 /** An arrowhead (filled triangle) whose tip is at (x, y), pointing at `angle` degrees (0 = right, 90 = down). */
-const tip = (x: number, y: number, angle: number, s = 2.4, paint: Paint = 'b'): Shape =>
+export const tip = (x: number, y: number, angle: number, s = 2.4, paint: Paint = 'b'): Shape =>
   group({ transform: `translate(${x} ${y}) rotate(${angle})` }, fill(`M0 0L${-s} ${-s * 0.75}V${s * 0.75}z`, paint))
 
 /** A table: frame, tinted header row, grid lines (nc columns, nr rows including the header). */
-const table = (x: number, y: number, w: number, h: number, nc: number, nr: number, o: { head?: Paint; body?: Paint; col?: Paint; band?: boolean } = {}): Shape[] => {
+export const table = (x: number, y: number, w: number, h: number, nc: number, nr: number, o: { head?: Paint; body?: Paint; col?: Paint; band?: boolean } = {}): Shape[] => {
   const xs = Array.from({ length: nc - 1 }, (_, i) => x + Math.round(((i + 1) * w) / nc))
   const ys = Array.from({ length: nr - 1 }, (_, j) => y + Math.round(((j + 1) * h) / nr))
   const out: Shape[] = [rect(x, y, w, h, o.body ?? 'P', 'none')]
@@ -36,7 +36,7 @@ const table = (x: number, y: number, w: number, h: number, nc: number, nr: numbe
 }
 
 /** A page with a folded corner at (x, y), w × h, fold f. */
-const page = (x: number, y: number, w: number, h: number, f = 3, paint: Paint = 'P'): Shape[] => [
+export const page = (x: number, y: number, w: number, h: number, f = 3, paint: Paint = 'P'): Shape[] => [
   path(`M${x} ${y}h${w - f}l${f} ${f}v${h - f}h${-w}z`, paint, 'L', R),
   path(`M${x + w - f} ${y}v${f}h${f}z`, 'S', 'L', R),
 ]
@@ -57,7 +57,7 @@ const GLYPHS = {
 type Glyph = keyof typeof GLYPHS | 'bolt' | 'clock'
 
 /** A round badge with a glyph, centre (cx, cy), radius r (3.8 at 16 px, 7.5 at 32 px), cut out of what is behind by a paper ring. */
-const badge = (cx: number, cy: number, r: number, glyph: Glyph, paint: Paint = 'g'): Shape[] => {
+export const badge = (cx: number, cy: number, r: number, glyph: Glyph, paint: Paint = 'g'): Shape[] => {
   const k = r / 3.8
   const g: Shape[] = []
   if (glyph === 'bolt') g.push(fill('M.7 -2.7L-1.7 .5h1.6l-.6 2.3 2.5-3.3H.2z', 'W'))
@@ -541,7 +541,7 @@ const PAGE_LAYOUT: Record<string, IconArt> = {
 // ------------------------------------------------------------------ Formulas
 
 /** The "fx" mark, top-left at (x, y), k = 1 for about 6.5 × 7 px. */
-const fx = (x: number, y: number, k = 1, paint: Paint = 'b', w = 1.3): Shape =>
+export const fx = (x: number, y: number, k = 1, paint: Paint = 'b', w = 1.3): Shape =>
   group({ transform: `translate(${x} ${y}) scale(${k})` },
     line('M3 0h-.8A1.4 1.4 0 0 0 .8 1.4V7M0 2.7h2.7', paint, w / k),
     line('M3.7 3l2.7 4M6.4 3l-2.7 4', paint, w / k))

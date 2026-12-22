@@ -36,7 +36,7 @@ import { isLocked, setLocked } from './protection/model'
 import type { WorkbookServices } from './services'
 import { installShortcuts } from './shortcuts-install'
 import { CellStylesFeature } from './styles/feature'
-import { THEMES } from './themes/catalog'
+import { THEME_FONTS, THEMES } from './themes/catalog'
 import { ThemeFeature } from './themes/feature'
 import { mountHost } from './ui/host'
 import { type VersionRecord, VersionsFeature } from './versions/feature'
@@ -223,6 +223,27 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
       },
     }
   }
+  // Page Layout › Colors and Fonts: one half of a theme at a time.
+  for (const theme of THEMES) {
+    actions[`workbook.theme-colors.${theme.id}`] = {
+      title: theme.name,
+      run: () => {
+        const unitId = unit()
+        if (!unitId) return
+        const count = themes.applyColors(unitId, theme.id)
+        if (count >= 0) controller.notify(`Theme colours “${theme.name}” applied${count ? `; ${count} cell${count === 1 ? '' : 's'} re-coloured` : ''}.`, 'success')
+      },
+    }
+  }
+  for (const fonts of THEME_FONTS) {
+    actions[`workbook.theme-fonts.${fonts.id}`] = {
+      title: fonts.name,
+      run: () => {
+        const unitId = unit()
+        if (unitId && themes.applyFonts(unitId, fonts.majorFont, fonts.minorFont) >= 0) controller.notify(`Theme fonts set to ${fonts.majorFont} (headings) and ${fonts.minorFont} (body).`, 'success')
+      },
+    }
+  }
   for (const [id, action] of Object.entries(actions)) {
     disposables.push(commands.registerCommand({ id, type: CommandType.COMMAND, handler: () => { action.run(); return true } }))
   }
@@ -271,6 +292,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
           order: -1,
           title: 'Themes',
           ...dropdown('workbook.menu.themes', 'Themes', 'wb-themes-icon', 'Workbook theme: colours and fonts', 0, ['workbook.themes', ...THEMES.map((t) => `workbook.theme.${t.id}`)]),
+          ...dropdown('xl.theme-colors', 'Theme Colors', 'xl-theme-colors-icon', 'The colour set of the workbook theme', 1, THEMES.map((t) => `workbook.theme-colors.${t.id}`)),
+          ...dropdown('xl.theme-fonts', 'Theme Fonts', 'xl-theme-fonts-icon', 'The heading and body fonts of the workbook theme', 2, THEME_FONTS.map((f) => `workbook.theme-fonts.${f.id}`)),
         },
       },
       'ribbon.review': {
