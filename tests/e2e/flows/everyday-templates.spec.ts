@@ -1,38 +1,22 @@
-import { expect, test } from '../fixtures'
+import { test } from '../fixtures'
+import { expectTemplateClean } from './template-helpers'
 
 /**
- * The Personal and Business templates open from the gallery, every formula computes, and the
- * background error checks (window.__audit.issues) find nothing: no "omits adjacent cells" or
- * "inconsistent formula" flags on a fresh template.
+ * Every template built in code opens from the gallery with every formula computed, nothing for
+ * the background error checks to flag (no "omits adjacent cells", no "inconsistent formula")
+ * and no sample value that breaks its own dropdown: see expectTemplateClean. The Personal and
+ * Business groups' later templates have their own specs (personal-templates, business-templates).
  */
-const TITLES = ['Expense report', 'Weekly timesheet', 'Net worth', 'Savings goals', 'Debt payoff planner', 'Habit tracker', 'Inventory', 'Sales pipeline', 'Grade book', 'Break-even analysis', 'Functions', 'Tutorial: functions and shortcuts']
+const GROUPS: Record<string, string[]> = {
+  'General, with the first Personal and Business templates': ['Expense report', 'Weekly timesheet', 'Net worth', 'Savings goals', 'Debt payoff planner', 'Habit tracker', 'Inventory', 'Sales pipeline', 'Break-even analysis', 'Functions', 'Tutorial: functions and shortcuts'],
+  Calculators: ['Compound interest', 'Loan comparison', 'Tip and bill splitter', 'Unit converter', 'Date calculator', 'Percentage calculator'],
+  School: ['Grade book'],
+}
 
-test('every Personal and Business template computes with no error flags', async ({ app: page }) => {
-  test.setTimeout(180_000)
-  page.on('dialog', (dialog) => void dialog.accept())
-  for (const title of TITLES) {
-    await page.getByRole('button', { name: 'New from Template…' }).click()
-    const gallery = page.getByRole('dialog', { name: 'New from Template' })
-    await gallery.locator('.wb-card').filter({ has: page.locator('strong', { hasText: new RegExp(`^${title}$`) }) }).click()
-    await expect(page).toHaveTitle(new RegExp(`^${title} – Spreads`))
-    let problems: string[] = ['not checked']
-    for (let tries = 0; tries < 30 && problems.length; tries++) {
-      if (tries) await page.waitForTimeout(500)
-      problems = await page.evaluate(async () => {
-        type Sheet = { getSheetName(): string; getSheetId(): string; getMaxRows(): number; getMaxColumns(): number; getRange(r: number, c: number, h: number, w: number): { getCellDatas(): Array<Array<{ f?: string; v?: unknown } | null>> } }
-        const w = window as unknown as { __sheet: { getActiveWorkbook(): { getSheets(): Sheet[] } }; __audit: { issues(id: string): Promise<Array<{ cell: string; rule: string }>> } }
-        const found: string[] = []
-        for (const sheet of w.__sheet.getActiveWorkbook().getSheets()) {
-          sheet.getRange(0, 0, Math.min(60, sheet.getMaxRows()), Math.min(36, sheet.getMaxColumns())).getCellDatas().forEach((row, r) => row.forEach((cell, c) => {
-            if (!cell?.f) return
-            const v = cell.v
-            if (v === undefined || v === null || (typeof v === 'string' && v.startsWith('#'))) found.push(`${sheet.getSheetName()} ${r + 1}:${c + 1} ${cell.f} → ${String(v)}`)
-          }))
-          for (const issue of await w.__audit.issues(sheet.getSheetId())) found.push(`${sheet.getSheetName()} ${issue.cell} ${issue.rule}`)
-        }
-        return found
-      }).catch((error: Error) => [`check failed: ${error.message}`])
-    }
-    expect(problems, `${title}: a formula errored or the error checks flagged a cell`).toEqual([])
-  }
-})
+for (const [group, titles] of Object.entries(GROUPS)) {
+  test(`templates open clean: ${group}`, async ({ app: page }) => {
+    test.setTimeout(180_000)
+    page.on('dialog', (dialog) => void dialog.accept())
+    for (const title of titles) await expectTemplateClean(page, title)
+  })
+}

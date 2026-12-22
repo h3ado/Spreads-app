@@ -1,39 +1,12 @@
 /**
  * Everyday templates built in code, in two gallery groups:
  *   Personal  expense report, weekly timesheet, net worth, savings goals, debt payoff, habit tracker
- *   Business  inventory, sales pipeline, grade book, break-even analysis
+ *   Business  inventory, sales pipeline, break-even analysis (and the grade book, shown under School)
  * Yellow cells are inputs; everything else is formulas over them. Pure.
  */
 import type { IStyleData, IWorkbookData } from '@univerjs/presets'
-import { book, DATE, HEAD, INPUT, money, sheet, SUB, TITLE, TOTAL, type Cell } from './sheet-builder'
+import { book, col, DATE, dateIn, dateOut, DEC, HEAD, header, INPUT, JAN1, KPI, LABEL, money, NOTE, NUM, PCT, PCT1, pctIn, sheet, SUB, TIME, TITLE, TOTAL, type Cell } from './sheet-builder'
 import type { GeneralTemplate } from './general'
-
-const PCT: IStyleData = { n: { pattern: '0%' } }
-const PCT1: IStyleData = { n: { pattern: '0.0%' } }
-const NUM: IStyleData = { n: { pattern: '#,##0' } }
-const DEC: IStyleData = { n: { pattern: '0.00' } }
-const TIME = 'h:mm'
-const LABEL: IStyleData = { bl: 1 }
-const KPI: IStyleData = { bl: 1, fs: 13, bg: { rgb: '#E2EFDA' } }
-const NOTE: IStyleData = { it: 1, cl: { rgb: '#595959' } }
-const dateIn: IStyleData = { ...INPUT, n: { pattern: DATE } }
-const dateOut: IStyleData = { n: { pattern: DATE } }
-const pctIn = (pattern = '0%'): IStyleData => ({ ...INPUT, n: { pattern } })
-
-/** Spreadsheet column letters: 0 → A, 26 → AA. */
-function col(n: number): string {
-  let s = ''
-  for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s
-  return s
-}
-
-/** A header row from `first` (column index) at `row`. */
-function header(cells: Record<string, Cell>, row: number, labels: string[], first = 0) {
-  labels.forEach((label, i) => (cells[`${col(first + i)}${row}`] = { v: label, s: HEAD }))
-}
-
-/** Day serial numbers: 2026-01-01 is 46023. */
-const JAN1 = 46023
 
 // ---------------------------------------------------------------- Personal
 
@@ -423,6 +396,8 @@ export const PERSONAL_TEMPLATES: GeneralTemplate[] = [
 export const BUSINESS_TEMPLATES: GeneralTemplate[] = [
   { id: 'inventory', title: 'Inventory', description: 'Stock levels and value, with reorder status and the cost of restocking.', build: inventory },
   { id: 'pipeline', title: 'Sales pipeline', description: 'Deals by stage, weighted by the chance of winning, with a stage summary and win rate.', build: salesPipeline },
-  { id: 'grades', title: 'Grade book', description: 'Weighted scores, letter grades, ranks and class statistics.', build: gradeBook },
   { id: 'break-even', title: 'Break-even analysis', description: 'Break-even units and revenue, units for a target profit, and a profit table.', build: breakEven },
 ]
+
+/** Listed in the gallery's School group, with the templates of school.ts. */
+export const GRADE_BOOK_TEMPLATE: GeneralTemplate = { id: 'grades', title: 'Grade book', description: 'Weighted scores, letter grades, ranks and class statistics.', build: gradeBook }

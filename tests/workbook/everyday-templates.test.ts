@@ -1,14 +1,15 @@
 import type { ICellData } from '@univerjs/presets'
 import { describe, expect, it } from 'vitest'
-import { BUSINESS_TEMPLATES, PERSONAL_TEMPLATES } from '../../src/workbook/templates/everyday'
+import { BUSINESS_TEMPLATES, GRADE_BOOK_TEMPLATE, PERSONAL_TEMPLATES } from '../../src/workbook/templates/everyday'
 
 /** The Personal and Business templates (src/workbook/templates/everyday.ts): structure only; the e2e calculates them. */
 describe('Personal and Business templates', () => {
-  const all = [...PERSONAL_TEMPLATES, ...BUSINESS_TEMPLATES]
+  const all = [...PERSONAL_TEMPLATES, ...BUSINESS_TEMPLATES, GRADE_BOOK_TEMPLATE]
 
-  it('has six personal and four business templates with unique ids, titles and descriptions', () => {
+  it('has six personal and three business templates and the grade book (School), with unique ids, titles and descriptions', () => {
     expect(PERSONAL_TEMPLATES.map((t) => t.id)).toEqual(['expenses', 'timesheet', 'net-worth', 'savings', 'debt', 'habits'])
-    expect(BUSINESS_TEMPLATES.map((t) => t.id)).toEqual(['inventory', 'pipeline', 'grades', 'break-even'])
+    expect(BUSINESS_TEMPLATES.map((t) => t.id)).toEqual(['inventory', 'pipeline', 'break-even'])
+    expect(GRADE_BOOK_TEMPLATE.id).toBe('grades')
     expect(new Set(all.map((t) => t.title)).size).toBe(all.length)
     for (const t of all) expect(t.description.length).toBeGreaterThan(20)
   })

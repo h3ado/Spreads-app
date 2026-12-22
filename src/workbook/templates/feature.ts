@@ -5,14 +5,13 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { documentOpener } from '../../app/documents'
 import { idbAll, idbDelete, idbPut, STORES } from '../idb'
-import { BUSINESS_TEMPLATES, PERSONAL_TEMPLATES } from './everyday'
-import { GENERAL_TEMPLATES } from './general'
+import { GENERAL_TEMPLATES, type GeneralTemplate } from './general'
 
 export interface GalleryTemplate {
   id: string
   title: string
   description: string
-  group: 'General' | 'Personal' | 'Business' | 'Dashboards' | 'Finance' | 'My templates'
+  group: 'General' | 'Personal' | 'Business' | 'School' | 'Calculators' | 'Dashboards' | 'Finance' | 'My templates'
   build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
   /** Runs after the template opened (a guided builder opens its dialog). */
   afterOpen?(): void
@@ -30,10 +29,15 @@ interface StoredTemplate {
 }
 
 export async function galleryTemplates(): Promise<GalleryTemplate[]> {
+  // Only the General templates are needed by Home; the other groups load with the gallery.
+  const [everyday, personal, business, school, calculators] = await Promise.all([import('./everyday'), import('./personal'), import('./business'), import('./school'), import('./calculators')])
+  const grouped = (templates: GeneralTemplate[], group: GalleryTemplate['group']): GalleryTemplate[] => templates.map((t) => ({ ...t, group }))
   const general: GalleryTemplate[] = [
-    ...GENERAL_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'General' })),
-    ...PERSONAL_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'Personal' })),
-    ...BUSINESS_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'Business' })),
+    ...grouped(GENERAL_TEMPLATES, 'General'),
+    ...grouped([...everyday.PERSONAL_TEMPLATES, ...personal.MORE_PERSONAL_TEMPLATES], 'Personal'),
+    ...grouped([...everyday.BUSINESS_TEMPLATES, ...business.MORE_BUSINESS_TEMPLATES], 'Business'),
+    ...grouped([everyday.GRADE_BOOK_TEMPLATE, ...school.SCHOOL_TEMPLATES], 'School'),
+    ...grouped(calculators.CALCULATOR_TEMPLATES, 'Calculators'),
   ]
   const dashboards: GalleryTemplate[] = (await import('../../dashboard/templates')).DASHBOARD_TEMPLATES.map((t) => ({ ...t, group: 'Dashboards' }))
   const financeModule = await import('../../finance/templates')
