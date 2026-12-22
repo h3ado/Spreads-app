@@ -111,11 +111,14 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
     const accent = effectiveAccent(getUiSettings().accent, variant, scheme)
     const key = `${variant}|${accent}|${scheme}`
     try {
+      // The scheme first, then the palette: Univer reads the selection colour when the palette
+      // is set, with the scheme of that moment. The other way round, the selection kept the
+      // previous scheme's shade (pale mint) after a switch.
+      if (api.isDarkMode() !== (scheme === 'dark')) api.toggleDarkMode(scheme === 'dark')
       if (themes && base && key !== appliedKey) {
         themes.setTheme(variantPalette(base, variant, accent, scheme === 'dark'))
         appliedKey = key
       }
-      if (api.isDarkMode() !== (scheme === 'dark')) api.toggleDarkMode(scheme === 'dark')
     } catch {
       // A grid being torn down: nothing to switch.
     }
@@ -123,7 +126,13 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
     // The grid redraws on its next frame; ask for it so no half-switched frame stays on screen.
     requestAnimationFrame(() => {
       try {
-        ;(api.getActiveWorkbook()?.getActiveSheet() as { refreshCanvas?: () => void } | undefined)?.refreshCanvas?.()
+        const sheet = api.getActiveWorkbook()?.getActiveSheet()
+        // A selection rectangle keeps the colour it was made with: without this it showed the
+        // other scheme's shade (a pale mint) until another cell was clicked. Selecting the same
+        // range again rebuilds it in the new palette.
+        const selected = sheet?.getActiveRange()
+        if (sheet && selected) sheet.setActiveSelection(selected)
+        ;(sheet as { refreshCanvas?: () => void } | undefined)?.refreshCanvas?.()
       } catch {
         // No sheet in view.
       }
