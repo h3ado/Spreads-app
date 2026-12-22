@@ -427,7 +427,8 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.review.signoff', caption: 'Sign-Off', order: 4, icon: 'audit-signoff-icon', columns: [L('audit-trail.sign-off', 'Sign Off'), L('audit-trail.open', 'Audit Trail')] },
       { key: 'ribbon.review.compare', caption: 'Compare', order: 5, icon: 'compare-workbooks-icon', columns: [L('compare.open', 'Compare Workbooks')] },
       { key: 'ribbon.review.tests', caption: 'Tests', order: 6, icon: 'checks-tests-icon', columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
-      { key: 'ribbon.collaborate.protect', caption: 'Protect', order: 7, icon: 'wb-lock-icon', columns: [
+      // Early on the tab, as on Review before: the Audit Trail and Tests panels stay open beside the sheet.
+      { key: 'ribbon.collaborate.protect', caption: 'Protect', order: 1, icon: 'wb-lock-icon', columns: [
         [S('workbook.allow-edit-ranges', 'Allow Edit Ranges'), S('workbook.lock-cell', 'Lock Cell'), S('sheet.command.add-range-protection-from-toolbar', 'Protect Range')],
       ] },
     ],

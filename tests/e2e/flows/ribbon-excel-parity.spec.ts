@@ -120,12 +120,12 @@ const MOVED: Record<string, Array<[caption: string, buttons: string[]]>> = {
   ],
   Collaborate: [
     ['Share', ['collab.open-share', 'collab.open-shared']],
+    ['Protect', ['workbook.allow-edit-ranges', 'workbook.lock-cell', 'sheet.command.add-range-protection-from-toolbar']],
     ['History', ['history.open-cell', 'history.show-changes', 'undo-history.open']],
     ['Branches', ['branches.new', 'branches.switch', 'branches.compare', 'branches.merge', 'branches.manage']],
     ['Sign-Off', ['audit-trail.sign-off', 'audit-trail.open']],
     ['Compare', ['compare.open']],
     ['Tests', ['checks.open-panel']],
-    ['Protect', ['workbook.allow-edit-ranges', 'workbook.lock-cell', 'sheet.command.add-range-protection-from-toolbar']],
   ],
   Spreads: [
     ['Edit', ['univer.command.undo', 'univer.command.redo', 'sheet.command.set-range-stroke', 'sheet.command.set-shrink-to-fit']],

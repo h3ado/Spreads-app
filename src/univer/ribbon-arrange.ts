@@ -176,7 +176,7 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
       [COLLABORATE]: {
         order: 4.7,
         title: 'Collaborate',
-        'ribbon.collaborate.protect': { order: 7, title: 'Protect' },
+        'ribbon.collaborate.protect': { order: 1, title: 'Protect' },
       },
       [SPREADS]: {
         order: 4.8,
