@@ -227,3 +227,9 @@
 .sa-fit-button__label {
   overflow-wrap: break-word;
 }
+
+/* The open tab clicked again: its buttons are put away until a tab is clicked (ribbon-collapse.ts). */
+:root[data-ribbon-collapsed] [data-u-comp='ribbon-grid-toolbar'],
+:root[data-ribbon-collapsed] [data-u-comp='ribbon-toolbar'] {
+  display: none !important;
+}

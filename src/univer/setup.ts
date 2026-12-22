@@ -3,6 +3,7 @@ import { installFreezeOverflow } from './freeze-overflow'
 import { installSelectionGlide } from './selection-glide'
 import { installSmoothZoom } from './smooth-zoom'
 import { installHeaderHighlight } from './header-highlight'
+import { installRibbonCollapse } from './ribbon-collapse'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
 import conditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
@@ -153,6 +154,7 @@ export function createSpreadsheet(container: HTMLElement) {
   // New sheets run to column ZZ, as the blank workbook does (src/app/App.tsx); Univer's default stops at T.
   univer.__getInjector().get(IConfigService).setConfig('DEFAULT_WORKSHEET_COLUMN_COUNT', 702)
   installSmoothZoom(univerAPI)
+  installRibbonCollapse()
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
   const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard].map((install) => install({ univer, univerAPI }))
