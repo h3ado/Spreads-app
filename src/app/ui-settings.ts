@@ -57,6 +57,8 @@ export interface UiSettings {
   aiButton: boolean
   /** No slides or fades in the app, whatever the system setting. */
   reduceMotion: boolean
+  /** In the Dark theme, draw the sheet dark too. Off (the default) keeps the cells white, as Excel's dark mode does. */
+  darkSheet: boolean
   /** Icons in colour families by meaning (bar-icons.tsx); off = the text colour. */
   iconColors: boolean
   /** Accent colour (#rrggbb) for buttons, links, selection and focus; null keeps the theme's own. */
@@ -90,6 +92,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   ribbonStyle: 'excel',
   aiButton: true,
   reduceMotion: false,
+  darkSheet: false,
   iconColors: true,
   accent: null,
   layout: 'auto',
@@ -156,6 +159,7 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     ribbonStyle: ribbonStyleOf(stored),
     aiButton: bool('aiButton'),
     reduceMotion: bool('reduceMotion'),
+    darkSheet: bool('darkSheet'),
     iconColors: bool('iconColors'),
     accent: normaliseAccent(stored.accent),
     // Settings saved before the phone layout existed have neither: Auto, and the default zoom.

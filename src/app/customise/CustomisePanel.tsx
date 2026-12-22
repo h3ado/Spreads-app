@@ -185,6 +185,7 @@ export default function CustomisePanel({ onClose, gridlines, homeAtStart }: Cust
       <section className="cz-section" aria-labelledby="cz-theme">
         <h3 id="cz-theme" className="cz-section__title"><PrefIcon.Theme /> Theme</h3>
         <Toggle icon={<PrefIcon.Theme />} label="Dark mode" hint="Switch between your light theme and your dark theme" checked={dark} onChange={setDarkMode} />
+        <Toggle icon={<PrefIcon.Gridlines />} label="Dark sheet in dark mode" hint="Off keeps the cells white in the Dark theme, as Excel does" checked={settings.darkSheet} onChange={(on) => set({ darkSheet: on })} />
         {homeAtStart && <Toggle icon={<BarIcon.Home />} label="Show Home at start" hint="Open on the Home page, with your recent files" checked={homeAtStart.value} onChange={homeAtStart.set} />}
         <div className="cz-swatches" role="radiogroup" aria-label="Theme">
           {THEMES.map((theme) => (

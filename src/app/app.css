@@ -1106,3 +1106,10 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   transform: none;
   max-width: 34vw;
 }
+
+/* Dark theme with a white sheet (Excel's dark mode): the grid's canvas is transparent where a cell
+   has no fill, so the white comes from behind it (src/workbook/darkmode.ts sets the attribute). */
+:root[data-white-sheet] section:has(> canvas[id^='univer-sheet-main-canvas']),
+:root[data-white-sheet] section:has(> canvas[id^='univer-sheet-main-canvas']) > canvas {
+  background: #fff !important;
+}

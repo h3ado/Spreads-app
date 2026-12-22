@@ -14,7 +14,8 @@
 import type { FUniver, IDisposable } from '@univerjs/presets'
 import { accentScale, canvasDarkInput, effectiveAccent } from '../app/accent'
 import { applyDocumentScheme, onColorSchemeChange, themeVariant, type ThemeVariant } from '../app/theme'
-import { getUiSettings } from '../app/ui-settings'
+import { ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render'
+import { getUiSettings, onUiSettings } from '../app/ui-settings'
 import { getController as getChartController } from '../charts/current'
 
 type Palette = Record<string, unknown>
@@ -105,24 +106,75 @@ export function variantPalette(base: Palette, variant: ThemeVariant | null, acce
 export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDisposable {
   const base = themes?.getCurrentTheme()
   let appliedKey = 'null|null'
+  /**
+   * Univer has one dark switch for its ribbon and for the grid: the grid's colours are flipped as
+   * they are drawn (CanvasColorService.getRenderColor) whenever that switch is on. For a white
+   * sheet under dark chrome the switch stays on and the flip alone is turned off.
+   */
+  let white = false
+  const colours = (() => {
+    try {
+      return (api as unknown as { _injector: { get(token: unknown): unknown } })._injector.get(ICanvasColorService) as { getRenderColor(color: string): string; _resolvedThemeColors?: Map<string, string>; _darkModeCache?: Map<string, string> }
+    } catch {
+      return null
+    }
+  })()
+  const flipped = colours?.getRenderColor.bind(colours)
+  if (colours && flipped) colours.getRenderColor = (color) => (white ? colours._resolvedThemeColors?.get(color) ?? color : flipped(color))
+  const whiteSheet = (on: boolean) => {
+    if (on === white) return
+    white = on
+    colours?._darkModeCache?.clear()
+    // The grid's canvas is see-through where cells have no fill: app.css paints white behind it.
+    document.documentElement.toggleAttribute('data-white-sheet', on)
+  }
+  /** A white sheet under dark chrome gets dark row and column headers, as in Excel. */
+  let darkHeaders = false
+  const headers = (dark: boolean) => {
+    if (!dark && !darkHeaders) return
+    darkHeaders = dark
+    const style = dark ? { backgroundColor: '#2b2d30', fontColor: '#e3e5e8', borderColor: '#45484e' } : { backgroundColor: undefined, fontColor: undefined, borderColor: undefined }
+    // The corner box above the row numbers is its own shape.
+    try {
+      const unitId = api.getActiveWorkbook()?.getId()
+      const render = unitId ? (api as unknown as { _injector: { get(token: unknown): { getRenderUnitById(id: string): { components?: Map<string, { setProps(props: { fill: string }): void; makeDirty?(dirty: boolean): void }> } | null } } })._injector.get(IRenderManagerService).getRenderUnitById(unitId) : null
+      const corner = render?.components?.get('__SpreadsheetLeftTopPlaceholder__')
+      corner?.setProps({ fill: dark ? '#2b2d30' : '#f8f9fa' })
+      corner?.makeDirty?.(true)
+    } catch {
+      // No grid drawn yet.
+    }
+    for (const sheet of api.getActiveWorkbook()?.getSheets() ?? []) {
+      const s = sheet as unknown as { customizeColumnHeader?(cfg: unknown): void; customizeRowHeader?(cfg: unknown): void }
+      s.customizeColumnHeader?.({ headerStyle: style })
+      s.customizeRowHeader?.({ headerStyle: style })
+    }
+  }
   const apply = () => {
     const scheme = applyDocumentScheme()
     const variant = themeVariant()
     const accent = effectiveAccent(getUiSettings().accent, variant, scheme)
-    const key = `${variant}|${accent}|${scheme}`
+    // Excel's dark mode keeps the cells white: so does the plain Dark theme, unless Settings asks
+    // for a dark sheet. Blackout, Stealth and Terminal are dark all the way through.
+    const sheetDark = scheme === 'dark' && (variant !== null || getUiSettings().darkSheet)
+    const key = `${variant}|${accent}|${scheme}|${sheetDark}`
     try {
       // The scheme first, then the palette: Univer reads the selection colour when the palette
       // is set, with the scheme of that moment. The other way round, the selection kept the
       // previous scheme's shade (pale mint) after a switch.
       if (api.isDarkMode() !== (scheme === 'dark')) api.toggleDarkMode(scheme === 'dark')
+      whiteSheet(scheme === 'dark' && !sheetDark)
       if (themes && base && key !== appliedKey) {
-        themes.setTheme(variantPalette(base, variant, accent, scheme === 'dark'))
+        themes.setTheme(variantPalette(base, variant, accent, sheetDark))
         appliedKey = key
       }
+      headers(scheme === 'dark' && !sheetDark)
+      // The headers' renderer may not exist yet right after a workbook is created.
+      setTimeout(() => { try { headers(darkHeaders) } catch { /* torn down */ } }, 400)
     } catch {
       // A grid being torn down: nothing to switch.
     }
-    getChartController()?.setTheme(scheme)
+    getChartController()?.setTheme(sheetDark ? 'dark' : 'light')
     // The grid redraws on its next frame; ask for it so no half-switched frame stays on screen.
     requestAnimationFrame(() => {
       try {
@@ -143,9 +195,15 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
   }
   apply()
   const off = onColorSchemeChange(apply)
+  // The dark-sheet switch, and sheets added or opened later (their headers follow too).
+  const offSettings = onUiSettings(apply)
+  const events = [api.addEvent(api.Event.ActiveSheetChanged, () => headers(darkHeaders)), api.addEvent(api.Event.WorkbookCreated, apply)]
   return {
     dispose: () => {
       off()
+      offSettings()
+      if (colours && flipped) colours.getRenderColor = flipped
+      events.forEach((e) => e.dispose())
       try {
         if (themes && base && appliedKey !== 'null|null') themes.setTheme(base)
       } catch {
