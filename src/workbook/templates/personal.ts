@@ -633,7 +633,7 @@ function event(): Partial<IWorkbookData> {
   const overview: Cells = {
     A1: { v: 'Event Planner', s: TITLE },
     A2: { v: 'Name the event and set its date. Guests, Budget and Tasks have their own sheets; this page adds them up.', s: SUB },
-    A4: { v: 'Event', s: LABEL }, B4: { v: 'Summer garden party', s: INPUT },
+    A4: { v: 'Event', s: LABEL }, B4: { v: 'Garden party', s: INPUT },
     A5: { v: 'Date', s: LABEL }, B5: { f: '=TODAY()+60', s: left(dateIn) },
     A6: { v: 'Days to go', s: KPI }, B6: { f: '=IF(B5="","",MAX(0,B5-TODAY()))', s: left(KPI) },
 
