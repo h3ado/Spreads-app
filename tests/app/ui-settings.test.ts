@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AutoHideBar } from '../../src/app/auto-hide'
-import { colorSchemeSetting, resolvedColorScheme, setColorSchemeSetting, themeVariant } from '../../src/app/theme'
+import { colorSchemeSetting, resolvedColorScheme, setColorSchemeSetting, setDarkMode, themeVariant } from '../../src/app/theme'
 import { DEFAULT_UI_SETTINGS, getUiSettings, LEGACY_SCHEME_KEY, onUiSettings, parseUiSettings, resetUiSettings, setUiSettings, UI_SETTINGS_KEY } from '../../src/app/ui-settings'
 import { variantPalette } from '../../src/workbook/darkmode'
 import { menuConfigFor, menuConfigWith, ribbonTypeFor, sheetsUiConfig } from '../../src/workbook/ui-prefs'
@@ -120,6 +120,39 @@ describe('theme resolution', () => {
     expect(themeVariant('system')).toBeNull()
     // No matchMedia in Node: "system" falls back to light.
     expect(resolvedColorScheme('system')).toBe('light')
+  })
+
+  it('remembers the dark look and the light look used last, each on its own side', () => {
+    expect(getUiSettings()).toMatchObject({ theme: 'system', darkTheme: 'dark', lightTheme: 'light' })
+    setColorSchemeSetting('terminal')
+    expect(getUiSettings()).toMatchObject({ darkTheme: 'terminal', lightTheme: 'light' })
+    setColorSchemeSetting('paper')
+    expect(getUiSettings()).toMatchObject({ theme: 'paper', darkTheme: 'terminal', lightTheme: 'paper' })
+    // "system" is neither: both sides keep what they had.
+    setColorSchemeSetting('system')
+    expect(getUiSettings()).toMatchObject({ darkTheme: 'terminal', lightTheme: 'paper' })
+    // Settings stored before the two existed, and values that are not looks of that side.
+    stubStorage({ [UI_SETTINGS_KEY]: JSON.stringify({ theme: 'stealth' }) })
+    expect(getUiSettings()).toMatchObject({ darkTheme: 'stealth', lightTheme: 'light' })
+    stubStorage({ [UI_SETTINGS_KEY]: JSON.stringify({ theme: 'light', darkTheme: 'paper', lightTheme: 'terminal' }) })
+    expect(getUiSettings()).toMatchObject({ darkTheme: 'dark', lightTheme: 'light' })
+  })
+
+  it('the Dark mode switch turns between the two remembered looks', () => {
+    setColorSchemeSetting('terminal')
+    setDarkMode(false)
+    expect(colorSchemeSetting()).toBe('light')
+    setDarkMode(true)
+    expect(colorSchemeSetting()).toBe('terminal')
+    setColorSchemeSetting('paper')
+    setDarkMode(true)
+    expect(colorSchemeSetting()).toBe('terminal')
+    setDarkMode(false)
+    expect(colorSchemeSetting()).toBe('paper')
+    // From "system": an explicit choice of the side asked for.
+    setColorSchemeSetting('system')
+    setDarkMode(true)
+    expect(colorSchemeSetting()).toBe('terminal')
   })
 
   it('the setting functions go through the store', () => {

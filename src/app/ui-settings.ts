@@ -13,6 +13,11 @@ import { normaliseAccent } from './accent'
 import { isLintRule, type LintRuleId } from '../lint/rules'
 
 export type ColorSchemeSetting = 'system' | 'light' | 'dark' | 'blackout' | 'paper' | 'stealth' | 'terminal'
+/** The dark looks and the light looks among the schemes ("system" is whichever the computer says). */
+export type DarkScheme = 'dark' | 'blackout' | 'stealth' | 'terminal'
+export type LightScheme = 'light' | 'paper'
+export const DARK_SCHEMES: readonly DarkScheme[] = ['dark', 'blackout', 'stealth', 'terminal']
+export const LIGHT_SCHEMES: readonly LightScheme[] = ['light', 'paper']
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
 export type BarLabels = 'auto' | 'always' | 'never'
 /**
@@ -33,6 +38,13 @@ export const PHONE_ZOOMS: readonly number[] = [100, 110, 115, 125, 150]
 
 export interface UiSettings {
   theme: ColorSchemeSetting
+  /**
+   * The dark look and the light look used last. A Dark mode switch (Home) turns between these
+   * two, so switching dark off and on again comes back to Terminal, not to plain Dark.
+   * They follow `theme` by themselves (parseUiSettings); nothing sets them directly.
+   */
+  darkTheme: DarkScheme
+  lightTheme: LightScheme
   /** Hide the file bar until the pointer reaches the top edge. */
   autoHideBar: boolean
   barLabels: BarLabels
@@ -68,6 +80,8 @@ export const COLOR_SCHEMES: readonly ColorSchemeSetting[] = ['system', 'light', 
 
 export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   theme: 'system',
+  darkTheme: 'dark',
+  lightTheme: 'light',
   autoHideBar: false,
   barLabels: 'auto',
   formulaBar: true,
@@ -104,6 +118,8 @@ function storage(): Store {
 }
 
 const isScheme = (value: unknown): value is ColorSchemeSetting => typeof value === 'string' && (COLOR_SCHEMES as readonly string[]).includes(value)
+const isDark = (value: unknown): value is DarkScheme => typeof value === 'string' && (DARK_SCHEMES as readonly string[]).includes(value)
+const isLight = (value: unknown): value is LightScheme => typeof value === 'string' && (LIGHT_SCHEMES as readonly string[]).includes(value)
 const isLabels = (value: unknown): value is BarLabels => value === 'auto' || value === 'always' || value === 'never'
 const isLayout = (value: unknown): value is LayoutSetting => typeof value === 'string' && (LAYOUT_SETTINGS as readonly string[]).includes(value)
 const isPhoneZoom = (value: unknown): value is number => typeof value === 'number' && PHONE_ZOOMS.includes(value)
@@ -126,8 +142,12 @@ export function parseUiSettings(raw: string | null, legacyScheme: string | null 
     // Damaged value: defaults.
   }
   const bool = (key: keyof UiSettings) => (typeof stored[key] === 'boolean' ? (stored[key] as boolean) : (DEFAULT_UI_SETTINGS[key] as boolean))
+  const theme = isScheme(stored.theme) ? stored.theme : isScheme(legacyScheme) ? legacyScheme : DEFAULT_UI_SETTINGS.theme
   return {
-    theme: isScheme(stored.theme) ? stored.theme : isScheme(legacyScheme) ? legacyScheme : DEFAULT_UI_SETTINGS.theme,
+    theme,
+    // The look in use is the one remembered for its side; the other side keeps what it had.
+    darkTheme: isDark(theme) ? theme : isDark(stored.darkTheme) ? stored.darkTheme : DEFAULT_UI_SETTINGS.darkTheme,
+    lightTheme: isLight(theme) ? theme : isLight(stored.lightTheme) ? stored.lightTheme : DEFAULT_UI_SETTINGS.lightTheme,
     autoHideBar: bool('autoHideBar'),
     barLabels: isLabels(stored.barLabels) ? stored.barLabels : DEFAULT_UI_SETTINGS.barLabels,
     formulaBar: bool('formulaBar'),

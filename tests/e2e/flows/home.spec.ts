@@ -150,6 +150,35 @@ test.describe('Home page (browser)', () => {
     await expect(page).toHaveTitle(/Costs – Spreads/)
   })
 
+  test('Dark mode switch: a real switch that keeps the chosen theme', async ({ page, problems }) => {
+    void problems
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('home-spec-theme')) {
+        localStorage.setItem('spreadsheet.ui', JSON.stringify({ theme: 'terminal' }))
+        sessionStorage.setItem('home-spec-theme', '1')
+      }
+    })
+    await openApp(page)
+    await homeButton(page).click()
+    const dark = home(page).getByRole('switch', { name: 'Dark mode' })
+    const theme = () => page.evaluate(() => `${document.documentElement.dataset.theme}/${document.documentElement.dataset.variant ?? '-'}`)
+    await expect(dark).toBeChecked()
+    // Drawn as a switch (a pill wider than it is tall), not the browser's tick box.
+    expect(await dark.evaluate((el) => { const s = getComputedStyle(el); return [s.appearance, s.width, s.height] })).toEqual(['none', '34px', '20px'])
+    await dark.click()
+    await expect(dark).not.toBeChecked()
+    expect(await theme()).toBe('light/-')
+    // Back on: Terminal again, not plain Dark.
+    await dark.click()
+    await expect(dark).toBeChecked()
+    expect(await theme()).toBe('dark/terminal')
+    // The keyboard works it too, and the other rail setting is drawn the same way.
+    await dark.focus()
+    await page.keyboard.press('Space')
+    expect(await theme()).toBe('light/-')
+    expect(await home(page).getByRole('checkbox', { name: 'Show Home at start' }).evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
+  })
+
   test('Show Home at start: shown when on, kept in the browser', async ({ page, problems }) => {
     void problems
     await page.addInitScript(() => {

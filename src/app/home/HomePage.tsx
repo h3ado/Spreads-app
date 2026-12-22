@@ -6,7 +6,7 @@ import { GENERAL_TEMPLATES } from '../../workbook/templates/general'
 import { openTemplate } from '../../workbook/templates/feature'
 import { fileKind, fileTone, formatModified, formatSize, nextRow, visibleEntries, type HomeEntry, type HomeSort, type HomeTab } from './model'
 import { allowWebFolder, chooseWebFolder, forgetWebRecent, loadWebHome, readWebEntry, webFileAccess, webFolderAccess, type WebHome } from './web-store'
-import { resolvedColorScheme, setColorSchemeSetting } from '../theme'
+import { onColorSchemeChange, resolvedColorScheme, setDarkMode } from '../theme'
 import './home.css'
 
 /**
@@ -129,8 +129,9 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   const [showAtStart, setShowAtStart] = useState(initialShowAtStart)
   const [defaultResult, setDefaultResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  /** The Dark mode switch on the rail (the app's theme: Light or Dark). */
+  /** The Dark mode switch on the rail: follows the theme wherever it is changed (Settings, the system). */
   const [dark, setDark] = useState(() => resolvedColorScheme() === 'dark')
+  useEffect(() => onColorSchemeChange(() => setDark(resolvedColorScheme() === 'dark')), [])
   /** Browser only: the API key instructions (the desktop app opens its Settings window instead). */
   const [keysOpen, setKeysOpen] = useState(false)
   const desktop = !!desktopHome
@@ -399,8 +400,8 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
           <BarIcon.Settings /><span>Settings &amp; API keys</span>
         </button>
         <div className="hm-rail__foot">
-          <label className="hm-check hm-check--switch">
-            <input type="checkbox" role="switch" checked={dark} onChange={(event) => { setColorSchemeSetting(event.target.checked ? 'dark' : 'light'); setDark(event.target.checked) }} />
+          <label className="hm-check" title="Switch between your light theme and your dark theme">
+            <input type="checkbox" role="switch" checked={dark} onChange={(event) => setDarkMode(event.target.checked)} />
             Dark mode
           </label>
           {desktopWelcome && (

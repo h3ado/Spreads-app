@@ -40,6 +40,15 @@ export function setColorSchemeSetting(setting: ColorSchemeSetting): void {
   setUiSettings({ theme: setting })
 }
 
+/**
+ * A Dark mode switch: on turns to the dark look used last (Dark, Blackout, Stealth or
+ * Terminal), off to the light one (Light or Paper), so the switch never loses a chosen theme.
+ */
+export function setDarkMode(on: boolean): void {
+  const settings = getUiSettings()
+  setUiSettings({ theme: on ? settings.darkTheme : settings.lightTheme })
+}
+
 /** Puts the resolved scheme and variant on <html> so CSS can follow them. */
 export function applyDocumentScheme(): 'light' | 'dark' {
   const scheme = resolvedColorScheme()
