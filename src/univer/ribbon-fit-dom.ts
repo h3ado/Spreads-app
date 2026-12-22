@@ -74,7 +74,11 @@ class RibbonFitController {
     // A tab switch is fitted at once (before the frame is drawn), other changes on the next frame.
     this.mutations = new MutationObserver(() => {
       const toolbar = this.toolbar
-      if (toolbar?.isConnected && this.keys && groupKeys(toolbar) !== this.keys) this.update()
+      // Univer builds a new toolbar element for every tab: when the one we knew is gone and its
+      // successor is in the page, fit that one now. Waiting a frame showed the tab unfitted first
+      // (every group at full width, then a jump as groups collapsed).
+      const replaced = !toolbar?.isConnected && !!this.doc.querySelector(TOOLBAR)
+      if (replaced || (toolbar?.isConnected && this.keys && groupKeys(toolbar) !== this.keys)) this.update()
       else this.schedule()
     })
     // Theme, accent, variant or ribbon style: widths may change.
