@@ -27,7 +27,7 @@ test('Functions template: opens from the gallery and every result computes', asy
   const values = await page.evaluate(() => {
     const wb = (window as unknown as { __sheet: { getActiveWorkbook(): { getSheetByName(n: string): { getRange(a: string): { getValues(): unknown[][] } } } } }).__sheet.getActiveWorkbook()
     const get = (sheet: string, a: string) => wb.getSheetByName(sheet).getRange(a).getValues().flat()
-    return { regions: get('Arrays', 'D10:D13'), north: get('Arrays', 'D19:D22'), southRevenue: get('Math & Stats', 'D13')[0], payment: get('Finance', 'D22')[0] }
+    return { regions: get('Arrays', 'D10:D13'), north: get('Arrays', 'D19:D22'), southRevenue: get('Math & Stats', 'D13')[0], payment: get('Finance', 'D24')[0] }
   })
   expect(values.regions).toEqual(['North', 'South', 'East', 'West'])
   expect(values.north).toEqual(['Maya', 'Maya', 'Liam', 'Maya'])

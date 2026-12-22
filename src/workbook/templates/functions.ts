@@ -29,14 +29,17 @@ const [DATES, REGION, REP, PRODUCT, UNITS, PRICE, REVENUE] = ['A', 'B', 'C', 'D'
 const WIDTHS = { 0: 150, 1: 400, 2: 480, 3: 150, 4: 110, 5: 90 }
 
 /** A tour sheet: title, inputs (column B, from row 5), then sections of function rows. */
-function tour(id: string, name: string, title: string, sub: string, inputs: Input[], sections: Array<[string, Row[]]>, note?: string) {
+function tour(id: string, name: string, title: string, sub: string, inputs: Array<Input | null>, sections: Array<[string, Row[]]>, note?: string) {
   const cells: Record<string, Cell> = {
     A1: { v: title, s: TITLE },
     A2: { v: sub, s: SUB },
     A4: { v: 'Try changing', s: HEAD },
     B4: { v: 'Input', s: HEAD },
   }
-  inputs.forEach(([label, value, format], i) => {
+  // null leaves a blank row, so a range of inputs (the cash flows) has no numbers right next to it.
+  inputs.forEach((input, i) => {
+    if (!input) return
+    const [label, value, format] = input
     const r = 5 + i
     cells[`A${r}`] = label
     cells[`B${r}`] = { v: value, s: { ...INPUT, ...(format ? { n: { pattern: format } } : {}) } }
@@ -256,12 +259,14 @@ function finance() {
     ['Loan amount', 250000, MONEY0],
     ['Interest rate (yearly)', 0.06, PCT],
     ['Years', 30],
+    null,
     ['Cash flow, year 0', -10000, MONEY0],
     ['Cash flow, year 1', 2500, MONEY0],
     ['Cash flow, year 2', 3000, MONEY0],
     ['Cash flow, year 3', 3500, MONEY0],
     ['Cash flow, year 4', 4000, MONEY0],
     ['Cash flow, year 5', 4500, MONEY0],
+    null,
     ['Stock price', 100, MONEY0],
     ['Option strike', 105, MONEY0],
     ['Volatility (yearly)', 0.25, PCT],
@@ -278,19 +283,19 @@ function finance() {
     ['Investing', [
       ['FV', 'Saving 500 a month for 10 years.', '=FV(B6/12,10*12,-500)', MONEY0],
       ['PV', 'What 12,000 a year for 10 years is worth today.', '=PV(B6,10,-12000)', MONEY0],
-      ['NPV', 'Net present value (year 0 is not discounted).', '=B8+NPV(B6,B9:B13)', MONEY0],
-      ['IRR', 'The rate that makes NPV zero.', '=IRR(B8:B13)', PCT],
-      ['MIRR', 'IRR with a finance and a reinvestment rate.', '=MIRR(B8:B13,B6,B6)', PCT],
+      ['NPV', 'Net present value (year 0 is not discounted).', '=B9+NPV(B6,B10:B14)', MONEY0],
+      ['IRR', 'The rate that makes NPV zero.', '=IRR(B9:B14)', PCT],
+      ['MIRR', 'IRR with a finance and a reinvestment rate.', '=MIRR(B9:B14,B6,B6)', PCT],
       ['EFFECT', 'The yearly rate after monthly compounding.', '=EFFECT(B6,12)', PCT],
       ['SLN', 'Straight-line depreciation per year.', '=SLN(12000,2000,5)', MONEY0],
     ]],
     ['Spreads extras', [
       ['CAGR', 'Compound annual growth from 100 to 180 in 5 years.', '=CAGR(100,180,5)', PCT],
-      ['PAYBACK', 'Years until the cash flows pay back.', '=PAYBACK(B8:B13)', '0.00'],
+      ['PAYBACK', 'Years until the cash flows pay back.', '=PAYBACK(B9:B14)', '0.00'],
       ['WACC', 'Weighted average cost of capital.', '=WACC(600,400,0.1,0.05,0.25)', PCT],
       ['CAPM', 'Expected return for a beta of 1.2.', '=CAPM(0.04,1.2,0.055)', PCT],
-      ['BS.PRICE', 'Black-Scholes price of a call option.', '=BS.PRICE("call",B14,B15,B17,B16,B6)', MONEY0],
-      ['BS.DELTA', 'How much the call moves per 1 of stock price.', '=BS.DELTA("call",B14,B15,B17,B16,B6)', '0.000'],
+      ['BS.PRICE', 'Black-Scholes price of a call option.', '=BS.PRICE("call",B16,B17,B19,B18,B6)', MONEY0],
+      ['BS.DELTA', 'How much the call moves per 1 of stock price.', '=BS.DELTA("call",B16,B17,B19,B18,B6)', '0.000'],
     ]],
   ], 'Spreads extras are Spreads\' own functions: Excel shows #NAME? for them.')
 }

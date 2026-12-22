@@ -5,13 +5,14 @@
 import type { IWorkbookData } from '@univerjs/presets'
 import { documentOpener } from '../../app/documents'
 import { idbAll, idbDelete, idbPut, STORES } from '../idb'
+import { BUSINESS_TEMPLATES, PERSONAL_TEMPLATES } from './everyday'
 import { GENERAL_TEMPLATES } from './general'
 
 export interface GalleryTemplate {
   id: string
   title: string
   description: string
-  group: 'General' | 'Dashboards' | 'Finance' | 'My templates'
+  group: 'General' | 'Personal' | 'Business' | 'Dashboards' | 'Finance' | 'My templates'
   build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
   /** Runs after the template opened (a guided builder opens its dialog). */
   afterOpen?(): void
@@ -29,7 +30,11 @@ interface StoredTemplate {
 }
 
 export async function galleryTemplates(): Promise<GalleryTemplate[]> {
-  const general: GalleryTemplate[] = GENERAL_TEMPLATES.map((t) => ({ ...t, group: 'General' }))
+  const general: GalleryTemplate[] = [
+    ...GENERAL_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'General' })),
+    ...PERSONAL_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'Personal' })),
+    ...BUSINESS_TEMPLATES.map((t): GalleryTemplate => ({ ...t, group: 'Business' })),
+  ]
   const dashboards: GalleryTemplate[] = (await import('../../dashboard/templates')).DASHBOARD_TEMPLATES.map((t) => ({ ...t, group: 'Dashboards' }))
   const financeModule = await import('../../finance/templates')
   const { launchModelBuilder } = await import('../../finance/templates/catalog')
