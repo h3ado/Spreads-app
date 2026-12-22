@@ -70,7 +70,7 @@ export default function BarSearch() {
 
   let index = -1
   return (
-    <div ref={rootRef} className="app-bar__searchbox">
+    <div ref={rootRef} className={`app-bar__searchbox${open || query ? ' app-bar__searchbox--open' : ''}`} onMouseDown={(event) => { if (event.target !== inputRef.current && !(event.target as Element).closest('.app-bar__search-list')) { event.preventDefault(); inputRef.current?.focus() } }}>
       <QuickIcon.Search />
       <input
         ref={inputRef}

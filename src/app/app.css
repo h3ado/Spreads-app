@@ -1018,3 +1018,43 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
 .app-bar .app-bar__searchbox:focus-within {
   box-shadow: none;
 }
+
+/* Search rests as a round button, as in Excel, and opens into the field when clicked or focused. */
+.app-bar__right .app-bar__searchbox {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: width 140ms ease;
+}
+
+.app-bar__right .app-bar__searchbox input {
+  width: 0;
+  flex: 0 0 0;
+  padding: 0;
+  opacity: 0;
+}
+
+.app-bar__right .app-bar__searchbox--open,
+.app-bar__right .app-bar__searchbox:focus-within {
+  width: 220px;
+  padding: 3px 10px;
+  justify-content: flex-start;
+  cursor: text;
+}
+
+.app-bar__right .app-bar__searchbox--open input,
+.app-bar__right .app-bar__searchbox:focus-within input {
+  flex: 1;
+  width: auto;
+  opacity: 1;
+}
+
+:root[data-reduce-motion] .app-bar__right .app-bar__searchbox { transition: none; }
+
+@media (max-width: 900px) {
+  .app-bar__right .app-bar__searchbox--open,
+  .app-bar__right .app-bar__searchbox:focus-within { width: 150px; }
+  .app-bar__right .app-bar__searchbox { width: 28px; }
+}

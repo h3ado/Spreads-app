@@ -3,7 +3,12 @@ import { expect, test } from '../fixtures'
 /** The title bar's Search field (src/app/BarSearch.tsx): a dropdown under the field, as in Excel. */
 test('Search: suggestions when empty, results as you type, Enter runs, and the full list is one click away', async ({ app: page }) => {
   const field = page.locator('header.app-bar').getByRole('combobox', { name: 'Search commands' })
-  await field.click()
+  // At rest it is a round button; clicking it opens the field.
+  const pill = page.locator('.app-bar__searchbox')
+  expect((await pill.boundingBox())!.width).toBeLessThan(34)
+  await pill.click()
+  await expect(field).toBeFocused()
+  await expect.poll(async () => (await pill.boundingBox())!.width).toBeGreaterThan(140)
   const list = page.getByRole('listbox', { name: 'Search results' })
   await expect(list.getByRole('group', { name: 'Suggested actions' })).toBeVisible()
   await expect(list.getByRole('option').first()).toBeVisible()
@@ -22,7 +27,7 @@ test('Search: suggestions when empty, results as you type, Enter runs, and the f
   await expect(field).toHaveValue('')
   await expect.poll(hidden).toBe(!before)
 
-  await field.click()
+  await pill.click()
   await list.getByRole('button', { name: 'All commands and functions…' }).click()
   await expect(page.getByRole('dialog').first()).toBeVisible()
 })
