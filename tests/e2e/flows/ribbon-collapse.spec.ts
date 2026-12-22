@@ -10,6 +10,8 @@ test('ribbon: click the open tab to hide the buttons, click a tab to bring them 
   const before = (await canvas.boundingBox())!
   await first.click()
   await expect(toolbar).toBeHidden()
+  // No tab is open now: the green underline goes.
+  expect(await first.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none')
   // The grid moves up into the room.
   await expect.poll(async () => (await canvas.boundingBox())!.y).toBeLessThan(before.y - 40)
   await first.click()

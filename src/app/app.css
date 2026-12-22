@@ -374,8 +374,34 @@ body {
   accent-color: var(--sa-accent);
 }
 
-.app-bar__search {
+/* A search field in looks, a button in fact: it opens the command search. */
+.app-bar .app-bar__search {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 150px;
+  padding: 3px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: 14px;
+  background: var(--sa-bg);
+  color: var(--sa-muted);
+  cursor: text;
+}
+
+.app-bar__share {
+  flex: none;
+}
+
+.app-bar .app-bar__popup.app-bar__popup--right {
+  left: auto;
+  right: 0;
+  min-width: 290px;
+}
+
+@media (max-width: 900px) {
+  .app-bar .app-bar__search { min-width: 0; }
+  .app-bar__search-text { display: none; }
 }
 
 .app-bar__name {

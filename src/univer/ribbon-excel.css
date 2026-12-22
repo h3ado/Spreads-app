@@ -233,3 +233,11 @@
 :root[data-ribbon-collapsed] [data-u-comp='ribbon-toolbar'] {
   display: none !important;
 }
+
+/* With the tools put away no tab is open: the selected tab drops its underline and accent. */
+:root[data-ribbon-collapsed] [data-u-comp='ribbon-grid-menu'] [role='tab'][title][aria-selected='true'] {
+  border-bottom-color: transparent !important;
+  box-shadow: none;
+  font-weight: 500;
+  color: var(--sa-text) !important;
+}
