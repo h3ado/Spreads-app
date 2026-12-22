@@ -2,7 +2,7 @@ import { expect, test } from '../fixtures'
 
 /**
  * The status bar in a narrow window (app.css, "The status bar in a narrow window"): the sheet
- * tabs stay, nothing is drawn over anything else, and the other items give way by width.
+ * tabs have a row of their own, nothing is drawn over anything else, and the status items give way by width.
  */
 test('status bar: nothing overlaps and the sheet tab stays, from phone width to wide', async ({ app: page }) => {
   const boxes = () => page.evaluate(() => {
@@ -29,13 +29,16 @@ test('status bar: nothing overlaps and the sheet tab stays, from phone width to 
     const b = await boxes()
     expect(b.tab, `sheet tab at ${width}`).not.toBeNull()
     expect(b.tab!.right - b.tab!.left, `sheet tab width at ${width}`).toBeGreaterThan(40)
-    // Left to right, each visible item ends before the next begins, and all of it is inside the window.
-    const order = [b.tab, b.notebook, b.status, b.views, b.zoom].filter((x): x is { left: number; right: number } => x !== null)
-    for (let i = 1; i < order.length; i++) expect(order[i].left, `item ${i} at ${width}`).toBeGreaterThanOrEqual(order[i - 1].right - 1)
-    expect(order[order.length - 1].right).toBeLessThanOrEqual(width)
-    // Wide: the words. Under 900px: a mark. Under 700px: gone, with the page-view buttons back from 800px.
-    expect(b.status === null, `status hidden at ${width}`).toBe(width < 700)
-    if (b.status) expect(b.statusText === '0px', `status is a mark at ${width}`).toBe(width < 900)
-    expect(b.views === null, `views hidden at ${width}`).toBe(width < 800)
+    // Two rows, as in Excel: the tabs above, the status items below. In each row every visible
+    // item ends before the next begins, and all of it is inside the window.
+    for (const row of [[b.tab, b.notebook], [b.status, b.views, b.zoom]]) {
+      const order = row.filter((x): x is { left: number; right: number } => x !== null)
+      for (let i = 1; i < order.length; i++) expect(order[i].left, `item ${i} at ${width}`).toBeGreaterThanOrEqual(order[i - 1].right - 1)
+      expect(order[order.length - 1].right).toBeLessThanOrEqual(width)
+    }
+    // Wide: the words. At 620px and under: a mark. The page views stay until a phone width.
+    expect(b.status, `status at ${width}`).not.toBeNull()
+    expect(b.statusText === '0px', `status is a mark at ${width}`).toBe(width <= 620)
+    expect(b.views, `views at ${width}`).not.toBeNull()
   }
 })

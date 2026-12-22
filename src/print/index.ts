@@ -77,7 +77,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
       const unitId = univerAPI.getActiveWorkbook()?.getId()
       if (unitId) layer.setView(unitId, view)
     },
-    pageSetup: () => open('print', 'page'),
+    pageSetup: () => open('print'),
   })
   disposables.push({ dispose: () => statusViews.dispose() })
 

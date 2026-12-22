@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures'
 
-/** Normal / Page Break Preview / Page Setup… beside the zoom slider (src/print/status-views.ts). */
+/** Normal / Page Layout / Page Break Preview beside the zoom slider (src/print/status-views.ts). */
 test('status bar page views: switch views and open Page Setup', async ({ app: page }) => {
   const group = page.getByRole('group', { name: 'Page views' })
   const normal = group.getByRole('button', { name: 'Normal', exact: true })
@@ -11,7 +11,7 @@ test('status bar page views: switch views and open Page Setup', async ({ app: pa
   await expect(normal).toHaveAttribute('aria-pressed', 'false')
   await normal.click()
   await expect(normal).toHaveAttribute('aria-pressed', 'true')
-  await group.getByRole('button', { name: 'Page Setup…' }).click()
+  await group.getByRole('button', { name: 'Page Layout' }).click()
   await expect(page.getByRole('dialog').first()).toBeVisible()
   // One row: the group sits on the same line as the zoom slider.
   const g = await group.boundingBox()

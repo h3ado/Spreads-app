@@ -17,8 +17,9 @@ export interface StatusViewsDeps {
 
 const BUTTONS: Array<{ id: View | 'setup'; label: string; title: string; icon: string }> = [
   { id: 'normal', label: 'Normal', title: 'Normal view', icon: 'wb-views-icon' },
+  // Excel's order: Normal, Page Layout, Page Break Preview. Page Layout opens the pages as they print.
+  { id: 'setup', label: 'Page Layout', title: 'Page Layout: see the sheet page by page, with margins, headers and footers', icon: 'print-setup-icon' },
   { id: 'preview', label: 'Page Break Preview', title: 'Page Break Preview: show where pages break; drag a break to move it', icon: 'print-breakview-icon' },
-  { id: 'setup', label: 'Page Setup…', title: 'Page Setup: paper size, orientation, margins, scaling, headers and footers', icon: 'print-setup-icon' },
 ]
 
 export class StatusViews {

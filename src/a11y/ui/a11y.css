@@ -23,7 +23,7 @@
 }
 
 /* In a narrow status bar the words give way to a mark: ✓ good, ! investigate, … still checking. */
-@container sa-footer (max-width: 900px) {
+@container sa-footer (max-width: 620px) {
   .a11y-status {
     margin: 0 2px;
     padding: 2px 7px;
@@ -40,7 +40,7 @@
     font-weight: 700;
   }
 }
-@container sa-footer (max-width: 700px) {
+@container sa-footer (max-width: 360px) {
   .a11y-status { display: none; }
 }
 

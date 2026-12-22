@@ -9,6 +9,8 @@ import { statusText } from './model'
 
 export class StatusButton {
   private readonly button = document.createElement('button')
+  /** "Ready" at the start of the status row, as in Excel; "Edit" while a cell is being edited. */
+  private readonly mode = document.createElement('span')
   private readonly disposables: IDisposable[] = []
   private visible = true
   private result: A11yResult | null = null
@@ -20,6 +22,14 @@ export class StatusButton {
     this.button.title = 'Check Accessibility: open the list of issues'
     this.button.addEventListener('mousedown', (event) => event.preventDefault())
     this.button.addEventListener('click', () => open())
+    this.mode.className = 'sa-status-mode'
+    this.mode.textContent = 'Ready'
+    const events = api.Event as unknown as Record<string, string | undefined>
+    const listen = (name: string, text: string) => {
+      if (events[name]) this.disposables.push(api.addEvent(events[name] as never, (() => { this.mode.textContent = text }) as never))
+    }
+    listen('SheetEditStarted', 'Edit')
+    listen('SheetEditEnded', 'Ready')
     this.render()
     const attach = () => this.attach()
     this.disposables.push(api.addEvent(api.Event.WorkbookCreated, attach), api.addEvent(api.Event.ActiveSheetChanged, attach))
@@ -37,11 +47,13 @@ export class StatusButton {
     const host = this.host()
     if (!this.visible || !host) {
       this.button.remove()
+      this.mode.remove()
       return
     }
     // Right after the sheet tabs, before Univer's own status controls.
     const after = host.firstElementChild
-    if (this.button.parentElement !== host || this.button.previousElementSibling !== after) after?.after(this.button)
+    if (this.mode.parentElement !== host || this.mode.previousElementSibling !== after) after?.after(this.mode)
+    if (this.button.parentElement !== host || this.button.previousElementSibling !== this.mode) this.mode.after(this.button)
   }
 
   private render(): void {
@@ -75,5 +87,6 @@ export class StatusButton {
     clearInterval(this.timer)
     this.disposables.forEach((d) => d.dispose())
     this.button.remove()
+    this.mode.remove()
   }
 }
