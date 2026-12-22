@@ -238,7 +238,7 @@ test('Sparklines and their entries, Slicer, Timeline, Link, New Comment', async 
   const link = page.locator('[data-u-comp=rect-popup]').filter({ hasText: 'Confirm' })
   await expect(link).toBeVisible()
   await link.locator('input').first().fill('Site')
-  await link.locator('input').nth(1).fill('https://example.com/')
+  await link.getByPlaceholder('Enter link').fill('https://example.com/')
   await link.getByRole('button', { name: 'Confirm' }).click()
   await expect.poll(() => onSheet<number>(page, 'sheet.getRange("A5").getHyperLinks().length')).toBe(1)
 

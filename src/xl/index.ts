@@ -12,6 +12,7 @@
  * The dialogs are a lazy chunk (./dialogs.tsx).
  */
 import { IMenuManagerService, MenuItemType } from '@univerjs/preset-sheets-core'
+import { SheetsThreadCommentPopupService } from '@univerjs/preset-sheets-thread-comment'
 import type { FUniver, IDisposable, IRange, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService, IContextService, IUndoRedoService } from '@univerjs/presets'
 import { IDescriptionService } from '@univerjs/engine-formula'
@@ -674,6 +675,8 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
     }),
   })
 
+  let shownFor: string | null = null
+  disposables.push(univerAPI.addEvent(univerAPI.Event.SelectionChanged, () => { shownFor = null }))
   const review: Record<string, Handler> = {
     'xl.comment.delete': async () => {
       const cell = activeCell()
@@ -686,9 +689,18 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
     // The comment of the selected cell, opened beside it (or closed again).
     'xl.comment.show-hide': async () => {
       if (!hasCommentHere()) return void notify('The selected cell has no comment. Use New Comment to add one.', 'info')
-      const open = !!document.querySelector('[data-u-comp=thread-comment-tree], .univer-thread-comment-tree, [class*=thread-comment-tree]')
-      if (open) await exec('thread-comment-ui.operation.set-active-comment', undefined)
-      else await showComment()
+      // Pressing the button takes the focus off the grid, which already closes the comment: so the
+      // cell the comment was last shown for is remembered, and a second press there leaves it closed.
+      const popups = injector.get(SheetsThreadCommentPopupService)
+      const cell = activeCell()
+      const key = cell ? `${sheet()?.getSheetId()}:${cell.row}:${cell.column}` : null
+      if (popups.activePopup || shownFor === key) {
+        popups.hidePopup()
+        shownFor = null
+        return
+      }
+      await showComment()
+      shownFor = key
     },
     'xl.workbook-statistics': async () => {
       const fWorkbook = workbook()
