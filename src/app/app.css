@@ -1058,3 +1058,9 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   .app-bar__right .app-bar__searchbox:focus-within { width: 150px; }
   .app-bar__right .app-bar__searchbox { width: 28px; }
 }
+
+/* The magnifier sits dead centre in the round button. */
+.app-bar__right .app-bar__searchbox > svg {
+  flex: none;
+  display: block;
+}

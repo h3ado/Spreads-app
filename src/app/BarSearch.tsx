@@ -15,6 +15,8 @@ interface Item { id: string; title: string; detail?: string; shortcut?: string |
 const SUGGESTED = [/^freeze panes/i, /header.*footer/i, /^insert row/i, /^remove duplicates/i, /^record macro/i]
 const FIND = [/^find & replace$|^find$/i, /^replace/i]
 
+const MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
+
 export default function BarSearch() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -34,6 +36,20 @@ export default function BarSearch() {
     document.addEventListener('mousedown', onDown, true)
     return () => document.removeEventListener('mousedown', onDown, true)
   }, [open])
+
+  // Excel's shortcut: ⌘⌃U on a Mac (Alt+Q elsewhere) puts the cursor in Search.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mac = event.metaKey && event.ctrlKey && !event.altKey && event.code === 'KeyU'
+      const other = event.altKey && !event.metaKey && !event.ctrlKey && event.code === 'KeyQ'
+      if (!mac && !other) return
+      event.preventDefault()
+      event.stopPropagation()
+      inputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
 
   const groups = useMemo(() => {
     const text = query.trim()
@@ -80,8 +96,8 @@ export default function BarSearch() {
         aria-expanded={open}
         aria-controls="app-bar-search-list"
         aria-autocomplete="list"
-        placeholder="Search"
-        title="Search every command (Ctrl+Shift+P opens the full list)"
+        placeholder={MAC ? 'Search (Cmd + Ctrl + U)' : 'Search (Alt + Q)'}
+        title={`Search every command (${MAC ? '⌘⌃U' : 'Alt+Q'})`}
         value={query}
         onFocus={() => setOpen(true)}
         onChange={(event) => { setQuery(event.target.value); setOpen(true) }}

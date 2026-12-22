@@ -3,9 +3,14 @@ import { expect, test } from '../fixtures'
 /** The title bar's Search field (src/app/BarSearch.tsx): a dropdown under the field, as in Excel. */
 test('Search: suggestions when empty, results as you type, Enter runs, and the full list is one click away', async ({ app: page }) => {
   const field = page.locator('header.app-bar').getByRole('combobox', { name: 'Search commands' })
+  // The keyboard opens it: Alt+Q here (the tests run as Windows), ⌘⌃U on a Mac. Escape closes it.
+  await page.keyboard.press('Alt+KeyQ')
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(field).not.toBeFocused()
   // At rest it is a round button; clicking it opens the field.
   const pill = page.locator('.app-bar__searchbox')
-  expect((await pill.boundingBox())!.width).toBeLessThan(34)
+  await expect.poll(async () => (await pill.boundingBox())!.width).toBeLessThan(34)
   await pill.click()
   await expect(field).toBeFocused()
   await expect.poll(async () => (await pill.boundingBox())!.width).toBeGreaterThan(140)
