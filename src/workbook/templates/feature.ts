@@ -11,7 +11,7 @@ export interface GalleryTemplate {
   id: string
   title: string
   description: string
-  group: 'General' | 'Personal' | 'Business' | 'School' | 'Calculators' | 'Dashboards' | 'Finance' | 'My templates'
+  group: 'General' | 'Personal' | 'Business' | 'School' | 'Calculators' | 'Dashboards' | 'Finance' | 'Investing' | 'Accounting' | 'My templates'
   build(): Partial<IWorkbookData> | Promise<Partial<IWorkbookData>>
   /** Runs after the template opened (a guided builder opens its dialog). */
   afterOpen?(): void
@@ -30,7 +30,9 @@ interface StoredTemplate {
 
 export async function galleryTemplates(): Promise<GalleryTemplate[]> {
   // Only the General templates are needed by Home; the other groups load with the gallery.
-  const [everyday, personal, business, school, calculators] = await Promise.all([import('./everyday'), import('./personal'), import('./business'), import('./school'), import('./calculators')])
+  const [everyday, personal, business, school, calculators, corporate, investing, accounting] = await Promise.all([
+    import('./everyday'), import('./personal'), import('./business'), import('./school'), import('./calculators'), import('./corporate'), import('./investing'), import('./accounting'),
+  ])
   const grouped = (templates: GeneralTemplate[], group: GalleryTemplate['group']): GalleryTemplate[] => templates.map((t) => ({ ...t, group }))
   const general: GalleryTemplate[] = [
     ...grouped(GENERAL_TEMPLATES, 'General'),
@@ -46,6 +48,10 @@ export async function galleryTemplates(): Promise<GalleryTemplate[]> {
     ...financeModule.FINANCE_TEMPLATES.map((t): GalleryTemplate => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: t.build })),
     // Guided builders: a blank workbook, then the builder's dialog.
     ...financeModule.FINANCE_BUILDERS.map((t): GalleryTemplate => ({ id: `finance:${t.id}`, title: t.title, description: t.description, group: 'Finance', build: () => financeModule.blankWorkbook(t.title), afterOpen: () => void launchModelBuilder(t.id) })),
+    // Corporate finance and planning worksheets, then the Investing and Accounting groups.
+    ...grouped(corporate.CORPORATE_FINANCE_TEMPLATES, 'Finance'),
+    ...grouped(investing.INVESTING_TEMPLATES, 'Investing'),
+    ...grouped(accounting.ACCOUNTING_TEMPLATES, 'Accounting'),
   ]
   let mine: GalleryTemplate[] = []
   try {
