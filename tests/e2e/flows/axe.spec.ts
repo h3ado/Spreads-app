@@ -16,7 +16,7 @@ import { addSections, budgetModel, rollingModel } from './planning-helpers'
  * The grid itself is a canvas Univer draws; axe sees only its hidden editor, which src/a11y
  * names. Univer's own markup that breaks a rule is repaired in src/a11y/labels.ts.
  */
-async function scan(page: Page): Promise<string[]> {
+async function scan(page: Page, include?: string): Promise<string[]> {
   // Scan the settled UI, not a frame of a colour change:
   // 1. Univer's Steady stage (a timer ~3 s after the grid renders) enables some ribbon buttons,
   //    e.g. Find & Replace, whose provider registers only then. Until then the button is
@@ -39,7 +39,9 @@ async function scan(page: Page): Promise<string[]> {
     { polling: 'raf' },
   )
   await page.evaluate(() => delete (window as unknown as { __axeQuietFrames?: number }).__axeQuietFrames)
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+  // `include` limits the scan to one part of the page (a CSS selector).
+  const results = await (include ? builder.include(include) : builder).analyze()
   // One known exception: Univer renders some Radix menu triggers (font, font size, number format,
   // borders, all sheets) as a plain div or link (usually wrapping a real button), with
   // aria-expanded/aria-haspopup on it. Radix owns those attributes; moving them to the button stopped menus from closing.
@@ -793,7 +795,22 @@ for (const theme of ['light', 'dark'] as const) {
       await apply.click()
       await expect(panel.getByLabel('Audit report')).toBeVisible({ timeout: 30_000 })
       const report = await scan(page)
-      expect({ explain, proposal, report }).toEqual({ explain: [], proposal: [], report: [] })
+      // The pane's other states: the empty state's action cards, the Actions menu, the options and the task form.
+      await panel.getByRole('button', { name: 'New conversation' }).click()
+      await expect(panel.getByRole('group', { name: 'Guided actions' })).toBeVisible()
+      const empty = await scan(page)
+      await panel.getByRole('button', { name: 'Actions' }).click()
+      await expect(panel.getByRole('menu', { name: 'Actions' })).toBeVisible()
+      const menu = await scan(page)
+      await page.keyboard.press('Escape')
+      await panel.getByRole('button', { name: /Effort:/ }).click()
+      await expect(panel.getByRole('group', { name: 'Assistant options' })).toBeVisible()
+      const options = await scan(page)
+      await page.keyboard.press('Escape')
+      await panel.getByRole('group', { name: 'Guided actions' }).getByRole('button', { name: /^Run a task/ }).click()
+      await expect(panel.locator('.ai-task-form')).toBeVisible()
+      const taskForm = await scan(page)
+      expect({ explain, proposal, report, empty, menu, options, taskForm }).toEqual({ explain: [], proposal: [], report: [], empty: [], menu: [], options: [], taskForm: [] })
     })
   })
 }
@@ -801,6 +818,42 @@ for (const theme of ['light', 'dark'] as const) {
 // The other themes (Customise › Theme; src/app/ui-settings.ts COLOR_SCHEMES): Blackout and Stealth
 // are dark variants, Paper a light one, each with its own palette (src/workbook/darkmode.ts). The
 // ribbon (every tab, so each selected tab label), a dialog, and the status bar with a range selected.
+// The Assistant pane in the other four themes (Terminal included): the empty state, an answer with
+// cell links, a change waiting for approval and the audit report. The scan covers the sidebar only:
+// the rest of the page in these themes is scanned below, and Terminal's ribbon (its selected tab's
+// label is under 4.5:1) is not scanned anywhere yet.
+for (const variant of ['blackout', 'paper', 'stealth', 'terminal'] as const) {
+  test(`axe: assistant pane, ${variant} theme`, async ({ page, problems }) => {
+    void problems
+    await page.addInitScript((theme) => {
+      const stored = JSON.parse(localStorage.getItem('spreadsheet.ui') ?? '{}') as Record<string, unknown>
+      localStorage.setItem('spreadsheet.ui', JSON.stringify({ ...stored, theme }))
+    }, variant)
+    await openApp(page)
+    await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
+    await setValues(page, 'A1', [['Revenue', 100, 120, 130], ['Cost', 60, 70, 80], ['Profit', '=B1-B2', 45, '=D1-D2'], ['Total', '=SUM(B3:D3)']])
+    await select(page, 'B4')
+    await ribbon(page, 'Start', 'ai-assistant.toggle')
+    const PANE = 'section[data-u-comp=sidebar][aria-expanded=true]'
+    const panel = page.locator(PANE)
+    await expect(panel.getByRole('group', { name: 'Guided actions' })).toBeVisible()
+    const empty = await scan(page, PANE)
+    await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+    await expect(panel.locator('.ai-cellref').first()).toBeVisible({ timeout: 30_000 })
+    const explain = await scan(page, PANE)
+    // An audit cannot start while the explanation is still streaming.
+    await expect(panel.locator('.ai-chat')).toHaveAttribute('data-busy', 'false', { timeout: 30_000 })
+    await ribbon(page, 'Formulas', 'ai-assistant.audit-model')
+    const apply = panel.getByRole('button', { name: 'Apply all' })
+    await expect(apply).toHaveCount(1, { timeout: 30_000 })
+    const proposal = await scan(page, PANE)
+    await apply.click()
+    await expect(panel.getByLabel('Audit report')).toBeVisible({ timeout: 30_000 })
+    const report = await scan(page, PANE)
+    expect({ empty, explain, proposal, report }).toEqual({ empty: [], explain: [], proposal: [], report: [] })
+  })
+}
+
 for (const variant of ['blackout', 'paper', 'stealth'] as const) {
   test.describe(`${variant} theme`, () => {
     test(`axe: ${variant} ribbon tabs, a dialog and the status bar`, async ({ page, problems }) => {

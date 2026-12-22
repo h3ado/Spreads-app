@@ -20,6 +20,7 @@ import type { SheetRange } from './tools/features'
 import type { ToolContext } from './tools/read'
 import { usedRange } from './tools/workbook'
 import { type AiStatus, type AiTransport, httpTransport } from './transport'
+import { AssistantHeader } from './ui/Header'
 import { AssistantPanel } from './ui/Panel'
 import { ReviewConsent } from './consent'
 import { conversationRefs, type LinkTarget, rememberRefs } from './review/links'
@@ -31,6 +32,7 @@ import { nameUndoEntry } from '../history/undo/recorder'
 import { isOfflineError, onConnectivityChange } from '../app/offline'
 
 export const PANEL_COMPONENT_KEY = 'ai-assistant-panel'
+export const HEADER_COMPONENT_KEY = 'ai-assistant-header'
 const SIDEBAR_ID = 'ai-assistant-sidebar'
 
 export class AssistantController {
@@ -119,7 +121,7 @@ export class AssistantController {
     if (!this.sidebar) {
       this.sidebar = this.engine.univerAPI.openSidebar({
         id: SIDEBAR_ID,
-        header: { title: 'Assistant' },
+        header: { label: HEADER_COMPONENT_KEY },
         children: { label: PANEL_COMPONENT_KEY },
         width: 380,
         onClose: () => {
@@ -582,12 +584,15 @@ export class AssistantController {
 export function startAssistant(engine: { univer: Univer; univerAPI: FUniver }): AssistantController {
   const controller = new AssistantController(engine)
   const component = engine.univerAPI.registerComponent(PANEL_COMPONENT_KEY, AssistantPanel)
+  // The sidebar's title row (the mark, "Assistant", New conversation), drawn inside Univer's own header.
+  const header = engine.univerAPI.registerComponent(HEADER_COMPONENT_KEY, AssistantHeader)
   setAssistant(controller)
   if (import.meta.env.DEV) (window as unknown as { __ai?: unknown }).__ai = controller
   const dispose = controller.dispose.bind(controller)
   controller.dispose = () => {
     dispose()
     component.dispose()
+    header.dispose()
     if (import.meta.env.DEV) delete (window as unknown as { __ai?: unknown }).__ai
   }
   return controller

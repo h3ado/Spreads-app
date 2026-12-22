@@ -331,3 +331,32 @@ test('variance analysis on a phone: the dialog fills the screen without sideways
   await expect(dialog).toBeHidden({ timeout: 30_000 })
   await expect.poll(() => activeSheetName(page)).toBe('Variance')
 })
+
+test('the assistant pane on a phone: 44 px controls, a 16 px message box, no sideways scrolling, the formula action switched off', async ({ page }) => {
+  await toolGroup(page, 'View')
+  await tools(page).getByRole('button', { name: 'Assistant' }).tap()
+  const sidebar = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+  await expect(sidebar.getByRole('group', { name: 'Guided actions' })).toBeVisible()
+  await noSidewaysScroll(page, 'assistant, empty')
+
+  const height = async (name: string | RegExp) => (await sidebar.getByRole('button', { name }).first().boundingBox())!.height
+  expect(await height('Send')).toBeGreaterThanOrEqual(43.5)
+  expect(await height('Actions')).toBeGreaterThanOrEqual(43.5)
+  expect(await height('New conversation')).toBeGreaterThanOrEqual(43.5)
+  // 16 px type: the phone does not zoom in when the box takes focus.
+  expect(await sidebar.getByLabel('Message to Claude').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+
+  // The fx box lives by the formula bar, which this layout hides: the card says so and does nothing.
+  const formula = sidebar.getByRole('group', { name: 'Guided actions' }).getByRole('button', { name: /^Formula from a description/ })
+  await expect(formula).toHaveAttribute('aria-disabled', 'true')
+  await expect(formula).toContainText('Needs the formula bar')
+
+  await sidebar.getByRole('button', { name: 'Actions' }).tap()
+  const menu = sidebar.getByRole('menu', { name: 'Actions' })
+  await expect(menu.getByRole('menuitem')).toHaveCount(14)
+  await noSidewaysScroll(page, 'assistant, Actions menu')
+  await expect(menu.getByRole('menuitem', { name: /^Formula from a description/ })).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(sidebar).toBeVisible()
+})

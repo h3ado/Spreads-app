@@ -18,9 +18,9 @@ test('AI panel (fake provider): build a model, Apply all, then one undo removes 
   await expect.poll(() => sheetNames(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['Assumptions', 'Forecast']))
   const after = await sheetNames(page)
   expect(after.length).toBeGreaterThan(before.length)
-  // Wait for the assistant to finish its turn (its action buttons are disabled while it works).
+  // Wait for the assistant to finish its turn (the pane marks itself busy while it works).
   await expect(panel.getByRole('button', { name: 'Apply all' })).toHaveCount(0)
-  await expect(panel.getByRole('button', { name: 'Explain workbook' })).toBeEnabled({ timeout: 30_000 })
+  await expect(panel.locator('.ai-chat')).toHaveAttribute('data-busy', 'false', { timeout: 30_000 })
 
   // Back in the grid, one Ctrl/Cmd+Z takes the whole build away.
   await clickCell(page, 'H20')
