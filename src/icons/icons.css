@@ -19,7 +19,11 @@
  */
 
 :root,
-[data-theme='light'] {
+[data-theme='light'],
+/* Home's rail is the accent colour in Dark and Blackout too, the same green as in the light
+   themes: its icons keep the light drawing (dark outlines on white paper), not the pale one
+   made for dark panels. Stealth and Terminal have a black rail and their own palettes. */
+[data-theme='dark']:not([data-variant='stealth'], [data-variant='terminal']) .hm-rail {
   --ico-line: #3a3f47;
   --ico-paper: #fff;
   --ico-shade: #c3c9d2;

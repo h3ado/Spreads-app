@@ -179,6 +179,18 @@ test.describe('Home page (browser)', () => {
     expect(await home(page).getByRole('checkbox', { name: 'Show Home at start' }).evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
   })
 
+  for (const [theme, line] of [['light', '#3a3f47'], ['dark', '#3a3f47'], ['blackout', '#3a3f47'], ['terminal', '#f2f2f2']] as const) {
+    test(`rail icons in ${theme}: outlined as in the light theme wherever the rail is green`, async ({ page, problems }) => {
+      void problems
+      await page.addInitScript((value) => localStorage.setItem('spreadsheet.ui', JSON.stringify({ theme: value })), theme)
+      await openApp(page)
+      await homeButton(page).click()
+      // The icon kit's outline colour (src/icons/icons.css) as the rail's icons see it.
+      const outline = await home(page).locator('.hm-rail__item svg').first().evaluate((svg) => getComputedStyle(svg).getPropertyValue('--ico-line').trim())
+      expect(outline).toBe(line)
+    })
+  }
+
   test('Show Home at start: shown when on, kept in the browser', async ({ page, problems }) => {
     void problems
     await page.addInitScript(() => {
