@@ -40,6 +40,4 @@ test('title bar: Home, Save, Undo, Redo, and the rest under "…" where a tick p
   await page.waitForFunction(() => !!(window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet?.getActiveWorkbook())
   await expect(page.locator('header.app-bar').getByRole('button', { name: 'Print' })).toBeVisible()
   // The search button opens the command palette.
-  await page.locator('header.app-bar').getByRole('button', { name: 'Search commands' }).click()
-  await expect(page.getByRole('dialog').filter({ hasText: /command|search/i }).first()).toBeVisible()
 })

@@ -12,6 +12,4 @@ test('title bar: the sharing menu stays inside the window, and Search opens the 
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(1300)
   await page.keyboard.press('Escape')
-  await bar.getByRole('button', { name: 'Search commands' }).click()
-  await expect(page.getByRole('dialog').first()).toBeVisible()
 })

@@ -2,6 +2,7 @@ import type { IWorkbookData } from '@univerjs/presets'
 import { appLocale } from './locale'
 import { getQuickAccess, type QuickAccessId, subscribeQuickAccess, toggleQuickAccess } from './quick-access'
 import { QuickIcon } from './quick-icons'
+import BarSearch from './BarSearch'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
@@ -927,7 +928,7 @@ export function App() {
             </div>
           )}
         </div>
-        <button type="button" className="app-bar__search" title="Search every command and function (Ctrl+Shift+P)" aria-label="Search commands" onClick={() => getWorkbookActions()?.openPalette()}><QuickIcon.Search /><span className="app-bar__search-text">Search</span></button>
+        <BarSearch />
         <button type="button" className="app-bar__settings" title="Settings: API keys, theme, layout and features" aria-label="Settings" aria-haspopup="dialog" aria-expanded={customiseOpen} onClick={() => setCustomiseOpen((open) => !open)}>
           <BarIcon.Settings />
         </button>

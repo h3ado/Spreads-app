@@ -7,7 +7,13 @@ import type { IDisposable } from '@univerjs/presets'
 
 const TABS = '[data-u-comp=ribbon-header-menu]'
 
+const INSTALLED = Symbol.for('spreads.ribbon-collapse')
+
 export function installRibbonCollapse(): IDisposable {
+  // Only ever one listener: a second one (the app set up again without a reload) would undo
+  // every toggle the first makes.
+  const slot = window as unknown as Record<symbol, IDisposable | undefined>
+  slot[INSTALLED]?.dispose()
   /** The label of the tab whose buttons are showing; null until a tab is clicked (then the first tab is). */
   let open: string | null = null
   const root = document.documentElement
@@ -23,11 +29,10 @@ export function installRibbonCollapse(): IDisposable {
     if (!tab) return
     const label = labelOf(tab)
     if (!label) return
-    if (open === null) {
-      // Nothing clicked yet: the first tab is the open one.
-      const first = tab.closest(TABS)?.querySelector<HTMLElement>('[role=tab], button')
-      open = first ? labelOf(first) : label
-    }
+    // The tab Univer marks as selected is the open one (it is marked before this click changes it).
+    const selected = tab.closest(TABS)?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+    if (selected) open = labelOf(selected)
+    else if (open === null) open = label
     if (label === open) root.toggleAttribute('data-ribbon-collapsed')
     else {
       open = label
@@ -37,10 +42,13 @@ export function installRibbonCollapse(): IDisposable {
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
   }
   document.addEventListener('click', onClick, true)
-  return {
+  const handle: IDisposable = {
     dispose: () => {
       document.removeEventListener('click', onClick, true)
       root.removeAttribute('data-ribbon-collapsed')
+      if (slot[INSTALLED] === handle) slot[INSTALLED] = undefined
     },
   }
+  slot[INSTALLED] = handle
+  return handle
 }
