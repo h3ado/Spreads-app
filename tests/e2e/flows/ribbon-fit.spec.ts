@@ -9,7 +9,7 @@ import { cellValues, expect, ribbonTab, select, setValues, test, waitForApp } fr
  */
 
 const TOOLBAR = '[data-u-comp=ribbon-grid-toolbar]'
-const TAB_KEYS: Record<string, string> = { Start: 'ribbon.start', Data: 'ribbon.data' }
+const TAB_KEYS: Record<string, string> = { Home: 'ribbon.start', Data: 'ribbon.data' }
 
 interface FitInfo {
   tab: string | null
@@ -93,7 +93,7 @@ test('2200 px: every group of every tab is whole (the smoke tests rely on it)', 
   }
 })
 
-for (const tab of ['Data', 'Start']) {
+for (const tab of ['Data', 'Home']) {
   test(`${tab} tab at 1280 and 1024 px: no More menu, groups shrink, every command reachable, back to full at 2200`, async ({ app: page }) => {
     await ribbonTab(page, tab)
     const ids = await drawnCommands(page, TAB_KEYS[tab])
@@ -104,10 +104,11 @@ for (const tab of ['Data', 'Start']) {
       const info = await fitInfo(page)
       expect(info.fits, `${tab} at ${width}`).toBe(true)
       const shrunk = Object.entries(info.states).filter(([, s]) => s !== 'full')
-      // Start fits at 1280 as it is (Univer narrows the font list); everything else must shrink.
-      if (!(tab === 'Start' && width === 1280)) expect(shrunk.length, `${tab} at ${width}: shrunk groups`).toBeGreaterThan(0)
+      // Home fits at 1280 as it is (Univer narrows the font list); everything else must shrink.
+      if (!(tab === 'Home' && width === 1280)) expect(shrunk.length, `${tab} at ${width}: shrunk groups`).toBeGreaterThan(0)
       // The most used groups keep their full form longest.
-      if (tab === 'Start') for (const key of ['ribbon.start.history', 'ribbon.start.format', 'ribbon.start.layout']) expect(info.states[key], `${key} at ${width}`).toBe('full')
+      // (At 1024 px Home's nine groups leave no room for Alignment's names either: Clipboard and Font stay whole.)
+      if (tab === 'Home') for (const key of ['ribbon.start.history', 'ribbon.start.format', ...(width === 1024 ? [] : ['ribbon.start.layout'])]) expect(info.states[key], `${key} at ${width}`).toBe('full')
       if (width === 1024) expect(Object.values(info.states)).toContain('collapsed')
       // The attribute on the page says the same.
       for (const [key, state] of Object.entries(info.states)) {
@@ -200,7 +201,7 @@ test('keyboard: into a collapsed group popover with Enter, arrows and Tab betwee
   // Switching tabs closes it.
   await button.click()
   await expect(popover).toBeVisible()
-  await ribbonTab(page, 'Start')
+  await ribbonTab(page, 'Home')
   await expect.poll(async () => (await fitInfo(page)).open).toBeNull()
 })
 

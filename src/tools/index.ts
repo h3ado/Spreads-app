@@ -158,6 +158,8 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
   const ungroupRows = register({ id: `${P}.ungroup-rows`, title: 'Ungroup Rows', run: (t) => t.ungroup({ axis: 'rows' }) })
   const ungroupColumns = register({ id: `${P}.ungroup-columns`, title: 'Ungroup Columns', run: (t) => t.ungroup({ axis: 'columns' }) })
   const clear = register({ id: `${P}.clear-outline`, title: 'Clear Outline', run: (t) => t.clearOutline() })
+  const showDetail = register({ id: `${P}.show-detail`, title: 'Show Detail', icon: 'sheet-tools-icon-show-detail', tooltip: 'Expand the collapsed group at the selected cells', run: (t) => t.detail(true) })
+  const hideDetail = register({ id: `${P}.hide-detail`, title: 'Hide Detail', icon: 'sheet-tools-icon-hide-detail', tooltip: 'Collapse the group the selected cells are in', run: (t) => t.detail(false) })
   // Shortcuts and the context menu group whatever is selected: rows, or columns when whole columns are selected.
   const group = register({ id: `${P}.group`, title: 'Group', run: (t) => t.group() })
   const ungroup = register({ id: `${P}.ungroup`, title: 'Ungroup', run: (t) => t.ungroup() })
@@ -183,6 +185,8 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
         ...dropdown(`${P}.menu.group`, 'Group', 'sheet-tools-icon-group', 'Group rows or columns (Shift+Alt+Right)', 0, [groupRows, groupColumns, auto]),
         ...dropdown(`${P}.menu.ungroup`, 'Ungroup', 'sheet-tools-icon-ungroup', 'Ungroup rows or columns (Shift+Alt+Left)', 1, [ungroupRows, ungroupColumns, clear]),
         ...button(subtotal, 2),
+        ...button(showDetail, 3),
+        ...button(hideDetail, 4),
       },
     },
   })

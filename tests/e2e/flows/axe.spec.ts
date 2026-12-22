@@ -62,7 +62,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: every ribbon tab has no WCAG A/AA violations', async ({ app: page }) => {
       const found: string[] = []
-      for (const tab of ['Start', 'Insert', 'Page Layout', 'Formulas', 'Data', 'View', 'Finance', 'Review', 'Developer', 'Help']) {
+      for (const tab of ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Finance', 'Developer', 'Help']) {
         await ribbonTab(page, tab)
         found.push(...(await scan(page)).map((v) => `${tab}: ${v}`))
       }
@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
       // src/univer/ribbon-fit.ts: at 1024 px groups lose their names or collapse into one button.
       await page.setViewportSize({ width: 1024, height: 900 })
       const found: string[] = []
-      for (const [tab, group] of [['Data', 'Queries & Connections'], ['Start', 'Tools']] as const) {
+      for (const [tab, group] of [['Data', 'Queries & Connections'], ['Home', 'Editing']] as const) {
         await ribbonTab(page, tab)
         const button = page.locator('[data-u-comp=ribbon-grid-toolbar] .sa-fit-button').filter({ hasText: group })
         await expect(button).toBeVisible()
@@ -833,7 +833,7 @@ for (const variant of ['blackout', 'paper', 'stealth', 'terminal'] as const) {
     await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
     await setValues(page, 'A1', [['Revenue', 100, 120, 130], ['Cost', 60, 70, 80], ['Profit', '=B1-B2', 45, '=D1-D2'], ['Total', '=SUM(B3:D3)']])
     await select(page, 'B4')
-    await ribbon(page, 'Start', 'ai-assistant.toggle')
+    await ribbon(page, 'Home', 'ai-assistant.toggle')
     const PANE = 'section[data-u-comp=sidebar][aria-expanded=true]'
     const panel = page.locator(PANE)
     await expect(panel.getByRole('group', { name: 'Guided actions' })).toBeVisible()
@@ -865,13 +865,13 @@ for (const variant of ['blackout', 'paper', 'stealth'] as const) {
       await openApp(page)
       await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
       const found: string[] = []
-      for (const tab of ['Start', 'Insert', 'Page Layout', 'Formulas', 'Data', 'View', 'Finance', 'Review', 'Developer', 'Help']) {
+      for (const tab of ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Finance', 'Developer', 'Help']) {
         await ribbonTab(page, tab)
         // Measure the selected tab's label as it rests, not in its hover colour.
         await page.mouse.move(5, 600)
         found.push(...(await scan(page)).map((v) => `${tab}: ${v}`))
       }
-      await ribbonTab(page, 'Start')
+      await ribbonTab(page, 'Home')
 
       await page.getByRole('button', { name: /^Export/ }).click()
       await page.getByRole('menuitem', { name: 'Excel workbook with password (.xlsx)…' }).click()

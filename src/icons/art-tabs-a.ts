@@ -8,7 +8,7 @@
  * buttons and the folded-group buttons ("Charts ▾").
  */
 import {
-  circle, doc16, doc32, drum16, fill, folderOpen16, funnel16, gear16, group, line, magnifier16, magnifier32, path, pencil16, rect, sheet16, sheet32, sparkle,
+  brush16, circle, doc16, doc32, drum16, fill, folderOpen16, funnel16, gear16, group, line, magnifier16, magnifier32, path, pencil16, rect, sheet16, sheet32, sparkle,
   type IconArt, type Paint, type Shape,
 } from './kit'
 
@@ -197,6 +197,11 @@ const INSERT: Record<string, IconArt> = {
       fill('M4.2 11.2l2.3-6.4h1.3l2.3 6.4H8.9l-.5-1.4H5.9l-.5 1.4zM6.25 8.7h1.8l-.9-2.6z', 'b'),
       line('M10.5 10.5h1.5', 'S', 1.2),
       ...[[2.5, 2.5], [13.5, 2.5], [2.5, 13.5], [13.5, 13.5]].map(([x, y]) => rect(x - 1.5, y - 1.5, 3, 3, 'b', 'P', { strokeWidth: 0.8 })),
+    ],    l: [
+      rect(4.5, 5.5, 23, 21, 'P', 'L'),
+      group({ transform: 'translate(0 .5) scale(2)' }, fill('M4.2 11.2l2.3-6.4h1.3l2.3 6.4H8.9l-.5-1.4H5.9l-.5 1.4zM6.25 8.7h1.8l-.9-2.6z', 'b')),
+      line('M23.5 11v11.5', 'S', 1.6),
+      ...[[4.5, 5.5], [27.5, 5.5], [4.5, 26.5], [27.5, 26.5]].map(([x, y]) => rect(x - 2, y - 2, 4, 4, 'b', 'P', { strokeWidth: 1 })),
     ],
   },
   /** Linked Picture: a picture with a chain link badge. */
@@ -911,7 +916,7 @@ const DATA: Record<string, IconArt> = {
   /** Advanced filter: a funnel with a gear. */
   'sheet-tools-icon-filter': { s: [...funnel(0.5, 1.5, 11), group({ transform: 'translate(7.5 7.5) scale(.5)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 2 }] as Shape))] },
   /** Table: a banded table with a green header. */
-  TableIcon: { s: table(1.5, 1.5, 13, 13, 3, 5, { band: true }) },
+  TableIcon: { s: table(1.5, 1.5, 13, 13, 3, 5, { band: true }), l: [...table(2.5, 3.5, 27, 25, 3, 5, { band: true }), rect(3, 4, 26, 4.5, 'g', 'none'), line('M11.5 4v4.5M20.5 4v4.5', 'W', 1, { opacity: 0.7 }), rect(2.5, 3.5, 27, 25, 'none')] },
   /** Text to Columns: a cell of text split by a blue arrow into two columns. */
   'sheet-tools-icon-split': {
     s: [rect(0.5, 4.5, 6, 7, 'P'), line('M2 7h3M2 9h2', 'b', 1), line('M7 8h1.6', 'b', 1.2), tip(10.2, 8, 0, 2.2), rect(10.5, 2.5, 5, 11, 'P'), line('M13 2.5v11', 'g'), line('M10.5 5.5h5M10.5 8.5h5', 'S'), rect(10.5, 2.5, 5, 11, 'none')],
@@ -958,6 +963,13 @@ const DATA: Record<string, IconArt> = {
       rect(10.5, 10.5, 3.5, 3.5, 'g', 'none'), rect(2, 10.5, 4, 3.5, 'r', 'none'),
       line('M6 1.5v13M10.5 1.5v13M1.5 6h13M1.5 10.5h13', 'L', 0.6, { opacity: 0.55 }),
       rect(1.5, 1.5, 13, 13, 'none'),
+    ],    l: [
+      rect(2.5, 3.5, 27, 25, 'P'),
+      rect(3, 4, 8.5, 8, 'g', 'none'), rect(11.5, 4, 9, 8, 'a', 'none'), rect(20.5, 4, 8.5, 8, 'r', 'none'),
+      rect(3, 12, 8.5, 8, 'a', 'none'), rect(11.5, 12, 9, 8, 'g', 'none'),
+      rect(20.5, 20, 8.5, 8, 'g', 'none'), rect(3, 20, 8.5, 8, 'r', 'none'),
+      line('M11.5 3.5v25M20.5 3.5v25M2.5 12h27M2.5 20h27', 'L', 1, { opacity: 0.55 }),
+      rect(2.5, 3.5, 27, 25, 'none'),
     ],
   },
   /** What-If Analysis: a table and a blue question badge. */
@@ -970,7 +982,7 @@ const DATA: Record<string, IconArt> = {
     s: [path('M8.5 7L15 2.5v8z', 'B', 'none'), line('M1 12l2.5-3 2 1.5 3-3.5', 'g', 1.4, R), line('M8.5 7l6.5-.5', 'b', 1.2, { strokeDasharray: '1.5 1', ...BUTT }), line('M1 14.5h14', 'L'), line('M8.5 2v12.5', 'S', 1, { strokeDasharray: '1 1', ...BUTT })],
   },
   /** Data Tables: two tables, one behind the other. */
-  'sheet-data-icon': { s: [...table(4.5, 0.5, 11, 9, 2, 3), ...table(0.5, 5.5, 11, 10, 2, 3)] },
+  'sheet-data-icon': { s: [...table(4.5, 0.5, 11, 9, 2, 3), ...table(0.5, 5.5, 11, 10, 2, 3)], l: [...table(9.5, 2.5, 21, 17, 3, 3), ...table(1.5, 11.5, 21, 18, 3, 4)] },
   /** Relationships: two tables joined by a line between key columns. */
   'sheet-data-model-icon': { s: [...table(0.5, 0.5, 7, 8, 1, 3), ...table(8.5, 7.5, 7, 8, 1, 3), line('M4 9v3.5h4.5', 'b', 1.2), circle(4, 9.5, 1, 'b', 'none'), circle(8.5, 12.5, 1, 'b', 'none')] },
   /** Export Parquet: a columnar file with an orange arrow out. */
@@ -1028,11 +1040,122 @@ const DATA: Record<string, IconArt> = {
   },
 }
 
+// ------------------------------------------------------------------ Excel's own buttons (src/univer/ribbon-arrange.ts)
+
+/** A grid of cells with one of them marked, for Home › Cells. */
+const cells = (big: boolean, mark: Paint, soft: Paint): Shape[] => big
+  ? [...table(2.5, 3.5, 27, 25, 3, 3), rect(11.5, 12, 9, 8, soft, mark, { strokeWidth: 1.6 })]
+  : [...table(1.5, 1.5, 13, 13, 3, 3), rect(5.5, 5.5, 5, 5, soft, mark, { strokeWidth: 1.2 })]
+/** The summation sign. */
+const sigma = (big: boolean): Shape => big
+  ? line('M24 9v-4.5H8l9 11.5-9 11.5h16V23', 'b', 3.2, R)
+  : line('M12 4.5v-2H4l4.5 5.5L4 13.5h8v-2', 'b', 1.8, R)
+
+const EXCEL: Record<string, IconArt> = {
+  // Home
+  /** Comma style: a thousands separator between two noughts. */
+  'xl-comma-icon': {
+    s: [
+      ['ellipse', { cx: 3.5, cy: 7, rx: 2, ry: 3.5, fill: 'none', stroke: 'L', strokeWidth: 1.3 }],
+      ['ellipse', { cx: 12.5, cy: 7, rx: 2, ry: 3.5, fill: 'none', stroke: 'L', strokeWidth: 1.3 }],
+      fill('M7 9.5h2.1v1.7l-1.5 3.3h-1l.7-3.3H7z', 'b'),
+    ],
+  },
+  /** Format as Table: a banded table and a paint brush. */
+  'xl-format-table-icon': {
+    s: [...table(0.5, 1.5, 11, 11, 3, 4, { band: true }), circle(11, 10.5, 4.6, 'P', 'none'), group({ transform: 'translate(6.2 5.6) scale(.62)' }, ...brush16())],
+    l: [
+      ...table(1.5, 3.5, 23, 22, 3, 5, { band: true }), rect(2, 4, 22, 4, 'g', 'none'), rect(1.5, 3.5, 23, 22, 'none'),
+      circle(22.5, 22, 8.5, 'P', 'none'), group({ transform: 'translate(13.5 12.5) scale(1.15)' }, ...brush16()),
+    ],
+  },
+  'xl-insert-cells-icon': { s: [...cells(false, 'g', 'G'), ...badge(11.5, 11.5, 3.8, 'plus', 'g')], l: [...cells(true, 'g', 'G'), ...badge(24, 24, 7.5, 'plus', 'g')] },
+  'xl-delete-cells-icon': { s: [...cells(false, 'r', 'P'), ...badge(11.5, 11.5, 3.8, 'cross', 'r')], l: [...cells(true, 'r', 'P'), ...badge(24, 24, 7.5, 'cross', 'r')] },
+  /** Format (rows, columns, sheet): cells and a gear. */
+  'xl-format-cells-icon': {
+    s: [...cells(false, 'b', 'B'), circle(11.5, 11.5, 4.4, 'P', 'none'), group({ transform: 'translate(7 7) scale(.56)' }, ...gear16('S'))],
+    l: [...cells(true, 'b', 'B'), circle(23.5, 23.5, 8.2, 'P', 'none'), group({ transform: 'translate(15 15) scale(1.06)' }, ...gear16('S'))],
+  },
+  'xl-autosum-icon': { s: [sigma(false)], l: [sigma(true)] },
+  /** Fill: the top cell copied down. */
+  'xl-fill-icon': { s: [rect(2.5, 1.5, 11, 13, 'P'), rect(3, 2, 10, 3.5, 'G', 'none'), line('M2.5 5.5h11', 'g'), line('M8 7v4.5', 'b', 1.4), tip(8, 13.8, 90, 2.6)] },
+  /** Clear: an eraser over a line. */
+  'xl-clear-icon': {
+    s: [line('M5 14.5h9.5', 'S', 1.2), group({ transform: 'rotate(-45 8 8)' }, rect(2.5, 5.25, 11, 5.5, 'P', 'L', { rx: 0.8 }), rect(2.5, 5.25, 4.6, 5.5, 'r', 'L', { rx: 0.8 }))],
+  },
+  /** Sort & Filter: A over Z beside a funnel. */
+  'xl-sort-filter-icon': {
+    s: [...az(false), ...funnel(8, 4.5, 7.5)],
+    l: [...az(true), ...funnel(14.5, 9.5, 16)],
+  },
+  /** Find & Select: a magnifier over a selected range. */
+  'xl-find-select-icon': {
+    s: [rect(1.5, 8.5, 7, 6, 'G', 'g', { strokeDasharray: '1.6 1' }), ...magnifier16(8.5, 6, 4)],
+    l: [rect(2.5, 16.5, 14, 12, 'G', 'g', { strokeDasharray: '3 2', strokeWidth: 1.5 }), ...magnifier32(17, 12, 8)],
+  },
+  // Insert
+  /** Recommended Charts: a chart with a tick. */
+  'xl-recommended-charts-icon': {
+    s: [rect(1.5, 2.5, 13, 12, 'P', 'L', { rx: 1 }), rect(3.5, 9.5, 2.5, 3, 'b', 'L'), rect(7, 7.5, 2.5, 5, 'g', 'L'), line('M3 12.5h10.5', 'S'), ...badge(12, 4.5, 3.6, 'check', 'g')],
+    l: [
+      rect(2.5, 6.5, 27, 23, 'P', 'L', { rx: 2 }),
+      rect(6.5, 19.5, 5, 7, 'b'), rect(13.5, 14.5, 5, 12, 'g'), rect(20.5, 18.5, 5, 8, 'a'), line('M5 26.5h22', 'S'),
+      ...badge(24.5, 8.5, 6.5, 'check', 'g'),
+    ],
+  },
+  /** PivotChart: a pivot table with chart bars. */
+  'sheet-data-pivot-chart-icon': {
+    s: [...table(1.5, 1.5, 13, 13, 3, 3, { col: 'G' }), rect(6, 6, 9.5, 9.5, 'P', 'none'), rect(6.5, 10.5, 2.5, 4, 'b', 'L'), rect(9.5, 7.5, 2.5, 7, 'g', 'L'), rect(12.5, 9.5, 2.5, 5, 'a', 'L')],
+    l: [
+      ...table(2.5, 3.5, 27, 25, 4, 4, { col: 'G' }), rect(11, 11, 19.5, 18.5, 'P', 'none'),
+      rect(12.5, 20.5, 5, 8, 'b'), rect(18.5, 13.5, 5, 15, 'g'), rect(24.5, 17.5, 5, 11, 'a'),
+    ],
+  },
+  /** Header & Footer: a page with a band at the top and at the bottom. */
+  'print-header-footer-icon': {
+    s: [...page16(), rect(5, 4, 3.5, 1.5, 'b', 'none'), line('M5.5 8h5M5.5 10h5', 'S'), rect(5, 12, 6, 1.5, 'b', 'none')],
+    l: [...page32(), rect(9.5, 6.5, 8, 3, 'b', 'none'), line('M9.5 13.5h13M9.5 16.5h13M9.5 19.5h13', 'S', 1.4), rect(9.5, 23.5, 13, 3, 'b', 'none')],
+  },
+  // Page Layout
+  /** Background: a picture behind the grid. */
+  'xl-background-icon': {
+    s: [...picture(1.5, 2.5, 13, 11), line('M5.5 2.5v11M10.5 2.5v11M1.5 6.5h13M1.5 10.5h13', 'P', 0.8, { opacity: 0.85 }), rect(1.5, 2.5, 13, 11, 'none')],
+    l: [...picture(2.5, 4.5, 27, 23), line('M11.5 4.5v23M20.5 4.5v23M2.5 12.5h27M2.5 20.5h27', 'P', 1.2, { opacity: 0.85 }), rect(2.5, 4.5, 27, 23, 'none')],
+  },
+  // Formulas
+  /** Insert Function: fx with a plus. */
+  'xl-insert-function-icon': {
+    s: [fx(1.5, 2, 1.25, 'b', 1.6), ...badge(11.5, 11.5, 3.8, 'plus', 'g')],
+    l: [rect(2.5, 3.5, 27, 25, 'P', 'L', { rx: 1.5 }), rect(3, 4, 26, 4, 'B', 'none'), line('M2.5 8.5h27'), fx(7, 11.5, 2, 'b', 2.6), ...badge(24, 24, 7.5, 'plus', 'g')],
+  },
+  'sheet-audit-icon-define-name': { s: [...tag(0.5, 6, 9, 6), ...badge(11.5, 11.5, 3.8, 'plus', 'g')] },
+  // Data
+  'xl-filter-clear-icon': { s: [...funnel(0.5, 1.5, 12), ...badge(11.5, 11.5, 3.8, 'cross', 'r')] },
+  'xl-filter-reapply-icon': { s: [...funnel(0.5, 1.5, 12), ...badge(11.5, 11.5, 3.8, 'refresh', 'g')] },
+  /** Show Detail / Hide Detail: rows opening out of, or folding into, their summary row. */
+  'sheet-tools-icon-show-detail': {
+    s: [rect(4.5, 1.5, 11, 13, 'P'), rect(5, 5, 10, 5, 'G', 'none'), line('M4.5 4.5h11M4.5 10.5h11', 'g'), line('M4.5 7.5h11', 'S'), rect(4.5, 1.5, 11, 13, 'none'), line('M2 5v4.5', 'b', 1.3), tip(2, 11.5, 90, 2.4), tip(2, 3, 270, 2.4)],
+  },
+  'sheet-tools-icon-hide-detail': {
+    s: [rect(4.5, 1.5, 11, 13, 'P'), rect(5, 6.5, 10, 2.5, 'G', 'none'), line('M4.5 6.5h11M4.5 9.5h11', 'g'), rect(4.5, 1.5, 11, 13, 'none'), line('M2 1.5v3', 'b', 1.3), tip(2, 6.5, 90, 2.4), line('M2 14.5v-3', 'b', 1.3), tip(2, 9.5, 270, 2.4)],
+  },
+  // View
+  'print-normalview-icon': { s: sheet16(1.5, 1.5, 13, 13), l: sheet32(2.5, 3.5, 27, 25) },
+  ZoomInIcon: { s: [...magnifier16(6.5, 6.5, 4.5), line('M4.5 6.5h4M6.5 4.5v4', 'b', 1.3)], l: [...magnifier32(13, 13, 9), line('M8.5 13h9M13 8.5v9', 'b', 2.4)] },
+  /** Zoom to 100%: a magnifier showing 1. */
+  'xl-zoom-100-icon': {
+    s: [...magnifier16(6.5, 6.5, 4.5), line('M5.4 5.4l1.4-1v4.4', 'b', 1.4, R)],
+    l: [...magnifier32(13, 13, 9), line('M10.5 10.8l3-2.3v9.5M10.5 18h6', 'b', 2.4, R)],
+  },
+  /** Formula Bar: a bar with fx and the formula's text. */
+  'xl-formula-bar-icon': { s: [rect(0.5, 4.5, 15, 7, 'P', 'L', { rx: 1 }), fx(2, 5.8, 0.68, 'b', 1.1), line('M8.5 8h5', 'S', 1.2)] },
+}
+
 /** Keys the two batches each left to the other: hyperlink (cell menu) and sheet background (View). */
 const SHARED: Record<string, IconArt> = {
   LinkIcon: { s: [...chain(8, 8, 1)], l: [...chain(16, 16, 2)] },
   AddImageIcon: { s: [...picture(0.5, 1.5, 12, 9), ...badge(11.5, 11.5, 3.8, 'plus', 'g')], l: [...picture(1.5, 3.5, 24, 18), ...badge(23.5, 23.5, 7, 'plus', 'g')] },
 }
 
-export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS, ...DATA, ...SHARED }
+export const ART_TABS_A: Record<string, IconArt> = { ...INSERT, ...PAGE_LAYOUT, ...FORMULAS, ...DATA, ...SHARED, ...EXCEL }
 

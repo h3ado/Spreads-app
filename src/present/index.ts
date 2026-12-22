@@ -1,6 +1,6 @@
 /**
  * Presentation output (src/present): Copy as › Table for PowerPoint/Word and
- * Picture (cell menu and Start tab), Export › PowerPoint (.pptx)… / Word (.docx)…,
+ * Picture (cell menu and Home tab), Export › PowerPoint (.pptx)… / Word (.docx)…,
  * chart and notebook exports, board packs. This eager part registers the commands
  * and menus and writes the clipboard; everything else is the lazy `runtime.ts`.
  *
@@ -127,14 +127,18 @@ export function installPresent(engine: { univer: Univer; univerAPI: FUniver }): 
   command(EXPORT_PPTX_COMMAND, () => openExport('pptx'))
   command(EXPORT_DOCX_COMMAND, () => openExport('docx'))
 
-  // Into the Copy as submenu of src/io/formats.ts (cell menu and Start tab).
+  // Into the Copy as submenu of src/io/formats.ts (cell menu and Home tab).
   const entries = {
     [COPY_TABLE_COMMAND]: { order: 2, menuItemFactory: () => ({ id: COPY_TABLE_COMMAND, type: MenuItemType.BUTTON, title: 'Table for PowerPoint/Word', tooltip: 'Copy the selection as a formatted table (numbers as shown, fonts, fills, borders, merged cells) that PowerPoint and Word paste as a native table, with a picture and plain text as well' }) },
     [COPY_PICTURE_COMMAND]: { order: 3, menuItemFactory: () => ({ id: COPY_PICTURE_COMMAND, type: MenuItemType.BUTTON, title: 'Picture', tooltip: 'Copy the selection as a picture (as it prints, without gridlines)' }) },
   }
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': { 'file-formats.context.copy-as': entries } } })
-  menus.mergeMenu({ 'ribbon.start': { 'ribbon.start.others': { 'file-formats.ribbon.copy-as': entries } } })
+  menus.mergeMenu({ 'ribbon.start': { 'ribbon.start.history': { 'file-formats.ribbon.copy-as': {
+    ...entries,
+    // Under the ribbon's Copy ▾ this entry is named in full, as in Excel.
+    [COPY_PICTURE_COMMAND]: { order: 3, menuItemFactory: () => ({ ...entries[COPY_PICTURE_COMMAND].menuItemFactory(), title: 'Copy as Picture' }) },
+  } } } })
 
   if (import.meta.env.DEV) {
     ;(window as unknown as { __present?: unknown }).__present = {

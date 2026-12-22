@@ -89,7 +89,7 @@ const wrapCell = (...shapes: Shape[]): IconArt => ({ s: [line('M12.5 1.5v13', 'S
 
 // ------------------------------------------------------------------ the icons
 
-/** Phase 1 (file bar, Start tab). The full map, with the later phases' files, is `ART` below. */
+/** Phase 1 (file bar, Home tab). The full map, with the later phases' files, is `ART` below. */
 const ART_START: Record<string, IconArt> = {
   // ---------------------------------------------------------------- file bar
   'file-new': { s: [...doc16(), ...docLines16('S', [6.5, 8.5]), ...badge16('plus', 'g')] },
@@ -170,7 +170,7 @@ const ART_START: Record<string, IconArt> = {
     ],
   },
 
-  // ---------------------------------------------------------------- Start › Clipboard
+  // ---------------------------------------------------------------- Home › Clipboard
   DocPasteOptionsIcon: {
     s: [...clipboard16(), ...sheet16(6.5, 6.5, 8, 8)],
     l: [...clipboard32(), ...sheet32(12.5, 12.5, 17, 17)],
@@ -185,7 +185,7 @@ const ART_START: Record<string, IconArt> = {
   UndoIcon: { s: [line('M5 6.5h5a3.5 3.5 0 0 1 0 7H6', 'b', 2), path('M1.5 6.5L6 2.6v7.8z', 'b', 'none', { strokeLinejoin: 'round' })] },
   RedoIcon: { s: [line('M11 6.5H6a3.5 3.5 0 0 0 0 7h4', 'b', 2), path('M14.5 6.5L10 2.6v7.8z', 'b', 'none', { strokeLinejoin: 'round' })] },
 
-  // ---------------------------------------------------------------- Start › Font
+  // ---------------------------------------------------------------- Home › Font
   BoldIcon: { s: [fill('M4 2.5h4.6c2.1 0 3.3 1 3.3 2.65 0 1.05-.55 1.8-1.45 2.15 1.25.3 2 1.25 2 2.55 0 1.95-1.45 3.15-3.55 3.15H4zM6.3 4.4v2.45h2c.95 0 1.45-.45 1.45-1.25S9.25 4.4 8.3 4.4zM6.3 8.75v2.85h2.2c1.05 0 1.65-.5 1.65-1.45s-.6-1.4-1.65-1.4z', 'L', { fillRule: 'evenodd' })] },
   ItalicIcon: { s: [fill('M6.5 2.5h6.2v1.7h-2.2l-2.3 7.6h2.1v1.7H4.1v-1.7h2.2l2.3-7.6H6.5z', 'L')] },
   UnderlineIcon: {
@@ -227,7 +227,7 @@ const ART_START: Record<string, IconArt> = {
   LeftTridiagonalDoubleIcon: border('', ['M1.5 1.5l12 12', 'M1.5 7.5l6 6', 'M7.5 1.5l6 6']),
   RightDoubleDiagonalDoubleIcon: border('', ['M1.5 13.5l12-12', 'M7.5 13.5l6-6']),
 
-  // ---------------------------------------------------------------- Start › Alignment
+  // ---------------------------------------------------------------- Home › Alignment
   LeftJustifyingIcon: alignH([[3, 11], [3, 7], [3, 11], [3, 6]], 'M1.5 1.5v13'),
   HorizontallyIcon: alignH([[2.5, 11], [4.5, 7], [2.5, 11], [5, 6]], 'M8 1v1.5M8 14v1.5'),
   RightJustifyingIcon: alignH([[2, 11], [6, 7], [2, 11], [7, 6]], 'M14.5 1.5v13'),
@@ -268,7 +268,7 @@ const ART_START: Record<string, IconArt> = {
   VerticalIntegrationIcon: merge('M1.5 8h13', 'M8 3.5v2.7M6.5 4.8 8 6.3l1.5-1.5M8 12.5V9.8M6.5 11.2 8 9.7l1.5 1.5'),
   CancelMergeIcon: merge('M8 2.5v11', 'M6.5 8H3.3M4.7 6.5 3.2 8l1.5 1.5M9.5 8h3.2M11.3 6.5 12.8 8l-1.5 1.5', true),
 
-  // ---------------------------------------------------------------- Start › Number
+  // ---------------------------------------------------------------- Home › Number
   DollarIcon: currency('M8.4 6.2c-.3-.45-.8-.7-1.4-.7-.75 0-1.3.4-1.3 1s.55.85 1.3 1 1.3.4 1.3 1-.55 1-1.3 1c-.65 0-1.15-.3-1.45-.75M7 4.6v5.8'),
   EuroIcon: currency('M8.6 5.9a2 2 0 1 0 0 3.2M5.2 7h2.6M5.2 8.2h2.6'),
   PercentIcon: {
@@ -277,7 +277,7 @@ const ART_START: Record<string, IconArt> = {
   AddDigitsIcon: decimals(true),
   ReduceDigitsIcon: decimals(false),
 
-  // ---------------------------------------------------------------- Start › Styles, Tools
+  // ---------------------------------------------------------------- Home › Styles, Help (Search, Shortcuts)
   'wb-styles-icon': {
     s: [
       rect(1.5, 1.5, 13, 4, 'a'),
@@ -322,7 +322,7 @@ const ART_START: Record<string, IconArt> = {
     ],
   },
 
-  // ---------------------------------------------------------------- Start › Assistant (purple = AI)
+  // ---------------------------------------------------------------- Home › Assistant (purple = AI)
   'ai-assistant-icon': {
     s: [
       path('M1.5 2.5h13v9H7l-3.5 3v-3h-2z', 'p', 'L', { strokeLinejoin: 'round' }),
@@ -382,7 +382,7 @@ const ART_START: Record<string, IconArt> = {
 }
 
 /**
- * Every drawing the kit has so far: the file bar and Start tab (what the first screen shows) at
+ * Every drawing the kit has so far: the file bar and Home tab (what the first screen shows) at
  * start-up, then the other tabs' files, art-tabs-a.ts (Insert, Page Layout, Formulas, Data) and
  * art-tabs-b.ts (View, Finance, Review, Developer, Help, app icons, context menus), added by
  * `addArt` once index.ts `loadAllArt` has fetched them (a lazy chunk right after start-up, to keep

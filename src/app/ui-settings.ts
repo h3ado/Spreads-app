@@ -53,7 +53,7 @@ export interface UiSettings {
   statusBar: boolean
   /** Excel, Classic or Compact ribbon (replaces the old `compactRibbon` switch, still read). */
   ribbonStyle: RibbonStyle
-  /** The AI assistant buttons on the Start tab. */
+  /** The AI assistant buttons on the Home tab. */
   aiButton: boolean
   /** No slides or fades in the app, whatever the system setting. */
   reduceMotion: boolean

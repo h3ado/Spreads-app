@@ -11,7 +11,6 @@ import { appActions } from '../app/documents'
 import { activeCell, scrollIntoView, selectedRanges } from '../audit/sheet'
 import { getPrintActions } from '../print/current'
 import type { WorkbookController } from './controller'
-import { goToReference } from './palette'
 import { bindingFor, SHORTCUTS, type ShortcutEntry, type ShortcutStatus } from './shortcuts'
 
 /** Univer commands bound to an Excel key for a different purpose (Cmd/Ctrl+- zooms the grid out; Excel deletes cells). */
@@ -140,12 +139,7 @@ export function installShortcuts(controller: WorkbookController): ShortcutsInsta
     },
     selectAll: () => selectBox({ startRow: 0, endRow: MAX_ROW, startColumn: 0, endColumn: MAX_COLUMN }),
     currentRegion,
-    goTo: () => controller.open({
-      kind: 'password',
-      title: 'Go To',
-      message: 'Reference (for example B12, Sheet2!A1:C9, or a defined name)',
-      submit: async (text) => (goToReference(engine, text) ? null : 'That is not a reference or a name in this workbook.'),
-    }),
+    goTo: () => exec('workbook.go-to'),
     scrollToActive: () => {
       const cell = activeCell(engine)
       if (cell) scrollIntoView(engine, { sheetId: cell.sheetId, startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column })

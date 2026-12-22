@@ -1,6 +1,6 @@
 /**
  * Markdown and HTML tables on the clipboard: Copy as Markdown / Copy as HTML table
- * (cell context menu, Start tab, command palette), and pasting a Markdown table as
+ * (cell context menu, Home tab, command palette), and pasting a Markdown table as
  * cells. HTML tables pasted from other apps are already split into cells by
  * Univer's own clipboard (it reads the `text/html` flavour), so only Markdown,
  * which arrives as plain text, is handled here.
@@ -98,7 +98,14 @@ export function installFileFormats(engine: { univer: Univer; univerAPI: FUniver 
   })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': { 'file-formats.context.copy-as': { ...entries('file-formats.context.copy-as'), order: 30 } } } })
-  menus.mergeMenu({ 'ribbon.start': { 'ribbon.start.others': { 'file-formats.ribbon.copy-as': { ...entries('file-formats.ribbon.copy-as'), order: 90 } } } })
+  // Home › Clipboard › Copy ▾, as in Excel: plain Copy first, then the Copy as… choices.
+  menus.mergeMenu({ 'ribbon.start': { 'ribbon.start.history': { 'file-formats.ribbon.copy-as': {
+    ...entries('file-formats.ribbon.copy-as'),
+    order: 1.5,
+    menuItemFactory: () => ({ id: 'file-formats.ribbon.copy-as', type: MenuItemType.SUBITEMS, title: 'Copy', tooltip: 'Copy the selection, or copy it as a picture or as a Markdown, HTML or PowerPoint/Word table' }),
+    'file-formats.ribbon.copy': { order: -1, // A dropdown entry runs the command named by its id.
+    menuItemFactory: () => ({ id: 'univer.command.copy', type: MenuItemType.BUTTON, title: 'Copy', tooltip: 'Copy the selection (Ctrl/Cmd+C)' }) },
+  } } } })
 
   // ---- paste: a Markdown table on the clipboard becomes cells
   // The parser is loaded a few seconds after start-up, so it is there for the first paste.

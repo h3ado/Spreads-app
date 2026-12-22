@@ -159,7 +159,7 @@ safely:
 | `description` | ≤ 500 characters, plain text (no `<` `>`, no control or bidi characters) |
 | `permissions` | any of `read-workbook`, `write-workbook`, `network`, `ui`; unknown values are refused |
 | `contributes.functions` | ≤ 50: `name` (letters, digits, `_`; may be given with the plugin's own prefix), optional `description`, `params` (≤ 30: `name`, `description`, `optional`, `repeat` for the last one). No params declared means "any number of values" |
-| `contributes.commands` | ≤ 20: `id` (`[a-z][A-Za-z0-9-]*`), `title` (≤ 40), `shortName` (≤ 20, shown on the ribbon), `tooltip` (≤ 120), optional `icon`, optional `tab`: Start, Insert, Data, Formulas, Review, View, Developer or Plugins (default) |
+| `contributes.commands` | ≤ 20: `id` (`[a-z][A-Za-z0-9-]*`), `title` (≤ 40), `shortName` (≤ 20, shown on the ribbon), `tooltip` (≤ 120), optional `icon`, optional `tab`: Home (or its earlier name, Start), Insert, Data, Formulas, Review, View, Developer or Plugins (default) |
 | `contributes.panels` | ≤ 5: `id`, `title` (≤ 40) |
 | `source` | JavaScript, ≤ 512 KB; no `import`/`export`, no `import()` |
 

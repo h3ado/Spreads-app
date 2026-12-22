@@ -24,8 +24,9 @@ export const MAX_SOURCE_CHARS = 512 * 1024
 export type PluginPermission = 'read-workbook' | 'write-workbook' | 'network' | 'ui'
 export const PERMISSIONS: readonly PluginPermission[] = ['read-workbook', 'write-workbook', 'network', 'ui']
 
-export type PluginTab = 'Start' | 'Insert' | 'Data' | 'Formulas' | 'Review' | 'View' | 'Developer' | 'Plugins'
-export const PLUGIN_TABS: readonly PluginTab[] = ['Start', 'Insert', 'Data', 'Formulas', 'Review', 'View', 'Developer', 'Plugins']
+/** `Start` is the Home tab's earlier name, still accepted. */
+export type PluginTab = 'Home' | 'Start' | 'Insert' | 'Data' | 'Formulas' | 'Review' | 'View' | 'Developer' | 'Plugins'
+export const PLUGIN_TABS: readonly PluginTab[] = ['Home', 'Start', 'Insert', 'Data', 'Formulas', 'Review', 'View', 'Developer', 'Plugins']
 
 export interface PluginFunctionParam {
   name: string

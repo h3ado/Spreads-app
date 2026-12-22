@@ -1,5 +1,5 @@
 /**
- * References to other workbooks (Data > Edit Links). Called once on the UI
+ * References to other workbooks (Data > Workbook Links, which opens the Edit Links dialog). Called once on the UI
  * thread after the grid starts.
  *
  * Eager (small): the link-cache store (its resource must be in place before a
@@ -101,7 +101,7 @@ export function installLinks(engine: { univer: Univer; univerAPI: FUniver }): ()
           title: 'Queries & Connections',
           [EDIT_LINKS_COMMAND]: {
             order: 0,
-            menuItemFactory: () => ({ id: EDIT_LINKS_COMMAND, type: MenuItemType.BUTTON, icon: ICON, title: 'Edit Links', tooltip: 'Workbooks this one refers to: update their values, change source, break links' }),
+            menuItemFactory: () => ({ id: EDIT_LINKS_COMMAND, type: MenuItemType.BUTTON, icon: ICON, title: 'Workbook Links', tooltip: 'Workbooks this one refers to: update their values, change source, break links' }),
           },
         },
       },

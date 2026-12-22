@@ -10,6 +10,8 @@ import {
   PARKED_DOC_ITEMS,
   placeGroup,
   RIBBON_ROWS,
+  RIBBON_DROPS,
+  RIBBON_MOVES,
   ribbonCss,
   shortTitles,
   splitTwoLines,
@@ -85,6 +87,32 @@ describe('Excel ribbon layout table', () => {
       if (before) expect({ size: cell.size, title: cell.title }, cell.id).toEqual(before)
       else seen.set(cell.id, { size: cell.size, title: cell.title })
     }
+  })
+})
+
+describe('re-homed buttons (Excel\'s arrangement)', () => {
+  const inGroup = (key: string) => new Set(groupCells(groups.find(({ group }) => group.key === key)?.group ?? { key, caption: '', order: 0 }).map((cell) => cell.id))
+
+  it('lists every moved button in the group it moves to, on that tab, and no longer in the one it left', () => {
+    for (const [id, from, tab, to] of RIBBON_MOVES) {
+      expect(groups.find(({ group }) => group.key === to)?.tab, `${id}: ${to}`).toBe(tab)
+      expect(inGroup(to).has(id), `${id} in ${to}`).toBe(true)
+      expect(inGroup(from).has(id), `${id} still in ${from}`).toBe(false)
+    }
+    expect(new Set(RIBBON_MOVES.map(([id, from]) => `${id}|${from}`)).size).toBe(RIBBON_MOVES.length)
+  })
+
+  it('lists no dropped button in the group it was dropped from', () => {
+    for (const [id, from] of RIBBON_DROPS) expect(inGroup(from).has(id), `${id} in ${from}`).toBe(false)
+  })
+
+  it('orders the groups as Excel does, the app\'s own groups after them', () => {
+    const captions = (key: string) => [...EXCEL_RIBBON.find((tab) => tab.key === key)!.groups].sort((a, b) => a.order - b.order).map((g) => g.caption)
+    expect(captions('ribbon.start')).toEqual(['Clipboard', 'Font', 'Alignment', 'Number', 'Styles', 'Cells', 'Editing', 'Add-ins', 'Assistant'])
+    expect(captions('ribbon.insert').slice(0, 8)).toEqual(['Tables', 'Illustrations', 'Charts', 'Sparklines', 'Filters', 'Links', 'Comments', 'Text'])
+    expect(captions('ribbon.data').slice(0, 8)).toEqual(['Get & Transform Data', 'Queries & Connections', 'Data Types', 'Sort & Filter', 'Data Tools', 'Forecast', 'Outline', 'Analyze'])
+    expect(captions('ribbon.view').slice(0, 5)).toEqual(['Workbook Views', 'Show', 'Zoom', 'Window', 'Macros'])
+    expect(captions('ribbon.review').slice(0, 3)).toEqual(['Accessibility', 'Comments', 'Protect'])
   })
 })
 

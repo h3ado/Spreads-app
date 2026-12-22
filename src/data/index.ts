@@ -181,6 +181,17 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
       },
     },
     {
+      id: 'sheet-data.pivot-chart',
+      title: 'PivotChart',
+      tooltip: 'Insert a chart of the selected PivotTable that follows it as it changes',
+      icon: 'sheet-data-pivot-chart-icon',
+      run: (c) => {
+        const id = c.pivots.currentPivotId()
+        if (id) return c.pivots.insertChart(id)
+        c.notify('Select a cell in a PivotTable first.', 'info')
+      },
+    },
+    {
       id: 'sheet-data.pivot-auto-refresh',
       title: 'Refresh When Data Changes',
       tooltip: 'Turn on or off redrawing the selected PivotTable by itself when its source changes',
@@ -211,6 +222,7 @@ export function installData(engine: { univer: Univer; univerAPI: FUniver }): () 
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'ribbon.data': { 'ribbon.data.analysis': { ...button(actions[0], 30), ...button(actions[1], 31), ...button(actions[2], 32), ...button(actions[3], 33), ...button(actions[4], 34) } } })
   menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.tables': { order: 0, title: 'Tables', ...button(actions[2], 21) } } })
+  menus.mergeMenu({ 'ribbon.insert': { 'ribbon.insert.charts': { ...button(actions.find((action) => action.id === 'sheet-data.pivot-chart')!, 30) } } })
   const byId = (id: string) => actions.find((action) => action.id === id)!
   menus.mergeMenu({
     'ribbon.insert': {

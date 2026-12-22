@@ -64,7 +64,7 @@ test('keyboard only: type, F6 to the ribbon, Check Accessibility, add alt text t
   await focusGrid(page)
 
   // F6 moves between the app's areas until the ribbon's selected tab has focus.
-  await pressUntil(page, 'F6', /^tab\|\|\|Start$/, 10)
+  await pressUntil(page, 'F6', /^tab\|\|\|Home$/, 10)
   // Arrow keys move along the tabs; Enter opens Review.
   await pressUntil(page, 'ArrowRight', /^tab\|\|\|Review$/, 12)
   await page.keyboard.press('Enter')
@@ -111,7 +111,7 @@ test('F6 and Shift+F6 cycle through the grid, sheet tabs, app bar, ribbon and fo
   }
   expect(seen[0]).toMatch(/^tab\|\|\|Sheet1$/)
   expect(seen[1]).toMatch(/^button\|\|\|Home$/)
-  expect(seen[2]).toMatch(/^tab\|\|\|Start$/)
+  expect(seen[2]).toMatch(/^tab\|\|\|Home$/)
   expect(seen[3]).toMatch(/^input\|\|Name Box\|$/)
   expect(seen[4]).toMatch(GRID)
   await page.keyboard.press('Shift+F6')
@@ -160,7 +160,7 @@ test('F6 brings an auto-hidden file bar into view, and it hides again when focus
   await pressUntil(page, 'F6', /^button\|\|\|Home$/, 6)
   await expect(bar).not.toHaveAttribute('data-hidden', 'true')
   await page.keyboard.press('F6')
-  expect(await focused(page)).toMatch(/^tab\|\|\|Start$/)
+  expect(await focused(page)).toMatch(/^tab\|\|\|Home$/)
   await expect(bar).toHaveAttribute('data-hidden', 'true')
 })
 

@@ -248,24 +248,36 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
       },
     },
   })
-  // The View tab gets the view switch too, as in Excel.
+  // The View tab gets the view switches too, as in Excel (Workbook Views: Normal, Page Break Preview).
+  const viewIs = (view: 'normal' | 'preview') => watch(() => {
+    const a = active()
+    return !!a && layer.view(a.unitId) === view
+  })
   menus.mergeMenu({
     'ribbon.view': {
-      'ribbon.view.display': {
+      'ribbon.view.workbook-views': {
+        ...button('print.view.normal', 'Normal', -2, { icon: 'print-normalview-icon', tooltip: 'The ordinary sheet view, without page breaks', activated$: viewIs('normal') }),
         'print.view.break-preview.view-tab': {
-          order: 50,
+          order: -1,
           menuItemFactory: () => ({
             id: 'print.view.break-preview',
             type: MenuItemType.BUTTON,
             icon: 'print-breakview-icon',
             title: 'Page Break Preview',
             tooltip: 'Show where pages break; drag a break to move it',
-            activated$: watch(() => {
-              const a = active()
-              return !!a && layer.view(a.unitId) === 'preview'
-            }),
+            activated$: viewIs('preview'),
           }),
         },
+      },
+    },
+  })
+  // Insert › Text › Header & Footer, as in Excel (the Print dialog's Header/Footer page).
+  menus.mergeMenu({
+    'ribbon.insert': {
+      'ribbon.insert.text': {
+        order: 0.95,
+        title: 'Text',
+        ...button('print.header-footer', 'Header & Footer', 1, { icon: 'print-header-footer-icon', tooltip: 'Text at the top and bottom of every printed page' }),
       },
     },
   })

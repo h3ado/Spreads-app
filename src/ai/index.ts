@@ -115,8 +115,8 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
   }
   const toggle = () => void load().then((c) => c?.toggle())
 
-  // ---- ribbon: Start tab, and Cmd/Ctrl+K
-  // Customise → "AI assistant buttons" hides the Start tab's two buttons (Cmd/Ctrl+K and the palette still work).
+  // ---- ribbon: Home tab, and Cmd/Ctrl+K
+  // Customise → "AI assistant buttons" hides the Home tab's two buttons (Cmd/Ctrl+K and the palette still work).
   const ribbonHidden$ = () => new Observable<boolean>((subscriber) => {
     subscriber.next(!getUiSettings().aiButton)
     return onUiSettings((next) => subscriber.next(!next.aiButton))
@@ -132,7 +132,7 @@ export function installAi(engine: { univer: Univer; univerAPI: FUniver }): () =>
       return true
     },
   }))
-  // Its own group at the front of the Start tab: the tab's later groups spill into the overflow
+  // Its own group at the front of the Home tab: the tab's later groups spill into the overflow
   // menu at normal window widths, and the assistant should always be in view.
   injector.get(IMenuManagerService).mergeMenu({
     'ribbon.start': {

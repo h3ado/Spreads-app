@@ -1,8 +1,8 @@
-import { cellValues, expect, ribbon, setValues, test } from '../fixtures'
+import { cellValues, expect, ribbonMenu, setValues, test } from '../fixtures'
 
 test('Find & Replace finds matches and replaces every one', async ({ app: page }) => {
   await setValues(page, 'A1', [['apple pie'], ['banana'], ['apple tart'], ['cherry']])
-  await ribbon(page, 'Data', 'ui.operation.open-find-dialog')
+  await ribbonMenu(page, 'Home', 'xl.find-select', 'Find…')
   const dialog = page.getByRole('dialog', { name: 'Find' })
   await expect(dialog).toBeVisible()
   await dialog.getByPlaceholder('Find').fill('apple')
