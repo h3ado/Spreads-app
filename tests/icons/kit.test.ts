@@ -118,6 +118,24 @@ describe('icon kit', () => {
     }
   })
 
+  it('draws the Assistant panel\'s icons (added by the panel\'s lazy chunk): every key, 32 px for the eight action cards', async () => {
+    const { ART_ASSISTANT, ASSISTANT_CARD_ICONS } = await import('../../src/icons/art-assistant')
+    const { addArt } = await import('../../src/icons/art')
+    addArt(ART_ASSISTANT)
+    expect(Object.keys(ART_ASSISTANT).length).toBeGreaterThanOrEqual(14)
+    for (const key of Object.keys(ART_ASSISTANT)) {
+      expect(kit.hasIcon(key), key).toBe(true)
+      for (const size of [16, 32]) {
+        const html = renderToStaticMarkup(kit.icon(key, size)!)
+        expect(html, key).toMatch(/^<svg[^>]* viewBox="0 0 (16 16|32 32)"/)
+        expect(html, key).not.toMatch(/(fill|stroke)="#/)
+        expect(html, key).not.toContain('NaN')
+      }
+    }
+    expect(ASSISTANT_CARD_ICONS).toHaveLength(8)
+    for (const key of ASSISTANT_CARD_ICONS) expect(kit.hasLargeIcon(key), key).toBe(true)
+  })
+
   it('answers first in Univer\'s IconManager for the keys it draws, and only those', () => {
     const icons = fakeManager()
     const undo = kit.installIconKit(icons)

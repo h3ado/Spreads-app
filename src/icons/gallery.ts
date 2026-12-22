@@ -3,6 +3,8 @@
  * input, so none of this reaches the production bundle). Every icon at 16 and 32 px, at 1× and 2×,
  * on light, dark, blackout, paper and Stealth, with colours on and off.
  */
+import { addArt } from './art'
+import { ART_ASSISTANT } from './art-assistant'
 import { hasLargeIcon, iconDom, iconKeys, loadAllArt } from './index'
 
 interface Theme { label: string; theme: string; variant?: string; bg: string; text: string; filter?: string }
@@ -35,6 +37,8 @@ const zoomed = (svg: SVGSVGElement) => {
 }
 
 await loadAllArt()
+// The Assistant panel's drawings travel with the panel's lazy chunk; the gallery adds them itself.
+addArt(ART_ASSISTANT)
 const keys = iconKeys().filter((k) => !only || only.includes(k))
 for (const t of THEMES) {
   for (const colours of t.variant === 'stealth' ? [true] : [true, false]) {

@@ -1,25 +1,5 @@
-/* Task mode in the assistant panel. Colours come from the app's --sa-* variables (dark mode follows). */
-
-.ai-task-form {
-  margin-top: 8px;
-  padding: 8px;
-  border: 1px solid var(--sa-accent);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ai-task-form textarea,
-.ai-task-plan__details {
-  font: inherit;
-  resize: vertical;
-  border: 1px solid var(--sa-border);
-  border-radius: 6px;
-  padding: 6px;
-  background: var(--sa-input-bg);
-  color: var(--sa-text);
-}
+/* Task mode and the model audit in the assistant panel. Colours come from the app's --sa-* variables (every theme follows).
+   The card frame, fields, buttons and the dock's position are panel.css (loaded after this file). */
 
 .ai-task-approval {
   display: flex;
@@ -52,29 +32,26 @@
 
 .ai-task-limits__fields input {
   width: 84px;
-  font: inherit;
-  border: 1px solid var(--sa-border);
-  border-radius: 4px;
-  padding: 1px 4px;
-  background: var(--sa-input-bg);
-  color: var(--sa-text);
-}
-
-.ai-panel .ai-actions .ai-actions__task {
-  border-color: var(--sa-accent);
-  /* Accent-coloured 12px text on the pill background fell below 4.5:1 (axe); the border carries the accent. */
-  color: var(--sa-text);
 }
 
 .ai-task {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 0;
 }
 
 .ai-task-description {
-  margin-top: 4px;
+  margin-top: 0;
+}
+
+/* The wrappers TaskView and AuditView put round each item: let the user's block sit on the right. */
+:is(.ai-audit-log, .ai-task-planning, .ai-task-step__body, .ai-task-step__fix) > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .ai-task-budget {
@@ -83,8 +60,8 @@
   gap: 2px;
   padding: 6px 8px;
   border: 1px solid var(--sa-border);
-  border-radius: 6px;
-  background: var(--sa-surface);
+  border-radius: var(--ai-r);
+  background: var(--sa-bg);
   font-size: 11px;
   color: var(--sa-muted);
 }
@@ -120,6 +97,7 @@
 .ai-task-meter__value {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  color: var(--sa-text);
 }
 
 .ai-task-budget__cost {
@@ -146,16 +124,6 @@
   color: var(--sa-text);
 }
 
-.ai-task-plan {
-  border: 1px solid var(--sa-warn);
-  border-radius: 8px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--sa-bg);
-}
-
 .ai-task-plan__summary {
   color: var(--sa-muted);
 }
@@ -177,28 +145,23 @@
 .ai-task-plan__title {
   flex: 1;
   min-width: 0;
-  font: inherit;
-  font-weight: 600;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 1px 4px;
-  background: transparent;
-  color: var(--sa-text);
 }
 
-.ai-task-plan__title:hover,
-.ai-task-plan__title:focus {
-  border-color: var(--sa-border);
-  background: var(--sa-input-bg);
+.ai-panel .ai-task-plan .ai-task-plan__title {
+  padding: 2px 6px;
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.ai-panel .ai-task-plan .ai-task-plan__title:is(:hover, :focus) {
+  background: var(--ai-field);
+  border-color: var(--ai-field-line);
 }
 
 .ai-panel .ai-task-icon {
-  padding: 0 5px;
-  font-size: 11px;
-  line-height: 18px;
-  background: transparent;
   border-color: var(--sa-border);
-  color: var(--sa-muted);
+  color: var(--sa-text);
 }
 
 .ai-task-plan__expected,
@@ -224,10 +187,10 @@
   padding: 0 4px;
 }
 
-.ai-task-plan__details {
+.ai-panel .ai-task-plan .ai-task-plan__details {
   width: 100%;
-  box-sizing: border-box;
   font-size: 12px;
+  resize: vertical;
 }
 
 .ai-task-steps {
@@ -241,11 +204,12 @@
 
 .ai-task-step {
   border: 1px solid var(--sa-border);
-  border-radius: 8px;
+  border-radius: var(--ai-r);
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  background: var(--sa-bg);
 }
 
 .ai-task-step--fix {
@@ -331,43 +295,18 @@
   border-left: 2px solid var(--sa-warn);
 }
 
+/* The self-check line: an edge carries the colour, the words are --sa-text. */
 .ai-task-check {
   font-size: 12px;
-  border-radius: 4px;
-  padding: 2px 6px;
-}
-
-.ai-task-check--ok {
-  color: var(--sa-good);
+  padding: 0 0 0 8px;
+  color: var(--sa-text);
+  background: none;
+  border-left: 2px solid var(--sa-good);
+  border-radius: 0;
 }
 
 .ai-task-check--problem {
-  color: var(--sa-warn);
-  background: var(--sa-surface);
-}
-
-.ai-task-pause {
-  border: 1px solid var(--sa-warn);
-  border-radius: 8px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--sa-surface);
-}
-
-.ai-task-pause__title,
-.ai-task-report__title {
-  font-weight: 600;
-}
-
-.ai-task-report {
-  border: 1px solid var(--sa-good);
-  border-radius: 8px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border-left-color: var(--sa-warn);
 }
 
 .ai-task-report ol {
@@ -384,15 +323,15 @@
 }
 
 .ai-task-footer {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 0 4px;
-  border-top: 1px solid var(--sa-border);
-  background: var(--sa-bg);
+  margin-top: auto;
+}
+
+.ai-task-footer .ai-tools > :first-child {
+  margin-left: auto;
 }
 
 .ai-task-footer .ai-usage {
@@ -401,10 +340,24 @@
 
 /* "Audit this model". */
 .ai-audit-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
   font-size: 12px;
   color: var(--sa-muted);
+}
+
+.ai-audit-checks li::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: 1px;
+  background: var(--sa-dot);
 }
 
 .ai-audit-log {
@@ -419,22 +372,20 @@
   gap: 6px;
 }
 
-.ai-audit-sev {
-  display: inline-block;
-  border: 1px solid var(--sa-border);
-  border-radius: 10px;
-  padding: 0 7px;
-  font-size: 12px;
-  color: var(--sa-text);
-  background: var(--sa-surface);
-}
-
 .ai-audit-sev--high {
   border-color: var(--sa-danger);
 }
 
+.ai-audit-sev--high .ai-chip__mark {
+  color: var(--sa-danger);
+}
+
 .ai-audit-sev--medium {
   border-color: var(--sa-warn);
+}
+
+.ai-audit-sev--medium .ai-chip__mark {
+  color: var(--sa-warn);
 }
 
 .ai-audit-findings {
@@ -460,4 +411,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
+}
+
+:root[data-layout='phone'] .ai-panel .ai-task-icon {
+  width: 44px;
+}
+
+:root[data-layout='phone'] .ai-task-plan__row {
+  flex-wrap: wrap;
 }

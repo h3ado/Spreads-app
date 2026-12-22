@@ -58,7 +58,8 @@ export function raise(limits: Limits, kind: BudgetKind): Limits {
   }
 }
 
-const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
+/** A count in short form: 950, 12k, 2M, 1.5M. */
+export const compactCount = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
 
 export const BUDGET_LABELS: Record<BudgetKind, string> = { steps: 'steps', toolCalls: 'tool calls', tokens: 'tokens' }
 
@@ -66,7 +67,7 @@ export function budgetMessage(kind: BudgetKind, limits: Limits, used: Used): str
   switch (kind) {
     case 'steps': return `The task has run ${used.steps} of its ${limits.maxSteps} steps.`
     case 'toolCalls': return `The task has made ${used.toolCalls} of its ${limits.maxToolCalls} tool calls.`
-    case 'tokens': return `The task has used ${compact(used.tokens)} of its ${compact(limits.maxTokens)} tokens (about $${used.cost.toFixed(2)}).`
+    case 'tokens': return `The task has used ${compactCount(used.tokens)} of its ${compactCount(limits.maxTokens)} tokens (about $${used.cost.toFixed(2)}).`
   }
 }
 
@@ -75,10 +76,10 @@ export function raiseLabel(kind: BudgetKind, limits: Limits): string {
   switch (kind) {
     case 'steps': return `Allow ${next.maxSteps} steps and continue`
     case 'toolCalls': return `Allow ${next.maxToolCalls} tool calls and continue`
-    case 'tokens': return `Allow ${compact(next.maxTokens)} tokens and continue`
+    case 'tokens': return `Allow ${compactCount(next.maxTokens)} tokens and continue`
   }
 }
 
 export function formatBudget(limits: Limits, used: Used): string {
-  return `Steps ${used.steps}/${limits.maxSteps} · Tool calls ${used.toolCalls}/${limits.maxToolCalls} · Tokens ${compact(used.tokens)}/${compact(limits.maxTokens)}`
+  return `Steps ${used.steps}/${limits.maxSteps} · Tool calls ${used.toolCalls}/${limits.maxToolCalls} · Tokens ${compactCount(used.tokens)}/${compactCount(limits.maxTokens)}`
 }
