@@ -128,6 +128,11 @@ export function createSpreadsheet(container: HTMLElement) {
         menu: menuConfigFor(ribbonStyle),
         workerURL: formulaWorker,
         formula: { function: formulaFunctions({ fast: import.meta.env.VITE_FAST_LOOKUPS !== 'off' }), description: customFunctionDescriptions },
+        // Univer's own "number stored as text" corner and pop-up stay off. They also fire on a
+        // formula result that merely looks like a number or a date ("Jan 2024" from TEXT()), which
+        // Excel does not flag; and Error Checking (src/audit/errors) already marks a typed number
+        // stored as text, with a menu to convert or ignore it and a switch to turn the check off.
+        sheets: { disableForceStringMark: true, disableForceStringAlert: true },
       }),
       UniverSheetsConditionalFormattingPreset(),
       UniverSheetsDataValidationPreset(),
