@@ -10,7 +10,7 @@ test('conditional formatting: a highlight rule from the panel and a data bar fro
   await setValues(page, 'A1', [['Region', 'Sales'], ['East', 120], ['West', 80], ['East', 95], ['North', 60]])
 
   await select(page, 'A2:A5')
-  await ribbonMenu(page, 'Data', 'sheet.operation.open.conditional.formatting.panel', 'Highlight Cell')
+  await ribbonMenu(page, 'Home', 'sheet.operation.open.conditional.formatting.panel', 'Highlight Cell')
   const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   await expect(panel.locator('header')).toContainText('Conditional Formatting')
   // Default rule: Text contains <value>.

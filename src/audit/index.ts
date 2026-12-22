@@ -169,6 +169,7 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
   const watch = register({ id: `${P}.watch-window`, title: 'Watch Window', icon: 'sheet-audit-icon-watch', tooltip: 'Keep an eye on cells while working elsewhere', run: (c) => c.watch.toggle(), activated: flags.watchWindow })
   const nameManager = register({ id: `${P}.name-manager`, title: 'Name Manager', icon: 'sheet-audit-icon-names', tooltip: 'Create, edit and delete names (Ctrl+F3)', run: (c) => c.names.openManager() })
   const createNames = register({ id: `${P}.create-names`, title: 'Create from Selection', icon: 'sheet-audit-icon-create-names', tooltip: 'Name the selected cells after the labels in their first or last row or column', run: (c) => c.names.openCreate() })
+  const defineName = register({ id: `${P}.define-name`, title: 'Define Name', icon: 'sheet-audit-icon-define-name', tooltip: 'Name the selected cells', run: (c) => c.names.openEdit() })
   const applyNames = register({ id: `${P}.apply-names`, title: 'Apply Names…', run: (c) => c.names.openApply() })
   const useName = register({ id: `${P}.use-in-formula`, title: 'Use in Formula', icon: 'sheet-audit-icon-use-name', tooltip: 'Insert a name into the formula being typed', run: (c, params) => c.names.useInFormula((params as { value?: string } | undefined)?.value) })
   const calcOptions = [
@@ -179,6 +180,8 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
   const calcNow = register({ id: `${P}.calculate-now`, title: 'Calculate Now', icon: 'sheet-audit-icon-calc-now', tooltip: 'Calculate the whole workbook (F9)', run: (c) => c.calc.calculateNow() })
   const calcSheet = register({ id: `${P}.calculate-sheet`, title: 'Calculate Sheet', icon: 'sheet-audit-icon-calc-sheet', tooltip: 'Calculate the active sheet (Shift+F9)', run: (c) => c.calc.calculateSheet() })
   const goToSpecial = register({ id: `${P}.go-to-special`, title: 'Go To Special', icon: 'sheet-audit-icon-goto', tooltip: 'Select formulas, constants, blanks, precedents, differences…', run: (c) => c.goToSpecial.open() })
+  // Home › Find & Select's quick picks: Go To Special without the dialog (`{ kind }`, e.g. formulas, constants).
+  register({ id: `${P}.select-special`, title: 'Select special cells', run: (c, params) => c.goToSpecial.go({ kind: (params as { kind?: string } | undefined)?.kind ?? 'formulas' } as never) })
   // Shortcut-only commands.
   const select = {
     precedents: register({ id: `${P}.select-precedents`, title: 'Select direct precedents', run: (c) => c.trace.select('precedents', false) }),
@@ -198,6 +201,7 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
         order: -3,
         ...button(nameManager, 0),
         ...button(createNames, 1),
+        ...button(defineName, 0.5),
         [useName.id]: {
           order: 2,
           menuItemFactory: () => ({

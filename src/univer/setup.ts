@@ -73,6 +73,7 @@ import { skipUniverMountDelay } from './fast-mount'
 import { takeFormulaWorker } from './formula-worker'
 import { installWorkbook } from '../workbook'
 import { installExtraIcons } from './extra-icons'
+import { installRibbonArrangement } from './ribbon-arrange'
 
 import '@univerjs/preset-sheets-core/lib/index.css'
 import '@univerjs/preset-sheets-conditional-formatting/lib/index.css'
@@ -85,6 +86,12 @@ import '@univerjs/preset-sheets-note/lib/index.css'
 import '@univerjs/preset-sheets-sort/lib/index.css'
 import '@univerjs/preset-sheets-table/lib/index.css'
 import '@univerjs/preset-sheets-thread-comment/lib/index.css'
+
+/** The first ribbon tab is named Home, as in Excel (Univer's word is Start). */
+function withHomeTab<T extends object>(locale: T): T {
+  const ui = (locale as { ui?: { ribbon?: Record<string, unknown> } }).ui
+  return ui?.ribbon ? { ...locale, ui: { ...ui, ribbon: { ...ui.ribbon, start: 'Home' } } } : locale
+}
 
 export type SpreadsheetEngine = ReturnType<typeof createSpreadsheet>
 
@@ -110,7 +117,7 @@ export function createSpreadsheet(container: HTMLElement) {
   const { univer, univerAPI } = createUniver({
     locale: LocaleType.EN_US,
     locales: {
-      [LocaleType.EN_US]: mergeLocales(
+      [LocaleType.EN_US]: withHomeTab(mergeLocales(
         coreEnUS,
         conditionalFormattingEnUS,
         dataValidationEnUS,
@@ -122,7 +129,7 @@ export function createSpreadsheet(container: HTMLElement) {
         sortEnUS,
         tableEnUS,
         threadCommentEnUS,
-      ),
+      )),
     },
     presets: [
       UniverSheetsCorePreset({
@@ -157,7 +164,7 @@ export function createSpreadsheet(container: HTMLElement) {
   installRibbonCollapse()
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

@@ -8,7 +8,7 @@ import { expect, ribbon, ribbonMenu, select, setValues, test } from '../fixtures
 const SIDEBAR = 'section[data-u-comp=sidebar][aria-expanded=true]'
 
 test('AI pane: action cards, the Actions menu, prompt starters and the settings readout', async ({ app: page }) => {
-  await ribbon(page, 'Start', 'ai-assistant.toggle')
+  await ribbon(page, 'Home', 'ai-assistant.toggle')
   const panel = page.locator(SIDEBAR)
   await expect(panel.locator('header')).toContainText('Assistant')
   await expect(panel.locator('header')).toHaveCount(1)
@@ -64,7 +64,7 @@ test('AI pane: action cards, the Actions menu, prompt starters and the settings 
 })
 
 test('AI pane: a proposal fills the button that matches the ticks, keeps focus in the pane, and Escape in the note keeps the pane', async ({ app: page }) => {
-  await ribbonMenu(page, 'Start', 'ai-assistant.actions', /^Build a model/)
+  await ribbonMenu(page, 'Home', 'ai-assistant.actions', /^Build a model/)
   const panel = page.locator(SIDEBAR)
   const form = panel.locator('.ai-build')
   await expect(form).toBeInViewport()

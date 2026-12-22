@@ -31,7 +31,7 @@ test('present: Millions preset, copy as table for PowerPoint/Word, export select
 
   // Copy as › Table for PowerPoint/Word: HTML with the formatted values, plain text, a picture.
   await select(page, 'A1:B3')
-  await ribbonMenu(page, 'Start', 'file-formats.ribbon.copy-as', 'Table for PowerPoint/Word')
+  await ribbonMenu(page, 'Home', 'file-formats.ribbon.copy-as', 'Table for PowerPoint/Word')
   await expect(page.getByText(/Copied as a table for PowerPoint or Word/)).toBeVisible()
   const clip = await page.evaluate(async () => {
     const [item] = await navigator.clipboard.read()

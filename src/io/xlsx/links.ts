@@ -110,7 +110,7 @@ export async function importExternalLinks(ctx: ImportContext): Promise<void> {
     if (name?.formulaOrRefString?.includes('[')) name.formulaOrRefString = indexToFileForm(name.formulaOrRefString, fileOf)
   }
   ctx.resources[LINKS_RESOURCE] = { version: 1, books } satisfies LinksState
-  ctx.report.info(PART, `${books.length} link(s) to other workbooks: formulas calculate from the values Excel saved with the file; use Data > Edit Links > Update Values to read the linked files`)
+  ctx.report.info(PART, `${books.length} link(s) to other workbooks: formulas calculate from the values Excel saved with the file; use Data > Workbook Links > Update Values to read the linked files`)
 }
 
 /**

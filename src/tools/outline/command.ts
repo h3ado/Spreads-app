@@ -113,6 +113,29 @@ export async function setGroupCollapsed(context: ToolContext, axis: Axis, at: nu
   await commit(context, target, { ...outline, [axis]: change.axis }, { [axis]: change })
 }
 
+/**
+ * Show Detail / Hide Detail for the selection: Hide collapses the innermost open group the
+ * selected rows are in (or, from a summary row, the group beside it); Show expands the outermost
+ * collapsed group there. Rows first, then columns.
+ */
+export async function setDetail(context: ToolContext, show: boolean): Promise<void> {
+  const { target, rect } = resolveRange(context, undefined, { expand: false })
+  const outline = outlineOf(context, target)
+  for (const axis of ['rows', 'columns'] as const) {
+    const [start, end] = span(axis, rect)
+    const groups = groupsOf(outline[axis].levels).filter((g: Group) => isCollapsed(outline[axis], g) === show)
+    const inside = groups.filter((g) => g.start <= end && g.end >= start)
+    // A summary row sits just outside its group (below or above it).
+    const near = inside.length ? inside : groups.filter((g) => g.start <= end + 1 && g.end >= start - 1)
+    if (!near.length) continue
+    const group = near.reduce((best, g) => ((show ? g.level < best.level : g.level > best.level) ? g : best))
+    const change = setCollapsed(outline[axis], group, !show, hiddenTest(target, axis))
+    await commit(context, target, { ...outline, [axis]: change.axis }, { [axis]: change })
+    return
+  }
+  fail(show ? 'There is no collapsed group at the selected cells.' : 'The selected cells are not in a group. Group rows or columns first (Data › Group).')
+}
+
 /** The numbered level buttons: show everything above `level`, collapse the rest. */
 export async function showOutlineLevel(context: ToolContext, axis: Axis, level: number): Promise<void> {
   const target = requireTarget(context)

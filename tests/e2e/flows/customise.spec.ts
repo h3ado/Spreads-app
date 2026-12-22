@@ -88,7 +88,7 @@ test('Customise: ribbon style Excel, Classic and Compact switch live and survive
   await expect(html).toHaveAttribute('data-ribbon', 'classic')
   await expect(classic).toBeVisible()
   await expect(grid).toHaveCount(0)
-  await expect(tabs.filter({ hasText: 'Start' })).toBeVisible()
+  await expect(tabs.filter({ hasText: 'Home' })).toBeVisible()
 
   // Compact: one row, the tabs in a menu beside the buttons.
   await styles.getByRole('radio', { name: 'Compact' }).click()
@@ -156,7 +156,7 @@ test('Excel ribbon: every visible button shows its name, except standard formatt
 
   // Large buttons: the icon above the name, the name inside the button (not cut off).
   await ribbonTab(page, 'Data')
-  for (const id of ['connections.menu.get-data', 'sheet-data.pivot', 'connections.refresh-all']) {
+  for (const id of ['connections.menu.get-data', 'sheet.menu.sheets-sort', 'connections.refresh-all']) {
     const geometry = await page.locator(`[data-u-comp=ribbon-grid-toolbar] [data-u-command="${id}"]`).evaluate((el) => {
       const icon = el.querySelector('svg')!.getBoundingClientRect()
       const range = document.createRange()

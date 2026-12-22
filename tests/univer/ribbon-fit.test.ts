@@ -169,11 +169,12 @@ describe('compact layouts and CSS', () => {
   it('stacks runs of large buttons three high as small ones and keeps the existing stacks', () => {
     const sort = compactColumns(spec('ribbon.data.organization'))!
     expect(sort.map((c) => (Array.isArray(c) ? c.map((x) => `${x.size}:${x.id}`) : c))).toEqual([
+      ['S:xl.sort-asc', 'S:xl.sort-desc', 'S:sheet-tools.custom-sort'],
       ['S:sheet.menu.sheets-sort', 'S:sheet.command.smart-toggle-filter'],
-      ['S:sheet-tools.custom-sort', 'S:sheet-tools.menu.filter', 'S:sheet.operation.open-table-selector'],
+      ['S:xl.filter-clear', 'S:xl.filter-reapply', 'S:sheet-tools.menu.filter'],
     ])
     const setup = compactColumns(spec('ribbon.pageLayout.setup'))!
-    expect(setup.map((c) => (Array.isArray(c) ? c.length : 1))).toEqual([3, 3, 1])
+    expect(setup.map((c) => (Array.isArray(c) ? c.length : 1))).toEqual([3, 3, 1, 1])
     // Every button is still there.
     for (const key of ['ribbon.data.organization', 'ribbon.pageLayout.setup', 'ribbon.formulas.basic']) {
       const before = groupCells(spec(key)).map((c) => c.id)
@@ -191,7 +192,7 @@ describe('compact layouts and CSS', () => {
     const specs = new Map(EXCEL_RIBBON.flatMap((t) => t.groups.map((x) => [x.key, x] as [string, RibbonGroupSpec])))
     expect(fitCss({ 'ribbon.data.organization': 'full' }, specs)).toBe('')
     const css = fitCss({ 'ribbon.data.organization': 'compact', 'ribbon.data.tools': 'icons', 'ribbon.data.queries': 'collapsed' }, specs)
-    expect(css).toContain(`[data-group-key="ribbon.data.organization"][data-group-key]>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command="sheet.menu.sheets-sort"]){grid-area:1/1/span 1/span 1!important}`)
+    expect(css).toContain(`[data-group-key="ribbon.data.organization"][data-group-key]>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command="sheet.menu.sheets-sort"]){grid-area:1/2/span 1/span 1!important}`)
     expect(css).toMatch(/:is\(\[data-u-comp='ribbon-grid-group'\]\[data-group-key="ribbon.data.tools"\]\) \[data-u-command\][^{]*>span/)
     expect(css).toContain(`[data-group-key="ribbon.data.queries"])>[data-testid='ribbon-grid-group-grid']{display:none!important}`)
     expect(css).not.toContain('position:fixed')

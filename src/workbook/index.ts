@@ -30,7 +30,7 @@ import { setWorkbookActions } from './current'
 import { installColorScheme } from './darkmode'
 import { installUiPrefs } from './ui-prefs'
 import { idbAll, idbAvailable, STORES } from './idb'
-import { type PaletteItem, ribbonCommands, shortcutOf, workbookItems } from './palette'
+import { goToReference, type PaletteItem, ribbonCommands, shortcutOf, workbookItems } from './palette'
 import { ProtectionFeature } from './protection/feature'
 import { isLocked, setLocked } from './protection/model'
 import type { WorkbookServices } from './services'
@@ -185,6 +185,16 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
     'workbook.allow-edit-ranges': { title: 'Allow Edit Ranges', icon: 'wb-ranges-icon', tooltip: 'Ranges that can be edited on a protected sheet', run: () => controller.open({ kind: 'allowEditRanges' }) },
     'workbook.lock-cell': { title: 'Lock Cell', icon: 'wb-cell-lock-icon', tooltip: 'Lock or unlock the selected cells (takes effect when the sheet is protected)', run: toggleLock },
     'workbook.custom-views': { title: 'Custom Views', icon: 'wb-views-icon', tooltip: 'Save and show named views of the workbook', run: () => controller.open({ kind: 'customViews' }) },
+    'workbook.go-to': {
+      title: 'Go To…',
+      tooltip: 'Go to a cell, a range or a defined name (Ctrl+G)',
+      run: () => controller.open({
+        kind: 'password',
+        title: 'Go To',
+        message: 'Reference (for example B12, Sheet2!A1:C9, or a defined name)',
+        submit: async (text) => (goToReference(engine, text) ? null : 'That is not a reference or a name in this workbook.'),
+      }),
+    },
     'workbook.palette': { title: 'Command Palette', icon: 'wb-palette-icon', tooltip: 'Search every command (Ctrl+Shift+P or F1)', run: () => controller.open({ kind: 'palette' }) },
     'workbook.shortcuts': { title: 'Keyboard Shortcuts', icon: 'wb-keyboard-icon', tooltip: 'Excel shortcuts and which ones work here', run: () => controller.open({ kind: 'shortcuts' }) },
     'workbook.versions': { title: 'Version History', icon: 'wb-history-icon', tooltip: 'Autosaved and saved versions of this document', run: () => controller.open({ kind: 'versions' }) },
@@ -264,7 +274,8 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
         },
       },
       'ribbon.review': {
-        order: 5.5,
+        // Between Data and View, as in Excel.
+        order: 3.5,
         title: 'Review',
         'ribbon.review.comments': {
           order: 0,

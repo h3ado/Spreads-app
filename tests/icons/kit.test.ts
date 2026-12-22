@@ -78,7 +78,7 @@ describe('icon kit', () => {
     }
   })
 
-  it('has 32 px drawings for the large buttons and folded groups of the Start tab', () => {
+  it('has 32 px drawings for the large buttons and folded groups of the Home tab', () => {
     const start = EXCEL_RIBBON.find((t) => t.key === 'ribbon.start')!
     for (const group of start.groups) {
       expect(group.icon, group.caption).toBeTruthy()

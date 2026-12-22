@@ -94,9 +94,9 @@ export async function waitForApp(page: Page): Promise<void> {
     const api = (window as unknown as { __sheet?: { getActiveWorkbook(): unknown } }).__sheet
     return !!api?.getActiveWorkbook() && !!document.querySelector('[data-u-comp=ribbon-toolbar], [data-u-comp=ribbon-grid-toolbar]')
   }, null, { timeout: 60_000 })
-  // The Start tab, or in the compact ribbon (no tabs, a menu instead) its toolbar.
+  // The Home tab, or in the compact ribbon (no tabs, a menu instead) its toolbar.
   const compact = await page.evaluate(() => document.documentElement.dataset.ribbon === 'compact')
-  await expect(compact ? page.locator('[data-u-comp=ribbon-toolbar]') : page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible()
+  await expect(compact ? page.locator('[data-u-comp=ribbon-toolbar]') : page.getByRole('tab', { name: 'Home', exact: true })).toBeVisible()
 }
 
 /**
@@ -176,7 +176,7 @@ export async function chooseAppearance(page: Page, scheme: 'light' | 'dark' | 's
   const label = scheme === 'system' ? 'Match System' : scheme === 'light' ? 'Light' : 'Dark'
   await page.getByRole('menuitem', { name: label, exact: true }).click()
   if (scheme !== 'system') await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
-  await ribbonTab(page, 'Start')
+  await ribbonTab(page, 'Home')
 }
 
 export async function ribbonTab(page: Page, name: string): Promise<void> {

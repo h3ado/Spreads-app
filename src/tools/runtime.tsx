@@ -15,7 +15,7 @@ import { RemoveDuplicatesDialog } from './dedupe/ui'
 import { flashFillColumn } from './flash-fill/command'
 import { FlashFillPreview } from './flash-fill/preview'
 import {
-  type Axis, autoOutlineSheet, clearOutline, type GroupRequest, groupSelection, outlineOf, setGroupCollapsed, showOutlineLevel, ungroupSelection,
+  type Axis, autoOutlineSheet, clearOutline, type GroupRequest, groupSelection, outlineOf, setDetail, setGroupCollapsed, showOutlineLevel, ungroupSelection,
 } from './outline/command'
 import { OutlineGutter } from './outline/gutter'
 import { groupsOf } from './outline/logic'
@@ -130,6 +130,8 @@ export class DataTools {
   clearOutline = () => clearOutline(this.context)
   collapse = (axis: Axis, at: number, level?: number) => setGroupCollapsed(this.context, axis, at, true, level)
   expand = (axis: Axis, at: number, level?: number) => setGroupCollapsed(this.context, axis, at, false, level)
+  /** Data › Outline › Show Detail / Hide Detail: the group at the selection. */
+  detail = (show: boolean) => setDetail(this.context, show)
   showLevel = (axis: Axis, level: number) => showOutlineLevel(this.context, axis, level)
   subtotal = (request: SubtotalRequest) => addSubtotals(this.context, request)
   removeSubtotals = (range?: string) => removeSubtotals(this.context, range)

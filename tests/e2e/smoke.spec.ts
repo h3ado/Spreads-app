@@ -10,7 +10,7 @@ import { expect, RIBBON_TOOLBAR, ribbonTab, setValues, test } from './fixtures'
  * default (Excel) ribbon style; E2E_RIBBON=classic or compact runs it in another style.
  */
 
-const TABS = ['Start', 'Insert', 'Page Layout', 'Formulas', 'Data', 'View', 'Finance', 'Review', 'Developer', 'Help']
+const TABS = ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Finance', 'Developer', 'Help']
 
 /**
  * Controls deliberately not clicked, with the reason. Matched against `data-u-command` for ribbon
@@ -23,6 +23,8 @@ export const SKIPPED: Record<string, string> = {
   'finance.menu.templates › *': 'each item replaces the open workbook with a template (covered by the Monte Carlo and dashboard flows)',
   'scripts.record-macro': 'starts the macro recorder, which records every later click of this smoke run; the recorder is covered by unit tests',
   'scripts.stop-recording': 'only meaningful after Record Macro (skipped above)',
+  'xl.macros.record': 'View › Macros › Record Macro is the same recorder (skipped above)',
+  'xl.cut': 'writes to the system clipboard, which this run has no permission for (a console error); covered by ribbon-excel-parity.spec.ts',
 }
 
 /** Dropdown items that are chosen even though their label has no "…" (they open a dialog or panel). */

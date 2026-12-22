@@ -308,7 +308,7 @@ export default function CustomisePanel({ onClose, gridlines, homeAtStart }: Cust
       <section className="cz-section" aria-labelledby="cz-features">
         <h3 id="cz-features" className="cz-section__title"><PrefIcon.Suggestions /> Features</h3>
         <Toggle icon={<PrefIcon.Suggestions />} label="Suggestions" hint="Quick-analysis button and Flash Fill preview" checked={suggestions} onChange={setSuggestionsEnabled} />
-        <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Start tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
+        <Toggle icon={<PrefIcon.Assistant />} label="AI assistant buttons" hint="Assistant and AI actions on the Home tab" checked={settings.aiButton} onChange={(on) => set({ aiButton: on })} />
         <Toggle icon={<PrefIcon.Motion />} label="Animations" hint="Slides and fades in the app" checked={!settings.reduceMotion} onChange={(on) => set({ reduceMotion: !on })} />
         <Toggle icon={<PrefIcon.Theme />} label="Coloured icons" hint="File bar and panel icons in colour by what they do" checked={settings.iconColors} onChange={(on) => set({ iconColors: on })} />
         <Toggle icon={<PrefIcon.Suggestions />} label="Expand tables automatically" hint="Typing right below or beside a table adds the row or column to it" checked={settings.tableAutoExpand} onChange={(on) => set({ tableAutoExpand: on })} />

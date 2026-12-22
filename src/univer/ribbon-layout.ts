@@ -106,9 +106,15 @@ export const ICON_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   'sheet.command.set-border-basic',
   'sheet.command.set-background-color',
   'sheet.command.set-range-text-color',
-  'sheet.command.set-horizontal-text-align',
-  'sheet.command.set-vertical-text-align',
+  'xl.align.top',
+  'xl.align.middle',
+  'xl.align.bottom',
+  'xl.align.left',
+  'xl.align.center',
+  'xl.align.right',
   'sheet.command.set-text-rotation',
+  'sheet.command.set-shrink-to-fit',
+  'xl.comma',
   'sheet.command.numfmt.set.percent',
   'sheet.command.numfmt.set.currency',
   'sheet.command.numfmt.add.decimal.command',
@@ -124,11 +130,13 @@ export const FIELDS: ReadonlySet<string> = new Set([
 
 export const EXCEL_RIBBON: RibbonTabSpec[] = [
   {
+    // Home (Univer's key is still `ribbon.start`), in Excel's order; the app's Assistant group is last.
     key: 'ribbon.start',
     groups: [
       { key: 'ribbon.start.history', caption: 'Clipboard', order: 0, icon: 'DocPasteOptionsIcon', columns: [
         L('sheet.menu.paste', 'Paste'),
-        [S('ui.operation.activate-format-painter', 'Format Painter'), S('ui.command.clear-formatting', 'Clear Formats')],
+        [S('xl.cut', 'Cut'), S('file-formats.ribbon.copy-as', 'Copy', { icon: 'CopyDoubleIcon' }), S('ui.operation.activate-format-painter', 'Format Painter')],
+        // Excel keeps Undo and Redo in the title bar; here they close the group (and are on the file bar).
         [I('univer.command.undo'), I('univer.command.redo')],
       ] },
       { key: 'ribbon.start.format', caption: 'Font', order: 1, icon: 'group-font', rows: [
@@ -143,46 +151,62 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
           I('sheet.command.set-border-basic', { span: 2 }), I('sheet.command.set-background-color'), I('sheet.command.set-range-text-color'),
         ],
       ] },
+      // Excel's two rows: vertical alignment, orientation and wrap above; horizontal alignment and merge below.
       { key: 'ribbon.start.layout', caption: 'Alignment', order: 2, icon: 'group-alignment', rows: [
-        [I('sheet.command.set-vertical-text-align'), I('sheet.command.set-horizontal-text-align'), I('sheet.command.set-text-rotation'), S('sheet.command.set-text-wrap', 'Wrap Text')],
-        [S('sheet.command.set-shrink-to-fit', 'Shrink to Fit', { span: 3 }), S('sheet.command.add-worksheet-merge', 'Merge')],
+        [I('xl.align.top'), I('xl.align.middle'), I('xl.align.bottom'), I('sheet.command.set-text-rotation'), S('sheet.command.set-text-wrap', 'Wrap Text')],
+        [I('xl.align.left'), I('xl.align.center'), I('xl.align.right'), I('sheet.command.set-shrink-to-fit'), S('sheet.command.add-worksheet-merge', 'Merge')],
       ] },
       { key: 'ribbon.start.number', caption: 'Number', order: 3, icon: 'group-number', rows: [
-        [{ id: 'sheet.operation.open.numfmt.panel', size: 'I', span: 4, width: 132 }],
-        [I('sheet.command.numfmt.set.currency'), I('sheet.command.numfmt.set.percent'), I('sheet.command.numfmt.add.decimal.command'), I('sheet.command.numfmt.subtract.decimal.command')],
+        [{ id: 'sheet.operation.open.numfmt.panel', size: 'I', span: 5, width: 132 }],
+        [I('sheet.command.numfmt.set.currency'), I('sheet.command.numfmt.set.percent'), I('xl.comma'), I('sheet.command.numfmt.add.decimal.command'), I('sheet.command.numfmt.subtract.decimal.command')],
       ] },
-      { key: 'ribbon.start.styles', caption: 'Styles', order: 4, icon: 'wb-styles-icon', columns: [L('workbook.menu.cell-styles', 'Cell Styles')] },
-      { key: 'ribbon.start.others', caption: 'Tools', order: 5, icon: 'ProtectIcon', columns: [
-        L('sheet.command.add-range-protection-from-toolbar', 'Protect Range'),
-        [S('file-formats.ribbon.copy-as', 'Copy as', { icon: 'file-formats-copy-as-icon' }), S('ui.operation.open-feature-search', 'Search'), S('base-ui.operation.toggle-shortcut-panel', 'Shortcuts')],
+      { key: 'ribbon.start.styles', caption: 'Styles', order: 4, icon: 'wb-styles-icon', columns: [
+        L('sheet.operation.open.conditional.formatting.panel', 'Conditional Formatting'),
+        L('xl.format-as-table', 'Format as Table'),
+        L('workbook.menu.cell-styles', 'Cell Styles'),
       ] },
-      { key: 'ribbon.start.assistant', caption: 'Assistant', order: 6, icon: 'ai-assistant-icon', columns: [L('ai-assistant.toggle', 'Assistant'), L('ai-assistant.actions', 'AI Actions', { icon: 'ai-actions-icon' })] },
+      { key: 'ribbon.start.cells', caption: 'Cells', order: 5, icon: 'xl-insert-cells-icon', columns: [L('xl.cells.insert', 'Insert'), L('xl.cells.delete', 'Delete'), L('xl.cells.format', 'Format')] },
+      { key: 'ribbon.start.editing', caption: 'Editing', order: 6, icon: 'xl-find-select-icon', columns: [
+        [S('xl.autosum', 'AutoSum'), S('xl.fill', 'Fill'), S('xl.clear', 'Clear')],
+        L('xl.sort-filter', 'Sort & Filter'),
+        L('xl.find-select', 'Find & Select'),
+      ] },
+      { key: 'ribbon.start.addins', caption: 'Add-ins', order: 7, icon: 'plugins-manager-icon', columns: [L('xl.addins', 'Add-ins')] },
+      { key: 'ribbon.start.assistant', caption: 'Assistant', order: 8, icon: 'ai-assistant-icon', columns: [L('ai-assistant.toggle', 'Assistant'), L('ai-assistant.actions', 'AI Actions', { icon: 'ai-actions-icon' })] },
     ],
   },
   {
+    // Excel's order (Tables, Illustrations, Charts, Sparklines, Filters, Links, Comments, Text), then the app's own groups.
     key: 'ribbon.insert',
     groups: [
-      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, icon: 'sheet-data-pivot-icon', columns: [L('sheet-data.pivot', 'PivotTable')] },
-      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 0.1, icon: 'sheet-data-calc-field-icon', columns: [
-        [S('sheet-data.menu.pivot-calc', 'Fields, Items & Sets'), S('sheet-data.pivot-refresh', 'Refresh'), S('sheet-data.refresh-all', 'Refresh Pivots')],
-        [S('sheet-data.pivot-auto-refresh', 'Auto Refresh')],
-      ] },
-      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.5, icon: 'objects-shapes-icon', columns: [
-        L('objects.menu.shapes', 'Shapes'),
-        [S('objects.insert-shape.textbox', 'Text Box'), S('objects.insert-linked-picture', 'Linked Picture')],
-      ] },
-      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.7, icon: 'sheet-chart-icon', columns: [L('sheet-chart.ribbon', 'Charts'), L('sheet-sparkline.ribbon', 'Sparklines', { icon: 'sheet-sparkline-icon' })] },
-      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.8, icon: 'dashboard-slicer-icon', columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
-      // Univer's own Insert group: pictures, links and comments.
-      { key: 'ribbon.insert.media', caption: 'Media', order: 1, icon: 'AddImageIcon', columns: [
+      { key: 'ribbon.insert.tables', caption: 'Tables', order: 0, icon: 'sheet-data-pivot-icon', columns: [L('sheet-data.pivot', 'PivotTable'), L('sheet.operation.open-table-selector', 'Table')] },
+      { key: 'ribbon.insert.illustrations', caption: 'Illustrations', order: 0.2, icon: 'objects-shapes-icon', columns: [
         L('sheet.menu.image', 'Pictures'),
-        L('sheet.operation.insert-hyper-link-toolbar', 'Link'),
-        [S('sheet.operation.show-comment-modal', 'New Comment'), S('sheet.operation.toggle-comment-panel', 'Comments')],
+        L('objects.menu.shapes', 'Shapes'),
+        [S('objects.insert-linked-picture', 'Linked Picture')],
       ] },
+      { key: 'ribbon.insert.charts', caption: 'Charts', order: 0.4, icon: 'sheet-chart-icon', columns: [
+        L('xl.recommended-charts', 'Recommended Charts'),
+        L('sheet-chart.ribbon', 'Charts'),
+        L('sheet-data.pivot-chart', 'PivotChart'),
+      ] },
+      { key: 'ribbon.insert.sparklines', caption: 'Sparklines', order: 0.5, icon: 'sheet-sparkline-icon', columns: [L('sheet-sparkline.ribbon', 'Sparklines', { icon: 'sheet-sparkline-icon' })] },
+      { key: 'ribbon.insert.filters', caption: 'Filters', order: 0.6, icon: 'dashboard-slicer-icon', columns: [L('dashboard.insert-slicer', 'Slicer'), L('dashboard.insert-timeline', 'Timeline')] },
+      // Univer's own Insert group, left with the link button.
+      { key: 'ribbon.insert.media', caption: 'Links', order: 0.7, icon: 'LinkIcon', columns: [L('sheet.operation.insert-hyper-link-toolbar', 'Link')] },
+      { key: 'ribbon.insert.comments', caption: 'Comments', order: 0.8, icon: 'wb-comment-add-icon', columns: [
+        L('sheet.operation.show-comment-modal', 'New Comment', { icon: 'wb-comment-add-icon' }),
+        [S('sheet.operation.toggle-comment-panel', 'Comments')],
+      ] },
+      { key: 'ribbon.insert.text', caption: 'Text', order: 0.9, icon: 'objects-textbox-icon', columns: [L('objects.insert-shape.textbox', 'Text Box'), L('print.header-footer', 'Header & Footer')] },
       { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, icon: 'objects-controls-icon', columns: [L('objects.menu.controls', 'Controls')] },
       { key: 'ribbon.insert.cell', caption: 'In-Cell', order: 2, icon: 'DataBarIcon', columns: [
         [S('data-validation.command.insert-quick-rule', 'Checkbox'), S('sheet.menu.quick-dropdown', 'Dropdown'), S('sheet.menu.quick-date', 'Date')],
         [S('sheet.command.add-data-bar-conditional-rule', 'Data Bar'), S('sheet.command.add-icon-set-conditional-rule', 'Icon Set')],
+      ] },
+      { key: 'ribbon.insert.pivot-analyze', caption: 'PivotTable Analyze', order: 2.5, icon: 'sheet-data-calc-field-icon', columns: [
+        [S('sheet-data.menu.pivot-calc', 'Fields, Items & Sets'), S('sheet-data.pivot-refresh', 'Refresh'), S('sheet-data.refresh-all', 'Refresh Pivots')],
+        [S('sheet-data.pivot-auto-refresh', 'Auto Refresh')],
       ] },
     ],
   },
@@ -192,11 +216,13 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.pageLayout.themes', caption: 'Themes', order: 0, icon: 'wb-themes-icon', columns: [L('workbook.menu.themes', 'Themes')] },
       { key: 'ribbon.pageLayout.setup', caption: 'Page Setup', order: 1, icon: 'print-margins-icon', columns: [
         L('print.menu.margins', 'Margins'), L('print.menu.orientation', 'Orientation'), L('print.menu.size', 'Size'), L('print.menu.area', 'Print Area'), L('print.menu.breaks', 'Breaks'),
+        L('sheet.menu.worksheet-background-image', 'Background', { icon: 'xl-background-icon' }),
         L('print.titles', 'Print Titles'),
         [S('print.page-setup', 'Page Setup', { icon: 'print-setup-icon' })],
       ] },
       { key: 'ribbon.pageLayout.scale', caption: 'Scale to Fit', order: 2, icon: 'print-scale-icon', columns: [[S('print.menu.width', 'Width', { icon: 'print-width-icon' }), S('print.menu.height', 'Height', { icon: 'print-height-icon' }), S('print.menu.scale', 'Scale')]] },
-      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, icon: 'print-grid-icon', columns: [[S('print.gridlines', 'Gridlines'), S('print.headings', 'Headings')]] },
+      // Excel's View and Print ticks for gridlines and headings (showing or hiding the headings on screen is not built yet).
+      { key: 'ribbon.pageLayout.options', caption: 'Sheet Options', order: 3, icon: 'print-grid-icon', columns: [[S('xl.gridlines-view', 'View Gridlines'), S('print.gridlines', 'Print Gridlines'), S('print.headings', 'Print Headings')]] },
       { key: 'ribbon.pageLayout.view', caption: 'Print', order: 4, icon: 'print-icon', columns: [L('print.view.break-preview', 'Page Break Preview'), L('print.open-preview', 'Print…'), L('print.export-pdf', 'Export PDF…')] },
     ],
   },
@@ -204,6 +230,8 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
     key: 'ribbon.formulas',
     groups: [
       { key: 'ribbon.formulas.basic', caption: 'Function Library', order: 0, icon: 'FunctionIcon', columns: [
+        L('xl.insert-function', 'Insert Function'),
+        L('xl.fx.autosum', 'AutoSum'),
         L('formula-ui.operation.insert-function.common', 'Common Functions'),
         L('formula-ui.operation.insert-function.financial', 'Financial'),
         L('formula-ui.operation.insert-function.logical', 'Logical'),
@@ -216,13 +244,14 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       { key: 'ribbon.formulas.names', caption: 'Defined Names', order: 1, icon: 'sheet-audit-icon-names', columns: [
         L('sheet-audit.name-manager', 'Name Manager'),
-        [S('sheet-audit.use-in-formula', 'Use in Formula'), S('sheet-audit.create-names', 'Create from Selection'), S('sheet-audit.apply-names', 'Apply Names')],
+        [S('sheet-audit.define-name', 'Define Name'), S('sheet-audit.use-in-formula', 'Use in Formula'), S('sheet-audit.create-names', 'Create from Selection')],
+        [S('sheet-audit.apply-names', 'Apply Names')],
       ] },
       { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, icon: 'sheet-audit-icon-watch', columns: [
         [S('sheet-audit.trace-precedents', 'Trace Precedents'), S('sheet-audit.trace-dependents', 'Trace Dependents'), S('sheet-audit.menu.remove-arrows', 'Remove Arrows')],
         [S('sheet-audit.show-formulas', 'Show Formulas'), S('sheet-audit.menu.error-checking', 'Error Checking'), S('sheet-audit.evaluate-formula', 'Evaluate Formula')],
-        [S('sheet-audit.go-to-special', 'Go To Special'), S('sheet-audit.trace-number', 'Trace Number')],
         L('sheet-audit.watch-window', 'Watch Window'),
+        [S('sheet-audit.trace-number', 'Trace Number')],
         L('finance.model-check', 'Model Check'),
         L('sheet-audit.model-map', 'Model Map'),
       ] },
@@ -233,12 +262,12 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       { key: 'ribbon.formulas.calculation', caption: 'Calculation', order: 4, icon: 'sheet-audit-icon-calc', columns: [
         L('sheet-audit.menu.calculation', 'Calculation Options'),
-        [S('sheet-audit.calculate-now', 'Calculate Now'), S('sheet-audit.calculate-sheet', 'Calculate Sheet')],
+        [S('sheet-audit.calculate-now', 'Calculate Now'), S('sheet-audit.calculate-sheet', 'Calculate Sheet'), S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')],
       ] },
-      { key: 'ribbon.formulas.others', caption: 'Engine', order: 5, icon: 'CalculationOptionsIcon', columns: [[S('sheets-formula-ui.operation.calculation-options', 'Engine Settings')]] },
     ],
   },
   {
+    // Excel's order; the app's data model and automation buttons are the last two groups (big data sheets: Developer).
     key: 'ribbon.data',
     groups: [
       { key: 'ribbon.data.connections', caption: 'Get & Transform Data', order: 0, icon: 'connections-icon-get', columns: [
@@ -247,7 +276,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       { key: 'ribbon.data.queries', caption: 'Queries & Connections', order: 1, icon: 'connections-icon-refresh', columns: [
         L('connections.refresh-all', 'Refresh All'),
-        [S('query.open-panel', 'Queries'), S('connections.open-panel', 'Connections'), S('links.edit-links', 'Edit Links')],
+        [S('query.open-panel', 'Queries'), S('connections.open-panel', 'Connections'), S('links.edit-links', 'Workbook Links')],
         [S('query.edit', 'Edit Query'), S('query.refresh-all', 'Refresh Queries')],
       ] },
       { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, icon: 'linked-icon-stocks', columns: [
@@ -255,46 +284,52 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('linked.data-selector', 'Data Selector', { icon: 'linked-selector-icon' })],
       ] },
       { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, icon: 'AscendingIcon', columns: [
+        [S('xl.sort-asc', 'Sort A to Z'), S('xl.sort-desc', 'Sort Z to A'), S('sheet-tools.custom-sort', 'Custom Sort')],
         L('sheet.menu.sheets-sort', 'Sort'), L('sheet.command.smart-toggle-filter', 'Filter'),
-        [S('sheet-tools.custom-sort', 'Custom Sort'), S('sheet-tools.menu.filter', 'Advanced'), S('sheet.operation.open-table-selector', 'Table')],
+        [S('xl.filter-clear', 'Clear'), S('xl.filter-reapply', 'Reapply'), S('sheet-tools.menu.filter', 'Advanced')],
       ] },
       { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, icon: 'sheet-tools-icon-split', columns: [
         [S('sheet-tools.text-to-columns', 'Text to Columns'), S('sheet-tools.flash-fill', 'Flash Fill'), S('sheet-tools.remove-duplicates', 'Remove Duplicates')],
-        [S('sheet-tools.flash-fill-preview', 'Fill Preview'), S('sheet-tools.consolidate', 'Consolidate'), S('suggestions.add-totals-row', 'Totals Row', { icon: 'suggest-totals-icon' })],
+        [S('sheet.menu.data-validation', 'Data Validation'), S('sheet-tools.consolidate', 'Consolidate'), S('sheet-tools.flash-fill-preview', 'Fill Preview')],
+        [S('suggestions.add-totals-row', 'Totals Row', { icon: 'suggest-totals-icon' })],
       ] },
-      { key: 'ribbon.data.rules', caption: 'Rules', order: 4.5, icon: 'DataValidationIcon', columns: [
-        [S('sheet.menu.data-validation', 'Data Validation'), S('sheet.operation.open.conditional.formatting.panel', 'Conditional')],
+      { key: 'ribbon.data.analysis', caption: 'Forecast', order: 5, icon: 'sheet-whatif-icon', columns: [
+        [S('sheet-whatif.menu', 'What-If Analysis'), S('sheet-whatif.forecast-sheet', 'Forecast Sheet')],
       ] },
-      { key: 'ribbon.data.analysis', caption: 'Forecast & Data Tables', order: 5, icon: 'sheet-whatif-icon', columns: [
-        L('sheet-data.pivot', 'PivotTable'),
-        // What-If Analysis is small so the Automate group fits the Data tab at 2200 px.
-        [S('sheet-whatif.menu', 'What-If Analysis'), S('sheet-whatif.forecast-sheet', 'Forecast Sheet'), S('sheet-data.open-panel', 'Data Tables')],
-        [S('sheet-data.relationships', 'Relationships'), S('sheet-data.refresh-all', 'Refresh Pivots'), S('bigsheet.export-parquet', 'Export Parquet')],
-        [S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet'), S('sheet-data.import', 'Import File')],
+      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, icon: 'sheet-tools-icon-group', columns: [
+        [S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')],
+        [S('sheet-tools.show-detail', 'Show Detail'), S('sheet-tools.hide-detail', 'Hide Detail')],
       ] },
-      { key: 'ribbon.data.outline', caption: 'Outline', order: 6, icon: 'sheet-tools-icon-group', columns: [[S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')]] },
       { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, icon: 'sheet-analysis-data-icon', columns: [[S('sheet-analysis.data-analysis', 'Data Analysis'), S('sheet-analysis.solver', 'Solver')]] },
-      { key: 'ribbon.data.automate', caption: 'Automate', order: 7.5, icon: 'schedules-icon', columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
-      { key: 'ribbon.data.others', caption: 'Find', order: 8, icon: 'SearchIcon', columns: [L('ui.operation.open-find-dialog', 'Find & Replace')] },
+      { key: 'ribbon.data.model', caption: 'Data Model', order: 8, icon: 'sheet-data-icon', columns: [
+        [S('sheet-data.open-panel', 'Data Tables'), S('sheet-data.relationships', 'Relationships'), S('sheet-data.import', 'Import File')],
+      ] },
+      { key: 'ribbon.data.automate', caption: 'Automate', order: 9, icon: 'schedules-icon', columns: [[S('schedules.open', 'Schedules'), S('alerts.open', 'Alerts')]] },
     ],
   },
   {
+    // Excel's order (Workbook Views, Show, Zoom, Window, Macros), then the app's own groups.
     key: 'ribbon.view',
     groups: [
-      { key: 'ribbon.view.workbook-views', caption: 'Workbook Views', order: 0, icon: 'wb-views-icon', columns: [L('workbook.custom-views', 'Custom Views'), L('workbook.menu.scheme', 'Appearance')] },
-      { key: 'ribbon.view.Visibility', caption: 'Show', order: 1, icon: 'HideGridlinesIcon', columns: [[S('sheet.command.toggle-gridlines', 'Gridlines'), S('base-ui.operation.toggle-fullscreen', 'Full Screen')]] },
-      { key: 'ribbon.view.display', caption: 'Window', order: 2, icon: 'FreezeToSelectedIcon', columns: [
+      { key: 'ribbon.view.workbook-views', caption: 'Workbook Views', order: 0, icon: 'wb-views-icon', columns: [L('print.view.normal', 'Normal'), L('print.view.break-preview', 'Page Break Preview'), L('workbook.custom-views', 'Custom Views')] },
+      { key: 'ribbon.view.Visibility', caption: 'Show', order: 1, icon: 'HideGridlinesIcon', columns: [[S('sheet.command.toggle-gridlines', 'Gridlines'), S('xl.formula-bar', 'Formula Bar')]] },
+      { key: 'ribbon.view.zoom', caption: 'Zoom', order: 2, icon: 'ZoomInIcon', columns: [L('sheet.menu.zoom-ratio', 'Zoom'), L('xl.zoom-100', 'Zoom to 100%')] },
+      { key: 'ribbon.view.display', caption: 'Window', order: 3, icon: 'FreezeToSelectedIcon', columns: [
         L('sheet.toolbar.sheet-frozen', 'Freeze Panes'),
-        L('print.view.break-preview', 'Page Break Preview'),
-        [S('sheet.menu.zoom-ratio', 'Zoom'), S('sheet.menu.worksheet-background-image', 'Background'), S('base-ui.operation.toggle-fullscreen', 'Full Screen')],
+        [S('xl.freeze-top-row', 'Freeze Top Row'), S('xl.freeze-first-column', 'Freeze First Column')],
       ] },
-      { key: 'ribbon.view.suggestions', caption: 'Suggestions', order: 3, icon: 'suggest-icon', columns: [L('suggestions.toggle', 'Suggestions')] },
-      { key: 'ribbon.view.dashboard', caption: 'Dashboard', order: 4, icon: 'dashboard-mode-icon', columns: [
+      { key: 'ribbon.view.macros', caption: 'Macros', order: 4, icon: 'scripts-macros-icon', columns: [
+        L('xl.macros.view', 'Macros', { icon: 'scripts-macros-icon' }),
+        [S('xl.macros.record', 'Record Macro'), S('xl.macros.relative', 'Relative References')],
+      ] },
+      { key: 'ribbon.view.suggestions', caption: 'Suggestions', order: 5, icon: 'suggest-icon', columns: [L('suggestions.toggle', 'Suggestions')] },
+      { key: 'ribbon.view.dashboard', caption: 'Dashboard', order: 6, icon: 'dashboard-mode-icon', columns: [
         L('dashboard.toggle-mode', 'Dashboard Mode'),
         [S('dashboard.settings', 'Settings'), S('dashboard.share', 'Share'), S('dashboard.menu.arrange', 'Arrange')],
         [S('dashboard.mark-input', 'Mark Input Cells'), S('dashboard.unmark-input', 'Unmark Input')],
       ] },
-      { key: 'ribbon.view.notebook', caption: 'Notebook', order: 5, icon: 'notebook-icon', columns: [L('notebook.toggle', 'Notebook')] },
+      { key: 'ribbon.view.notebook', caption: 'Notebook', order: 7, icon: 'notebook-icon', columns: [L('notebook.toggle', 'Notebook')] },
+      { key: 'ribbon.view.appearance', caption: 'Appearance', order: 8, icon: 'wb-scheme-icon', columns: [L('workbook.menu.scheme', 'Appearance'), [S('base-ui.operation.toggle-fullscreen', 'Full Screen')]] },
     ],
   },
   {
@@ -330,7 +365,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.review.comments', caption: 'Comments', order: 1, icon: 'wb-comment-show-icon', columns: [L('workbook.review.sheet.operation.show-comment-modal', 'New Comment'), L('workbook.review.sheet.operation.toggle-comment-panel', 'Show Comments')] },
       { key: 'ribbon.review.protect', caption: 'Protect', order: 2, icon: 'wb-lock-icon', columns: [
         L('workbook.protect-sheet', 'Protect Sheet'), L('workbook.protect-workbook', 'Protect Workbook'),
-        [S('workbook.allow-edit-ranges', 'Allow Edit Ranges'), S('workbook.lock-cell', 'Lock Cell')],
+        [S('workbook.allow-edit-ranges', 'Allow Edit Ranges'), S('workbook.lock-cell', 'Lock Cell'), S('sheet.command.add-range-protection-from-toolbar', 'Protect Range')],
       ] },
       { key: 'ribbon.review.compare', caption: 'Compare', order: 3, icon: 'compare-workbooks-icon', columns: [L('compare.open', 'Compare Workbooks')] },
       { key: 'ribbon.review.tests', caption: 'Tests', order: 4, icon: 'checks-tests-icon', columns: [L('checks.open-panel', 'Spreadsheet Tests')] },
@@ -354,15 +389,68 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       // Controls first, as before (the script editor panel covers Univer's side panels while open).
       { key: 'ribbon.developer.controls', caption: 'Controls', order: 0, icon: 'objects-format-icon', columns: [L('objects.menu.controls.developer', 'Insert'), L('objects.format-panel', 'Properties')] },
       { key: 'ribbon.developer.plugins', caption: 'Plugins', order: 2, icon: 'plugins-manager-icon', columns: [L('plugins.menu', 'Plugins')] },
+      // Big data sheets (they were on Data). Before Code, like Controls: the script editor covers the side panels.
+      { key: 'ribbon.developer.data', caption: 'Data Sheets', order: 0.5, icon: 'sheet-data-icon', columns: [[S('bigsheet.open-file', 'Open Data Sheet'), S('bigsheet.convert-table', 'To Data Sheet'), S('bigsheet.export-parquet', 'Export Parquet')]] },
     ],
   },
   {
     key: 'ribbon.help',
     groups: [
-      { key: 'ribbon.help.help', caption: 'Help', order: 0, icon: 'group-help', columns: [L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History'), L('backup.open', 'Backup')] },
+      { key: 'ribbon.help.help', caption: 'Help', order: 0, icon: 'group-help', columns: [
+        L('workbook.palette', 'Command Palette'), L('workbook.shortcuts', 'Keyboard Shortcuts'), L('workbook.versions', 'Version History'), L('backup.open', 'Backup'),
+        // Univer's own search and shortcut list (they were on Start › Tools).
+        [S('ui.operation.open-feature-search', 'Search'), S('base-ui.operation.toggle-shortcut-panel', 'Shortcuts')],
+      ] },
       { key: 'ribbon.help.support', caption: 'Support', order: 1, icon: 'group-support', columns: [L('diagnostics.report-problem', 'Report Problem'), L('diagnostics.error-log', 'Error Log')] },
     ],
   },
+]
+
+// ------------------------------------------------------------------ re-homed buttons (applied by ./ribbon-arrange.ts)
+
+/** [node key, the group it is in, the tab and group it goes to, its order there]. */
+export type RibbonMove = [key: string, from: string, tab: string, group: string, order: number]
+
+export const RIBBON_MOVES: readonly RibbonMove[] = [
+  // Home
+  ['sheet.operation.open.conditional.formatting.panel', 'ribbon.data.rules', 'ribbon.start', 'ribbon.start.styles', -2],
+  // The app's Start extras: Protect Range joins Review › Protect; Search and Shortcuts join Help.
+  ['sheet.command.add-range-protection-from-toolbar', 'ribbon.start.others', 'ribbon.review', 'ribbon.review.protect', 9],
+  ['ui.operation.open-feature-search', 'ribbon.start.others', 'ribbon.help', 'ribbon.help.help', 8],
+  ['base-ui.operation.toggle-shortcut-panel', 'ribbon.start.others', 'ribbon.help', 'ribbon.help.help', 9],
+  // Insert
+  ['sheet.operation.open-table-selector', 'ribbon.data.organization', 'ribbon.insert', 'ribbon.insert.tables', 30],
+  ['sheet.menu.image', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.illustrations', -1],
+  ['sheet-sparkline.ribbon', 'ribbon.insert.charts', 'ribbon.insert', 'ribbon.insert.sparklines', 0],
+  ['sheet.operation.show-comment-modal', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.comments', 0],
+  ['sheet.operation.toggle-comment-panel', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.comments', 1],
+  ['objects.insert-shape.textbox', 'ribbon.insert.illustrations', 'ribbon.insert', 'ribbon.insert.text', 0],
+  // Page Layout
+  ['sheet.menu.worksheet-background-image', 'ribbon.view.display', 'ribbon.pageLayout', 'ribbon.pageLayout.setup', 4.5],
+  // Data: Data Validation joins Data Tools; the app's data model and big-data buttons go to the end.
+  ['sheet.menu.data-validation', 'ribbon.data.rules', 'ribbon.data', 'ribbon.data.tools', 2.2],
+  ...['sheet-data.open-panel', 'sheet-data.relationships', 'sheet-data.import']
+    .map((key, i) => [key, 'ribbon.data.analysis', 'ribbon.data', 'ribbon.data.model', i] as RibbonMove),
+  // Big data sheets (Parquet and friends) are a developer's tool: Developer › Data Sheets.
+  ...['bigsheet.open-file', 'bigsheet.convert-table', 'bigsheet.export-parquet']
+    .map((key, i) => [key, 'ribbon.data.analysis', 'ribbon.developer', 'ribbon.developer.data', i] as RibbonMove),
+  // Formulas: Univer's engine settings join Calculation.
+  ['sheets-formula-ui.operation.calculation-options', 'ribbon.formulas.others', 'ribbon.formulas', 'ribbon.formulas.calculation', 9],
+  // View
+  ['sheet.menu.zoom-ratio', 'ribbon.view.display', 'ribbon.view', 'ribbon.view.zoom', 0],
+  ['workbook.menu.scheme', 'ribbon.view.workbook-views', 'ribbon.view', 'ribbon.view.appearance', 0],
+  ['base-ui.operation.toggle-fullscreen', 'ribbon.view.Visibility', 'ribbon.view', 'ribbon.view.appearance', 1],
+]
+
+/** [node key, its group]: taken off the ribbon, replaced by a button or menu of ./ribbon-arrange.ts (or already on another tab). */
+export const RIBBON_DROPS: ReadonlyArray<[key: string, from: string]> = [
+  ['sheet.command.set-horizontal-text-align', 'ribbon.start.layout'], // six align buttons
+  ['sheet.command.set-vertical-text-align', 'ribbon.start.layout'],
+  ['ui.command.clear-formatting', 'ribbon.start.history'], // Home › Editing › Clear
+  ['ui.operation.open-find-dialog', 'ribbon.data.others'], // Home › Editing › Find & Select
+  ['sheet-audit.go-to-special', 'ribbon.formulas.auditing'], // Home › Editing › Find & Select
+  ['sheet-data.pivot', 'ribbon.data.analysis'], // PivotTable is on Insert, as in Excel
+  ['sheet-data.refresh-all', 'ribbon.data.analysis'], // Refresh Pivots is on Insert › PivotTable Analyze
 ]
 
 /**
@@ -571,6 +659,8 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
 
 /** Univer's tab key for each tab a plugin may put its buttons on. */
 export const RIBBON_TAB_KEYS: Readonly<Record<string, string>> = {
+  // The first tab is named Home; plugins written for its old name, Start, keep working.
+  Home: 'ribbon.start',
   Start: 'ribbon.start',
   Insert: 'ribbon.insert',
   Data: 'ribbon.data',
