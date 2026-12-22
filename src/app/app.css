@@ -1064,3 +1064,15 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   flex: none;
   display: block;
 }
+
+/* At rest the field is taken out of the row, so the magnifier alone is centred in the circle. */
+.app-bar__right .app-bar__searchbox:not(.app-bar__searchbox--open):not(:focus-within) {
+  gap: 0;
+}
+
+.app-bar__right .app-bar__searchbox:not(.app-bar__searchbox--open):not(:focus-within) input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  flex: none;
+}
