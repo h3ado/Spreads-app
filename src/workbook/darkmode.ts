@@ -133,7 +133,7 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
   const headers = (dark: boolean) => {
     if (!dark && !darkHeaders) return
     darkHeaders = dark
-    const style = dark ? { backgroundColor: '#2b2d30', fontColor: '#e3e5e8', borderColor: '#45484e' } : { backgroundColor: undefined, fontColor: undefined, borderColor: undefined }
+    const style = dark ? { backgroundColor: '#2b2d30', fontColor: '#e3e5e8', borderColor: '#45484e' } : {} // empty, not undefined values: those would override Univer's own colours with nothing (black, no text)
     // The corner box above the row numbers is its own shape.
     try {
       const unitId = api.getActiveWorkbook()?.getId()
