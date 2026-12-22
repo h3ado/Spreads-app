@@ -196,7 +196,6 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       { key: 'ribbon.insert.media', caption: 'Links', order: 0.7, icon: 'LinkIcon', columns: [L('sheet.operation.insert-hyper-link-toolbar', 'Link')] },
       { key: 'ribbon.insert.comments', caption: 'Comments', order: 0.8, icon: 'wb-comment-add-icon', columns: [
         L('sheet.operation.show-comment-modal', 'New Comment', { icon: 'wb-comment-add-icon' }),
-        [S('sheet.operation.toggle-comment-panel', 'Comments')],
       ] },
       { key: 'ribbon.insert.text', caption: 'Text', order: 0.9, icon: 'objects-textbox-icon', columns: [L('objects.insert-shape.textbox', 'Text Box'), L('print.header-footer', 'Header & Footer')] },
       { key: 'ribbon.insert.controls', caption: 'Controls', order: 1.5, icon: 'objects-controls-icon', columns: [L('objects.menu.controls', 'Controls')] },
@@ -249,14 +248,15 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       ] },
       { key: 'ribbon.formulas.auditing', caption: 'Formula Auditing', order: 2, icon: 'sheet-audit-icon-watch', columns: [
         [S('sheet-audit.trace-precedents', 'Trace Precedents'), S('sheet-audit.trace-dependents', 'Trace Dependents'), S('sheet-audit.menu.remove-arrows', 'Remove Arrows')],
-        [S('sheet-audit.show-formulas', 'Show Formulas'), S('sheet-audit.menu.error-checking', 'Error Checking'), S('sheet-audit.evaluate-formula', 'Evaluate Formula')],
-        L('sheet-audit.watch-window', 'Watch Window'),
-        [S('sheet-audit.trace-number', 'Trace Number')],
+        L('sheet-audit.show-formulas', 'Show Formulas'),
+        L('sheet-audit.menu.error-checking', 'Error Checking'),
+        // Not on Excel for Mac's ribbon: the app's other audit tools, as small buttons after Excel's.
+        [S('sheet-audit.evaluate-formula', 'Evaluate Formula'), S('sheet-audit.watch-window', 'Watch Window'), S('sheet-audit.trace-number', 'Trace Number')],
         L('finance.model-check', 'Model Check'),
-        L('sheet-audit.model-map', 'Model Map'),
+        [S('sheet-audit.model-map', 'Model Map')],
       ] },
       // Model review with Claude (src/ai/index.ts, src/ai/review).
-      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 3, icon: 'ai-audit-model-icon', columns: [
+      { key: 'ribbon.formulas.ai', caption: 'AI Review', order: 5, icon: 'ai-audit-model-icon', columns: [
         L('ai-assistant.explain-number', 'Explain Number'),
         L('ai-assistant.audit-model', 'Audit Model'),
       ] },
@@ -423,7 +423,6 @@ export const RIBBON_MOVES: readonly RibbonMove[] = [
   ['sheet.menu.image', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.illustrations', -1],
   ['sheet-sparkline.ribbon', 'ribbon.insert.charts', 'ribbon.insert', 'ribbon.insert.sparklines', 0],
   ['sheet.operation.show-comment-modal', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.comments', 0],
-  ['sheet.operation.toggle-comment-panel', 'ribbon.insert.media', 'ribbon.insert', 'ribbon.insert.comments', 1],
   ['objects.insert-shape.textbox', 'ribbon.insert.illustrations', 'ribbon.insert', 'ribbon.insert.text', 0],
   // Page Layout
   ['sheet.menu.worksheet-background-image', 'ribbon.view.display', 'ribbon.pageLayout', 'ribbon.pageLayout.setup', 4.5],
@@ -451,6 +450,7 @@ export const RIBBON_DROPS: ReadonlyArray<[key: string, from: string]> = [
   ['sheet-audit.go-to-special', 'ribbon.formulas.auditing'], // Home › Editing › Find & Select
   ['sheet-data.pivot', 'ribbon.data.analysis'], // PivotTable is on Insert, as in Excel
   ['sheet-data.refresh-all', 'ribbon.data.analysis'], // Refresh Pivots is on Insert › PivotTable Analyze
+  ['sheet.operation.toggle-comment-panel', 'ribbon.insert.media'], // Review › Comments has Show Comments
 ]
 
 /**
