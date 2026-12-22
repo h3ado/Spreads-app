@@ -1002,3 +1002,19 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
 @media (max-width: 900px) {
   .app-bar__right .app-bar__searchbox { width: 120px; }
 }
+
+/* The field inside the Search pill draws no ring of its own (a square inside the rounded pill):
+   the pill shows focus with its border alone. */
+.app-bar .app-bar__searchbox input,
+.app-bar .app-bar__searchbox input:focus,
+.app-bar .app-bar__searchbox input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0;
+  appearance: none;
+}
+
+.app-bar .app-bar__searchbox:focus-within {
+  box-shadow: none;
+}
