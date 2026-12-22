@@ -2,63 +2,15 @@
  * General-purpose templates built in code as workbook snapshots: budget,
  * invoice, to-do tracker, calendar and a Gantt-style schedule. Pure.
  */
-import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/presets'
-import { parseCell } from '../../io/a1'
+import type { IStyleData, IWorkbookData } from '@univerjs/presets'
+import { book, DATE, HEAD, INPUT, money, MONEY, sheet, SUB, TITLE, TOTAL, type Cell } from './sheet-builder'
+import { functionsTour } from './functions'
 
 export interface GeneralTemplate {
   id: string
   title: string
   description: string
   build(): Partial<IWorkbookData>
-}
-
-type Cell = string | number | { v?: string | number; f?: string; s?: IStyleData }
-
-const HEAD: IStyleData = { bl: 1, cl: { rgb: '#FFFFFF' }, bg: { rgb: '#4472C4' } }
-const TITLE: IStyleData = { bl: 1, fs: 18, cl: { rgb: '#44546A' } }
-const SUB: IStyleData = { it: 1, cl: { rgb: '#7F7F7F' } }
-const INPUT: IStyleData = { cl: { rgb: '#3F3F76' }, bg: { rgb: '#FFF2CC' } }
-const TOTAL: IStyleData = { bl: 1, bd: { t: { s: 1, cl: { rgb: '#4472C4' } }, b: { s: 7, cl: { rgb: '#4472C4' } } } }
-const MONEY = '#,##0.00_);(#,##0.00)'
-const DATE = 'yyyy-mm-dd'
-
-const money = (s: IStyleData = {}): IStyleData => ({ ...s, n: { pattern: MONEY } })
-
-function sheet(id: string, name: string, cells: Record<string, Cell>, widths: Record<number, number> = {}, frozen?: { rows: number; columns: number }): Partial<IWorksheetData> {
-  const cellData: Record<number, Record<number, ICellData>> = {}
-  let maxRow = 0
-  let maxColumn = 0
-  for (const [address, spec] of Object.entries(cells)) {
-    const { row, column } = parseCell(address)!
-    maxRow = Math.max(maxRow, row)
-    maxColumn = Math.max(maxColumn, column)
-    const cell: ICellData = {}
-    const value = typeof spec === 'object' ? spec : { v: spec }
-    if (value.f) cell.f = value.f
-    else if (typeof value.v === 'number') {
-      cell.v = value.v
-      cell.t = 2
-    } else if (value.v !== undefined) {
-      cell.v = value.v
-      cell.t = 1
-    }
-    if (typeof spec === 'object' && spec.s) cell.s = spec.s
-    ;(cellData[row] ??= {})[column] = cell
-  }
-  const columnData = Object.fromEntries(Object.entries(widths).map(([c, w]) => [c, { w }]))
-  return {
-    id,
-    name,
-    rowCount: Math.max(100, maxRow + 50),
-    columnCount: Math.max(26, maxColumn + 5),
-    cellData,
-    columnData,
-    ...(frozen ? { freeze: { xSplit: frozen.columns, ySplit: frozen.rows, startRow: frozen.rows, startColumn: frozen.columns } } : {}),
-  }
-}
-
-function book(name: string, sheets: Array<Partial<IWorksheetData>>): Partial<IWorkbookData> {
-  return { name, sheetOrder: sheets.map((s) => s.id!), sheets: Object.fromEntries(sheets.map((s) => [s.id!, s])) as IWorkbookData['sheets'] }
 }
 
 function budget(): Partial<IWorkbookData> {
@@ -200,4 +152,5 @@ export const GENERAL_TEMPLATES: GeneralTemplate[] = [
   { id: 'todo', title: 'To-do tracker', description: 'Tasks with owner, priority, due date, status and days left.', build: todo },
   { id: 'calendar', title: 'Monthly calendar', description: 'A month grid that follows the year and month you type.', build: calendar },
   { id: 'gantt', title: 'Project schedule (Gantt)', description: 'Tasks with start, duration and progress drawn as day bars.', build: gantt },
+  { id: 'functions', title: 'Functions', description: 'A tour of the most useful functions, each with its formula and a live result: math, lookup, text, dates and finance.', build: functionsTour },
 ]

@@ -67,7 +67,7 @@ export function greeting(now: Date): string {
 }
 
 /** The templates shown on Home (the gallery has the rest). */
-const SHORT_TEMPLATES = GENERAL_TEMPLATES.filter((t) => ['budget', 'invoice', 'todo', 'gantt'].includes(t.id))
+const SHORT_TEMPLATES = GENERAL_TEMPLATES.filter((t) => ['budget', 'invoice', 'todo', 'gantt', 'functions'].includes(t.id))
 
 const desktopEntry = (file: DesktopHomeFile, source: 'recent' | 'folder'): HomeEntry => ({
   key: file.path,

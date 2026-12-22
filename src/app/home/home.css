@@ -803,6 +803,19 @@
 :root[data-theme='dark'] .hm-thumb--invoice { --hm-th-accent: #5b8fd6; }
 :root[data-theme='dark'] .hm-thumb--todo { --hm-th-accent: #c99a3a; }
 :root[data-theme='dark'] .hm-thumb--gantt { --hm-th-accent: #9b7ad6; }
+:root[data-theme='dark'] .hm-thumb--functions { --hm-th-accent: #3fb8c4; }
+
+/* Functions: an italic fx beside the rows. */
+.hm-thumb--functions { --hm-th-accent: #0f6f7a; }
+.hm-thumb--functions > span:nth-child(3) { right: 34px; }
+.hm-thumb--functions::after {
+  content: 'fx';
+  position: absolute;
+  right: 9px;
+  bottom: 14px;
+  font: italic 700 15px/1 Georgia, 'Times New Roman', serif;
+  color: var(--hm-th-accent);
+}
 
 .hm-more {
   align-self: flex-start;
