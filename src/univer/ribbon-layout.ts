@@ -98,6 +98,9 @@ export const ICON_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   'sheet.command.set-range-bold',
   'sheet.command.set-range-italic',
   'xl.underline',
+  // Clipboard and Editing: small drawings without names, as Excel for Mac has them.
+  'xl.cut', 'file-formats.ribbon.copy-as', 'ui.operation.activate-format-painter', 'xl.autosum', 'xl.fill', 'xl.clear',
+  'xl.sort-asc', 'xl.sort-desc', 'sheet-tools.show-detail', 'sheet-tools.hide-detail',
   'sheet.command.set-range-font-increase',
   'sheet.command.set-range-font-decrease',
   'sheet.command.set-border-basic',
@@ -158,7 +161,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
     groups: [
       { key: 'ribbon.start.history', caption: 'Clipboard', order: 0, icon: 'DocPasteOptionsIcon', columns: [
         L('sheet.menu.paste', 'Paste'),
-        [S('xl.cut', 'Cut'), S('file-formats.ribbon.copy-as', 'Copy', { icon: 'CopyDoubleIcon' }), S('ui.operation.activate-format-painter', 'Format Painter')],
+        [I('xl.cut'), I('file-formats.ribbon.copy-as', { icon: 'CopyDoubleIcon' }), I('ui.operation.activate-format-painter')],
       ] },
       { key: 'ribbon.start.format', caption: 'Font', order: 1, icon: 'group-font', rows: [
         [
@@ -175,7 +178,7 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
       // Excel's two rows: vertical alignment, orientation and wrap above; horizontal alignment, indent and merge below.
       { key: 'ribbon.start.layout', caption: 'Alignment', order: 2, icon: 'group-alignment', rows: [
         [I('xl.align.top'), I('xl.align.middle'), I('xl.align.bottom'), I('sheet.command.set-text-rotation', { span: 2 }), S('sheet.command.set-text-wrap', 'Wrap Text')],
-        [I('xl.align.left'), I('xl.align.center'), I('xl.align.right'), I('xl.indent.decrease'), I('xl.indent.increase'), S('xl.merge', 'Merge & Centre')],
+        [I('xl.align.left'), I('xl.align.center'), I('xl.align.right'), I('xl.indent.decrease'), I('xl.indent.increase'), S('xl.merge', 'Merge & Center')],
       ] },
       { key: 'ribbon.start.number', caption: 'Number', order: 3, icon: 'group-number', rows: [
         [{ id: 'sheet.operation.open.numfmt.panel', size: 'I', span: 6, width: 148 }],
@@ -186,9 +189,9 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('xl.format-as-table', 'Format as Table'),
         L('workbook.menu.cell-styles', 'Cell Styles'),
       ] },
-      { key: 'ribbon.start.cells', caption: 'Cells', order: 5, icon: 'xl-insert-cells-icon', columns: [[S('xl.cells.insert', 'Insert'), S('xl.cells.delete', 'Delete'), S('xl.cells.format', 'Format')]] },
+      { key: 'ribbon.start.cells', caption: 'Cells', order: 5, icon: 'xl-insert-cells-icon', columns: [L('xl.cells.insert', 'Insert'), L('xl.cells.delete', 'Delete'), L('xl.cells.format', 'Format')] },
       { key: 'ribbon.start.editing', caption: 'Editing', order: 6, icon: 'xl-find-select-icon', columns: [
-        [S('xl.autosum', 'AutoSum'), S('xl.fill', 'Fill'), S('xl.clear', 'Clear')],
+        [I('xl.autosum'), I('xl.fill'), I('xl.clear')],
         L('xl.sort-filter', 'Sort & Filter'),
         L('xl.find-select', 'Find & Select'),
       ] },
@@ -284,22 +287,22 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         [S('xl.queries-connections', 'Queries & Connections'), S('xl.connection-properties', 'Properties'), S('links.edit-links', 'Workbook Links')],
       ] },
       { key: 'ribbon.data.linked', caption: 'Data Types', order: 2, icon: 'linked-icon-stocks', columns: [
-        [S('linked.convert-stocks', 'Stocks'), S('xl.data-type.currencies', 'Currencies'), S('linked.convert-geography', 'Geography')],
+        L('linked.convert-stocks', 'Stocks'), L('xl.data-type.currencies', 'Currencies'), L('linked.convert-geography', 'Geography'),
       ] },
       { key: 'ribbon.data.organization', caption: 'Sort & Filter', order: 3, icon: 'AscendingIcon', columns: [
-        [S('xl.sort-asc', 'Sort A to Z'), S('xl.sort-desc', 'Sort Z to A')],
+        [I('xl.sort-asc'), I('xl.sort-desc')],
         L('sheet-tools.custom-sort', 'Sort'), L('sheet.command.smart-toggle-filter', 'Filter'),
         [S('xl.filter-clear', 'Clear'), S('xl.filter-reapply', 'Reapply'), S('sheet-tools.menu.filter', 'Advanced')],
       ] },
       { key: 'ribbon.data.tools', caption: 'Data Tools', order: 4, icon: 'sheet-tools-icon-split', columns: [
         L('sheet-tools.text-to-columns', 'Text to Columns'),
-        [S('sheet-tools.flash-fill', 'Flash Fill'), S('sheet-tools.remove-duplicates', 'Remove Duplicates'), S('sheet.menu.data-validation', 'Data Validation')],
-        [S('sheet-tools.consolidate', 'Consolidate')],
+        [S('sheet-tools.flash-fill', 'Flash Fill'), S('sheet-tools.remove-duplicates', 'Remove Duplicates')],
+        [S('sheet.menu.data-validation', 'Data Validation'), S('sheet-tools.consolidate', 'Consolidate')],
       ] },
       { key: 'ribbon.data.analysis', caption: 'Forecast', order: 5, icon: 'sheet-whatif-icon', columns: [L('sheet-whatif.menu', 'What-If Analysis')] },
       { key: 'ribbon.data.outline', caption: 'Outline', order: 6, icon: 'sheet-tools-icon-group', columns: [
         [S('sheet-tools.menu.group', 'Group'), S('sheet-tools.menu.ungroup', 'Ungroup'), S('sheet-tools.subtotal', 'Subtotal')],
-        [S('sheet-tools.show-detail', 'Show Detail'), S('sheet-tools.hide-detail', 'Hide Detail')],
+        [I('sheet-tools.show-detail'), I('sheet-tools.hide-detail')],
       ] },
       { key: 'ribbon.data.analyze', caption: 'Analyze', order: 7, icon: 'sheet-analysis-data-icon', columns: [[S('sheet-analysis.data-analysis', 'Analysis Tools')]] },
     ],
@@ -326,8 +329,8 @@ export const EXCEL_RIBBON: RibbonTabSpec[] = [
         L('print.view.normal', 'Normal'), L('print.view.break-preview', 'Page Break Preview'), L('xl.view.page-layout', 'Page Layout'), L('workbook.custom-views', 'Custom Views'),
       ] },
       { key: 'ribbon.view.Visibility', caption: 'Show', order: 1, icon: 'HideGridlinesIcon', columns: [
-        [S('xl.show.ruler', 'Ruler'), S('sheet.command.toggle-gridlines', 'Gridlines')],
-        [S('xl.formula-bar', 'Formula Bar'), S('xl.show.headings', 'Headings')],
+        [S('xl.show.ruler', 'Ruler'), S('sheet.command.toggle-gridlines', 'Gridlines'), S('xl.formula-bar', 'Formula Bar')],
+        [S('xl.show.headings', 'Headings')],
       ] },
       { key: 'ribbon.view.zoom', caption: 'Zoom', order: 2, icon: 'ZoomInIcon', columns: [
         [S('sheet.menu.zoom-ratio', 'Zoom'), S('xl.zoom-100', 'Zoom to 100%')],
@@ -766,6 +769,8 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
     if (!ids.size) continue
     rules.push(`:is(${[...ids].map((id) => `[data-u-command=${quote(id)}]`).join(',')}) svg{color:var(--sa-ic-${tone})}`)
   }
+  // Tick boxes show their state in the box, not as a pressed button.
+  rules.push(`[data-u-comp='ribbon-grid-group'] :is(${[...TICK_BOXES].map((id) => `[data-u-command=${quote(id)}]`).join(',')})[aria-pressed]{background:transparent!important}`)
   for (const tab of tabs) {
     for (const group of tab.groups) {
       const groupSel = `[data-u-comp='ribbon-grid-group'][data-group-key=${quote(group.key)}]`
@@ -773,6 +778,12 @@ export function ribbonCss(tabs: RibbonTabSpec[] = EXCEL_RIBBON): string {
       // A group folded into one large button when space is short ("Number ▾", "Tools ▾") has no command.
       if (!group.icon) rules.push(`${groupSel}>.sa-fit-button svg{color:var(--sa-ic-${groupTone(group.caption)})}`)
       if (groupRows(group) !== RIBBON_ROWS) rules.push(`${groupSel}{--sa-group-rows:${groupRows(group)};--sa-group-align:space-evenly}`)
+      // Icon-only buttons: Univer still writes a dropdown's name beside its drawing; the accessible name stays.
+      for (const cell of groupCells(group)) {
+        if (cell.size !== 'I' || FIELDS.has(cell.id)) continue
+        const item = `${groupSel} [data-u-command=${quote(cell.id)}]`
+        rules.push(`${item}:has(>svg)>span,${item}>button:first-child:has(>svg)>span,${item}[role=button]:has(>svg)>div>span{display:none!important}`)
+      }
       for (const [id, place] of placeGroup(group)) {
         rules.push(`${groupSel}>[data-testid='ribbon-grid-group-grid']>div:has([data-u-command=${quote(id)}]){grid-area:${place.row}/${place.column}/span ${place.rowSpan}/span ${place.columnSpan}!important}`)
       }

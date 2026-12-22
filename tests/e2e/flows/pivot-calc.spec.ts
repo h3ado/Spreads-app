@@ -40,7 +40,7 @@ test('pivot: calculated field and item, auto refresh, follows inserted rows', as
 
   // Calculated field: computed on the sums of each cell.
   // From the ribbon: Insert › PivotTable Analyze › Fields, Items & Sets › Calculated Field….
-  await ribbonMenu(page, 'Insert', 'sheet-data.menu.pivot-calc', 'Calculated Field…')
+  await ribbonMenu(page, 'Automate', 'sheet-data.menu.pivot-calc', 'Calculated Field…')
   const fieldDialog = page.getByRole('dialog', { name: 'Insert Calculated Field' })
   await expect(fieldDialog).toBeVisible()
   await fieldDialog.getByLabel('Name').fill('Margin')

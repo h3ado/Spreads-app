@@ -10,7 +10,8 @@ export const MAX_INDENT = 15
 export const BASE_PADDING = { t: 0, b: 2, l: 2, r: 2 } as const
 
 export interface Padding { t?: number; b?: number; l?: number; r?: number }
-interface Indented { pd?: Padding | null; ht?: number | null }
+/** Loose on purpose: Univer's own style type marks these fields as possibly void. */
+interface Indented { pd?: Padding | null | void; ht?: number | null | void }
 
 /** Univer's HorizontalAlign.RIGHT. */
 const RIGHT = 3
@@ -24,7 +25,7 @@ export function indentOf(style: Indented | null | undefined): number {
 }
 
 /** The padding for `level` indent steps: on the right for right-aligned cells, else on the left. Null clears it. */
-export function indentPadding(level: number, horizontal?: number | null): Required<Padding> | null {
+export function indentPadding(level: number, horizontal?: number | null | void): Required<Padding> | null {
   const steps = Math.max(0, Math.min(MAX_INDENT, Math.round(level)))
   if (!steps) return null
   const px = steps * INDENT_PX

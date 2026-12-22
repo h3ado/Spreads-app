@@ -3,8 +3,8 @@ import { expect, ribbon, select, setValues, test } from '../fixtures'
 test('insert a column chart from a selection', async ({ app: page }) => {
   await setValues(page, 'A1', [['Month', 'Revenue', 'Cost'], ['Jan', 120, 80], ['Feb', 150, 90], ['Mar', 170, 95], ['Apr', 160, 100]])
   await select(page, 'A1:C5')
-  await ribbon(page, 'Insert', 'sheet-chart.ribbon')
-  await page.getByRole('menuitem', { name: 'Column', exact: true }).click()
+  await ribbon(page, 'Insert', 'xl.chart.column')
+  await page.getByRole('menuitem', { name: 'Clustered Column', exact: true }).click()
 
   // The chart is a floating drawing whose data is the chart spec; ECharts draws it into a canvas.
   const specs = () =>

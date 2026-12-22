@@ -30,8 +30,8 @@ async function rendered(page: Page, id: string): Promise<{ backgroundColor?: str
 
 async function insertChart(page: Page, count: number): Promise<string> {
   await select(page, 'A1:C5')
-  await ribbon(page, 'Insert', 'sheet-chart.ribbon')
-  await page.getByRole('menuitem', { name: 'Column', exact: true }).click()
+  await ribbon(page, 'Insert', 'xl.chart.column')
+  await page.getByRole('menuitem', { name: 'Clustered Column', exact: true }).click()
   await expect.poll(async () => (await specs(page)).length).toBe(count)
   return (await specs(page))[count - 1].id
 }

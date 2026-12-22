@@ -1,3 +1,4 @@
+import { indentOf, indentPadding } from '../../xl/indent'
 import type { IStyleData } from '@univerjs/presets'
 import type ExcelJS from 'exceljs'
 
@@ -152,6 +153,9 @@ export function styleIn(cell: ExcelJS.Cell, theme: readonly string[]): IStyleDat
     if (align.wrapText) s.tb = 3
     if (align.textRotation === 'vertical') s.tr = { a: 0, v: 1 }
     else if (typeof align.textRotation === 'number' && align.textRotation !== 0) s.tr = { a: align.textRotation }
+    // Indent has no field in Univer: it is padding on the side the text is aligned to (src/xl/indent.ts).
+    const pd = align.indent ? indentPadding(align.indent, s.ht) : null
+    if (pd) s.pd = pd
   }
   if (cell.numFmt && cell.numFmt !== 'General') s.n = { pattern: cell.numFmt }
   const border = cell.border
@@ -178,7 +182,8 @@ export function fontIn(font: Partial<ExcelJS.Font>, theme: readonly string[]): I
   if (font.size && !(isDefaultFont && font.size === 11)) s.fs = font.size
   if (font.bold) s.bl = 1
   if (font.italic) s.it = 1
-  if (font.underline && font.underline !== 'none') s.ul = { s: 1 }
+  // Double underline keeps its kind (Univer's TextDecoration.DOUBLE); the accounting kinds show as single or double.
+  if (font.underline && font.underline !== 'none') s.ul = font.underline === 'double' || font.underline === 'doubleAccounting' ? { s: 1, t: 10 } : { s: 1 }
   if (font.strike) s.st = { s: 1 }
   if (font.vertAlign === 'superscript') s.va = 3
   else if (font.vertAlign === 'subscript') s.va = 2
@@ -193,7 +198,7 @@ export function fontOut(style: IStyleData): Partial<ExcelJS.Font> {
   if (style.fs) font.size = style.fs
   if (style.bl) font.bold = true
   if (style.it) font.italic = true
-  if (style.ul?.s) font.underline = true
+  if (style.ul?.s) font.underline = style.ul.t === 10 || style.ul.t === 19 ? 'double' : true
   if (style.st?.s) font.strike = true
   if (style.va === 3) font.vertAlign = 'superscript'
   else if (style.va === 2) font.vertAlign = 'subscript'
@@ -216,6 +221,8 @@ export function styleOut(style: IStyleData): Partial<ExcelJS.Style> {
   if (style.tb === 3) alignment.wrapText = true
   if (style.tr?.v) alignment.textRotation = 'vertical'
   else if (style.tr?.a) alignment.textRotation = style.tr.a
+  const indent = indentOf(style)
+  if (indent) alignment.indent = indent
   if (Object.keys(alignment).length) out.alignment = alignment
 
   if (style.n?.pattern) out.numFmt = style.n.pattern

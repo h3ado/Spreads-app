@@ -10,7 +10,7 @@ import { expect, RIBBON_TOOLBAR, ribbonTab, setValues, test } from './fixtures'
  * default (Excel) ribbon style; E2E_RIBBON=classic or compact runs it in another style.
  */
 
-const TABS = ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Finance', 'Developer', 'Help']
+const TABS = ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Finance', 'Automate', 'Collaborate', 'Spreads', 'Developer', 'Help']
 
 /**
  * Controls deliberately not clicked, with the reason. Matched against `data-u-command` for ribbon
@@ -24,6 +24,7 @@ export const SKIPPED: Record<string, string> = {
   'scripts.record-macro': 'starts the macro recorder, which records every later click of this smoke run; the recorder is covered by unit tests',
   'scripts.stop-recording': 'only meaningful after Record Macro (skipped above)',
   'xl.macros.record': 'View › Macros › Record Macro is the same recorder (skipped above)',
+  'xl.new-window': 'opens a second browser window; covered by ribbon-excel-view.spec.ts',
   'xl.cut': 'writes to the system clipboard, which this run has no permission for (a console error); covered by ribbon-excel-parity.spec.ts',
 }
 

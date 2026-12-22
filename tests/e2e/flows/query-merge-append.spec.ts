@@ -20,7 +20,7 @@ async function importCsv(page: Page, panel: Locator, name: string, text: string)
 
 /** A connection-only query over a data table, made from the Queries panel's New Query list. */
 async function queryOver(page: Page, table: string): Promise<void> {
-  await ribbon(page, 'Data', 'query.open-panel')
+  await ribbon(page, 'Automate', 'query.open-panel')
   const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   const picker = panel.getByLabel('New query')
   await expect(picker.locator('option', { hasText: new RegExp(`^${table}$`) })).toHaveCount(1)
@@ -42,7 +42,7 @@ async function loadToNewSheet(page: Page, editor: Locator): Promise<void> {
 }
 
 test('merge two CSV queries, expand the table column, append, load, and refresh after the file changes', async ({ app: page }) => {
-  await ribbon(page, 'Data', 'sheet-data.open-panel')
+  await ribbon(page, 'Automate', 'sheet-data.open-panel')
   const data = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   await importCsv(page, data, 'orders.csv', ORDERS)
   await expect(data.locator('[data-table="orders"]')).toContainText('4 rows')
@@ -108,7 +108,7 @@ test('merge two CSV queries, expand the table column, append, load, and refresh 
     const orders = controller.tables().find((t) => t.table.name === 'orders')!.table
     await controller.importFile(new File([text], 'orders.csv', { type: 'text/csv' }), { replaceId: orders.id })
   }, `${ORDERS}\n6,Umbrella,500`)
-  await ribbon(page, 'Data', 'query.refresh-all')
+  await ribbon(page, 'Automate', 'query.refresh-all')
   await expect.poll(() => cellValues(page, 'A6:D6', 'Merge1')).toEqual([[6, 'Umbrella', 500, 'East']])
   await expect.poll(() => cellValues(page, 'A6:D7', 'Append1')).toEqual([[6, 'Umbrella', 500, null], [5, 'Globex', 60, 'rush']])
 })

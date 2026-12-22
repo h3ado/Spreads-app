@@ -156,7 +156,7 @@ test('Excel ribbon: every visible button shows its name, except standard formatt
 
   // Large buttons: the icon above the name, the name inside the button (not cut off).
   await ribbonTab(page, 'Data')
-  for (const id of ['connections.menu.get-data', 'sheet.menu.sheets-sort', 'connections.refresh-all']) {
+  for (const id of ['connections.menu.get-data', 'sheet-tools.custom-sort', 'xl.refresh-all']) {
     const geometry = await page.locator(`[data-u-comp=ribbon-grid-toolbar] [data-u-command="${id}"]`).evaluate((el) => {
       const icon = el.querySelector('svg')!.getBoundingClientRect()
       const range = document.createRange()

@@ -24,6 +24,6 @@ test('conditional formatting: a highlight rule from the panel and a data bar fro
   await panel.locator('button[aria-label="Close sidebar"]').click()
 
   await select(page, 'B2:B5')
-  await ribbon(page, 'Insert', 'sheet.command.add-data-bar-conditional-rule')
+  await ribbon(page, 'Automate', 'sheet.command.add-data-bar-conditional-rule')
   await expect.poll(async () => (await rules(page)).map((r) => r.type).sort()).toEqual(['dataBar', 'highlightCell'])
 })

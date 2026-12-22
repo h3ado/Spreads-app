@@ -23,7 +23,7 @@ test('dashboard template: a slicer click filters the KPIs, dashboard mode shows 
   expect(await cellValue(page, 'A4')).toBe('Revenue')
 
   // Dashboard mode: no ribbon or grid headers; Esc leaves it.
-  await ribbon(page, 'View', 'dashboard.toggle-mode')
+  await ribbon(page, 'Automate', 'dashboard.toggle-mode')
   await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
   await expect(region).toBeVisible()
   await page.keyboard.press('Escape')

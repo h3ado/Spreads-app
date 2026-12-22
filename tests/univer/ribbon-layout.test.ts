@@ -202,7 +202,8 @@ describe('Excel ribbon CSS', () => {
 
   it('escapes quotes in captions', () => {
     const tabs = [{ key: 't', groups: [{ key: 'g"1', caption: 'A "quoted" \\ name', order: 0, columns: [] }] }]
-    expect(ribbonCss(tabs)).toBe([
+    // (The first rule, for the tick boxes, does not depend on the table.)
+    expect(ribbonCss(tabs).split('\n').slice(1).join('\n')).toBe([
       `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]{--sa-group-caption:"A \\"quoted\\" \\\\ name"}`,
       `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]>.sa-fit-button svg{color:var(--sa-ic-slate)}`,
     ].join('\n'))

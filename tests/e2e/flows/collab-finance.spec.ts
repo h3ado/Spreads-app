@@ -171,7 +171,7 @@ test('collaboration + sign-off: Bob sees Ann’s sign-off; Bob’s input change 
     await expect.poll(async () => (await bob.page.evaluate(() => (window as unknown as Win).__auditTrail.statuses())).map((s: { status: string }) => s.status)).toEqual(['signed'])
 
     // Bob's panel lists the sign-off.
-    await ribbon(bob.page, 'Review', 'audit-trail.open')
+    await ribbon(bob.page, 'Collaborate', 'audit-trail.open')
     const bobPanel = bob.page.getByRole('complementary', { name: 'Audit Trail' })
     await expect(bobPanel.getByTestId('at-signoff')).toHaveCount(1)
     await expect(bobPanel.getByTestId('at-signoff')).toContainText('Ann')
@@ -187,7 +187,7 @@ test('collaboration + sign-off: Bob sees Ann’s sign-off; Bob’s input change 
 
     // Ann's log: one entry, by Bob, with his reason; Ann never logged it again herself.
     await expect.poll(async () => Object.values((await auditState(ann)).edits).map((e: Win) => [e.who?.name, e.cells?.[0]?.a1, e.reason ?? null])).toEqual([['Bob', 'B1', 'Bob: board guidance']])
-    await ribbon(ann, 'Review', 'audit-trail.open')
+    await ribbon(ann, 'Collaborate', 'audit-trail.open')
     const annPanel = ann.getByRole('complementary', { name: 'Audit Trail' })
     const log = annPanel.getByTestId('at-log')
     await expect(log).toContainText('Sheet1!B1')

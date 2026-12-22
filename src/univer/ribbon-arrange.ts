@@ -223,7 +223,7 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
           ['unhide-rows', 'Unhide Rows', 'sheet.command.set-specific-rows-visible', rows],
           ['unhide-columns', 'Unhide Columns', 'sheet.command.set-col-visible-on-cols', columns],
           ['unhide-sheet', 'Unhide Sheet', 'xl.unhide-sheet'],
-          ['rename', 'Rename Sheet', 'sheet.operation.rename-sheet'],
+          ['rename', 'Rename Sheet…', 'xl.rename-sheet'],
           ['move-copy', 'Move or Copy Sheet…', 'xl.move-copy-sheet'],
           ['tab-colour', 'Tab Colour…', 'xl.tab-colour'],
           ['protect', 'Protect Sheet', 'workbook.protect-sheet'],

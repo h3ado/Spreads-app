@@ -4,7 +4,7 @@ test('Undo History lists edits by address and jumps back and forward to a step',
   for (const [i, ref] of ['A1', 'A2', 'A3', 'A4'].entries()) await typeInCell(page, ref, String(i + 1))
   await expect.poll(() => cellValues(page, 'A1:A4')).toEqual([[1], [2], [3], [4]])
 
-  await ribbon(page, 'Review', 'undo-history.open')
+  await ribbon(page, 'Collaborate', 'undo-history.open')
   const panel = page.getByRole('complementary', { name: 'Undo History' })
   await expect(panel).toBeVisible()
   const undoGroup = panel.getByRole('group', { name: 'Undo' })

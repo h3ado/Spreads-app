@@ -283,8 +283,8 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
       const range = cellsOf({ ...given, endRow: Math.min(given.endRow, fSheet.getLastRow()), endColumn: Math.min(given.endColumn, fSheet.getLastColumn()) })
       for (let r = range.startRow; r <= range.endRow; r++) {
         for (let c = range.startColumn; c <= range.endColumn; c++) {
-          const cell = fSheet.getRange(r, c) as unknown as { getHyperLinks?: () => Array<{ id: string }>; cancelHyperLink(id: string): boolean }
-          for (const link of cell.getHyperLinks?.() ?? []) if (cell.cancelHyperLink(link.id)) cleared++
+          const cell = fSheet.getRange(r, c) as unknown as { getHyperLinks?: () => object[]; cancelHyperLink(link: object): boolean }
+          for (const link of cell.getHyperLinks?.() ?? []) if (cell.cancelHyperLink(link)) cleared++
         }
       }
     }
@@ -357,6 +357,18 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
       }
       const to = choice.before > from ? choice.before - 1 : choice.before
       if (to !== from) fWorkbook.moveSheet(fSheet, to)
+    },
+    // Univer's own rename works on the sheet tab only; from the ribbon the name is asked for.
+    'xl.rename-sheet': async () => {
+      const fWorkbook = workbook()
+      const fSheet = sheet()
+      if (!fWorkbook || !fSheet) return
+      const { askText } = await import('../app/ask-text')
+      const name = await askText({ title: 'Rename Sheet', label: 'Sheet name', initial: fSheet.getSheetName(), okLabel: 'Rename' })
+      if (!name || name === fSheet.getSheetName()) return
+      if (name.length > 31 || /[\\/?*[\]:]/.test(name)) return void notify('A sheet name has at most 31 characters and none of \\ / ? * [ ] :', 'warning')
+      if (fWorkbook.getSheets().some((other) => other.getSheetName().toLowerCase() === name.toLowerCase())) return void notify(`There is already a sheet named “${name}”.`, 'warning')
+      fSheet.setName(name)
     },
     'xl.fill-up': () => fill('up'),
     'xl.fill-left': () => fill('left'),
@@ -742,7 +754,7 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
     menu(id, title, icon, tooltip, order, choices.map(([value, label]): Entry => [value, label, commandId, { value }]))
   const chartFamilies = Object.assign({}, ...CHART_FAMILY_IDS.flat().map((id, i) => {
     const family = CHART_FAMILIES[id]
-    return menu(id, '', family.icon, family.title, 11 + i / 10, family.entries.map(([type, subtype, label]): Entry => [`${type}-${subtype}`, label, 'sheet-chart.insert', { type, subtype }]))
+    return menu(id, family.title, family.icon, family.tooltip, 11 + i / 10, family.entries.map(([type, subtype, label]): Entry => [`${type}-${subtype}`, label, 'sheet-chart.insert', { type, subtype }]))
   }))
 
   menus.mergeMenu({
@@ -761,8 +773,8 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
       'ribbon.start.layout': {
         ...button('xl.indent.decrease', 'Decrease Indent', 'xl-indent-decrease-icon', 'Move the contents closer to the cell border', 'xl.indent.decrease', 6),
         ...button('xl.indent.increase', 'Increase Indent', 'xl-indent-increase-icon', 'Move the contents further from the cell border', 'xl.indent.increase', 7),
-        ...menu('xl.merge', 'Merge & Centre', 'MergeAllIcon', 'Join the selected cells into one, centred or not, or take a merge apart', 8, [
-          ['centre', 'Merge & Centre', 'xl.merge-centre'],
+        ...menu('xl.merge', 'Merge & Center', 'MergeAllIcon', 'Join the selected cells into one, centred or not, or take a merge apart', 8, [
+          ['centre', 'Merge & Center', 'xl.merge-centre'],
           ['across', 'Merge Across', 'sheet.command.add-worksheet-merge-horizontal'],
           ['cells', 'Merge Cells', 'sheet.command.add-worksheet-merge-all'],
           ['unmerge', 'Unmerge Cells', 'sheet.command.remove-worksheet-merge'],
@@ -832,10 +844,11 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
         ...button('xl.workbook-statistics', 'Workbook Statistics', 'xl-statistics-icon', 'Count the sheets, cells with data, formulas, tables, charts and comments', 'xl.workbook-statistics', 2),
       },
       'ribbon.review.comments': {
-        ...button('xl.comment.delete', 'Delete Comment', 'xl-comment-delete-icon', 'Delete the comment of the selected cell', 'xl.comment.delete', 2),
-        ...button('xl.comment.previous', 'Previous Comment', 'xl-comment-previous-icon', 'Go to the comment before this cell', 'xl.comment.previous', 3),
-        ...button('xl.comment.next', 'Next Comment', 'xl-comment-next-icon', 'Go to the comment after this cell', 'xl.comment.next', 4),
-        ...button('xl.comment.show-hide', 'Show/Hide Comment', 'xl-comment-show-icon', 'Show the comment of the selected cell, or hide it again', 'xl.comment.show-hide', 5),
+        // Greyed until they apply, as in Excel: a comment in the selected cell, or any on the sheet.
+        ...button('xl.comment.delete', 'Delete Comment', 'xl-comment-delete-icon', 'Delete the comment of the selected cell', 'xl.comment.delete', 2, { disabled$: watch(() => !hasCommentHere()) }),
+        ...button('xl.comment.previous', 'Previous Comment', 'xl-comment-previous-icon', 'Go to the comment before this cell', 'xl.comment.previous', 3, { disabled$: watch(() => comments().length === 0) }),
+        ...button('xl.comment.next', 'Next Comment', 'xl-comment-next-icon', 'Go to the comment after this cell', 'xl.comment.next', 4, { disabled$: watch(() => comments().length === 0) }),
+        ...button('xl.comment.show-hide', 'Show/Hide Comment', 'xl-comment-show-icon', 'Show the comment of the selected cell, or hide it again', 'xl.comment.show-hide', 5, { disabled$: watch(() => !hasCommentHere()) }),
       },
       'ribbon.review.read-only': {
         order: 3,

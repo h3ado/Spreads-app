@@ -169,7 +169,7 @@ describe('compact layouts and CSS', () => {
   it('stacks runs of large buttons three high as small ones and keeps the existing stacks', () => {
     const sort = compactColumns(spec('ribbon.data.organization'))!
     expect(sort.map((c) => (Array.isArray(c) ? c.map((x) => `${x.size}:${x.id}`) : c))).toEqual([
-      ['S:xl.sort-asc', 'S:xl.sort-desc'],
+      ['I:xl.sort-asc', 'I:xl.sort-desc'],
       ['S:sheet-tools.custom-sort', 'S:sheet.command.smart-toggle-filter'],
       ['S:xl.filter-clear', 'S:xl.filter-reapply', 'S:sheet-tools.menu.filter'],
     ])

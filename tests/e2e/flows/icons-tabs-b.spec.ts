@@ -10,7 +10,7 @@ import { cellPoint, clickCell, contextMenu, expect, RIBBON_TOOLBAR, ribbonTab, t
 /** Every button is checked here now: the keys drawn in art-tabs-a.ts are in the merged kit too. */
 const DRAWN_ELSEWHERE = new Set<string>()
 
-const TABS: Array<[string, string]> = [['View', 'ribbon.view'], ['Finance', 'ribbon.finance'], ['Review', 'ribbon.review'], ['Developer', 'ribbon.developer'], ['Help', 'ribbon.help']]
+const TABS: Array<[string, string]> = [['View', 'ribbon.view'], ['Finance', 'ribbon.finance'], ['Review', 'ribbon.review'], ['Automate', 'ribbon.automate'], ['Collaborate', 'ribbon.collaborate'], ['Spreads', 'ribbon.spreads'], ['Developer', 'ribbon.developer'], ['Help', 'ribbon.help']]
 
 for (const [name, key] of TABS) {
   test(`${name} tab: every button shows a kit icon`, async ({ app: page }) => {

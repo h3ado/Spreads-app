@@ -3,7 +3,7 @@ import { activeSheetName, cellValues, expect, ribbon, select, setValues, test } 
 test('Query Editor from a range: a Trim step, then Close & Load to a new sheet', async ({ app: page }) => {
   await setValues(page, 'A1', [['Name', 'Amount'], ['  Ada ', 10], ['Bob   ', 20], ['   Cy', 30]])
   await select(page, 'A1:B4')
-  await ribbon(page, 'Data', 'query.from-table')
+  await ribbon(page, 'Automate', 'query.from-table')
 
   const editor = page.getByRole('dialog', { name: 'Query Editor' })
   await expect(editor).toBeVisible()
