@@ -116,7 +116,7 @@
   --pv-bg: #fff;
   --pv-bar: #f7f8fa;
   --pv-line: #e3e5e8;
-  --pv-accent: #3370ff;
+  --pv-accent: #1d6f42;
   position: relative;
   display: block;
   width: 100%;
@@ -157,14 +157,14 @@
   --pv-bg: #1e1f22;
   --pv-bar: #26282c;
   --pv-line: #3a3d43;
-  --pv-accent: #5b8cff;
+  --pv-accent: #3fa46a;
 }
 
 .cz-preview--blackout {
   --pv-bg: #000;
   --pv-bar: #0a0a0a;
   --pv-line: #222;
-  --pv-accent: #5b8cff;
+  --pv-accent: #3fa46a;
 }
 
 .cz-preview--stealth {
