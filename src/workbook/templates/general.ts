@@ -5,6 +5,7 @@
 import type { IStyleData, IWorkbookData } from '@univerjs/presets'
 import { book, DATE, HEAD, INPUT, money, MONEY, sheet, SUB, TITLE, TOTAL, type Cell } from './sheet-builder'
 import { functionsTour } from './functions'
+import { tutorial } from './tutorial'
 
 export interface GeneralTemplate {
   id: string
@@ -153,4 +154,5 @@ export const GENERAL_TEMPLATES: GeneralTemplate[] = [
   { id: 'calendar', title: 'Monthly calendar', description: 'A month grid that follows the year and month you type.', build: calendar },
   { id: 'gantt', title: 'Project schedule (Gantt)', description: 'Tasks with start, duration and progress drawn as day bars.', build: gantt },
   { id: 'functions', title: 'Functions', description: 'A tour of the most useful functions, each with its formula and a live result: math, lookup, text, dates and finance.', build: functionsTour },
+  { id: 'tutorial', title: 'Tutorial: functions and shortcuts', description: 'Hands-on lessons: type each answer and the check turns green. Formulas, lookups, text and dates, shortcut drills and a shortcut guide.', build: tutorial },
 ]

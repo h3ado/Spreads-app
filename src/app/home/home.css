@@ -804,6 +804,20 @@
 :root[data-theme='dark'] .hm-thumb--todo { --hm-th-accent: #c99a3a; }
 :root[data-theme='dark'] .hm-thumb--gantt { --hm-th-accent: #9b7ad6; }
 :root[data-theme='dark'] .hm-thumb--functions { --hm-th-accent: #3fb8c4; }
+:root[data-theme='dark'] .hm-thumb--tutorial { --hm-th-accent: #e0a63a; }
+
+/* Tutorial: a big tick beside the rows (the lessons' checks). */
+.hm-thumb--tutorial { --hm-th-accent: #b26b00; }
+.hm-thumb--tutorial > span:nth-child(3) { right: 34px; }
+.hm-thumb--tutorial::after {
+  content: '✓';
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  font: 700 18px/1 system-ui, sans-serif;
+  color: #1d6f42;
+}
+:root[data-theme='dark'] .hm-thumb--tutorial::after { color: #4fc47f; }
 
 /* Functions: an italic fx beside the rows. */
 .hm-thumb--functions { --hm-th-accent: #0f6f7a; }

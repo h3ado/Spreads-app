@@ -89,3 +89,19 @@ describe('shortcut table', () => {
     }
   })
 })
+
+describe('macKeys: the keys that work on a Mac here', () => {
+  it('reads them from the binding: ⌘ for Ctrl, ⌃ where the Mac binding uses Control, symbols for shifted keys', async () => {
+    const { macKeys } = await import('../../src/workbook/shortcuts')
+    const byAction = (action: string) => macKeys(SHORTCUTS.find((e) => e.action === action)!)
+    expect(byAction('Fill down')).toBe('⌘D')
+    expect(byAction('AutoSum')).toBe('⌥=')
+    expect(byAction('Select the entire column')).toBe('⌃Space')
+    expect(byAction('Select the current region')).toBe('⇧⌘*')
+    // The number formats use Control on a Mac: ⇧⌘3/4/5 are macOS screenshot keys.
+    expect(byAction('Currency format')).toBe('⌃⇧$')
+    expect(byAction('Percent format')).toBe('⌃⇧%')
+    expect(byAction('Date format')).toBe('⌃⇧#')
+    expect(byAction('Move one cell')).toBe('Arrow keys')
+  })
+})

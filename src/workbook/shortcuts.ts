@@ -119,12 +119,12 @@ export const SHORTCUTS: ShortcutEntry[] = [
   e('Format', 'Ctrl+U', '⌘U', 'Underline', CTRL | letter('U')),
   e('Format', 'Ctrl+5', '⌘⇧X', 'Strikethrough', CTRL | digit(5), { add: 'strike' }),
   e('Format', 'Ctrl+Shift+~', '⌃⇧~', 'General number format', CTRL | SHIFT | KEY.BACK_QUOTE, { add: 'fmtGeneral', macBinding: MAC_CTRL | SHIFT | KEY.BACK_QUOTE }),
-  e('Format', 'Ctrl+Shift+$', '⌃⇧$', 'Currency format', CTRL | SHIFT | digit(4), { add: 'fmtCurrency' }),
-  e('Format', 'Ctrl+Shift+%', '⌃⇧%', 'Percent format', CTRL | SHIFT | digit(5), { add: 'fmtPercent' }),
-  e('Format', 'Ctrl+Shift+^', '⌃⇧^', 'Scientific format', CTRL | SHIFT | digit(6), { add: 'fmtScientific' }),
-  e('Format', 'Ctrl+Shift+#', '⌃⇧#', 'Date format', CTRL | SHIFT | digit(3), { add: 'fmtDate' }),
-  e('Format', 'Ctrl+Shift+@', '⌃⇧@', 'Time format', CTRL | SHIFT | digit(2), { add: 'fmtTime' }),
-  e('Format', 'Ctrl+Shift+!', '⌃⇧!', 'Number format with thousands separator', CTRL | SHIFT | digit(1), { add: 'fmtNumber' }),
+  e('Format', 'Ctrl+Shift+$', '⌃⇧$', 'Currency format', CTRL | SHIFT | digit(4), { add: 'fmtCurrency', macBinding: MAC_CTRL | SHIFT | digit(4) }),
+  e('Format', 'Ctrl+Shift+%', '⌃⇧%', 'Percent format', CTRL | SHIFT | digit(5), { add: 'fmtPercent', macBinding: MAC_CTRL | SHIFT | digit(5) }),
+  e('Format', 'Ctrl+Shift+^', '⌃⇧^', 'Scientific format', CTRL | SHIFT | digit(6), { add: 'fmtScientific', macBinding: MAC_CTRL | SHIFT | digit(6) }),
+  e('Format', 'Ctrl+Shift+#', '⌃⇧#', 'Date format', CTRL | SHIFT | digit(3), { add: 'fmtDate', macBinding: MAC_CTRL | SHIFT | digit(3) }),
+  e('Format', 'Ctrl+Shift+@', '⌃⇧@', 'Time format', CTRL | SHIFT | digit(2), { add: 'fmtTime', macBinding: MAC_CTRL | SHIFT | digit(2) }),
+  e('Format', 'Ctrl+Shift+!', '⌃⇧!', 'Number format with thousands separator', CTRL | SHIFT | digit(1), { add: 'fmtNumber', macBinding: MAC_CTRL | SHIFT | digit(1) }),
   e('Format', 'Ctrl+Shift+&', '⌘⌥0', 'Outline border', CTRL | SHIFT | digit(7), { add: 'borderOutline' }),
   e('Format', 'Ctrl+Shift+_', '⌘⌥-', 'Remove borders', CTRL | SHIFT | KEY.MINUS, { add: 'borderNone' }),
 
@@ -162,6 +162,33 @@ export const SHORTCUTS: ShortcutEntry[] = [
   e('Help and panels', 'Shift+F10', '⇧F10', 'Open the cell menu', SHIFT | KEY.F10, { add: 'contextMenu' }),
   e('Help and panels', 'Ctrl+F1', '⌘⌥R', 'Show or hide the ribbon', CTRL | KEY.F1, { add: 'ribbon' }),
 ]
+
+const KEY_NAMES: Record<number, string> = {
+  [KEY.BACKSPACE]: 'Delete', [KEY.TAB]: 'Tab', [KEY.ENTER]: 'Return', [KEY.ESC]: 'Esc', [KEY.SPACE]: 'Space', [KEY.PAGE_UP]: 'Fn↑', [KEY.PAGE_DOWN]: 'Fn↓',
+  [KEY.END]: 'End', [KEY.HOME]: 'Home', [KEY.LEFT]: '←', [KEY.UP]: '↑', [KEY.RIGHT]: '→', [KEY.DOWN]: '↓', [KEY.DELETE]: '⌦',
+  [KEY.SEMICOLON]: ';', [KEY.EQUAL]: '=', [KEY.COMMA]: ',', [KEY.MINUS]: '-', [KEY.PERIOD]: '.', [KEY.BACK_QUOTE]: '`', [KEY.BRACKET_LEFT]: '[', [KEY.BRACKET_RIGHT]: ']', [KEY.QUOTE]: "'",
+}
+
+/** Shifted keys are written as the symbol they type, as Excel's lists do (⌃⇧$, ⇧⌘*). */
+const SHIFTED: Record<number, string> = {
+  [digit(1)]: '!', [digit(2)]: '@', [digit(3)]: '#', [digit(4)]: '$', [digit(5)]: '%', [digit(6)]: '^', [digit(7)]: '&', [digit(8)]: '*', [digit(9)]: '(', [digit(0)]: ')',
+  [KEY.EQUAL]: '+', [KEY.MINUS]: '_', [KEY.QUOTE]: '"', [KEY.BACK_QUOTE]: '~', [KEY.SEMICOLON]: ':',
+}
+
+/**
+ * The keys that work on a Mac in this app, read from the binding the app registers (CTRL is
+ * Command there, MAC_CTRL is Control), in Apple's modifier order ⌃⌥⇧⌘. Excel for Mac's own
+ * keys (`mac`) can differ (AutoSum is ⌘⇧T in Excel, ⌥= here). Entries that are not a single
+ * chord (arrow-key families, typing in the cell editor) keep their written form.
+ */
+export function macKeys(entry: ShortcutEntry): string {
+  const binding = bindingFor(entry, true)
+  if (binding === null || /Arrow| \/ /.test(entry.keys)) return entry.mac
+  const code = binding & 1023
+  const shifted = binding & SHIFT ? SHIFTED[code] : undefined
+  const name = shifted ?? KEY_NAMES[code] ?? (code >= KEY.F1 && code <= KEY.F12 ? `F${code - KEY.F1 + 1}` : String.fromCharCode(code))
+  return `${binding & MAC_CTRL ? '⌃' : ''}${binding & ALT ? '⌥' : ''}${binding & SHIFT ? '⇧' : ''}${binding & CTRL ? '⌘' : ''}${name}`
+}
 
 /** The binding a platform uses for an entry. */
 export function bindingFor(entry: ShortcutEntry, mac: boolean): number | null {

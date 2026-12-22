@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fuzzyFilter } from '../fuzzy'
 import type { PaletteItem } from '../palette'
-import { isWorking, STATUS_LABELS } from '../shortcuts'
+import { isWorking, macKeys, STATUS_LABELS } from '../shortcuts'
 import type { DialogProps } from './common'
 import { Dialog } from './common'
 
@@ -88,7 +88,7 @@ export function ShortcutsDialog({ services }: DialogProps) {
   const rows = useMemo(() => services.shortcutRows(), [services])
   const [filter, setFilter] = useState('')
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-  const shown = filter ? fuzzyFilter(rows, filter, (row) => `${row.action} ${row.keys} ${row.mac}`, 500) : rows
+  const shown = filter ? fuzzyFilter(rows, filter, (row) => `${row.action} ${row.keys} ${macKeys(row)}`, 500) : rows
   const working = rows.filter((row) => isWorking(row.status)).length
   const categories = [...new Set(shown.map((row) => row.category))]
   return (
@@ -106,7 +106,7 @@ export function ShortcutsDialog({ services }: DialogProps) {
                 {shown.filter((row) => row.category === category).map((row, i) => (
                   <tr key={`${row.keys}-${i}`}>
                     <td style={{ width: '38%' }}>{row.action}</td>
-                    <td style={{ width: '22%' }}><span className="wb-kbd" style={{ marginLeft: 0 }}>{mac ? row.mac : row.keys}</span></td>
+                    <td style={{ width: '22%' }}><span className="wb-kbd" style={{ marginLeft: 0 }}>{mac ? macKeys(row) : row.keys}</span></td>
                     <td className={isWorking(row.status) ? 'wb-status--ok' : 'wb-status--no'} title={row.note}>{STATUS_LABELS[row.status]}{row.note ? ` — ${row.note}` : ''}</td>
                   </tr>
                 ))}

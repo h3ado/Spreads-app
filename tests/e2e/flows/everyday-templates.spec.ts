@@ -5,7 +5,7 @@ import { expect, test } from '../fixtures'
  * background error checks (window.__audit.issues) find nothing: no "omits adjacent cells" or
  * "inconsistent formula" flags on a fresh template.
  */
-const TITLES = ['Expense report', 'Weekly timesheet', 'Net worth', 'Savings goals', 'Debt payoff planner', 'Habit tracker', 'Inventory', 'Sales pipeline', 'Grade book', 'Break-even analysis', 'Functions']
+const TITLES = ['Expense report', 'Weekly timesheet', 'Net worth', 'Savings goals', 'Debt payoff planner', 'Habit tracker', 'Inventory', 'Sales pipeline', 'Grade book', 'Break-even analysis', 'Functions', 'Tutorial: functions and shortcuts']
 
 test('every Personal and Business template computes with no error flags', async ({ app: page }) => {
   test.setTimeout(180_000)
