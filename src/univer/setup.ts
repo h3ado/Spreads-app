@@ -1,6 +1,7 @@
 import { installCellCursor } from './cell-cursor'
 import { installFreezeOverflow } from './freeze-overflow'
 import { installSelectionGlide } from './selection-glide'
+import { installSmoothZoom } from './smooth-zoom'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
 import conditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
@@ -23,7 +24,7 @@ import { UniverSheetsTablePreset } from '@univerjs/preset-sheets-table'
 import tableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
 import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment'
 import threadCommentEnUS from '@univerjs/preset-sheets-thread-comment/locales/en-US'
-import { CommandType, createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+import { CommandType, createUniver, IConfigService, LocaleType, mergeLocales } from '@univerjs/presets'
 import { installAccessibility } from '../a11y'
 import { installAi } from '../ai'
 import { installAnalysis } from '../analysis'
@@ -147,6 +148,9 @@ export function createSpreadsheet(container: HTMLElement) {
     ],
   })
 
+  // New sheets run to column ZZ, as the blank workbook does (src/app/App.tsx); Univer's default stops at T.
+  univer.__getInjector().get(IConfigService).setConfig('DEFAULT_WORKSHEET_COLUMN_COUNT', 702)
+  installSmoothZoom(univerAPI)
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
   const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard].map((install) => install({ univer, univerAPI }))

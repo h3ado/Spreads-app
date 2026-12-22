@@ -80,7 +80,7 @@ function blankWorkbook(): Partial<IWorkbookData> {
   return {
     name: UNTITLED,
     sheetOrder: ['sheet-1'],
-    sheets: { 'sheet-1': { id: 'sheet-1', name: 'Sheet1', rowCount: 1000, columnCount: 26 } },
+    sheets: { 'sheet-1': { id: 'sheet-1', name: 'Sheet1', rowCount: 1000, columnCount: 702 } },
   }
 }
 
