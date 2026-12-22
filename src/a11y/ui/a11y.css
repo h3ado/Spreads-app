@@ -22,6 +22,28 @@
   color: var(--sa-warn);
 }
 
+/* In a narrow status bar the words give way to a mark: ✓ good, ! investigate, … still checking. */
+@container sa-footer (max-width: 900px) {
+  .a11y-status {
+    margin: 0 2px;
+    padding: 2px 7px;
+    font-size: 0;
+  }
+  .a11y-status::before {
+    content: '…';
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .a11y-status--good::before { content: '✓'; }
+  .a11y-status--investigate::before {
+    content: '!';
+    font-weight: 700;
+  }
+}
+@container sa-footer (max-width: 700px) {
+  .a11y-status { display: none; }
+}
+
 .a11y-panel .a11y-title {
   margin: 0;
   font: inherit;

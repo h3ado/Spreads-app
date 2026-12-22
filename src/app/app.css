@@ -815,3 +815,31 @@ body {
   --sa-ic-red: currentColor;
   --sa-ic-slate: currentColor;
 }
+
+/* ---- The status bar in a narrow window ----
+ * Univer's footer is a grid: the sheet bar takes what is left after the Accessibility status, the
+ * page-view buttons, Univer's own menu and the zoom. The sheet bar's content does not shrink, so in
+ * a narrow window its scroll arrows and the Notebook tab were drawn over the status text and the
+ * sheet tabs vanished. Now the bar clips instead of spilling, the sheet tabs leave room for the
+ * Notebook tab, and the other items step aside in order (a11y.css, and below) so the tabs stay.
+ */
+footer:has([data-u-comp='slide-tab-bar']) {
+  container: sa-footer / inline-size;
+}
+footer:has([data-u-comp='slide-tab-bar']) > section > div:first-child {
+  overflow: hidden;
+}
+/* Univer keeps 112px for its own buttons; the Notebook tab needs room too. */
+footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='slide-tab-bar']) {
+  max-width: calc(100% - 112px - var(--nb-tab-room, 104px));
+}
+/* The zoom slider (Univer shows it from 640px) takes about 290px: the page-view buttons wait for room. */
+@container sa-footer (max-width: 800px) {
+  footer .sa-status-views { display: none; }
+}
+/* A phone-width window: the Notebook tab is its icon alone. */
+@container sa-footer (max-width: 500px) {
+  footer .nb-sheet-tab { padding: 0 8px; }
+  footer .nb-sheet-tab span { display: none; }
+  footer > section > div:first-child { --nb-tab-room: 44px; }
+}

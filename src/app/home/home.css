@@ -938,56 +938,74 @@
 :root[data-variant='paper'] .hm-rail__back { background: var(--sa-hover); color: var(--sa-text); }
 
 /*
- * The rail's two settings are switches: a pill with a knob, drawn in the rail's own colours so
- * it reads on the green rail and in Paper, Stealth and Terminal alike (a bare tick box was a
- * dark square on the green rail and all but invisible in Stealth).
+ * The settings in Home's Settings panel are switches: a pill with a knob, in the page's own
+ * colours (they used to sit on the green rail). Off is a soft track with no outline; on is the accent.
  */
-.hm-rail .hm-check {
+.hm-keys__switches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.hm-check--switch {
   gap: 8px;
 }
 
-.hm-rail .hm-check input {
+.hm-check--switch input {
   position: relative;
   flex: none;
   width: 34px;
   height: 20px;
   margin: 0;
   appearance: none;
-  /* Off: a soft track in the rail's text colour, no outline (a white ring read as a stray border). */
-  background: color-mix(in srgb, var(--hm-rail-text) 26%, transparent);
+  background: color-mix(in srgb, var(--sa-text) 30%, transparent);
   border: 0;
   border-radius: 10px;
   cursor: pointer;
   transition: background-color 120ms ease;
 }
 
-.hm-rail .hm-check input::before {
+.hm-check--switch input::before {
   position: absolute;
   top: 3px;
   left: 3px;
   width: 14px;
   height: 14px;
   content: '';
-  background: var(--hm-rail-text);
+  background: #fff;
   border-radius: 50%;
-  transition: transform 120ms ease, background-color 120ms ease;
+  transition: transform 120ms ease;
 }
 
-.hm-rail .hm-check input:checked {
-  background: var(--hm-rail-mark);
+.hm-check--switch input:checked {
+  background: var(--sa-accent);
 }
 
-.hm-rail .hm-check input:checked::before {
-  background: var(--hm-rail-bg);
+.hm-check--switch input:checked::before {
   transform: translateX(14px);
 }
 
-.hm-rail .hm-check input:focus-visible {
-  outline: 2px solid var(--hm-rail-text);
+.hm-check--switch input:focus-visible {
+  outline: 2px solid var(--sa-focus);
   outline-offset: 2px;
 }
 
+.hm-keys__sub {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hm-keys .hm-default {
+  margin: 0 0 4px;
+}
+
+.hm-keys__done {
+  margin-top: 6px;
+}
+
 /* Terminal squares every corner (app.css); the knob follows the pill. */
-:root[data-variant='terminal'] .hm-rail .hm-check input::before {
+:root[data-variant='terminal'] .hm-check--switch input::before {
   border-radius: 0;
 }

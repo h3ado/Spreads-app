@@ -160,6 +160,9 @@ test.describe('Home page (browser)', () => {
     })
     await openApp(page)
     await homeButton(page).click()
+    // The switches live in the Settings panel, not on the rail.
+    await expect(home(page).getByRole('switch', { name: 'Dark mode' })).toHaveCount(0)
+    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
     const dark = home(page).getByRole('switch', { name: 'Dark mode' })
     const theme = () => page.evaluate(() => `${document.documentElement.dataset.theme}/${document.documentElement.dataset.variant ?? '-'}`)
     await expect(dark).toBeChecked()
@@ -204,6 +207,7 @@ test.describe('Home page (browser)', () => {
     // The file bar is hidden while Home is open; Home starts at the top.
     await expect(page.locator('header.app-bar')).toBeHidden()
     expect((await home(page).boundingBox())!.y).toBeLessThanOrEqual(1)
+    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
     const box = home(page).getByRole('checkbox', { name: 'Show Home at start' })
     await expect(box).toBeChecked()
     await box.uncheck()
@@ -250,6 +254,7 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await installDesktopStub(page, { home: homeData })
     await openApp(page)
     await expect(home(page)).toBeVisible()
+    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
     await expect(home(page).getByRole('checkbox', { name: 'Show Home at start' })).toBeChecked()
     await expect(home(page).getByRole('group', { name: 'Spreads folder' })).toContainText('~/Documents/Spreads')
     await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv', 'Old report.xlsx'])
@@ -259,7 +264,8 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await missing.getByRole('button', { name: 'Remove from list: Old report.xlsx' }).click()
     await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv'])
     await home(page).getByRole('checkbox', { name: 'Show Home at start' }).uncheck()
-    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
+    // In the desktop app the keys are in the Settings window; the panel has the button for it.
+    await home(page).getByRole('button', { name: 'Open Settings…' }).click()
     await home(page).getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
     await expect(home(page).locator('.hm-default [role=status]')).toHaveText(/development run/)
     await home(page).locator('.hm-row', { hasText: 'Sales.csv' }).locator('.hm-row__open').click()
@@ -297,6 +303,8 @@ test.describe('Home page (desktop shell stand-in)', () => {
       await installDesktopStub(page, { home: homeData })
       await openApp(page)
       await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv', 'Old report.xlsx'])
+      // The Settings panel is open for the scan too: its switches and the default-app link are checked.
+      await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
       await home(page).getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
       await expect(home(page).locator('.hm-default [role=status]')).not.toBeEmpty()
       await rows(page).first().focus()

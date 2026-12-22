@@ -615,8 +615,12 @@ function runFirstRunCheck(state) {
     try {
       // Home at start (it replaced the welcome sheet): focus on New, its start actions, the box on by default.
       report.homeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="home"]')`)) === true)
+      const homeFocus = await js(`document.activeElement?.closest('.hm-tile')?.querySelector('.hm-tile__name')?.textContent ?? null`)
+      // The switches and the default-app link are in Home's Settings panel: open it from the rail.
+      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].find((b) => /Settings/.test(b.textContent)).click(); true`)
+      await until(async () => (await js(`!!document.querySelector('[data-testid="home"] .hm-keys')`)) === true, 10_000)
       report.home = {
-        focus: await js(`document.activeElement?.closest('.hm-tile')?.querySelector('.hm-tile__name')?.textContent ?? null`),
+        focus: homeFocus,
         actions: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].map((e) => e.textContent.trim())`),
         templates: await js(`document.querySelectorAll('[data-testid="home"] .hm-tile').length - 1`),
         checkbox: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-check')].find((l) => /Show Home at start/.test(l.textContent))?.querySelector('input')?.checked ?? null`),
@@ -627,8 +631,8 @@ function runFirstRunCheck(state) {
       await until(() => smokeDefaultApp !== null, 10_000)
       report.defaultApp = smokeDefaultApp
       report.defaultAppShown = await js(`document.querySelector('[data-testid="home"] .hm-default [role=status]')?.textContent ?? null`)
-      // Settings & API keys opens Spreads › Settings….
-      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].find((b) => /Settings/.test(b.textContent)).click(); true`)
+      // The panel's "Open Settings…" opens Spreads › Settings….
+      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-keys button')].find((b) => /Open Settings/.test(b.textContent)).click(); true`)
       report.settingsOpened = await until(() => !!settingsWindow.window(), 10_000)
       settingsWindow.window()?.close()
 

@@ -49,6 +49,8 @@ export class StatusButton {
     const investigate = !!this.result && (this.result.errors > 0 || this.result.warnings > 0)
     this.button.textContent = text
     this.button.classList.toggle('a11y-status--investigate', investigate)
+    // The narrow status bar shows a mark instead of the words (a11y.css): it needs to know a clean result from "still checking".
+    this.button.classList.toggle('a11y-status--good', !!this.result && !investigate)
     this.button.setAttribute('aria-label', investigate && this.result
       ? `${text}: ${this.result.errors} errors, ${this.result.warnings} warnings. Open Check Accessibility`
       : `${text}. Open Check Accessibility`)
