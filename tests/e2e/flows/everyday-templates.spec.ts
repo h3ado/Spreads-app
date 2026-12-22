@@ -11,6 +11,7 @@ const GROUPS: Record<string, string[]> = {
   'General, with the first Personal and Business templates': ['Expense report', 'Weekly timesheet', 'Net worth', 'Savings goals', 'Debt payoff planner', 'Habit tracker', 'Inventory', 'Sales pipeline', 'Break-even analysis', 'Functions', 'Tutorial: functions and shortcuts'],
   Calculators: ['Compound interest', 'Loan comparison', 'Tip and bill splitter', 'Unit converter', 'Date calculator', 'Percentage calculator'],
   School: ['Grade book'],
+  Investing: ['Stock analysis', 'Option pricer', 'Bond calculator'],
 }
 
 for (const [group, titles] of Object.entries(GROUPS)) {

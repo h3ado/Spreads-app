@@ -9,9 +9,10 @@
  * source ranges when rows and columns are inserted or deleted, and the
  * commands behind the menus and the editor.
  */
-import type { FUniver, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import type { FUniver, ICellData, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
 import { SheetInterceptorService } from '@univerjs/preset-sheets-core'
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService } from '@univerjs/presets'
+import { FormulaDataModel } from '@univerjs/engine-formula'
 import { themeVariant } from '../app/theme'
 import { nameUndoEntry } from '../history/undo/recorder'
 import { applyStyle, type ChartStyleValues } from './styles/model'
@@ -123,6 +124,9 @@ function specOf(drawing: ISheetFloatDom): ChartSpec | null {
   return spec && { ...spec, id: drawing.drawingId }
 }
 
+/** Values the formula engine keeps for the cells of dynamic arrays, by row then column. */
+type SpillRows = Record<number, Record<number, ICellData | null | undefined> | undefined>
+
 function newId(): string {
   return `chart-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 }
@@ -151,6 +155,14 @@ export class ChartController {
   private memory: RangeMemory[] = []
   /** Outline drawn around the selected chart's source range, and what it was drawn for. */
   private highlight: { key: string; handle: IDisposable } | null = null
+  /**
+   * The engine's record of dynamic arrays. A cell inside a spill holds nothing itself (its value
+   * lives with the array formula), so a chart over FILTER, SORT, SEQUENCE or any spilling
+   * formula reads its numbers here; without it such a chart drew nothing.
+   */
+  private readonly formulaData: FormulaDataModel | null
+  /** Charts whose last read took a value from a spill: redrawn when a calculation ends. */
+  private readonly spillReaders = new Set<string>()
 
   constructor(private readonly univer: Univer, private readonly api: FUniver) {
     const injector = univer.__getInjector()
@@ -158,6 +170,11 @@ export class ChartController {
     this.instanceService = injector.get(IUniverInstanceService)
     this.drawingService = injector.get(ISheetDrawingService)
     this.drawingManager = injector.get(IDrawingManagerService)
+    this.formulaData = injector.has(FormulaDataModel) ? injector.get(FormulaDataModel) : null
+    // Spilled results change without any cell being written: look again when a calculation ends.
+    const formula = (api as unknown as { getFormula?: () => { calculationEnd?: (callback: () => void) => IDisposable } | undefined }).getFormula?.()
+    const calculated = formula?.calculationEnd?.(() => this.afterCalculation())
+    if (calculated) this.disposables.push(calculated)
 
     this.disposables.push(
       api.addEvent(api.Event.CommandExecuted, (command) => this.onCommand(command as ICommandInfo & { options?: { onlyLocal?: boolean } })),
@@ -340,10 +357,35 @@ export class ChartController {
 
   // ------------------------------------------------------------------ data
 
+  /** The values of a sheet's dynamic arrays, by row then column (the engine keeps them, not the cells). */
+  private spills(sheet: Worksheet): SpillRows | undefined {
+    return (this.formulaData?.getArrayFormulaCellData() as Record<string, Record<string, SpillRows | undefined> | undefined> | undefined)?.[sheet.getUnitId()]?.[sheet.getSheetId()]
+  }
+
+  /** After a calculation: charts that read from a spill, or whose source now lies under one, read again. */
+  private afterCalculation(): void {
+    const ranges = this.formulaData?.getArrayFormulaRange() as Record<string, Record<string, Record<number, Record<number, CellRange | undefined> | undefined> | undefined> | undefined> | undefined
+    const stale: string[] = []
+    for (const [unitId, charts] of this.index) {
+      for (const chart of charts) {
+        if (this.spillReaders.has(chart.id)) {
+          stale.push(chart.id)
+          continue
+        }
+        const spilled = Object.values(ranges?.[unitId]?.[chart.spec.source.sheetId] ?? {}).flatMap((row) => Object.values(row ?? {}))
+        const areas = [chart.spec.source.range, ...(chart.spec.extraRanges ?? [])]
+        if (spilled.some((spill) => !!spill && areas.some((area) => rangesIntersect(area, spill)))) stale.push(chart.id)
+      }
+    }
+    if (stale.length) this.invalidate(stale)
+  }
+
   /** One source area as raw values. Hidden rows and columns are marked, as Excel leaves them out. */
-  private readArea(sheet: Worksheet, styles: ReturnType<Workbook['getStyles']>, area: CellRange, options: { includeHidden?: boolean; excluded?: ReadonlySet<number> } = {}): RangeInput | null {
+  private readArea(sheet: Worksheet, styles: ReturnType<Workbook['getStyles']>, area: CellRange, options: { includeHidden?: boolean; excluded?: ReadonlySet<number> } = {}): (RangeInput & { spilled: boolean }) | null {
     const range = clampRange(area, sheet)
     if (!range) return null
+    const spills = this.spills(sheet)
+    let spilled = false
     const rows = range.endRow - range.startRow + 1
     const columns = range.endColumn - range.startColumn + 1
     const values: CellValue[][] = new Array(rows)
@@ -356,7 +398,14 @@ export class ChartController {
       if ((!options.includeHidden && !sheet.getRowVisible(row)) || options.excluded?.has(row)) hiddenRows.add(r)
       const line: CellValue[] = new Array(columns)
       for (let c = 0; c < columns; c++) {
-        const cell = sheet.getCellRaw(row, range.startColumn + c)
+        let cell = sheet.getCellRaw(row, range.startColumn + c)
+        if (spills && (cell?.v === undefined || cell.v === null || cell.v === '')) {
+          const inSpill = spills[row]?.[range.startColumn + c]
+          if (inSpill && inSpill.v !== undefined && inSpill.v !== null) {
+            cell = inSpill
+            spilled = true
+          }
+        }
         // Type 3 is a boolean stored as 0/1; it is not a number to plot.
         line[c] = !cell ? null : cell.t === 3 ? Boolean(cell.v) : (cell.v as CellValue) ?? null
       }
@@ -367,6 +416,7 @@ export class ChartController {
       hiddenRows,
       hiddenColumns,
       formatAt: (r, c) => styles.getStyleByCell(sheet.getCellRaw(range.startRow + r, range.startColumn + c))?.n?.pattern ?? null,
+      spilled,
     }
   }
 
@@ -432,7 +482,9 @@ export class ChartController {
     const read = { includeHidden: spec.includeHidden === true, excluded: chartRowFilter(spec.id) }
     const main = this.readArea(sheet, styles, spec.source.range, read)
     if (!main) return { table: emptyTable(), error: 'The source range is outside the sheet.' }
-    const extra = (spec.extraRanges ?? []).map((area) => this.readArea(sheet, styles, area, read)).filter((a): a is RangeInput => a !== null)
+    const extra = (spec.extraRanges ?? []).map((area) => this.readArea(sheet, styles, area, read)).filter((a): a is RangeInput & { spilled: boolean } => a !== null)
+    if (main.spilled || extra.some((area) => area.spilled)) this.spillReaders.add(spec.id)
+    else this.spillReaders.delete(spec.id)
     const { input } = combineAreas([main, ...extra])
     const table = buildTable(input, tableOptionsOf(spec))
     const { refs, title } = this.readRefs(unitId, spec)
