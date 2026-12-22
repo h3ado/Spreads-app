@@ -122,7 +122,7 @@ describe('icon kit', () => {
       }
     }
     // Every xl-…-icon the xl module asks for is drawn.
-    const source = (await import('node:fs')).readFileSync('src/xl/index.ts', 'utf8') + (await import('node:fs')).readFileSync('src/workbook/index.ts', 'utf8')
+    const source = (await import('node:fs')).readFileSync('src/xl/index.ts', 'utf8') + (await import('node:fs')).readFileSync('src/xl/menus.ts', 'utf8') + (await import('node:fs')).readFileSync('src/workbook/index.ts', 'utf8')
     for (const [, key] of source.matchAll(/'(xl-[a-z0-9-]+-icon)'/g)) expect(kit.hasIcon(key), key).toBe(true)
     // Large buttons of the seven Excel tabs that the new art draws have a 32 px drawing.
     for (const tab of EXCEL_RIBBON) for (const group of tab.groups) for (const column of group.columns ?? []) {

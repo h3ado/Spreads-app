@@ -186,7 +186,7 @@ test('Data Tools, What-If Analysis, Outline, Analysis Tools', async ({ app: page
   expect(await menuItems(page, DATA, 'sheet-tools.menu.ungroup')).toEqual(['Ungroup Rows', 'Ungroup Columns', 'Clear Outline'])
   const levels = () => page.evaluate(() => {
     const snapshot = (window.__sheet as any).getActiveWorkbook().save()
-    const resource = (snapshot.resources ?? []).find((r: { name: string }) => /OUTLINE|TOOLS/i.test(r.name) && /level|group/i.test(r.data))
+    const resource = (snapshot.resources ?? []).find((r: { name: string; data: string }) => /OUTLINE|TOOLS/i.test(r.name) && /level|group/i.test(r.data))
     return resource ? String(resource.data) : ''
   })
   const none = await levels()
