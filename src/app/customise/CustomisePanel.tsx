@@ -17,7 +17,7 @@ import { isDesktop, openDesktopSettings } from '../files'
 import { useExitRef } from '../motion'
 import { OFFLINE_SUMMARY } from '../offline'
 import { installAvailable, offlineReadyNow, offlineUnavailableReason, onInstallAvailability, onServiceWorkerChange, promptInstall } from '../pwa'
-import { setColorSchemeSetting } from '../theme'
+import { onColorSchemeChange, resolvedColorScheme, setColorSchemeSetting, setDarkMode } from '../theme'
 import { type BarLabels, type ColorSchemeSetting, getUiSettings, type LayoutSetting, PHONE_ZOOMS, resetUiSettings, type RibbonStyle, setUiSettings, subscribeUiSettings, type UiSettings } from '../ui-settings'
 import { useEscapeToClose } from '../use-escape'
 import ApiKeysForm from './ApiKeysForm'
@@ -27,6 +27,8 @@ import './customise.css'
 
 export interface CustomisePanelProps {
   onClose: () => void
+  /** "Show Home at start": the same setting Home used to carry on its rail. */
+  homeAtStart?: { value: boolean; set(show: boolean): void }
   /** The active sheet's gridlines: null when no sheet is open. */
   gridlines: { get(): boolean | null; set(show: boolean): void }
 }
@@ -140,7 +142,9 @@ function AppSection() {
   )
 }
 
-export default function CustomisePanel({ onClose, gridlines }: CustomisePanelProps) {
+export default function CustomisePanel({ onClose, gridlines, homeAtStart }: CustomisePanelProps) {
+  const [dark, setDark] = useState(() => resolvedColorScheme() === 'dark')
+  useEffect(() => onColorSchemeChange(() => setDark(resolvedColorScheme() === 'dark')), [])
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const suggestions = useSyncExternalStore(onSuggestionsSetting, suggestionsEnabled)
   const backup = useSyncExternalStore(subscribeBackupSettings, getBackupSettings)
@@ -180,6 +184,8 @@ export default function CustomisePanel({ onClose, gridlines }: CustomisePanelPro
 
       <section className="cz-section" aria-labelledby="cz-theme">
         <h3 id="cz-theme" className="cz-section__title"><PrefIcon.Theme /> Theme</h3>
+        <Toggle icon={<PrefIcon.Theme />} label="Dark mode" hint="Switch between your light theme and your dark theme" checked={dark} onChange={setDarkMode} />
+        {homeAtStart && <Toggle icon={<BarIcon.Home />} label="Show Home at start" hint="Open on the Home page, with your recent files" checked={homeAtStart.value} onChange={homeAtStart.set} />}
         <div className="cz-swatches" role="radiogroup" aria-label="Theme">
           {THEMES.map((theme) => (
             <button

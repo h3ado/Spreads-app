@@ -160,14 +160,13 @@ test.describe('Home page (browser)', () => {
     })
     await openApp(page)
     await homeButton(page).click()
-    // The switches live in the Settings panel, not on the rail.
-    await expect(home(page).getByRole('switch', { name: 'Dark mode' })).toHaveCount(0)
+    // Home's Settings button opens the same Settings panel the sheet has; the switch is there.
     await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
-    const dark = home(page).getByRole('switch', { name: 'Dark mode' })
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await expect(home(page)).toBeVisible()
+    const dark = settings.getByRole('switch', { name: 'Dark mode' })
     const theme = () => page.evaluate(() => `${document.documentElement.dataset.theme}/${document.documentElement.dataset.variant ?? '-'}`)
     await expect(dark).toBeChecked()
-    // Drawn as a switch (a pill wider than it is tall), not the browser's tick box.
-    expect(await dark.evaluate((el) => { const s = getComputedStyle(el); return [s.appearance, s.width, s.height] })).toEqual(['none', '34px', '20px'])
     await dark.click()
     await expect(dark).not.toBeChecked()
     expect(await theme()).toBe('light/-')
@@ -179,7 +178,7 @@ test.describe('Home page (browser)', () => {
     await dark.focus()
     await page.keyboard.press('Space')
     expect(await theme()).toBe('light/-')
-    expect(await home(page).getByRole('checkbox', { name: 'Show Home at start' }).evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
+    await expect(settings.getByRole('switch', { name: 'Show Home at start' })).toBeVisible()
   })
 
   for (const [theme, line] of [['light', '#3a3f47'], ['dark', '#3a3f47'], ['blackout', '#3a3f47'], ['terminal', '#f2f2f2']] as const) {
@@ -208,7 +207,7 @@ test.describe('Home page (browser)', () => {
     await expect(page.locator('header.app-bar')).toBeHidden()
     expect((await home(page).boundingBox())!.y).toBeLessThanOrEqual(1)
     await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
-    const box = home(page).getByRole('checkbox', { name: 'Show Home at start' })
+    const box = page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show Home at start' })
     await expect(box).toBeChecked()
     await box.uncheck()
     expect(await page.evaluate(() => localStorage.getItem('spreads.home'))).toBe('{"atStart":false}')
@@ -255,7 +254,9 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await openApp(page)
     await expect(home(page)).toBeVisible()
     await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
-    await expect(home(page).getByRole('checkbox', { name: 'Show Home at start' })).toBeChecked()
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show Home at start' })).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0)
     await expect(home(page).getByRole('group', { name: 'Spreads folder' })).toContainText('~/Documents/Spreads')
     await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv', 'Old report.xlsx'])
     const missing = home(page).locator('.hm-row--missing')
@@ -263,9 +264,11 @@ test.describe('Home page (desktop shell stand-in)', () => {
     await home(page).getByRole('button', { name: 'Show Budget.sheet in Finder' }).click()
     await missing.getByRole('button', { name: 'Remove from list: Old report.xlsx' }).click()
     await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv'])
-    await home(page).getByRole('checkbox', { name: 'Show Home at start' }).uncheck()
-    // In the desktop app the keys are in the Settings window; the panel has the button for it.
-    await home(page).getByRole('button', { name: 'Open Settings…' }).click()
+    await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show Home at start' }).uncheck()
+    // In the desktop app the keys are in the Keychain window; Settings has the button for it.
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Enter API keys…' }).click()
+    await page.keyboard.press('Escape')
     await home(page).getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
     await expect(home(page).locator('.hm-default [role=status]')).toHaveText(/development run/)
     await home(page).locator('.hm-row', { hasText: 'Sales.csv' }).locator('.hm-row__open').click()
@@ -303,8 +306,6 @@ test.describe('Home page (desktop shell stand-in)', () => {
       await installDesktopStub(page, { home: homeData })
       await openApp(page)
       await expect.poll(() => rowNames(page)).toEqual(['Budget.sheet', 'Sales.csv', 'Old report.xlsx'])
-      // The Settings panel is open for the scan too: its switches and the default-app link are checked.
-      await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
       await home(page).getByRole('button', { name: 'Make Spreads the default app for .sheet files' }).click()
       await expect(home(page).locator('.hm-default [role=status]')).not.toBeEmpty()
       await rows(page).first().focus()

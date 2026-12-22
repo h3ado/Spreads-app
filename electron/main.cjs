@@ -616,14 +616,14 @@ function runFirstRunCheck(state) {
       // Home at start (it replaced the welcome sheet): focus on New, its start actions, the box on by default.
       report.homeShown = await until(async () => (await js(`!!document.querySelector('[data-testid="home"]')`)) === true)
       const homeFocus = await js(`document.activeElement?.closest('.hm-tile')?.querySelector('.hm-tile__name')?.textContent ?? null`)
-      // The switches and the default-app link are in Home's Settings panel: open it from the rail.
+      // "Show Home at start" is in the Settings panel, the same one on every screen: open it from the rail.
       await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].find((b) => /Settings/.test(b.textContent)).click(); true`)
-      await until(async () => (await js(`!!document.querySelector('[data-testid="home"] .hm-keys')`)) === true, 10_000)
+      await until(async () => (await js(`!!document.querySelector('.cz-panel')`)) === true, 10_000)
       report.home = {
         focus: homeFocus,
         actions: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-rail__item')].map((e) => e.textContent.trim())`),
         templates: await js(`document.querySelectorAll('[data-testid="home"] .hm-tile').length - 1`),
-        checkbox: await js(`[...document.querySelectorAll('[data-testid="home"] .hm-check')].find((l) => /Show Home at start/.test(l.textContent))?.querySelector('input')?.checked ?? null`),
+        checkbox: await js(`document.querySelector('.cz-panel input[aria-label="Show Home at start"]')?.checked ?? null`),
         file: JSON.parse(fs.readFileSync(welcomeFile(), 'utf8')),
       }
       // "Make Spreads the default app for .sheet files": in smoke runs the shell records what it would run.
@@ -631,8 +631,8 @@ function runFirstRunCheck(state) {
       await until(() => smokeDefaultApp !== null, 10_000)
       report.defaultApp = smokeDefaultApp
       report.defaultAppShown = await js(`document.querySelector('[data-testid="home"] .hm-default [role=status]')?.textContent ?? null`)
-      // The panel's "Open Settings…" opens Spreads › Settings….
-      await js(`[...document.querySelectorAll('[data-testid="home"] .hm-keys button')].find((b) => /Open Settings/.test(b.textContent)).click(); true`)
+      // Settings › "Enter API keys…" opens Spreads › Settings… (the Keychain window).
+      await js(`document.querySelector('.cz-panel .cz-keys__button').click(); true`)
       report.settingsOpened = await until(() => !!settingsWindow.window(), 10_000)
       settingsWindow.window()?.close()
 

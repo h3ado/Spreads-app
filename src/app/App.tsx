@@ -132,6 +132,13 @@ export function App() {
   docRef.current = doc
   const settings = useSyncExternalStore(subscribeUiSettings, getUiSettings)
   const [customiseOpen, setCustomiseOpen] = useState(false)
+  // "Show Home at start", for the Settings panel: the browser keeps it; the desktop shell answers.
+  const [homeAtStart, setHomeAtStart] = useState(() => (desktop ? true : webHomeAtStartSetting()))
+  const changeHomeAtStart = (show: boolean) => {
+    setHomeAtStart(show)
+    if (desktop?.welcome) void desktop.welcome.setShowAtStart(show)
+    else setWebHomeAtStart(show)
+  }
   const [reportTab, setReportTab] = useState<ReportTab | null>(null)
   const [backupTab, setBackupTab] = useState<BackupTab | null>(null)
   // The Home page: open with its "Show Home at start" box. The browser decides at start here; the desktop shell answers below.
@@ -464,7 +471,7 @@ export function App() {
     if (home) closeHome('back')
     else setHome({ showAtStart: desktop ? true : webHomeAtStartSetting() })
     // The desktop shell knows the box's state: ask it.
-    if (!home && desktop?.welcome) void desktop.welcome.state().then((answer) => answer && setHome((h) => h && { showAtStart: answer.showAtStart }), () => undefined)
+    if (!home && desktop?.welcome) void desktop.welcome.state().then((answer) => { if (answer) { setHomeAtStart(answer.showAtStart); setHome((h) => h && { showAtStart: answer.showAtStart }) } }, () => undefined)
   }, [closeHome, home])
   const homeActions = useMemo(() => ({
     newWorkbook: () => {
@@ -480,7 +487,7 @@ export function App() {
     moreTemplates: () => getWorkbookActions()?.openTemplates(),
     // Desktop: the Keychain Settings window. Browser: close Home and open the Settings panel, whose
     // API keys section has the write-only key fields.
-    settings: desktop ? openDesktopSettings : () => { setHome(null); setCustomiseOpen(true) },
+    settings: () => setCustomiseOpen(true),
     openFile: async (read: () => Promise<OpenedFile | null>) => {
       if (!confirmDiscard()) return false
       const file = await read()
@@ -637,6 +644,8 @@ export function App() {
     if (!desktop?.welcome) return
     let live = true
     desktop.welcome.state().then((answer) => {
+      // The shell answers this once per window: the Settings switch takes its value from the same answer.
+      if (live && answer) setHomeAtStart(answer.showAtStart)
       if (live && answer?.show) setHome({ showAtStart: answer.showAtStart })
     }, () => undefined)
     return () => { live = false }
@@ -869,6 +878,7 @@ export function App() {
         <Suspense fallback={null}>
           <CustomisePanel
             onClose={() => setCustomiseOpen(false)}
+            homeAtStart={{ value: homeAtStart, set: changeHomeAtStart }}
             gridlines={{
               get: () => {
                 try {
@@ -905,10 +915,7 @@ export function App() {
             desktopHome={desktop?.home}
             desktopWelcome={desktop?.welcome}
             showAtStart={home.showAtStart}
-            onShowAtStartChange={(show) => {
-              if (desktop?.welcome) void desktop.welcome.setShowAtStart(show)
-              else setWebHomeAtStart(show)
-            }}
+            onShowAtStartChange={changeHomeAtStart}
             onClose={closeHome}
             anchor={headerRef}
             engineReady={!!engine}

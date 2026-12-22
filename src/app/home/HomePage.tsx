@@ -6,7 +6,6 @@ import { GENERAL_TEMPLATES } from '../../workbook/templates/general'
 import { openTemplate } from '../../workbook/templates/feature'
 import { fileKind, fileTone, formatModified, formatSize, nextRow, visibleEntries, type HomeEntry, type HomeSort, type HomeTab } from './model'
 import { allowWebFolder, chooseWebFolder, forgetWebRecent, loadWebHome, readWebEntry, webFileAccess, webFolderAccess, type WebHome } from './web-store'
-import { onColorSchemeChange, resolvedColorScheme, setDarkMode } from '../theme'
 import './home.css'
 
 /**
@@ -98,14 +97,15 @@ const RevealIcon = () => <Svg tone="amber"><path d="M1.5 4h4l1.5 1.5h7.5v8h-13z"
 const RemoveIcon = () => <Svg><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></Svg>
 const FolderIcon = () => <Svg tone="amber"><path d="M1.5 3.5h4l1.5 1.5h7.5v8.5h-13z" /></Svg>
 
-export default function HomePage({ actions, desktopHome, desktopWelcome, showAtStart: initialShowAtStart, onShowAtStartChange, onClose, anchor, engineReady }: {
+export default function HomePage({ actions, desktopHome, desktopWelcome, onClose, anchor, engineReady }: {
   actions: HomeActions
   /** The shell's Home channels (desktop app); the browser's storage otherwise. */
   desktopHome?: DesktopHomeBridge
   /** The shell's start-up channels (desktop app): Settings and the default app. */
   desktopWelcome?: DesktopWelcomeBridge
-  showAtStart: boolean
-  onShowAtStartChange(show: boolean): void
+  /** Kept for callers; the switch itself is in the Settings panel now. */
+  showAtStart?: boolean
+  onShowAtStartChange?(show: boolean): void
   /** `back`: the user went back to the workbook (focus returns to the Home button); `opened`: a document opened. */
   onClose(reason: 'back' | 'opened'): void
   /** The file bar: Home sits below it. */
@@ -126,14 +126,10 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [message, setMessage] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
   const [active, setActive] = useState(0)
-  const [showAtStart, setShowAtStart] = useState(initialShowAtStart)
   const [defaultResult, setDefaultResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   /** The Dark mode switch on the rail: follows the theme wherever it is changed (Settings, the system). */
-  const [dark, setDark] = useState(() => resolvedColorScheme() === 'dark')
-  useEffect(() => onColorSchemeChange(() => setDark(resolvedColorScheme() === 'dark')), [])
   /** Browser only: the API key instructions (the desktop app opens its Settings window instead). */
-  const [keysOpen, setKeysOpen] = useState(false)
   const desktop = !!desktopHome
   const fileAccess = desktop || webFileAccess()
   const folderAccess = desktop || webFolderAccess()
@@ -393,64 +389,26 @@ export default function HomePage({ actions, desktopHome, desktopWelcome, showAtS
         <button type="button" className="hm-rail__item" onClick={() => { onClose('opened'); actions.open() }}><BarIcon.Open /><span>Open</span></button>
         <button
           type="button"
-          className={`hm-rail__item${keysOpen ? ' hm-rail__item--on' : ''}`}
-          title="Settings: dark mode, Home at start and API keys"
-          aria-expanded={keysOpen}
-          onClick={() => setKeysOpen((open) => !open)}
+          className="hm-rail__item"
+          title="Settings: theme, dark mode, Home at start, API keys and more"
+          aria-haspopup="dialog"
+          onClick={() => actions.settings?.()}
         >
           <BarIcon.Settings /><span>Settings &amp; API keys</span>
         </button>
         <div className="hm-rail__foot">
+          {desktopWelcome && (
+            <div className="hm-default">
+              <button type="button" className="hm-link" disabled={busy} onClick={() => void makeDefault()}>Make Spreads the default app for .sheet files</button>
+              <p className={`hm-small${defaultResult && !defaultResult.ok ? ' hm-error' : ''}`} role="status" aria-live="polite">{busy ? 'Waiting for your answer…' : defaultResult?.text ?? ''}</p>
+            </div>
+          )}
           <button type="button" className="hm-rail__back" onClick={back}>Back to workbook</button>
         </div>
       </nav>
 
       <div className="hm-main">
         <h1 id="hm-title" className="hm-sr">Home</h1>
-        {keysOpen && (
-          <section className="hm-keys" aria-labelledby="hm-keys-title">
-            <h2 className="hm-heading" id="hm-keys-title">Settings &amp; API keys</h2>
-            <div className="hm-keys__switches">
-              <label className="hm-check hm-check--switch" title="Switch between your light theme and your dark theme">
-                <input type="checkbox" role="switch" checked={dark} onChange={(event) => setDarkMode(event.target.checked)} />
-                Dark mode
-              </label>
-              <label className="hm-check hm-check--switch">
-                <input
-                  type="checkbox"
-                  checked={showAtStart}
-                  onChange={(event) => {
-                    setShowAtStart(event.target.checked)
-                    onShowAtStartChange(event.target.checked)
-                  }}
-                />
-                Show Home at start
-              </label>
-            </div>
-            {desktopWelcome && (
-              <div className="hm-default">
-                <button type="button" className="hm-link" disabled={busy} onClick={() => void makeDefault()}>Make Spreads the default app for .sheet files</button>
-                <p className={`hm-small${defaultResult && !defaultResult.ok ? ' hm-error' : ''}`} role="status" aria-live="polite">{busy ? 'Waiting for your answer…' : defaultResult?.text ?? ''}</p>
-              </div>
-            )}
-            <h3 className="hm-keys__sub">API keys</h3>
-            {actions.settings ? (
-              <>
-                <p>{desktopWelcome
-                  ? 'Your Claude and market data keys, and the name sent to the SEC, are kept in your Mac\u2019s Keychain. Enter them in Spreads › Settings….'
-                  : 'Enter your Claude and market data keys, and the name sent to the SEC, in Settings. They are saved on this computer and never shown again.'}</p>
-                <button type="button" className="hm-button" onClick={() => actions.settings?.()}>Open Settings…</button>
-              </>
-            ) : (
-              <>
-                <p>The browser version reads keys from the app&apos;s server, never from this page. Put them in <code>.env.local</code> in the project folder, then restart <code>npm run dev</code> (or <code>npm run serve</code>):</p>
-                <pre className="hm-keys__env" tabIndex={0} aria-label="Example .env.local">{'ANTHROPIC_API_KEY=your-claude-key\nMARKET_PROVIDER=fmp\nMARKET_API_KEY=your-market-data-key\nSEC_USER_AGENT=Spreads/1.0 you@example.com'}</pre>
-                <p>For Claude you can run <code>ant auth login</code> in a terminal instead of adding a key. In the Spreads desktop app, keys are kept in your Mac&apos;s Keychain.</p>
-              </>
-            )}
-            <button type="button" className="hm-button hm-keys__done" onClick={() => setKeysOpen(false)}>Done</button>
-          </section>
-        )}
         <p className="hm-greeting" aria-hidden="true">{greeting(new Date())}</p>
         <section className="hm-new" aria-labelledby="hm-new-title">
           <h2 className="hm-heading" id="hm-new-title">New</h2>
