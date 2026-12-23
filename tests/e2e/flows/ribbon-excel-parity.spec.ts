@@ -100,7 +100,7 @@ const MISSING: Array<[tab: string, id: string, name: string]> = [
   ['Insert', 'xl.forms', 'Forms'], ['Insert', 'xl.smartart', 'SmartArt'], ['Insert', 'xl.object', 'Object'],
   ['Data', 'xl.data-type.currencies', 'Currencies'],
   ['Review', 'xl.spelling', 'Spelling'], ['Review', 'xl.thesaurus', 'Thesaurus'], ['Review', 'xl.hide-ink', 'Hide Ink'],
-  ['View', 'xl.show.ruler', 'Ruler'], ['View', 'xl.arrange-all', 'Arrange All'], ['View', 'xl.split', 'Split'],
+  ['View', 'xl.arrange-all', 'Arrange All'], ['View', 'xl.split', 'Split'],
   ['View', 'xl.window-hide', 'Hide'], ['View', 'xl.window-unhide', 'Unhide'], ['View', 'xl.switch-windows', 'Switch Windows'],
 ]
 
