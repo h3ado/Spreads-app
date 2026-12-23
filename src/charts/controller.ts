@@ -600,6 +600,12 @@ export class ChartController {
   // ------------------------------------------------------------ mutations
 
   private onCommand(command: ICommandInfo): void {
+    // Going to a cell (Name Box, Go To, Find) lets go of the chart, as in Excel: it stayed selected, and
+    // Delete then removed the chart rather than the cell's contents.
+    if (command.id === 'sheet.operation.set-selections' && this.selectedId) {
+      this.drawingManager.focusDrawing(null)
+      this.setSelected(null)
+    }
     if (command.type !== CommandType.MUTATION) return
     const params = command.params as { unitId?: string; subUnitId?: string } | undefined
     const unitId = params?.unitId

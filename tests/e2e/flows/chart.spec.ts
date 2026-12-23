@@ -1,4 +1,4 @@
-import { expect, ribbon, select, setValues, test } from '../fixtures'
+import { cellValues, expect, ribbon, select, setValues, test } from '../fixtures'
 
 test('insert a column chart from a selection', async ({ app: page }) => {
   await setValues(page, 'A1', [['Month', 'Revenue', 'Cost'], ['Jan', 120, 80], ['Feb', 150, 90], ['Mar', 170, 95], ['Apr', 160, 100]])
@@ -65,4 +65,23 @@ test('a chart across the freeze lines keeps its frozen part and scrolls the rest
   await sheet('sheet.scrollToCell(0, 0)')
   await expect(frozen).toHaveCount(0)
   await expect.poll(async () => (await frame.boundingBox())!.height).toBeCloseTo(start.frame.height, 0)
+})
+
+test('going to a cell lets go of the selected chart, so Delete clears the cell', async ({ app: page }) => {
+  await setValues(page, 'A1', [['Month', 'Sales'], ['Jan', 120], ['Feb', 150]])
+  await select(page, 'A1:B3')
+  await ribbon(page, 'Insert', 'xl.chart.column')
+  await page.getByRole('menuitem', { name: 'Clustered Column', exact: true }).click()
+  const chart = page.locator('.sc-chart').first()
+  await chart.click({ position: { x: 100, y: 200 } })
+  await expect(chart).toHaveClass(/sc-chart--selected/)
+  await select(page, 'B2')
+  await expect(chart).not.toHaveClass(/sc-chart--selected/)
+  await page.keyboard.press('Delete')
+  await expect.poll(() => cellValues(page, 'B2:B3')).toEqual([[null], [150]])
+  await expect(chart).toBeVisible()
+  // Selected by hand, Delete still removes the chart.
+  await chart.click({ position: { x: 100, y: 200 } })
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.sc-chart')).toHaveCount(0)
 })
