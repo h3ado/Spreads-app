@@ -3,7 +3,7 @@ import { appLocale } from './locale'
 import { getQuickAccess, type QuickAccessId, subscribeQuickAccess, toggleQuickAccess } from './quick-access'
 import { QuickIcon } from './quick-icons'
 import BarSearch from './BarSearch'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
@@ -166,6 +166,19 @@ export function App() {
       document.removeEventListener('keydown', onKey, true)
     }
   }, [barMenuOpen])
+  // More on the bar than fits (every command pinned, a few notices): the words go first (app.css, data-tight).
+  useLayoutEffect(() => {
+    const bar = headerRef.current
+    const end = bar?.querySelector('.app-bar__end')
+    if (!bar || !end) return
+    const fit = () => {
+      delete bar.dataset.tight
+      if (end.firstElementChild!.getBoundingClientRect().left < end.getBoundingClientRect().left - 1) bar.dataset.tight = 'true'
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  })
   // "Show Home at start", for the Settings panel: the browser keeps it; the desktop shell answers.
   const [homeAtStart, setHomeAtStart] = useState(() => (desktop ? true : webHomeAtStartSetting()))
   const changeHomeAtStart = (show: boolean) => {

@@ -319,7 +319,8 @@ body {
   }
 }
 
-.app-bar--labels-never .app-bar__actions .app-bar__label {
+.app-bar--labels-never .app-bar__actions .app-bar__label,
+.app-bar[data-tight] .app-bar__actions .app-bar__label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1113,6 +1114,21 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   position: static;
   transform: none;
   max-width: 34vw;
+}
+
+/* More than fits beside the name (App.tsx sets the mark): no words on the buttons, and the name gives way
+   before a notice would cover it. */
+.app-bar[data-tight] {
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content);
+  gap: 8px;
+}
+
+.app-bar[data-tight] .app-bar__end > :is(button, .app-bar__status) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Dark theme with a white sheet (Excel's dark mode): the grid's canvas is transparent where a cell
