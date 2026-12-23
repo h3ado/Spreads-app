@@ -140,14 +140,24 @@ export function App() {
   const on = (id: QuickAccessId) => pinned.includes(id)
   const [quickOpen, setQuickOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const barMenuOpen = quickOpen || shareOpen || exportOpen
   useEffect(() => {
-    if (!quickOpen) return
-    // Pinning a command moves the menu, so it cannot close on mouse-leave: outside click or Escape.
+    if (!barMenuOpen) return
+    // The bar's menus close on an outside click or Escape: pinning a command moves the "…" menu, and
+    // one opened from the keyboard never sees the pointer leave.
+    const close = () => {
+      setQuickOpen(false)
+      setShareOpen(false)
+      setExportOpen(false)
+    }
     const onDown = (event: MouseEvent) => {
-      if (!(event.target as Element | null)?.closest?.('.app-bar__quick, .app-bar__more')) setQuickOpen(false)
+      if (!(event.target as Element | null)?.closest?.('.app-bar__menu')?.querySelector('.app-bar__popup')) close()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setQuickOpen(false)
+      if (event.key !== 'Escape') return
+      const popup = document.activeElement?.closest('.app-bar__popup')
+      popup?.parentElement?.querySelector('button')?.focus()
+      close()
     }
     document.addEventListener('mousedown', onDown, true)
     document.addEventListener('keydown', onKey, true)
@@ -155,7 +165,7 @@ export function App() {
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [quickOpen])
+  }, [barMenuOpen])
   // "Show Home at start", for the Settings panel: the browser keeps it; the desktop shell answers.
   const [homeAtStart, setHomeAtStart] = useState(() => (desktop ? true : webHomeAtStartSetting()))
   const changeHomeAtStart = (show: boolean) => {
