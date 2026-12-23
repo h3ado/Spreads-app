@@ -413,10 +413,10 @@ body {
 }
 
 .app-bar .app-bar__search-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 1px 10px;
   width: 100%;
   padding: 5px 8px;
   text-align: left;
@@ -426,12 +426,20 @@ body {
   background: var(--sa-selected);
 }
 
+.app-bar__search-icon {
+  grid-row: 1 / span 2;
+  width: 16px;
+  height: 16px;
+}
+
 .app-bar__search-detail {
+  grid-column: 2;
   font-size: 11px;
   color: var(--sa-muted);
 }
 
 .app-bar .app-bar__search-all {
+  display: block;
   margin-top: 4px;
   border-top: 1px solid var(--sa-border);
   border-radius: 0;

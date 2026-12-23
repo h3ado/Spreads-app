@@ -422,6 +422,7 @@ export function installWorkbook(engine: { univer: Univer; univerAPI: FUniver }):
         kind: 'Command',
         title: entry.title,
         detail: entry.path,
+        icon: entry.icon,
         shortcut: shortcutOf(injector, entry.commandId),
         run: () => void univerAPI.executeCommand(entry.commandId, entry.params as object | undefined),
       }))

@@ -1,4 +1,4 @@
-import { expect, test } from '../fixtures'
+import { expect, select, setValues, test } from '../fixtures'
 
 /** The title bar's Search field (src/app/BarSearch.tsx): a dropdown under the field, as in Excel. */
 test('Search: suggestions when empty, results as you type, Enter runs, and the full list is one click away', async ({ app: page }) => {
@@ -35,4 +35,42 @@ test('Search: suggestions when empty, results as you type, Enter runs, and the f
   await pill.click()
   await list.getByRole('button', { name: 'All commands and functions…' }).click()
   await expect(page.getByRole('dialog').first()).toBeVisible()
+})
+
+test('Search finds the entries of the ribbon menus, shows their icons, and runs them', async ({ app: page }) => {
+  await setValues(page, 'A1', [['A long heading that does not fit']])
+  await select(page, 'C4')
+  const field = page.locator('header.app-bar').getByRole('combobox', { name: 'Search commands' })
+  const list = page.getByRole('listbox', { name: 'Search results' })
+  const first = list.getByRole('option').first()
+  const search = async (text: string) => {
+    await page.locator('.app-bar__searchbox').click()
+    await field.fill(text)
+  }
+  const sheet = <T>(read: string) => page.evaluate((code) => new Function('sheet', `return ${code}`)(window.__sheet!.getActiveWorkbook()!.getActiveSheet()), read) as Promise<T>
+
+  // Freeze Panes is a menu of its own on View: it is the first result, with the ribbon's drawing.
+  await search('freeze')
+  await expect(first.locator('.app-bar__search-name')).toHaveText('Freeze Panes')
+  await expect(first).toContainText('View')
+  await expect(first.locator('svg')).toBeVisible()
+  // Every result has to do with the word (loose matches used to bring in "Refresh PivotTable").
+  await expect(list).not.toContainText('Refresh')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sheet('[sheet.getFrozenRows(), sheet.getFrozenColumns()]')).toEqual([3, 2])
+  await search('unfreeze')
+  await expect(first.locator('.app-bar__search-name')).toHaveText('Unfreeze Panes')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sheet('[sheet.getFrozenRows(), sheet.getFrozenColumns()]')).toEqual([0, 0])
+
+  // A list of choices: the choice itself is what runs.
+  await select(page, 'A1')
+  await search('wrap text')
+  await expect(first.locator('.app-bar__search-name')).toHaveText('Wrap Text')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sheet('sheet.getRange("A1").getWrapStrategy()')).toBe(3)
+
+  // The app's own actions have the file bar's icons.
+  await search('save as')
+  await expect(first.locator('svg')).toBeVisible()
 })
