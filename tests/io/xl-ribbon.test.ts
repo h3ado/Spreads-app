@@ -14,12 +14,14 @@ const workbook = (): Partial<IWorkbookData> => ({
     right: { ht: 3, pd: indentPadding(3, 3)! },
     double: { ul: { s: 1, t: 10 } },
     single: { ul: { s: 1 } },
+    accounting: { ul: { s: 1, t: 18 } },
+    doubleAccounting: { ul: { s: 1, t: 19 } },
   },
   sheets: {
     s1: {
       id: 's1', name: 'Budget', tabColor: '#FF0000', rowCount: 20, columnCount: 8,
       rowHeader: { width: 46, hidden: 1 }, columnHeader: { height: 20, hidden: 1 },
-      cellData: { 0: { 0: { v: 'in', s: 'indent' }, 1: { v: 'right', s: 'right' }, 2: { v: 'dbl', s: 'double' }, 3: { v: 'one', s: 'single' } } },
+      cellData: { 0: { 0: { v: 'in', s: 'indent' }, 1: { v: 'right', s: 'right' }, 2: { v: 'dbl', s: 'double' }, 3: { v: 'one', s: 'single' }, 4: { v: 'acc', s: 'accounting' }, 5: { v: 'dbl acc', s: 'doubleAccounting' } } },
     } as never,
   },
   resources: [{ name: 'SHEET_XL_FLAGS_PLUGIN', data: JSON.stringify({ version: 1, readOnlyRecommended: true }) }],
@@ -33,6 +35,8 @@ describe('xlsx: what the Excel ribbon buttons set', () => {
     expect(styles).toMatch(/<alignment[^>]*indent="2"/)
     expect(styles).toMatch(/<alignment[^>]*horizontal="right"[^>]*indent="3"|<alignment[^>]*indent="3"[^>]*horizontal="right"/)
     expect(styles).toMatch(/<u val="double"\/>/)
+    expect(styles).toMatch(/<u val="singleAccounting"\/>/)
+    expect(styles).toMatch(/<u val="doubleAccounting"\/>/)
     expect(await parts.text('xl/workbook.xml')).toMatch(/<fileSharing[^>]*readOnlyRecommended="1"/)
     const sheet = await parts.text('xl/worksheets/sheet1.xml')
     expect(sheet).toMatch(/<tabColor[^>]*rgb="FFFF0000"/)
@@ -53,6 +57,8 @@ describe('xlsx: what the Excel ribbon buttons set', () => {
     expect(style(1).pd).toMatchObject(indentPadding(3, 3)!)
     expect(style(2).ul).toEqual({ s: 1, t: 10 })
     expect(style(3).ul).toEqual({ s: 1 })
+    expect(style(4).ul).toEqual({ s: 1, t: 18 })
+    expect(style(5).ul).toEqual({ s: 1, t: 19 })
     expect(String(sheet.tabColor).toUpperCase()).toBe('#FF0000')
     expect(sheet.rowHeader).toMatchObject({ hidden: 1 })
     expect(sheet.columnHeader).toMatchObject({ hidden: 1 })

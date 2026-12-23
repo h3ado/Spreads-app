@@ -172,6 +172,21 @@ export function styleIn(cell: ExcelJS.Cell, theme: readonly string[]): IStyleDat
   return Object.keys(s).length ? s : null
 }
 
+/** Excel's underline kinds (single has none written) and Univer's TextDecoration for them. */
+const UNDERLINES: ReadonlyArray<[string, number]> = [['double', 10], ['singleAccounting', 18], ['doubleAccounting', 19]]
+
+/** Excel's underline value as a cell style's underline; null when there is none. */
+export function underlineIn(value: unknown): IStyleData['ul'] | null {
+  if (!value || value === 'none') return null
+  const kind = UNDERLINES.find(([name]) => name === value)
+  return kind ? { s: 1, t: kind[1] } : { s: 1 }
+}
+
+/** The `val` Excel writes for an underline: undefined for a single one, null for none. */
+export function underlineOut(ul: IStyleData['ul']): string | undefined | null {
+  return ul?.s ? UNDERLINES.find(([, t]) => t === ul.t)?.[0] : null
+}
+
 /** Font settings shared by cell styles and rich-text runs. */
 export function fontIn(font: Partial<ExcelJS.Font>, theme: readonly string[]): IStyleData {
   const s: IStyleData = {}
@@ -182,8 +197,8 @@ export function fontIn(font: Partial<ExcelJS.Font>, theme: readonly string[]): I
   if (font.size && !(isDefaultFont && font.size === 11)) s.fs = font.size
   if (font.bold) s.bl = 1
   if (font.italic) s.it = 1
-  // Double underline keeps its kind (Univer's TextDecoration.DOUBLE); the accounting kinds show as single or double.
-  if (font.underline && font.underline !== 'none') s.ul = font.underline === 'double' || font.underline === 'doubleAccounting' ? { s: 1, t: 10 } : { s: 1 }
+  const underline = underlineIn(font.underline)
+  if (underline) s.ul = underline
   if (font.strike) s.st = { s: 1 }
   if (font.vertAlign === 'superscript') s.va = 3
   else if (font.vertAlign === 'subscript') s.va = 2
@@ -198,7 +213,7 @@ export function fontOut(style: IStyleData): Partial<ExcelJS.Font> {
   if (style.fs) font.size = style.fs
   if (style.bl) font.bold = true
   if (style.it) font.italic = true
-  if (style.ul?.s) font.underline = style.ul.t === 10 || style.ul.t === 19 ? 'double' : true
+  if (style.ul?.s) font.underline = (underlineOut(style.ul) ?? true) as ExcelJS.Font['underline']
   if (style.st?.s) font.strike = true
   if (style.va === 3) font.vertAlign = 'superscript'
   else if (style.va === 2) font.vertAlign = 'subscript'
