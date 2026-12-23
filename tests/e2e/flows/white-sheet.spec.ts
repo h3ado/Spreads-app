@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { clickCell, expect, openApp, ribbon, select, setValues, test } from '../fixtures'
+import { cellPoint, clickCell, expect, openApp, ribbon, select, setValues, test } from '../fixtures'
 
 /**
  * The Dark theme keeps the sheet white, as Excel's dark mode does (src/workbook/darkmode.ts):
@@ -124,4 +124,29 @@ test('Dark theme: the formula bar and the cell editor can be read, and charts fo
   await check('dark')
   await darkSheet()
   await check('white')
+})
+
+test('Blackout: a table header can be read (its fill stays, under the text the dark sheet turns black)', async ({ app: page }) => {
+  await setValues(page, 'A1', [['Month', 'Sales'], ['Jan', 120], ['Feb', 150]])
+  await select(page, 'A1:B3')
+  await ribbon(page, 'Home', 'xl.format-as-table')
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await page.locator('header.app-bar').getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('radio', { name: 'Blackout', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await select(page, 'F9')
+  const { x, y } = await cellPoint(page, 'B1')
+  const fill = async () => {
+    const shot = await page.screenshot({ clip: { x: x + 5, y: y - 8, width: 1, height: 1 } })
+    return page.evaluate(async (b64) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.drawImage(img, 0, 0)
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    }, shot.toString('base64'))
+  }
+  await expect.poll(fill).toEqual([0x62, 0x80, 0xf9])
+  await page.screenshot({ path: test.info().outputPath('table.png') })
 })

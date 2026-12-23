@@ -68,6 +68,12 @@ const PAPER_PRIMARY = {
   900: '#1B1B1B',
 }
 
+/**
+ * Header fills of Univer's table styles that carry white text. The dark sheet flips the text to
+ * black, and these mid-tones to darker ones it could not be read on: they stay as they are.
+ */
+const TABLE_HEADERS = new Set(['#6280F9', '#31C48D', '#AC94FA', '#F17EBB', '#F98080'])
+
 /** Terminal: Blackout's black and neutral greys (white and grey text, quiet dark gridlines and headers). */
 const TERMINAL_GRAYS = BLACKOUT_GRAYS
 
@@ -134,7 +140,7 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
     }
   }
   const colours = get<{ getRenderColor(color: string): string; _resolvedThemeColors?: Map<string, string> }>(ICanvasColorService)
-  const onSheet = { getRenderColor: (color: string) => (white ? colours!._resolvedThemeColors?.get(color) ?? color : colours!.getRenderColor(color)) }
+  const onSheet = { getRenderColor: (color: string) => (white ? colours!._resolvedThemeColors?.get(color) ?? color : TABLE_HEADERS.has(color) ? color : colours!.getRenderColor(color)) }
   const useOnSheet = ({ unitId, engine, scene }: RenderUnitLike) => {
     if (!colours || !engine || (isInternalEditorID(unitId) && unitId !== DOCS_NORMAL_EDITOR_UNIT_ID_KEY)) return
     // Canvases made from here on take the engine's; the main one and the viewports' and layers' caches exist already.
