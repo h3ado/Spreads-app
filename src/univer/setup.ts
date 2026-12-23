@@ -2,6 +2,7 @@ import { installCellCursor } from './cell-cursor'
 import { installAccountingUnderline } from './accounting-underline'
 import { installFreezeOverflow } from './freeze-overflow'
 import { installSelectionGlide } from './selection-glide'
+import { installEscapeGuard } from './escape-guard'
 import { installInsertRowHeight } from './insert-row-height'
 import { installSmoothZoom } from './smooth-zoom'
 import { installHeaderHighlight } from './header-highlight'
@@ -168,7 +169,7 @@ export function createSpreadsheet(container: HTMLElement) {
   installRibbonCollapse()
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installExtraIcons, installInsertRowHeight, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installExcelCommands, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installInsertRowHeight, installEscapeGuard, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installExcelCommands, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,
