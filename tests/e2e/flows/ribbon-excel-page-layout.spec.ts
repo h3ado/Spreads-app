@@ -152,6 +152,8 @@ test('Scale to Fit: every Width and Height entry; Gridlines and Headings: View a
     for (const i of [1, 2, 3, 4, 5, 6, 7, 8, 0]) {
       await pick(page, LAYOUT, id, choices[i])
       await expect.poll(async () => (await settings(page))[key] ?? 0, { message: `${id} ${choices[i]}` }).toBe(pages[i])
+      // The button shows the choice, as Excel's list does.
+      await expect.poll(() => ribbonCommand(page, id).locator('> span').evaluate((el) => getComputedStyle(el, '::after').content)).toBe(`"${choices[i]}"`)
     }
   }
 

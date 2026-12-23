@@ -72,8 +72,8 @@ export function installDashboard(engine: { univer: Univer; univerAPI: FUniver })
     }))
     return id
   }
-  const slicer = register('dashboard.insert-slicer', () => controller.insertFromSelection('list'))
-  const timeline = register('dashboard.insert-timeline', () => controller.insertFromSelection('timeline'))
+  register('dashboard.insert-slicer', () => controller.insertFromSelection('list'))
+  register('dashboard.insert-timeline', () => controller.insertFromSelection('timeline'))
   const mode = register('dashboard.toggle-mode', () => controller.toggleMode())
   const settings = register('dashboard.settings', () => controller.open({ kind: 'settings' }))
   const markInput = register('dashboard.mark-input', () => controller.markInputCells(false))
@@ -103,16 +103,7 @@ export function installDashboard(engine: { univer: Univer; univerAPI: FUniver })
     [id]: { order, menuItemFactory: () => ({ id, type: MenuItemType.BUTTON, title, icon, tooltip }) },
   })
   const menus = injector.get(IMenuManagerService)
-  menus.mergeMenu({
-    'ribbon.insert': {
-      'ribbon.insert.filters': {
-        order: 0.8,
-        title: 'Filters',
-        ...button(slicer, 'Slicer', 22, 'dashboard-slicer-icon', 'Filter the selected table or range (and charts, pivots, data tables) with buttons'),
-        ...button(timeline, 'Timeline', 23, 'dashboard-timeline-icon', 'Filter the selected table or range by a span of dates'),
-      },
-    },
-  })
+  // Slicer and Timeline on Insert are merged by src/xl/menus.ts, which greys them where they do not apply.
   const arrange: Record<string, unknown> = {}
   layouts.forEach(([id, title], i) => Object.assign(arrange, button(id, title, i)))
   menus.mergeMenu({

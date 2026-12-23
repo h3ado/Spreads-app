@@ -224,6 +224,19 @@ test('Sparklines and their entries, Slicer, Timeline, Link, New Comment', async 
   await pick(page, INSERT, 'sheet-sparkline.ribbon', 'Clear selected sparkline groups')
   await expect.poll(groups).toEqual([])
 
+  // Greyed where they do not apply: both on an empty cell, Timeline alone on data without dates.
+  await ribbonTab(page, INSERT)
+  const [slicer, timelineButton] = [ribbonCommand(page, 'dashboard.insert-slicer'), ribbonCommand(page, 'dashboard.insert-timeline')]
+  await select(page, 'J30')
+  await expect(slicer).toBeDisabled()
+  await expect(timelineButton).toBeDisabled()
+  await select(page, 'A1:D3')
+  await expect(slicer).toBeEnabled()
+  await expect(timelineButton).toBeDisabled()
+  await select(page, 'F2')
+  await expect(slicer).toBeEnabled()
+  await expect(timelineButton).toBeEnabled()
+
   await select(page, 'A1:F3')
   await ribbon(page, INSERT, 'dashboard.insert-slicer')
   await expectSurface(page, /Insert Slicers/)

@@ -270,7 +270,7 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
   // The other six tabs' buttons (./menus.ts): a chunk fetched while the grid starts, like the icon drawings.
   let disposed = false
   void otherTabs.then(({ installOtherTabs }) => {
-    if (!disposed) installOtherTabs({ menus, button, menu, missing, watch, headings$, recentOptions$, readOnly$, comments, hasCommentHere })
+    if (!disposed) installOtherTabs({ api: univerAPI, injector, commands, disposables, menus, button, menu, missing, watch, headings$, recentOptions$, readOnly$, comments, hasCommentHere })
   }).catch(() => undefined)
 
   // A window opened by New Window takes the workbook the first one left for it.

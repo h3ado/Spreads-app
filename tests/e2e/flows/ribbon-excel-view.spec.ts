@@ -83,6 +83,8 @@ test('Zoom: every percentage, Zoom to 100%, Zoom to Selection', async ({ app: pa
   for (const item of [...items.slice(3), ...items.slice(0, 2)]) {
     await pick(page, VIEW, 'sheet.menu.zoom-ratio', item)
     await expect.poll(() => zoom(page), { message: item }).toBe(Number.parseInt(item, 10) / 100)
+    // The button shows the zoom in effect.
+    await expect.poll(() => ribbonCommand(page, 'sheet.menu.zoom-ratio').locator('> span').evaluate((el) => getComputedStyle(el, '::after').content)).toBe(`"${item}"`)
   }
   await ribbon(page, VIEW, 'xl.zoom-100')
   await expect.poll(() => zoom(page)).toBe(1)

@@ -4,13 +4,20 @@
  * while the grid starts, so the lists here (chart families, equations, …) stay out of start-up.
  */
 import { MenuItemType } from '@univerjs/preset-sheets-core'
-import type { Observable } from 'rxjs'
+import type { FUniver, ICommandService, IDisposable, Injector } from '@univerjs/presets'
+import { map, type Observable } from 'rxjs'
 import { CHART_FAMILY_IDS } from '../univer/ribbon-layout'
 import { INSERT_FUNCTION } from './consts'
 import { CHART_FAMILIES, EQUATIONS, MORE_CATEGORIES, WORDART } from './data'
 import type { Entry, RibbonNodes } from './nodes'
+import { slicersApply } from '../dashboard/applies'
+import { getPrintActions } from '../print/current'
 
 export interface OtherTabsDeps extends RibbonNodes {
+  api: FUniver
+  injector: Injector
+  commands: ICommandService
+  disposables: IDisposable[]
   menus: { mergeMenu(source: object): void }
   /** A greyed button for something Excel has and this app does not yet. */
   missing(id: string, icon: string, order: number): Record<string, unknown>
@@ -22,7 +29,39 @@ export interface OtherTabsDeps extends RibbonNodes {
   hasCommentHere(): boolean
 }
 
-export function installOtherTabs({ menus, button, menu, missing, watch, headings$, recentOptions$, readOnly$, comments, hasCommentHere }: OtherTabsDeps): void {
+/**
+ * The current value beside Width, Height and Zoom, as Excel's lists show it. A Univer menu's name is
+ * fixed, so the value is a custom property on <html> that ribbon-excel.css writes after the name.
+ */
+function showValues({ api, commands, disposables, watch }: OtherTabsDeps): void {
+  const root = document.documentElement
+  const set = (name: string, value: string) => root.style.setProperty(name, `"${value}"`)
+  const pages = (n: number | undefined) => (!n ? 'Automatic' : `${n} page${n === 1 ? '' : 's'}`)
+  const fit = watch(() => {
+    const workbook = api.getActiveWorkbook()
+    const settings = workbook ? getPrintActions()?.settings?.(workbook.getId(), workbook.getActiveSheet().getSheetId()) : null
+    return settings?.fitToPage ? [pages(settings.fitToWidth ?? 1), pages(settings.fitToHeight ?? 1)] : [pages(0), pages(0)]
+  }).subscribe(([width, height]) => {
+    set('--sa-value-width', width)
+    set('--sa-value-height', height)
+  })
+  const zoom = () => set('--sa-value-zoom', `${Math.round((api.getActiveWorkbook()?.getActiveSheet()?.getZoom() ?? 1) * 100)}%`)
+  zoom()
+  disposables.push(
+    { dispose: () => fit.unsubscribe() },
+    api.addEvent(api.Event.ActiveSheetChanged, zoom),
+    commands.onCommandExecuted(({ id }) => { if (id === 'sheet.operation.set-zoom-ratio') zoom() }),
+  )
+}
+
+export function installOtherTabs(deps: OtherTabsDeps): void {
+  const { api, injector, menus, button, menu, missing, watch, headings$, recentOptions$, readOnly$, comments, hasCommentHere } = deps
+  showValues(deps)
+  const applies$ = watch(() => {
+    const workbook = api.getActiveWorkbook()
+    const range = workbook?.getActiveRange()?.getRange()
+    return workbook && range ? slicersApply(injector, workbook.getId(), workbook.getActiveSheet().getSheetId(), range) : { slicer: false, timeline: false }
+  })
   const options = (id: string, title: string, icon: string, tooltip: string, order: number, commandId: string, choices: Array<[value: string, label: string]>) =>
     menu(id, title, icon, tooltip, order, choices.map(([value, label]): Entry => [value, label, commandId, { value }]))
   const chartFamilies = Object.assign({}, ...CHART_FAMILY_IDS.flat().map((id, i) => {
@@ -39,6 +78,12 @@ export function installOtherTabs({ menus, button, menu, missing, watch, headings
         ...button('xl.screenshot', 'Screenshot', 'xl-screenshot-icon', 'Insert a picture of the selected cells (of the whole sheet when one cell is selected)', 'xl.screenshot', 41),
       },
       'ribbon.insert.charts': chartFamilies,
+      'ribbon.insert.filters': {
+        order: 0.8,
+        title: 'Filters',
+        ...button('dashboard.insert-slicer', 'Slicer', 'dashboard-slicer-icon', 'Filter the selected table or range (and charts, pivots, data tables) with buttons', 'dashboard.insert-slicer', 22, { disabled$: applies$.pipe(map((on) => !on.slicer)) }),
+        ...button('dashboard.insert-timeline', 'Timeline', 'dashboard-timeline-icon', 'Filter the selected table or range by a span of dates', 'dashboard.insert-timeline', 23, { disabled$: applies$.pipe(map((on) => !on.timeline)) }),
+      },
       'ribbon.insert.text': {
         order: 0.95,
         title: 'Text',

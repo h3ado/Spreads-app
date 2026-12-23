@@ -92,6 +92,50 @@
   display: none;
 }
 
+/* Data Types: Stocks, Currencies and Geography in one frame, as Excel's gallery. */
+[data-u-comp='ribbon-grid-group'][data-group-key='ribbon.data.linked'] > [data-testid='ribbon-grid-group-grid'][data-testid]:has([data-u-command]) {
+  height: 68px;
+  margin: 2px 5px;
+  padding: 1px 3px;
+  border: 1px solid var(--sa-border);
+  border-radius: 5px;
+  background: var(--sa-hover);
+}
+
+/* Univer's disabled grey is the frame's own shade in the dark themes: keep the name readable. */
+[data-u-comp='ribbon-grid-group'][data-group-key='ribbon.data.linked'] button[data-u-command]:disabled {
+  color: color-mix(in srgb, var(--sa-muted) 75%, var(--sa-bg)) !important;
+}
+
+/* The current value after Width, Height and Zoom, in a box like Excel's lists (src/xl/menus.ts
+   sets the text). A fixed width, so a longer value does not move the buttons beside it. */
+[data-u-comp='ribbon-grid-group'] [data-u-command]:is([data-u-command='print.menu.width'], [data-u-command='print.menu.height'], [data-u-command='sheet.menu.zoom-ratio']) > span::after {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 72px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--sa-border);
+  border-radius: 3px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  line-height: 16px;
+  text-align: left;
+}
+
+[data-u-comp='ribbon-grid-group'] [data-u-command='print.menu.width'] > span::after { content: var(--sa-value-width, 'Automatic'); }
+[data-u-comp='ribbon-grid-group'] [data-u-command='print.menu.height'] > span::after { content: var(--sa-value-height, 'Automatic'); }
+[data-u-comp='ribbon-grid-group'] [data-u-command='sheet.menu.zoom-ratio'] > span::after { width: 56px; content: var(--sa-value-zoom, '100%'); }
+
+/* Width and Height line up: the shorter name takes the longer one's room. */
+[data-u-comp='ribbon-grid-group'] :is([data-u-command='print.menu.width'], [data-u-command='print.menu.height']) > span {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 118px;
+  line-height: 18px;
+}
+
 /* The caption under the group ("Clipboard", "Font", …). */
 [data-u-comp='ribbon-grid-group']::after {
   content: var(--sa-group-caption, '');
