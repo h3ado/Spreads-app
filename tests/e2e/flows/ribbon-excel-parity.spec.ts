@@ -173,10 +173,10 @@ test('Excel buttons that are not built yet are greyed and say so', async ({ app:
 
 test('every button moved off an Excel tab is in the command search', async ({ app: page }) => {
   const ids = Object.values(MOVED).flatMap((groups) => groups.flatMap(([, buttons]) => buttons))
-  const listed = await page.evaluate(() => (window as unknown as { __workbook: { palette(): Array<{ id: string; title: string; detail?: string }> } }).__workbook.palette().map((item) => `${item.id} ${item.detail ?? ''}`))
+  const listed = await page.evaluate(() => (window as unknown as { __workbook: { palette(): Array<{ id: string; title: string; detail?: string }> } }).__workbook.palette().map((item) => `${item.id} ${item.title} ${item.detail ?? ''}`))
   // A dropdown is in the search through its entries (their path names it); a button through its command.
   const titles: Record<string, string> = {
-    'sheet-data.menu.pivot-calc': 'Fields, Items', 'sheet.menu.sheets-sort': 'Sort', 'objects.menu.controls': 'Controls', 'dashboard.menu.arrange': 'Arrange', 'ai-assistant.actions': 'AI Actions',
+    'sheet-data.menu.pivot-calc': 'Fields, Items', 'sheet.menu.sheets-sort': 'Sort', 'objects.menu.controls': 'Controls', 'dashboard.menu.arrange': 'Arrange', 'ai-assistant.actions': 'AI actions',
     'print.menu.scale': 'Scale', 'workbook.menu.scheme': 'Appearance', 'sheet.menu.quick-date': 'Date',
   }
   // Univer's quick Dropdown rule has never been in the search (its two entries carry no command of their own); it is on the ribbon.

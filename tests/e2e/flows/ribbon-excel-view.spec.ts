@@ -39,7 +39,7 @@ test('Workbook Views and Show', async ({ app: page }) => {
   await expect(normal).toHaveAttribute('aria-pressed', 'true')
 
   const pageLayout = ribbonCommand(page, 'xl.view.page-layout')
-  await expect(pageLayout).toHaveAttribute('aria-label', /opens the print preview/)
+  await expect(pageLayout).toHaveAttribute('aria-label', /Opens the print preview/)
   await pageLayout.click()
   await expectSurface(page, /Print/)
   await closeAll(page)

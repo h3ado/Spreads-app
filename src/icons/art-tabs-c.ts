@@ -113,7 +113,7 @@ const DATA: Record<string, IconArt> = {
   /** Properties: a page with a list of settings. */
   'xl-properties-icon': { s: [...doc16(), circle(5.8, 7.5, .7, 'b', 'none'), circle(5.8, 9.5, .7, 'b', 'none'), circle(5.8, 11.5, .7, 'b', 'none'), line('M7.5 7.5h3M7.5 9.5h3M7.5 11.5h2', 'S')] },
   /** Currencies: two coins. */
-  'xl-currencies-icon': { s: [circle(10, 9.5, 4.5, 'A'), circle(6, 6.5, 4.5, 'a'), line('M6 4.3v4.4M7.3 5.3c-.9-.7-2.6-.4-2.6.5 0 1.2 2.6.5 2.6 1.7 0 .9-1.7 1.2-2.6.5', 'L', 0.9)] },
+  'xl-currencies-icon': both([circle(10, 9.5, 4.5, 'A'), circle(6, 6.5, 4.5, 'a'), line('M6 4.3v4.4M7.3 5.3c-.9-.7-2.6-.4-2.6.5 0 1.2 2.6.5 2.6 1.7 0 .9-1.7 1.2-2.6.5', 'L', 0.9)]),
 }
 
 const REVIEW: Record<string, IconArt> = {
@@ -133,6 +133,9 @@ const REVIEW: Record<string, IconArt> = {
   'xl-hide-ink-icon': both([line('M2 11c2-6 3.5-6 4.5-2s2.5 4 3.5 0 2.5-3 4-1', 'p', 1.7, R), line('M2.5 14L13.5 2.5', 'r', 1.5)]),
 }
 
+/** Buttons that are large on Excel's ribbon and had only a 16 px drawing: that drawing at 32 px. */
+const GROWN: Record<string, IconArt> = Object.fromEntries(['print-setup-icon', 'sheet-audit-icon-show', 'sheet-audit-icon-errors', 'linked-icon-geography', 'sheet-tools-icon-sort'].filter((key) => ART_TABS_A[key] && !ART_TABS_A[key].l).map((key) => [key, both(ART_TABS_A[key].s)]))
+
 const VIEW: Record<string, IconArt> = {
   /** Page Layout view: a page with its margins and a ruler along the top. */
   'xl-page-layout-icon': both([rect(2.5, 1.5, 11, 13, 'P'), rect(2.5, 1.5, 11, 2.5, 'A'), line('M5 1.5v1.2M7 1.5v1.2M9 1.5v1.2M11 1.5v1.2', 'L', 0.8), rect(4.5, 6, 7, 6.5, 'G', 'g'), line('M4.5 8.2h7M4.5 10.3h7M7.5 6v6.5', 'g', 0.8)]),
@@ -148,4 +151,4 @@ const VIEW: Record<string, IconArt> = {
   'xl-switch-windows-icon': both([...win(1.5, 1.5, 9, 7.5, 'S'), ...win(5.5, 6.5, 9, 8)]),
 }
 
-export const ART_TABS_C: Record<string, IconArt> = { ...TICKS, ...HOME, ...CHARTS, ...INSERT, ...LAYOUT, ...FORMULAS, ...DATA, ...REVIEW, ...VIEW }
+export const ART_TABS_C: Record<string, IconArt> = { ...TICKS, ...HOME, ...CHARTS, ...INSERT, ...LAYOUT, ...FORMULAS, ...DATA, ...REVIEW, ...VIEW, ...GROWN }

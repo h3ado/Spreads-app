@@ -523,8 +523,10 @@ export const RIBBON_MOVES: readonly RibbonMove[] = [
   ['sheets-formula-ui.operation.calculation-options', 'ribbon.formulas.others', SPREADS, 'ribbon.spreads.audit', 5],
   // Data: Data Validation joins Data Tools; the app's query, data model and automation buttons are on Automate.
   ['sheet.menu.data-validation', 'ribbon.data.rules', 'ribbon.data', 'ribbon.data.tools', 2.2],
+  // (In the order they are laid out, which is the order the keyboard walks them.)
+  ['query.open-panel', 'ribbon.data.queries', AUTOMATE, 'ribbon.automate.queries', 0],
   ...moves(['query.from-table', 'query.from-connection', 'query.clean-by-example'], 'ribbon.data.connections', AUTOMATE, 'ribbon.automate.queries', 1),
-  ...moves(['query.open-panel', 'query.edit', 'query.refresh-all', 'connections.open-panel', 'connections.refresh-all'], 'ribbon.data.queries', AUTOMATE, 'ribbon.automate.queries', 4),
+  ...moves(['query.edit', 'query.refresh-all', 'connections.open-panel', 'connections.refresh-all'], 'ribbon.data.queries', AUTOMATE, 'ribbon.automate.queries', 4),
   ...moves(['sheet-data.open-panel', 'sheet-data.relationships', 'sheet-data.import'], 'ribbon.data.analysis', AUTOMATE, 'ribbon.data.model'),
   ...moves(['linked.refresh', 'linked.data-selector'], 'ribbon.data.linked', AUTOMATE, 'ribbon.automate.types'),
   ['sheet.menu.sheets-sort', 'ribbon.data.organization', AUTOMATE, 'ribbon.automate.tools', 0],

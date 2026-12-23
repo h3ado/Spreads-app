@@ -98,7 +98,7 @@ export function installOtherTabs({ menus, button, menu, missing, watch, headings
       'ribbon.review.ink': { order: 4, title: 'Ink', ...missing('xl.hide-ink', 'xl-hide-ink-icon', 0) },
     },
     'ribbon.view': {
-      'ribbon.view.workbook-views': button('xl.view.page-layout', 'Page Layout', 'xl-page-layout-icon', 'See the pages as they will print: opens the print preview (a Page Layout view to edit in is not available in Spreads yet)', 'xl.view.page-layout', -0.5),
+      'ribbon.view.workbook-views': button('xl.view.page-layout', 'Page Layout', 'xl-page-layout-icon', 'Page Layout: see the pages as they will print. Opens the print preview (a Page Layout view to edit in is not available in Spreads yet)', 'xl.view.page-layout', -0.5),
       'ribbon.view.Visibility': {
         ...missing('xl.show.ruler', 'xl-tick-off-icon', 0),
         ...button('xl.show.headings', 'Headings', 'xl-tick-on-icon', 'Show or hide the row numbers and column letters', 'xl.toggle-headings', 6, { activated$: headings$ }),

@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
       // src/univer/ribbon-fit.ts: at 1024 px groups lose their names or collapse into one button.
       await page.setViewportSize({ width: 1024, height: 900 })
       const found: string[] = []
-      for (const [tab, group] of [['Data', 'Queries & Connections'], ['Home', 'Editing']] as const) {
+      for (const [tab, group] of [['Insert', 'Text'], ['Home', 'Editing']] as const) {
         await ribbonTab(page, tab)
         const button = page.locator('[data-u-comp=ribbon-grid-toolbar] .sa-fit-button').filter({ hasText: group })
         await expect(button).toBeVisible()
