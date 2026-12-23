@@ -11,9 +11,9 @@
  * which is why Blackout darkens the dark end of the scale while Paper tints the
  * light end. Cells with their own fill keep it.
  */
-import type { FUniver, IDisposable } from '@univerjs/presets'
+import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, type FUniver, type IDisposable, isInternalEditorID } from '@univerjs/presets'
 import { accentScale, canvasDarkInput, effectiveAccent } from '../app/accent'
-import { applyDocumentScheme, onColorSchemeChange, themeVariant, type ThemeVariant } from '../app/theme'
+import { applyDocumentScheme, onColorSchemeChange, sheetColorScheme, themeVariant, type ThemeVariant } from '../app/theme'
 import { ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render'
 import { getUiSettings, onUiSettings } from '../app/ui-settings'
 import { getController as getChartController } from '../charts/current'
@@ -24,6 +24,18 @@ type Palette = Record<string, unknown>
 export interface ThemeServiceLike {
   getCurrentTheme(): Palette
   setTheme(theme: Palette): void
+  getColorFromTheme?(name: string): string
+}
+
+interface CanvasLike {
+  getContext?(): { _canvasColorService?: unknown }
+}
+
+/** What of Univer's render unit (one per workbook and per editor) this touches. */
+interface RenderUnitLike {
+  unitId: string
+  engine?: { canvasColorService?: unknown; getCanvas?(): CanvasLike }
+  scene?: { getViewports?(): Array<{ _cacheCanvas?: CanvasLike | null }>; getLayers?(): Array<{ _cacheCanvas?: CanvasLike | null }> }
 }
 
 const BLACKOUT_GRAYS = { 600: '#2a2a2a', 700: '#1c1c1c', 800: '#0a0a0a', 900: '#000000', 1000: '#000000' }
@@ -109,22 +121,40 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
   /**
    * Univer has one dark switch for its ribbon and for the grid: the grid's colours are flipped as
    * they are drawn (CanvasColorService.getRenderColor) whenever that switch is on. For a white
-   * sheet under dark chrome the switch stays on and the flip alone is turned off.
+   * sheet under dark chrome the switch stays on, and the canvases that show cells, the grid's and
+   * the editor's that opens over a cell, get a colour service that does not flip. The other small
+   * editors (formula bar, comments, formula fields) sit in the dark chrome and keep Univer's.
    */
   let white = false
-  const colours = (() => {
+  const get = <T,>(token: unknown): T | null => {
     try {
-      return (api as unknown as { _injector: { get(token: unknown): unknown } })._injector.get(ICanvasColorService) as { getRenderColor(color: string): string; _resolvedThemeColors?: Map<string, string>; _darkModeCache?: Map<string, string> }
+      return (api as unknown as { _injector: { get(token: unknown): T } })._injector.get(token)
     } catch {
       return null
     }
-  })()
-  const flipped = colours?.getRenderColor.bind(colours)
-  if (colours && flipped) colours.getRenderColor = (color) => (white ? colours._resolvedThemeColors?.get(color) ?? color : flipped(color))
+  }
+  const colours = get<{ getRenderColor(color: string): string; _resolvedThemeColors?: Map<string, string> }>(ICanvasColorService)
+  const onSheet = { getRenderColor: (color: string) => (white ? colours!._resolvedThemeColors?.get(color) ?? color : colours!.getRenderColor(color)) }
+  const useOnSheet = ({ unitId, engine, scene }: RenderUnitLike) => {
+    if (!colours || !engine || (isInternalEditorID(unitId) && unitId !== DOCS_NORMAL_EDITOR_UNIT_ID_KEY)) return
+    // Canvases made from here on take the engine's; the main one and the viewports' and layers' caches exist already.
+    engine.canvasColorService = onSheet
+    for (const canvas of [engine.getCanvas?.(), ...[...(scene?.getViewports?.() ?? []), ...(scene?.getLayers?.() ?? [])].map((part) => part._cacheCanvas)]) {
+      const context = canvas?.getContext?.()
+      if (context) context._canvasColorService = onSheet
+    }
+  }
+  const renders = get<{ created$?: { subscribe(next: (unit: RenderUnitLike) => void): { unsubscribe(): void } }; getRenderAll?(): Map<string, RenderUnitLike> }>(IRenderManagerService)
+  renders?.getRenderAll?.().forEach(useOnSheet)
+  const created = renders?.created$?.subscribe(useOnSheet)
+  // The editor over a cell without a fill takes this surface in dark mode (EditorContainer in
+  // sheets-ui, the only place that asks for it by name): white, like the cell under it.
+  const EDITOR_SURFACE = 'gray.800'
+  const themeColour = themes?.getColorFromTheme?.bind(themes)
+  if (themes && themeColour) themes.getColorFromTheme = (name) => themeColour(white && name === EDITOR_SURFACE ? 'gray.0' : name)
   const whiteSheet = (on: boolean) => {
     if (on === white) return
     white = on
-    colours?._darkModeCache?.clear()
     // The grid's canvas is see-through where cells have no fill: app.css paints white behind it.
     document.documentElement.toggleAttribute('data-white-sheet', on)
   }
@@ -156,7 +186,7 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
     const accent = effectiveAccent(getUiSettings().accent, variant, scheme)
     // Excel's dark mode keeps the cells white: so does the plain Dark theme, unless Settings asks
     // for a dark sheet. Blackout, Stealth and Terminal are dark all the way through.
-    const sheetDark = scheme === 'dark' && (variant !== null || getUiSettings().darkSheet)
+    const sheetDark = sheetColorScheme() === 'dark'
     const key = `${variant}|${accent}|${scheme}|${sheetDark}`
     try {
       // The scheme first, then the palette: Univer reads the selection colour when the palette
@@ -202,7 +232,8 @@ export function installColorScheme(api: FUniver, themes?: ThemeServiceLike): IDi
     dispose: () => {
       off()
       offSettings()
-      if (colours && flipped) colours.getRenderColor = flipped
+      created?.unsubscribe()
+      if (themes && themeColour) themes.getColorFromTheme = themeColour
       events.forEach((e) => e.dispose())
       try {
         if (themes && base && appliedKey !== 'null|null') themes.setTheme(base)

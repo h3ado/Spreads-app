@@ -1137,3 +1137,13 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
 :root[data-white-sheet] section:has(> canvas[id^='univer-sheet-main-canvas']) > canvas {
   background: #fff !important;
 }
+
+/* The formula bar's cancel and confirm marks while a cell is edited: Univer has their dark colours the
+   wrong way round (a green cross, a red tick). */
+.univer-dark [data-u-comp='formula-bar-actions'] > .univer-text-red-600 {
+  color: var(--univer-red-400, #f87171) !important;
+}
+
+.univer-dark [data-u-comp='formula-bar-actions'] > .univer-text-green-600 {
+  color: var(--univer-green-400, #34d399) !important;
+}
