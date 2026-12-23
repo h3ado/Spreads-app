@@ -70,6 +70,13 @@ test('Search finds the entries of the ribbon menus, shows their icons, and runs 
   await page.keyboard.press('Enter')
   await expect.poll(() => sheet('sheet.getRange("A1").getWrapStrategy()')).toBe(3)
 
+  // A menu that is only a list has no entry of its own (running it did nothing, or failed).
+  await search('financial')
+  await expect(list.getByRole('option').filter({ hasText: /^Financial/ })).toHaveCount(0)
+  // One that opens a panel has.
+  await search('number format')
+  await expect(first.locator('.app-bar__search-name')).toHaveText('Number format')
+
   // The app's own actions have the file bar's icons.
   await search('save as')
   await expect(first.locator('svg')).toBeVisible()

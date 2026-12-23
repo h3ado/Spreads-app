@@ -105,10 +105,9 @@ export function ribbonCommands(injector: Injector): RibbonEntry[] {
       if (item) {
         const commandId = item.commandId ?? item.id
         const title = label || t(item.tooltip)
-        // A list of choices (font, wrap, rotation) does nothing on its own; one that opens a panel does.
-        if (item.type !== MenuItemType.SUBITEMS && !(item.type === MenuItemType.SELECTOR && item.id.startsWith('sheet.command.'))) {
-          add(path, { commandId, title, params: typeof item.params === 'function' ? undefined : item.params ?? (item.value$ && { value: current(item.value$) }), icon })
-        }
+        const button = () => add(path, { commandId, title, params: typeof item.params === 'function' ? undefined : item.params ?? (item.value$ && { value: current(item.value$) }), icon })
+        if (item.type === MenuItemType.BUTTON || item.type === MenuItemType.BUTTON_SELECTOR) button()
+        const listed = out.length
         if (!FUNCTION_MENU.test(commandId)) {
           const options = Array.isArray(item.selections) ? item.selections : (current(item.selections) as MenuOption[] | undefined) ?? []
           const menu = shortNames[item.id] ? t(shortNames[item.id]) : title
@@ -121,6 +120,9 @@ export function ribbonCommands(injector: Injector): RibbonEntry[] {
               icon: typeof option.icon === 'string' ? option.icon : icon,
             })
           }
+          // A list of choices (wrap, rotation, a function category) does nothing on its own, unless none could
+          // be named: then it opens a panel (Number format).
+          if (item.type === MenuItemType.SELECTOR && listed === out.length && !item.id.startsWith('sheet.command.')) button()
         }
       }
       if (node.children?.length) walk(node.children, item && item.type === MenuItemType.SUBITEMS ? [...path, label] : node.title ? [...path, t(node.title)] : path, icon)
