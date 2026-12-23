@@ -1,6 +1,7 @@
 import { IconManager, IMenuManagerService, IShortcutService, KeyCode, MenuItemType, MetaKeys, whenSheetEditorFocused } from '@univerjs/preset-sheets-core'
 import type { FUniver, IDisposable, Univer } from '@univerjs/presets'
 import { CommandType, ICommandService } from '@univerjs/presets'
+import { SortRangeAscCommand, SortRangeAscInCtxMenuCommand, SortRangeDescCommand, SortRangeDescInCtxMenuCommand } from '@univerjs/sheets-sort-ui'
 import { createElement } from 'react'
 import { onSuggestionsSetting, suggestionsEnabled } from '../suggest/settings'
 import { registerGhostExtension } from './flash-fill/ghost'
@@ -72,6 +73,19 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
     })
     return loading.then(() => tools)
   }
+  // Sort A to Z and Z to A, with Excel's handling of one cell, one column and a header row (sort/excel-sort.ts).
+  // Their handlers only pass the click on to Univer's sort service, which is what ours is handed.
+  for (const command of [SortRangeAscCommand, SortRangeDescCommand, SortRangeAscInCtxMenuCommand, SortRangeDescInCtxMenuCommand]) {
+    const original = command.handler
+    command.handler = (accessor, params) => original({
+      get: (id: never) => {
+        const service = accessor.get(id) as never
+        return { triggerSortDirectly: (ascending: boolean) => import('./runtime').then((runtime) => runtime.sortAsExcel(engine, service, ascending)) }
+      },
+    } as never, params)
+    disposables.push({ dispose: () => { command.handler = original } })
+  }
+
   // The gutter lives in the lazy chunk; an outline in a freshly opened workbook needs it straight away.
   disposables.push({ dispose: state.subscribe(() => { if (!tools && state.hasOutline()) void load() }) })
 
