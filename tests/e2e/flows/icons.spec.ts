@@ -1,5 +1,5 @@
 import { EXCEL_RIBBON, groupCells } from '../../../src/univer/ribbon-layout'
-import { contextMenu, expect, ribbonTab, test } from '../fixtures'
+import { contextMenu, expect, ribbonCommand, ribbonTab, test } from '../fixtures'
 
 /**
  * The icon kit (src/icons) draws every ribbon button of the Insert, Page Layout, Formulas and Data
@@ -32,3 +32,20 @@ test('every entry of the cell menu has its icon, so the names line up', async ({
   await page.waitForTimeout(1500) // the other tabs' drawings load right after start-up
   expect(await bare()).toEqual([])
 })
+
+for (const theme of ['Light', 'Dark', 'Blackout', 'Paper', 'Terminal']) {
+  test(`${theme}: the lines of the Borders and vertical align buttons show on their paper`, async ({ app: page }) => {
+    await page.locator('header.app-bar').getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('radio', { name: theme, exact: true }).click()
+    for (const id of ['sheet.command.set-border-basic', 'xl.align.top']) {
+      const contrast = await ribbonCommand(page, id).locator('svg.sa-ico').first().evaluate((svg) => {
+        const channel = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+        const luminance = (colour: string) => { const [r, g, b] = colour.match(/\d+/g)!.map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b) }
+        const paper = luminance(getComputedStyle(svg.querySelector('rect')!).fill)
+        const ink = luminance(getComputedStyle([...svg.querySelectorAll('path')].at(-1)!).stroke)
+        return (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05)
+      })
+      expect(contrast, id).toBeGreaterThan(3)
+    }
+  })
+}

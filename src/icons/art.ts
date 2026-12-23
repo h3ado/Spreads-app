@@ -27,7 +27,7 @@ const alignH = (lines: Array<[number, number]>, guide: string): IconArt => ({
 })
 /** A cell with two text lines at the top, middle or bottom, a blue guide on that side. */
 const alignV = (y: number, guide: number): IconArt => ({
-  s: [rect(1.5, 1.5, 13, 13, 'P'), line(`M2 ${guide}h12`, 'b', 1.2), line(`M4 ${y}h8M5.5 ${y + 2.5}h5`, 'L', 1.6, { strokeLinecap: 'butt' })],
+  s: [rect(1.5, 1.5, 13, 13, 'P'), line(`M2 ${guide}h12`, 'b', 1.2), line(`M4 ${y}h8M5.5 ${y + 2.5}h5`, 'K', 1.6, { strokeLinecap: 'butt' })],
 })
 
 /** Borders: a 2 × 2 cell square; chosen edges solid, the rest dotted. */
@@ -39,7 +39,7 @@ const border = (chosen: string, diagonals: string[] = []): IconArt => ({
     rect(1.5, 1.5, 12, 12, 'P', 'none'),
     ...(Object.keys(EDGES) as Array<keyof typeof EDGES>).filter((e) => !chosen.includes(e)).map((e) => line(EDGES[e], 'S', 1, { strokeDasharray: '1 1', strokeLinecap: 'butt' })),
     ...diagonals.map((d) => line(d, 'b', 1.2)),
-    ...(Object.keys(EDGES) as Array<keyof typeof EDGES>).filter((e) => chosen.includes(e)).map((e) => line(EDGES[e], 'L', 1, { strokeLinecap: 'square' })),
+    ...(Object.keys(EDGES) as Array<keyof typeof EDGES>).filter((e) => chosen.includes(e)).map((e) => line(EDGES[e], 'K', 1, { strokeLinecap: 'square' })),
   ],
 })
 

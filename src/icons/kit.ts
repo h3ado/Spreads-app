@@ -9,11 +9,12 @@
  * icons off and Stealth work without changing the drawings.
  */
 
-/** Palette letters: Line, Paper, Shade, On-accent, accents, Soft tints, and C = the live colour (font/fill colour bar). */
-export type Paint = 'L' | 'P' | 'S' | 'W' | 'g' | 'b' | 'r' | 'a' | 'p' | 't' | 'o' | 'G' | 'B' | 'A' | 'C' | 'none'
+/** Palette letters: Line, inK (a line drawn on paper), Paper, Shade, On-accent, accents, Soft tints, and C = the live colour (font/fill colour bar). */
+export type Paint = 'L' | 'K' | 'P' | 'S' | 'W' | 'g' | 'b' | 'r' | 'a' | 'p' | 't' | 'o' | 'G' | 'B' | 'A' | 'C' | 'none'
 
 const PAINT: Record<Exclude<Paint, 'C' | 'none'>, string> = {
   L: 'var(--ico-line)',
+  K: 'var(--ico-ink, var(--ico-line))',
   P: 'var(--ico-paper)',
   S: 'var(--ico-shade)',
   W: 'var(--ico-on)',
