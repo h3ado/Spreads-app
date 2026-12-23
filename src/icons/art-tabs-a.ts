@@ -465,7 +465,7 @@ const PAGE_LAYOUT: Record<string, IconArt> = {
   },
   /** Page Setup: a page with a gear. */
   'print-setup-icon': {
-    s: [...page(1.5, 1.5, 9, 12, 3), lines(3.5, [6.5, 8.5], 4), group({ transform: 'translate(7.5 7.5) scale(.5)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 2 }] as Shape))],
+    s: [...page(1.5, 1.5, 9, 12, 3), lines(3.5, [6.5, 8.5], 4), group({ transform: 'translate(7.5 7.5) scale(.5)' }, ...gear16('S').map(([t, a]) => [t, { ...a, strokeWidth: 1.3 }] as Shape))],
   },
   /** Scale: a page with a diagonal blue double arrow. */
   'print-scale-icon': {

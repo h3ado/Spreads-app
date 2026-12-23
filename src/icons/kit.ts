@@ -178,14 +178,23 @@ export const badge32 = (glyph: 'plus' | 'check' | 'arrow', paint: Paint = 'g'): 
 // ------------------------------------------------------------------ renderers
 
 const CAMEL = /[A-Z]/g
+/** The outline of a filled shape: black in Dark and Blackout, where bare lines stay light (icons.css). */
+const EDGE = 'var(--ico-edge, var(--ico-line))'
+/** Is a shape's line an outline: round its own fill, a frame laid over what is drawn, or a wide line that a later one is drawn inside? */
+const isEdge = ([tag, attrs]: Shape, later: Shape[]): boolean =>
+  attrs.stroke === 'L' && attrs.fill !== 'L' && (tag === 'rect' || tag === 'circle' || (attrs.fill !== undefined && attrs.fill !== 'none')
+    || (attrs.d !== undefined && later.some(([, other]) => other.d === attrs.d && other.stroke !== 'L')))
+
 const paintOf = (value: string | number, channel: string): string | number =>
   value === 'C' ? channel : typeof value === 'string' && value.length === 1 && value in PAINT ? PAINT[value as keyof typeof PAINT] : value
 
-function attrsFor(attrs: Attrs, channel: string, dom: boolean): Attrs {
+function attrsFor(shape: Shape, later: Shape[], channel: string, dom: boolean): Attrs {
+  const attrs = shape[1]
+  const edge = isEdge(shape, later)
   const out: Attrs = {}
   for (const [k, v] of Object.entries(attrs)) {
     const key = dom ? k.replace(CAMEL, (c) => `-${c.toLowerCase()}`) : k
-    out[key] = k === 'fill' || k === 'stroke' ? paintOf(v, channel) : v
+    out[key] = k === 'stroke' && edge ? EDGE : k === 'fill' || k === 'stroke' ? paintOf(v, channel) : v
   }
   return out
 }
@@ -208,15 +217,16 @@ type CreateElement = (tag: string, props: Record<string, unknown> | null, ...chi
 
 /** React elements for a list of shapes (createElement is passed in so this file needs no React). */
 export function toReact(h: CreateElement, shapes: Shape[], channel: string): unknown[] {
-  return shapes.map(([tag, attrs, children]) => h(tag, attrsFor(attrs, channel, false), ...(children ? toReact(h, children, channel) : [])))
+  return shapes.map((shape, i) => { const [tag, , children] = shape; return h(tag, attrsFor(shape, shapes.slice(i + 1), channel, false), ...(children ? toReact(h, children, channel) : [])) })
 }
 
 const NS = 'http://www.w3.org/2000/svg'
 /** DOM nodes for a list of shapes (the ribbon's folded-group buttons, the dev gallery). */
 export function toDom(doc: Document, shapes: Shape[], channel: string): SVGElement[] {
-  return shapes.map(([tag, attrs, children]) => {
+  return shapes.map((shape, i) => {
+    const [tag, , children] = shape
     const el = doc.createElementNS(NS, tag)
-    for (const [k, v] of Object.entries(attrsFor(attrs, channel, true))) el.setAttribute(k, String(v))
+    for (const [k, v] of Object.entries(attrsFor(shape, shapes.slice(i + 1), channel, true))) el.setAttribute(k, String(v))
     if (children) el.append(...toDom(doc, children, channel))
     return el
   })

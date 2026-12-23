@@ -690,7 +690,7 @@ const shiftCell = (removed: boolean, arrow: string): Shape[] => [...cells16(band
 
 const MENU: Record<string, IconArt> = {
   CopyDoubleIcon: { s: [path('M6.5 1.5h5.2l2.8 2.8v7.2h-8z', 'B', 'L', J), path('M1.5 4.5h5.2l2.8 2.8v7.2h-8z', 'P', 'L', J), path('M6.5 4.5v3h3', 'S', 'L', J), line('M3.5 9.5h4M3.5 11.5h4', 'b')] },
-  CutIcon: { s: [...metal('M5 1.5l5.2 8.3', 2.6), ...metal('M11 1.5L5.8 9.8', 2.6), circle(4.5, 12, 2.5, 'r'), circle(4.5, 12, 1, 'P'), circle(11.5, 12, 2.5, 'r'), circle(11.5, 12, 1, 'P')] },
+  CutIcon: { s: [...metal('M5 1.5l5.2 8.3', 3, 'P'), ...metal('M11 1.5L5.8 9.8', 3, 'P'), circle(4.5, 12, 2.5, 'r'), circle(4.5, 12, 1, 'P'), circle(11.5, 12, 2.5, 'r'), circle(11.5, 12, 1, 'P')] },
   PasteSpecialDoubleIcon: { s: [...clipboard16(), path('M6.5 5.5h5l2.5 2.5v6.5h-7.5z', 'P', 'L', J), line('M8.5 9.5h3.5M8.5 11.5h3.5', 'b')] },
   ConvertToNumberIcon: { s: [rect(1.5, 2.5, 13, 11, 'P'), fill('M2 3h3.5L2 6.5z', 'g'), line('M5.5 6.2L7 5v6', 'b', 1.3, J), line('M9.2 6.3c.3-.8.9-1.3 1.7-1.3.9 0 1.6.6 1.6 1.5 0 1.5-3.3 2.6-3.3 4.5h3.4', 'b', 1.3, J)] },
   InsertCommentDoubleIcon: { s: [bubble(1.5, 1.5, 12, 9, 'A'), line('M3.5 4.5h6M3.5 7h4', 'a', 1.2), ...badge16('plus', 'g')] },

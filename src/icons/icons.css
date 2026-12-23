@@ -4,6 +4,8 @@
  * a panel can carry its own theme (the dev gallery, icons.html).
  *
  *   --ico-line    the crisp outline (dark in light themes, light in dark ones)
+ *   --ico-edge    the outline round a filled shape, when it differs from --ico-line: black in Dark and
+ *                 Blackout (the user's choice); bare lines there stay light, or they would vanish
  *   --ico-ink     lines drawn on paper (borders, lines of text): the outline's colour, except on the
  *                 pale paper of the dark themes, where the outline is pale too
  *   --ico-paper   document / sheet fill (white, a dark grey in dark themes)
@@ -72,6 +74,11 @@
 /* Pale paper needs dark marks: the Borders and vertical align buttons were blank white squares. */
 [data-theme='dark']:not([data-variant='stealth'], [data-variant='terminal'], [data-icon-colors='off']) {
   --ico-ink: #4a515c;
+  --ico-edge: #000;
+}
+/* Home's rail keeps the light drawing (see the top): its own outline too. */
+[data-theme='dark'] .hm-rail {
+  --ico-edge: var(--ico-line);
 }
 
 /* Paper (e-ink): warm paper fill and near-black ink; accents stay. */

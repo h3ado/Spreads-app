@@ -174,3 +174,15 @@ describe('icon kit', () => {
     expect(icons.get('BoldIcon')).toBe('univer-bold')
   })
 })
+
+describe('outlines', () => {
+  it('the line round a filled shape can be black in the dark themes; a bare line keeps the light colour', async () => {
+    const { rect, line, toReact } = await import('../../src/icons/kit')
+    const { createElement } = await import('react')
+    const svg = (shapes: Parameters<typeof toReact>[1]) => renderToStaticMarkup(createElement('svg', null, ...(toReact(createElement as never, shapes, 'red') as never[])))
+    expect(svg([rect(0, 0, 4, 4, 'P')])).toContain('stroke="var(--ico-edge, var(--ico-line))"')
+    expect(svg([line('M0 0h4')])).toContain('stroke="var(--ico-line)"')
+    // A wide line with a narrower one on it is that one's outline (a magnifier's handle).
+    expect(svg([line('M0 0h4', 'L', 4), line('M0 0h4', 'S', 2)])).toContain('--ico-edge')
+  })
+})
