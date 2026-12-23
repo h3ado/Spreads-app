@@ -15,6 +15,7 @@ import { buildOption, emptyOption, type Env } from '../options'
 import { BUILT_IN_STYLES } from '../styles/model'
 import { loadUserStyles } from '../styles/store'
 import { type EChart, echarts } from './echarts'
+import { applyFreezeSplit, freezeSplitOf } from './freeze-split'
 import './chart.css'
 
 export interface ChartFrameProps {
@@ -22,6 +23,8 @@ export interface ChartFrameProps {
   data?: { spec?: unknown }
   unitId?: string
   floatDomId?: string
+  /** Emits when Univer places the chart's box again: scroll, zoom, freeze, move. */
+  hostFloatDomLayout$?: { subscribe(next: () => void): { unsubscribe(): void } }
 }
 
 const NO_DATA: ChartData = { table: emptyTable(), error: null }
@@ -42,7 +45,7 @@ const stop = (event: { stopPropagation(): void }) => event.stopPropagation()
  */
 const KEEP_FROM_GRID = { onPointerDown: stop, onPointerUp: stop, onPointerMove: stop, onWheel: stop }
 
-export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
+export function ChartFrame({ data, unitId, floatDomId, hostFloatDomLayout$ }: ChartFrameProps) {
   const controller = getController()
   const raw = data?.spec
   // The drawing id is the chart id, whatever a hand-edited file says.
@@ -91,13 +94,17 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
 
   // Follow the size of the box: the user drags its handles, or the sheet is zoomed.
   useEffect(() => {
-    const element = frameRef.current
-    if (!element) return
+    const frameElement = frameRef.current
+    // The box Univer sizes; the frame itself gets shorter while it slides under a freeze line.
+    const element = frameElement?.parentElement
+    if (!frameElement || !element) return
     let frame = 0
     const measure = () => {
       const scale = zoomRef.current || 1
-      const width = Math.round(element.clientWidth / scale)
-      const height = Math.round(element.clientHeight / scale)
+      const borderX = frameElement.offsetWidth - frameElement.clientWidth
+      const borderY = frameElement.offsetHeight - frameElement.clientHeight
+      const width = Math.round((element.clientWidth - borderX) / scale)
+      const height = Math.round((element.clientHeight - borderY) / scale)
       if (width < 1 || height < 1) return
       setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }))
     }
@@ -150,6 +157,25 @@ export function ChartFrame({ data, unitId, floatDomId }: ChartFrameProps) {
     // Replace the previous option on the same instance: no re-creation, no stale series left behind.
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
   }, [chart, spec, chartData, size, appearance, mapInfo])
+
+  // Over a freeze line: the frozen part stays, the rest scrolls under it (freeze-split.ts).
+  useEffect(() => {
+    const frame = frameRef.current
+    const plot = plotRef.current
+    if (!controller || !unitId || !chart || !frame || !plot || !hostFloatDomLayout$) return
+    const place = () => applyFreezeSplit(frame, plot, controller.freezeSplit(unitId, chartId, freezeSplitOf), zoom)
+    const placed = hostFloatDomLayout$.subscribe(place)
+    // Redrawn (new values, a hover): the copied part follows.
+    const redrawn = () => {
+      if (frame.querySelector(':scope > .sc-chart__frozen')) place()
+    }
+    chart.on('rendered', redrawn)
+    return () => {
+      placed.unsubscribe()
+      chart.off('rendered', redrawn)
+      applyFreezeSplit(frame, plot, null, zoom)
+    }
+  }, [controller, unitId, chartId, chart, zoom, hostFloatDomLayout$])
 
   const openEditor = useCallback(() => {
     if (controller && chartId) {

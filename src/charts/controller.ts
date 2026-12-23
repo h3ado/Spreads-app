@@ -9,7 +9,7 @@
  * source ranges when rows and columns are inserted or deleted, and the
  * commands behind the menus and the editor.
  */
-import type { FUniver, ICellData, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import type { FUniver, ICellData, ICommandInfo, IDisposable, IMutationInfo, Injector, Univer, Workbook, Worksheet } from '@univerjs/presets'
 import { SheetInterceptorService } from '@univerjs/preset-sheets-core'
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService } from '@univerjs/presets'
 import { FormulaDataModel } from '@univerjs/engine-formula'
@@ -335,6 +335,14 @@ export class ChartController {
     const chart = this.find(chartId, unitId)
     const sheet = chart && this.api.getWorkbook(unitId)?.getSheetBySheetId(chart.sheetId)
     return sheet?.getZoom() || 1
+  }
+
+  /** How a chart lies over the freeze lines now; `measure` is render/freeze-split.ts (this file stays free of the renderer). */
+  freezeSplit<T>(unitId: string, chartId: string, measure: (injector: Injector, unitId: string, box: { left: number; top: number; width: number; height: number }) => T | null): T | null {
+    const chart = this.find(chartId, unitId)
+    const box = chart && this.drawing(chart)?.transform
+    if (!box) return null
+    return measure(this.univer.__getInjector(), unitId, { left: box.left ?? 0, top: box.top ?? 0, width: box.width ?? 0, height: box.height ?? 0 })
   }
 
   sheetName(unitId: string, sheetId: string): string | null {

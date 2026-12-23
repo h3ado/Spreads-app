@@ -29,6 +29,14 @@
   transform-origin: 0 0;
 }
 
+/* The part of a chart over frozen rows or columns, copied while the rest is scrolled (freeze-split.ts). */
+.sc-chart__frozen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
 .sc-chart__toolbar {
   position: absolute;
   top: 6px;
