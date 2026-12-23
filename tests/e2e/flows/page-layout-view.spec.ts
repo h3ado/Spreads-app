@@ -246,6 +246,9 @@ test('the rulers: the Ruler tick box, and margins dragged with undo', async ({ a
   await expect.poll(async () => Math.round((await box(page, 'A1')).left - before.left)).toBe(48)
   await undo(page)
   await expect.poll(async () => (await settings(page)).margins).toBeUndefined()
+  // The rulers are drawn afresh with the page: wait for it to be back.
+  await expect.poll(async () => Math.round((await box(page, 'A1')).left - before.left)).toBe(0)
+  await page.waitForTimeout(200)
 
   const top = (await view(page).locator('[data-margin=top]').boundingBox())!
   await page.mouse.move(top.x + 12, top.y + top.height / 2)
