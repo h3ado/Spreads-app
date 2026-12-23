@@ -11,6 +11,7 @@ import type { ICellData, IStyleData, Worksheet } from '@univerjs/presets'
 import { iconMap } from '@univerjs/sheets-conditional-formatting'
 import type { PrintCell, PrintCellStyle } from './layout'
 import { safeCssColor } from '../security/css-color'
+import { TERMINAL_DOWN, TERMINAL_UP } from '../workbook/terminal-numbers'
 
 const ERRORS = new Set(['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#GETTING_DATA', '#SPILL!', '#CALC!', '#FIELD!', '#BLOCKED!', '#CONNECT!', '#BUSY!', '#UNKNOWN!'])
 
@@ -21,6 +22,15 @@ interface InterceptedCell extends ICellData {
   dataBar?: { color: string; startPoint: number; value: number; isGradient?: boolean }
   iconSet?: { iconType: string; iconId: string | number }
   fontRenderExtension?: { isSkip?: boolean }
+  interceptorStyle?: IStyleData | null
+}
+
+/** The Terminal theme's green and red numbers are for the screen's black sheet; on paper a cell has its own colour. */
+function onPaper(cell: InterceptedCell | null | undefined): InterceptedCell | null | undefined {
+  const rgb = cell?.interceptorStyle?.cl?.rgb
+  if (rgb !== TERMINAL_UP && rgb !== TERMINAL_DOWN) return cell
+  const { cl: _screen, ...interceptorStyle } = cell!.interceptorStyle!
+  return { ...cell, interceptorStyle }
 }
 
 /** A style colour as plain colour syntax (src/security/css-color.ts); anything else counts as no colour. */
@@ -72,7 +82,7 @@ export function styleOf(style: IStyleData): PrintCellStyle {
 }
 
 export function readCell(worksheet: Worksheet, row: number, column: number): PrintCell | null {
-  const cell = worksheet.getCell(row, column) as InterceptedCell | null | undefined
+  const cell = onPaper(worksheet.getCell(row, column) as InterceptedCell | null | undefined)
   const style = worksheet.getComposedCellStyleByCellData(row, column, cell ?? null)
   const hasStyle = !!(style && (style.bg || style.bd))
   let text = ''

@@ -7,7 +7,8 @@ import type { Injector, Workbook, Worksheet } from '@univerjs/presets'
 import { CHART_COMPONENT_KEY } from '../charts/catalog'
 import { getController } from '../charts/current'
 import { migrateSpec } from '../charts/model'
-import { buildOption, emptyOption } from '../charts/options'
+import { buildOption, emptyOption, setChartTheme, setChartVariant } from '../charts/options'
+import { currentAppearance } from '../charts/options/common'
 import { echarts } from '../charts/render/echarts'
 import { layoutSparkline } from '../charts/sparklines/layout'
 import { getSparklineService } from '../charts/sparklines/render'
@@ -27,6 +28,10 @@ export function chartImage(unitId: string, drawing: Record<string, unknown>, wid
   const height = Math.max(10, Math.round(heightPx))
   const data = controller?.getData(unitId, chartSpec)
   const map = chartSpec.type === 'map' ? controller?.mapStateOf(chartSpec.subtype) : null
+  // Paper is white in every theme of the app: a chart prints in its light colours.
+  const screen = currentAppearance()
+  setChartTheme('light')
+  setChartVariant(null)
   const option = !data
     ? emptyOption('Charts are still loading.')
     : data.error
@@ -42,6 +47,8 @@ export function chartImage(unitId: string, drawing: Record<string, unknown>, wid
   } catch {
     return null
   } finally {
+    setChartTheme(screen.scheme)
+    setChartVariant(screen.variant)
     instance.dispose()
     host.remove()
   }

@@ -263,6 +263,11 @@ test('zoom: the ribbon, Ctrl + wheel about the pointer', async ({ app: page }) =
   await pick(page, 'View', 'sheet.menu.zoom-ratio', '150%')
   await expect.poll(() => zoom(page)).toBe(1.5)
   await expect.poll(async () => { const b = await box(page, 'C3'); return (b.right - b.left) / (before.right - before.left) }).toBeCloseTo(1.5, 1)
+  // Far out the window fills with pages, which go again further in.
+  await pick(page, 'View', 'sheet.menu.zoom-ratio', '50%')
+  await expect.poll(() => view(page).getByRole('group').count()).toBeGreaterThan(5)
+  await pick(page, 'View', 'sheet.menu.zoom-ratio', '200%')
+  await expect.poll(() => view(page).getByRole('group').count()).toBeLessThan(5)
   await pick(page, 'View', 'sheet.menu.zoom-ratio', '100%')
   await expect.poll(() => zoom(page)).toBe(1)
   await select(page, 'D20')
@@ -503,6 +508,8 @@ for (const theme of ['light', 'terminal'] as const) {
     await select(page, 'B2:C3')
     await enter(page)
     await page.waitForTimeout(500)
+    // Paper is white with the cells' own colours in every theme (Terminal draws numbers green on its black grid only).
+    expect(await text(printed(page), '100').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(0, 0, 0)')
     const scan = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('.pl').analyze()).violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.failureSummary}`).join(' | ')}`)
     expect(await scan()).toEqual([])
     await printed(page).first().getByRole('button', { name: 'Add header' }).click()

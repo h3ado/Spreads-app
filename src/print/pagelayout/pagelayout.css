@@ -103,6 +103,12 @@
   border-bottom: 1px solid var(--pl-line);
 }
 
+/* Zoomed far out: numbers may stand over the rows beside theirs. */
+.pl-left .pl-h--close {
+  overflow: visible;
+  border-bottom: 0;
+}
+
 .pl-h--on {
   background: color-mix(in srgb, var(--sa-text) 18%, var(--pl-back));
 }

@@ -543,6 +543,8 @@ export class PageLayoutView {
         page.paper.style.width = `${grid.paper.width}pt`
         page.paper.style.height = `${grid.paper.height}pt`
         page.paper.style.transform = `scale(${zoom})`
+        // One screen pixel at any zoom.
+        page.lines.style.strokeWidth = String(1 / zoom)
         this.dress(page, view, selection, picked)
         if (page.version === this.version) continue
         const inWindow = down >= seen.down[0] && down <= seen.down[1] && across >= seen.across[0] && across <= seen.across[1]
@@ -711,6 +713,9 @@ export class PageLayoutView {
       }
       return on === 2 ? ' pl-h--whole' : on ? ' pl-h--on' : ''
     }
+    // Zoomed far out the row numbers would touch: every second, fifth… one then, as many as fit.
+    const usual = metrics.rowHeight(grid.rows[seen.down[0]].start) * grid.scale * k || 1
+    const every = [1, 2, 5, 10, 20, 50].find((n) => n * usual >= 10) ?? 100
     const cells = (axis: 'column' | 'row', from: number, to: number, at: (i: number) => number, start: number, dim: boolean) => {
       let html = ''
       for (let i = from; i <= to; i++) {
@@ -718,9 +723,9 @@ export class PageLayoutView {
         const length = at(i + 1) * k - a
         if (length < 0.5) continue
         const text = axis === 'column' ? columnName(i) : String(i + 1)
-        const fits = axis === 'column' ? length >= text.length * 8 + 2 : length >= 8
-        const font = axis === 'row' && length < 15 ? `;font-size:${n(Math.max(7, length - 2))}px` : ''
-        html += `<div class="pl-h${dim ? ' pl-h--title' : inRange(axis, i)}" style="${axis === 'column' ? `left:${n(start + a)}px;width` : `top:${n(start + a)}px;height`}:${n(length)}px${font}">${fits ? text : ''}</div>`
+        const fits = axis === 'column' ? length >= text.length * 8 + 2 : every > 1 ? (i + 1) % every === 0 : length >= 8
+        const font = axis === 'row' && length < 15 ? `;font-size:${n(every > 1 ? 9 : Math.max(8, length - 2))}px` : ''
+        html += `<div class="pl-h${axis === 'row' && every > 1 ? ' pl-h--close' : ''}${dim ? ' pl-h--title' : inRange(axis, i)}" style="${axis === 'column' ? `left:${n(start + a)}px;width` : `top:${n(start + a)}px;height`}:${n(length)}px${font}">${fits ? text : ''}</div>`
       }
       return html
     }
@@ -1228,7 +1233,10 @@ export class PageLayoutView {
     this.makeGrid()
     this.resize()
     this.scroller.scrollTo({ left: x - at.x, top: y - at.y, behavior: 'instant' })
-    this.elements.forEach((element) => this.nameButtons(element, shown.grid.page(element.down, element.across)))
+    // A larger zoom needs fewer pages to fill the window: those past the last one go with the next frame.
+    this.elements.forEach((element) => {
+      if (element.down < shown.grid.rows.length && element.across < shown.grid.columns.length) this.nameButtons(element, shown.grid.page(element.down, element.across))
+    })
     this.schedule()
   }
 }
