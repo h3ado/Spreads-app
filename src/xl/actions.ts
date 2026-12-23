@@ -11,6 +11,7 @@ import { connectionsController } from '../connections'
 import { loadDataController } from '../data'
 import { loadObjectsController } from '../objects'
 import { createShape, defaultText, nextName } from '../objects/model'
+import { getPrintActions } from '../print/current'
 import { CENTER, CURRENCIES, DOUBLE, INSERT_FUNCTION, SET_HEADINGS, SET_STYLE } from './consts'
 import { EQUATIONS, MORE_CATEGORIES, WORDART, WORDART_TEXT } from './data'
 import type { ReadOnlyFlag } from './flags'
@@ -371,8 +372,11 @@ export function createActions(ctx: XlContext): Record<string, Handler> {
       await exec('sheet.command.set-zoom-ratio', { unitId, subUnitId, zoomRatio: zoom })
       fSheet.scrollToCell(range.startRow, range.startColumn)
     },
-    // The print preview is the nearest thing to Excel's Page Layout view (the status bar opens it too).
-    'xl.view.page-layout': () => exec('print.open-preview'),
+    'xl.view.page-layout': () => getPrintActions()?.views.setView('layout'),
+    'xl.show.ruler': () => {
+      const views = getPrintActions()?.views
+      if (views?.view() === 'layout') views.setRuler(!views.ruler)
+    },
     'xl.new-window': () => openWindowCopy(univerAPI, notify),
   }
 

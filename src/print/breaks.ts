@@ -22,8 +22,7 @@ import { liveMetrics } from './metrics'
 import { type CellRange } from './model'
 import { type Pagination, paginate } from './paginate'
 import type { PrintStore } from './store'
-
-export type BreakView = 'normal' | 'preview'
+import type { SheetView, SheetViews } from './views'
 
 interface Frame {
   unitId: string
@@ -62,9 +61,6 @@ const LAYOUT = /^sheet\.mutation\.(set-row-|set-col-|set-worksheet-row-|set-work
 export class PageBreakLayer {
   private readonly disposables: IDisposable[] = []
   private readonly svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  private readonly views = new Map<string, BreakView>()
-  /** Sheets that were printed or previewed: normal view shows their breaks. */
-  private readonly shown = new Set<string>()
   private frameRequest = 0
   private timer = 0
   private disposed = false
@@ -73,9 +69,8 @@ export class PageBreakLayer {
   private drag: Drag | null = null
   private cache: { key: string; version: number; pagination: Pagination } | null = null
   private version = 0
-  private readonly listeners = new Set<() => void>()
 
-  constructor(private readonly api: FUniver, private readonly injector: Injector, private readonly store: PrintStore) {
+  constructor(private readonly api: FUniver, private readonly injector: Injector, private readonly store: PrintStore, private readonly views: SheetViews) {
     this.svg.setAttribute('aria-hidden', 'true')
     this.svg.style.cssText = 'position:absolute;z-index:9;overflow:hidden;pointer-events:none'
     const schedule = () => this.schedule()
@@ -90,14 +85,14 @@ export class PageBreakLayer {
       api.addEvent(api.Event.ActiveSheetChanged, schedule),
       api.addEvent(api.Event.WorkbookCreated, schedule),
       api.addEvent(api.Event.WorkbookDisposed, ({ unitId }) => {
-        this.views.delete(unitId)
-        for (const key of [...this.shown]) if (key.startsWith(`${unitId}|`)) this.shown.delete(key)
+        for (const key of [...views.shown]) if (key.startsWith(`${unitId}|`)) views.shown.delete(key)
         schedule()
       }),
       api.addEvent(api.Event.CommandExecuted, (command) => {
         if (command.type === CommandType.MUTATION && LAYOUT.test(command.id)) invalidate()
       }),
       { dispose: store.subscribe(invalidate) },
+      { dispose: views.subscribe(schedule) },
     )
     window.addEventListener('resize', schedule)
     this.disposables.push({ dispose: () => window.removeEventListener('resize', schedule) })
@@ -115,35 +110,7 @@ export class PageBreakLayer {
       this.drag = null
       this.schedule()
     })
-  }
-
-  // ------------------------------------------------------------------ view state
-
-  view(unitId: string): BreakView {
-    return this.views.get(unitId) ?? 'normal'
-  }
-
-  setView(unitId: string, view: BreakView): void {
-    if (this.view(unitId) === view) return
-    if (view === 'normal') this.views.delete(unitId)
-    else this.views.set(unitId, view)
-    this.emit()
     this.schedule()
-  }
-
-  /** After a print or preview, normal view shows where pages break. */
-  markShown(unitId: string, sheetId: string): void {
-    this.shown.add(`${unitId}|${sheetId}`)
-    this.schedule()
-  }
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-
-  private emit(): void {
-    for (const listener of [...this.listeners]) listener()
   }
 
   /** The active sheet's pages (cached until the sheet or its settings change). */
@@ -165,7 +132,6 @@ export class PageBreakLayer {
     this.disposables.forEach((d) => d.dispose())
     this.disposables.length = 0
     this.svg.remove()
-    this.listeners.clear()
   }
 
   schedule(): void {
@@ -247,8 +213,8 @@ export class PageBreakLayer {
     const surface = this.surface()
     const unitId = this.api.getActiveWorkbook()?.getId()
     const sheetId = this.api.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
-    const mode = unitId ? this.view(unitId) : 'normal'
-    const wanted = !!unitId && !!sheetId && (mode === 'preview' || this.shown.has(`${unitId}|${sheetId}`))
+    const mode = unitId ? this.views.view(unitId) : 'normal'
+    const wanted = !!unitId && !!sheetId && (mode === 'preview' || (mode === 'normal' && this.views.shown.has(`${unitId}|${sheetId}`)))
     const frame = surface && wanted ? this.measure(surface) : null
     this.lastFrame = frame
     if (!surface || !frame) {
@@ -267,7 +233,7 @@ export class PageBreakLayer {
     this.svg.innerHTML = pagination ? this.markup(frame, pagination, mode) : ''
   }
 
-  private markup(frame: Frame, pagination: Pagination, mode: BreakView): string {
+  private markup(frame: Frame, pagination: Pagination, mode: SheetView): string {
     const { projection } = frame
     const lines: BreakLine[] = []
     const parts: string[] = []
@@ -337,7 +303,7 @@ export class PageBreakLayer {
 
   private hitAt(event: MouseEvent): BreakLine | null {
     const frame = this.lastFrame
-    if (!frame || this.view(frame.unitId) !== 'preview') return null
+    if (!frame || this.views.view(frame.unitId) !== 'preview') return null
     const point = this.pointOf(event)
     if (!point) return null
     let best: BreakLine | null = null

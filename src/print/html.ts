@@ -74,7 +74,8 @@ function runHtml(run: HFRun, scale: number): string {
   return `<span${styles ? ` style="${attr(styles)}"` : ''}>${escapeHtml(run.text)}</span>`
 }
 
-function itemHtml(item: Item): string {
+/** One drawing item: always a single element. */
+export function itemHtml(item: Item): string {
   switch (item.t) {
     case 'rect':
       return clipped(item.clip, (dx, dy) => `<div class="pp-abs" style="${attr(`${box({ x: item.x - dx, y: item.y - dy, width: item.w, height: item.h })};background:${color(item.fill, 'transparent')}`)}"></div>`)

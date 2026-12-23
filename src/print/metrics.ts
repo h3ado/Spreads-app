@@ -99,6 +99,11 @@ export function liveMetrics(injector: Injector | null, worksheet: Worksheet): Li
     }
   }
 
+  return { rowCount, columnCount, rowHeight, columnWidth, rowTop, columnLeft, usedRange: usedRangeOf(worksheet, drawings), drawings }
+}
+
+/** Cells with content or formatting, merged cells, and (from A1) pictures and charts. */
+export function usedRangeOf(worksheet: Worksheet, drawings: DrawingPlacement[]): CellRange | null {
   let used: CellRange | null = null
   const grow = (range: IRange | CellRange) => {
     used = used
@@ -108,7 +113,6 @@ export function liveMetrics(injector: Injector | null, worksheet: Worksheet): Li
   const cells = worksheet.getCellMatrixPrintRange()
   if (cells && cells.startRow >= 0 && cells.endRow >= 0) grow(cells)
   for (const merge of worksheet.getMergeData()) grow(merge)
-  for (const placement of drawings) grow({ startRow: 0, startColumn: 0, endRow: Math.min(rowCount - 1, placement.endRow), endColumn: Math.min(columnCount - 1, placement.endColumn) })
-
-  return { rowCount, columnCount, rowHeight, columnWidth, rowTop, columnLeft, usedRange: used, drawings }
+  for (const placement of drawings) grow({ startRow: 0, startColumn: 0, endRow: Math.min(worksheet.getRowCount() - 1, placement.endRow), endColumn: Math.min(worksheet.getColumnCount() - 1, placement.endColumn) })
+  return used
 }

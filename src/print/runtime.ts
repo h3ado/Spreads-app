@@ -8,7 +8,6 @@ import type { FUniver, Injector, Univer, Workbook } from '@univerjs/presets'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { saveFileAs } from '../app/files'
-import type { PageBreakLayer } from './breaks'
 import type { PageSetupTab, PrintScope } from './current'
 import { printDocumentHtml, renderPageHtml } from './html'
 import { layoutPage, metricsCache, type PageLayout, type SheetSource } from './layout'
@@ -18,6 +17,7 @@ import { writePdf } from './pdf'
 import { loadImageBytes, rasterizeText } from './raster'
 import { sheetSource } from './source'
 import type { PrintStore } from './store'
+import type { SheetViews } from './views'
 import { PrintDialog } from './ui/PrintDialog'
 
 export interface JobSheet {
@@ -40,7 +40,7 @@ export class PrintController {
   private dialogHost: HTMLElement | null = null
   private dialogRoot: Root | null = null
 
-  constructor(private readonly engine: { univer: Univer; univerAPI: FUniver }, readonly store: PrintStore, readonly layer: PageBreakLayer) {
+  constructor(private readonly engine: { univer: Univer; univerAPI: FUniver }, readonly store: PrintStore, readonly views: SheetViews) {
     this.injector = engine.univer.__getInjector()
   }
 
@@ -113,7 +113,7 @@ export class PrintController {
   }
 
   private markShown(job: PrintJob): void {
-    for (const sheet of job.sheets) this.layer.markShown(sheet.unitId, sheet.sheetId)
+    for (const sheet of job.sheets) this.views.markShown(sheet.unitId, sheet.sheetId)
   }
 
   /** Sends the pages to the browser's print dialog through a hidden frame (no new window). */
@@ -153,7 +153,7 @@ export class PrintController {
     this.dialogRoot.render(createElement(PrintDialog, { controller: this, mode, initialTab: tab ?? 'page', onClose: () => this.closeDialog() }))
     // As in Excel, the sheet shows its page breaks once it has been previewed.
     const sheetId = fWorkbook.getActiveSheet()?.getSheetId()
-    if (sheetId) this.layer.markShown(fWorkbook.getId(), sheetId)
+    if (sheetId) this.views.markShown(fWorkbook.getId(), sheetId)
   }
 
   closeDialog(): void {
@@ -170,8 +170,8 @@ export class PrintController {
   }
 }
 
-export function startPrint(engine: { univer: Univer; univerAPI: FUniver }, store: PrintStore, layer: PageBreakLayer): PrintController {
-  return new PrintController(engine, store, layer)
+export function startPrint(engine: { univer: Univer; univerAPI: FUniver }, store: PrintStore, views: SheetViews): PrintController {
+  return new PrintController(engine, store, views)
 }
 
 // ------------------------------------------------------------------ browser printing

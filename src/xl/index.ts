@@ -35,7 +35,7 @@ const COMMANDS = [
   'xl.underline', 'xl.indent.increase', 'xl.indent.decrease', 'xl.merge-centre', 'xl.currency', 'xl.row-height', 'xl.column-width', 'xl.tab-colour',
   'xl.move-copy-sheet', 'xl.rename-sheet', 'xl.fill-up', 'xl.fill-left', 'xl.fill-series', 'xl.clear-comments', 'xl.clear-hyperlinks',
   'xl.recommended-pivots', 'xl.screenshot', 'xl.wordart', 'xl.equation', 'xl.symbol',
-  'xl.toggle-headings', 'xl.zoom-selection', 'xl.view.page-layout', 'xl.new-window', 'xl.fx.category',
+  'xl.toggle-headings', 'xl.zoom-selection', 'xl.view.page-layout', 'xl.show.ruler', 'xl.new-window', 'xl.fx.category',
   'xl.refresh-all', 'xl.connection-properties',
   'xl.comment.delete', 'xl.comment.previous', 'xl.comment.next', 'xl.comment.show-hide', 'xl.workbook-statistics', 'xl.read-only',
 ] as const

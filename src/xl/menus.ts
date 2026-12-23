@@ -5,7 +5,7 @@
  */
 import { MenuItemType } from '@univerjs/preset-sheets-core'
 import type { FUniver, ICommandService, IDisposable, Injector } from '@univerjs/presets'
-import { map, type Observable } from 'rxjs'
+import { map, Observable } from 'rxjs'
 import { CHART_FAMILY_IDS } from '../univer/ribbon-layout'
 import { INSERT_FUNCTION } from './consts'
 import { CHART_FAMILIES, EQUATIONS, MORE_CATEGORIES, WORDART } from './data'
@@ -68,6 +68,15 @@ export function installOtherTabs(deps: OtherTabsDeps): void {
     const family = CHART_FAMILIES[id]
     return menu(id, family.title, family.icon, family.tooltip, 11 + i / 10, family.entries.map(([type, subtype, label]): Entry => [`${type}-${subtype}`, label, 'sheet-chart.insert', { type, subtype }]))
   }))
+
+  // The sheet's view and its ruler (src/print/views.ts).
+  const views$ = new Observable<{ layout: boolean; ruler: boolean }>((subscriber) => {
+    const views = getPrintActions()?.views
+    const emit = () => subscriber.next({ layout: views?.view() === 'layout', ruler: !!views?.ruler })
+    emit()
+    const stops = [views?.subscribe(emit), ...[api.Event.ActiveSheetChanged, api.Event.WorkbookCreated].map((event) => api.addEvent(event, () => queueMicrotask(emit)))]
+    return () => stops.forEach((stop) => (typeof stop === 'function' ? stop() : stop?.dispose()))
+  })
 
   menus.mergeMenu({
     'ribbon.insert': {
@@ -143,9 +152,10 @@ export function installOtherTabs(deps: OtherTabsDeps): void {
       'ribbon.review.ink': { order: 4, title: 'Ink', ...missing('xl.hide-ink', 'xl-hide-ink-icon', 0) },
     },
     'ribbon.view': {
-      'ribbon.view.workbook-views': button('xl.view.page-layout', 'Page Layout', 'xl-page-layout-icon', 'Page Layout: see the pages as they will print. Opens the print preview (a Page Layout view to edit in is not available in Spreads yet)', 'xl.view.page-layout', -0.5),
+      'ribbon.view.workbook-views': button('xl.view.page-layout', 'Page Layout', 'xl-page-layout-icon', 'Page Layout: work on the sheet page by page, with margins, headers and footers', 'xl.view.page-layout', -0.5, { activated$: views$.pipe(map((v) => v.layout)) }),
       'ribbon.view.Visibility': {
-        ...missing('xl.show.ruler', 'xl-tick-off-icon', 0),
+        // As in Excel, the ruler is there in Page Layout view only.
+        ...button('xl.show.ruler', 'Ruler', 'xl-tick-on-icon', 'Show or hide the rulers of Page Layout view', 'xl.show.ruler', 0, { disabled$: views$.pipe(map((v) => !v.layout)), activated$: views$.pipe(map((v) => v.layout && v.ruler)) }),
         ...button('xl.show.headings', 'Headings', 'xl-tick-on-icon', 'Show or hide the row numbers and column letters', 'xl.toggle-headings', 6, { activated$: headings$ }),
       },
       'ribbon.view.zoom': button('xl.zoom-selection', 'Zoom to Selection', 'xl-zoom-selection-icon', 'Zoom so the selected cells fill the window', 'xl.zoom-selection', 2),

@@ -3,10 +3,10 @@
  *
  * Loaded at startup (small): the print-settings store (a workbook opened from
  * a file must find it in place), the ribbon's Page Layout tab and its
- * commands, Ctrl/Cmd+P, and the page-break lines on the grid (which need the
- * pagination engine). The preview dialog, page renderer, browser printing and
- * the PDF writer (with pdf-lib) are a separate chunk, fetched the first time
- * one is used.
+ * commands, Ctrl/Cmd+P, and which view each sheet is in (views.ts). Separate
+ * chunks, fetched the first time one is used: the page-break lines on the grid
+ * (breaks.ts), Page Layout view (pagelayout/), and the preview dialog, page
+ * renderer, browser printing and PDF writer (runtime.ts, with pdf-lib).
  *
  * @returns a function that removes everything this installed.
  */
@@ -16,13 +16,13 @@ import { CommandType, ICommandService } from '@univerjs/presets'
 import { createElement } from 'react'
 import { Observable } from 'rxjs'
 import { areaRef, MARGIN_PRESETS, PAPER_SIZES, type PrintSettings } from './model'
-import { PageBreakLayer } from './breaks'
 import { type PageSetupTab, type PrintScope, setPrintActions } from './current'
 import { liveMetrics } from './metrics'
 import { StatusViews } from './status-views'
 import { paginate } from './paginate'
 import { fitTo, insertBreak, removeBreak } from './edits'
 import { PrintStore } from './store'
+import { type SheetView, SheetViews } from './views'
 
 type Runtime = typeof import('./runtime')
 type Controller = import('./runtime').PrintController
@@ -49,7 +49,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
   const { univer, univerAPI } = engine
   const injector = univer.__getInjector()
   const store = new PrintStore(injector)
-  const layer = new PageBreakLayer(univerAPI, injector, store)
+  const views = new SheetViews(univerAPI)
   const disposables: IDisposable[] = []
   let disposed = false
   let controller: Controller | null = null
@@ -57,7 +57,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
 
   const load = (): Promise<Controller | null> => {
     loading ??= import('./runtime').then((runtime) => {
-      if (!disposed) controller = runtime.startPrint(engine, store, layer)
+      if (!disposed) controller = runtime.startPrint(engine, store, views)
       return runtime
     })
     return loading.then(() => controller)
@@ -66,19 +66,33 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
   const open = (mode: 'print' | 'pdf' = 'print', tab?: PageSetupTab) => {
     void load().then((loaded) => loaded?.openDialog(mode, tab))
   }
-  setPrintActions({ open, settings: (unitId, sheetId) => store.settings(unitId, sheetId) })
-  // Normal / Page Break Preview / Page Setup… beside the zoom slider, as in Excel.
-  const statusViews = new StatusViews(univerAPI, {
-    view: () => {
-      const unitId = univerAPI.getActiveWorkbook()?.getId()
-      return unitId ? layer.view(unitId) : null
-    },
-    setView: (view) => {
-      const unitId = univerAPI.getActiveWorkbook()?.getId()
-      if (unitId) layer.setView(unitId, view)
-    },
-    pageSetup: () => open('print'),
-  })
+  setPrintActions({ open, settings: (unitId, sheetId) => store.settings(unitId, sheetId), views })
+
+  // What draws a view is loaded when a sheet is first shown in it.
+  let breaks: Promise<import('./breaks').PageBreakLayer> | null = null
+  let pages: Promise<{ dispose(): void }> | null = null
+  const breakLayer = () => (breaks ??= import('./breaks').then(({ PageBreakLayer }) => new PageBreakLayer(univerAPI, injector, store, views)))
+  const drawView = () => {
+    if (disposed) return
+    const view = views.view()
+    if (view === 'preview' || views.shown.size) void breakLayer()
+    if (view === 'layout') {
+      pages ??= import('./pagelayout').then(({ startPageLayout }) => startPageLayout(engine, store, views))
+      pages.catch((error: unknown) => {
+        console.error(error)
+        pages = null
+        views.setView('normal')
+      })
+    }
+  }
+  disposables.push(
+    { dispose: views.subscribe(drawView) },
+    univerAPI.addEvent(univerAPI.Event.ActiveSheetChanged, drawView),
+    univerAPI.addEvent(univerAPI.Event.WorkbookCreated, () => queueMicrotask(drawView)),
+    { dispose: () => { void breaks?.then((layer) => layer.dispose()); void pages?.then((view) => view.dispose(), () => undefined) } },
+  )
+  // Normal / Page Layout / Page Break Preview beside the zoom slider, as in Excel.
+  const statusViews = new StatusViews(univerAPI, views)
   disposables.push({ dispose: () => statusViews.dispose() })
 
   /** The active workbook and sheet, or null. */
@@ -138,13 +152,9 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
     'print.gridlines': () => change((current) => ({ ...current, gridLines: !current.gridLines })),
     'print.headings': () => change((current) => ({ ...current, headings: !current.headings })),
     'print.view.break-preview': () => {
-      const a = active()
-      if (a) layer.setView(a.unitId, layer.view(a.unitId) === 'preview' ? 'normal' : 'preview')
+      views.setView(views.view() === 'preview' ? 'normal' : 'preview')
     },
-    'print.view.normal': () => {
-      const a = active()
-      if (a) layer.setView(a.unitId, 'normal')
-    },
+    'print.view.normal': () => views.setView('normal'),
   }
   for (const [key, preset] of Object.entries(MARGIN_PRESETS)) actions[`print.margins.${key}`] = () => change({ margins: preset.margins })
   for (const paper of PAPER_SIZES) actions[`print.size.${paper.code}`] = () => change({ paperSize: paper.code })
@@ -166,7 +176,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
     const emit = () => subscriber.next(read())
     emit()
     const offStore = store.subscribe(emit)
-    const offLayer = layer.subscribe(emit)
+    const offLayer = views.subscribe(emit)
     const offSheet = univerAPI.addEvent(univerAPI.Event.ActiveSheetChanged, emit)
     return () => {
       offStore()
@@ -237,10 +247,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
           ...button('print.view.break-preview', 'Page Break Preview', 0, {
             icon: 'print-breakview-icon',
             tooltip: 'Show where pages break; drag a break to move it',
-            activated$: watch(() => {
-              const a = active()
-              return !!a && layer.view(a.unitId) === 'preview'
-            }),
+            activated$: watch(() => views.view() === 'preview'),
           }),
           ...button('print.open-preview', 'Print…', 1, { icon: 'print-icon', tooltip: 'Print Preview (Ctrl+P)' }),
           ...button('print.export-pdf', 'Export PDF…', 2, { icon: 'print-pdf-icon', tooltip: 'Save as a PDF file' }),
@@ -249,10 +256,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
     },
   })
   // The View tab gets the view switches too, as in Excel (Workbook Views: Normal, Page Break Preview).
-  const viewIs = (view: 'normal' | 'preview') => watch(() => {
-    const a = active()
-    return !!a && layer.view(a.unitId) === view
-  })
+  const viewIs = (view: SheetView) => watch(() => views.view() === view)
   menus.mergeMenu({
     'ribbon.view': {
       'ribbon.view.workbook-views': {
@@ -298,7 +302,7 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
   if (import.meta.env.DEV) {
     const api = {
       store,
-      layer,
+      views,
       /** Pages of the active sheet (or `sheetId`) with its current settings, or with `settings` given. */
       paginate: (settings?: PrintSettings, sheetId?: string) => {
         const a = active()
@@ -309,12 +313,9 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
       settings: () => current(),
       update: (patch: Partial<PrintSettings>) => change(patch),
       open: (mode?: 'print' | 'pdf', tab?: PageSetupTab) => open(mode, tab),
-      setView: (view: 'normal' | 'preview') => {
-        const a = active()
-        if (a) layer.setView(a.unitId, view)
-      },
-      breaks: () => layer.flush(),
-      locateBreak: (axis: 'row' | 'column', index: number) => layer.locate(axis, index),
+      setView: (view: SheetView) => views.setView(view),
+      breaks: async () => (await breakLayer()).flush(),
+      locateBreak: async (axis: 'row' | 'column', index: number) => (await breakLayer()).locate(axis, index),
       renderPage: async (index = 0, scope: PrintScope = 'sheet') => (await load())?.renderPageHtml(scope, index) ?? null,
       layouts: async (scope: PrintScope = 'sheet') => (await load())?.layouts(scope) ?? null,
       exportPdf: async (scope: PrintScope = 'sheet') => (await load())?.pdfBytes(scope) ?? null,
@@ -329,7 +330,6 @@ export function installPrint(engine: { univer: Univer; univerAPI: FUniver }): ()
     setPrintActions(null)
     controller?.dispose()
     controller = null
-    layer.dispose()
     disposables.forEach((d) => d.dispose())
     store.dispose()
   }
