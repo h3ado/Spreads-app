@@ -94,7 +94,7 @@ export function installFileFormats(engine: { univer: Univer; univerAPI: FUniver 
     [COPY_MARKDOWN]: { order: 0, menuItemFactory: () => ({ id: COPY_MARKDOWN, type: MenuItemType.BUTTON, title: 'Copy as Markdown', tooltip: 'Copy the selection as a GitHub-flavoured Markdown table' }) },
     [COPY_HTML]: { order: 1, menuItemFactory: () => ({ id: COPY_HTML, type: MenuItemType.BUTTON, title: 'Copy as HTML table', tooltip: 'Copy the selection as an HTML table with its formatting' }) },
     order: 0,
-    menuItemFactory: () => ({ id: prefix, type: MenuItemType.SUBITEMS, title: 'Copy as', tooltip: 'Copy the selection as a Markdown or HTML table' }),
+    menuItemFactory: () => ({ id: prefix, type: MenuItemType.SUBITEMS, icon: 'file-formats-copy-as-icon', title: 'Copy as', tooltip: 'Copy the selection as a Markdown or HTML table' }),
   })
   const menus = injector.get(IMenuManagerService)
   menus.mergeMenu({ 'contextMenu.mainArea': { 'contextMenu.others': { 'file-formats.context.copy-as': { ...entries('file-formats.context.copy-as'), order: 30 } } } })

@@ -1,5 +1,5 @@
 import { EXCEL_RIBBON, groupCells } from '../../../src/univer/ribbon-layout'
-import { expect, ribbonTab, test } from '../fixtures'
+import { contextMenu, expect, ribbonTab, test } from '../fixtures'
 
 /**
  * The icon kit (src/icons) draws every ribbon button of the Insert, Page Layout, Formulas and Data
@@ -25,4 +25,10 @@ test('Insert, Page Layout, Formulas and Data buttons are drawn by the icon kit',
     }), { cells, toolbar: TOOLBAR })
     expect(result, `${name}: buttons without a kit icon`).toEqual([])
   }
+})
+
+test('every entry of the cell menu has its icon, so the names line up', async ({ app: page }) => {
+  const bare = async () => (await contextMenu(page, 'C8')).evaluate((menu) => [...menu.querySelectorAll('button')].filter((b) => b.textContent?.trim() && !b.querySelector('svg.sa-ico')).map((b) => b.textContent!.trim()))
+  await page.waitForTimeout(1500) // the other tabs' drawings load right after start-up
+  expect(await bare()).toEqual([])
 })

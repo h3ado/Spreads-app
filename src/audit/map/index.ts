@@ -78,7 +78,7 @@ export function installModelMap(engine: { univer: Univer; univerAPI: FUniver }):
   menus.mergeMenu({
     'contextMenu.mainArea': {
       'contextMenu.data': {
-        ...button(TRACE_NUMBER_COMMAND, 45, 'Trace This Number', 'A report sheet of everything that feeds this cell'),
+        ...button(TRACE_NUMBER_COMMAND, 45, 'Trace This Number', 'A report sheet of everything that feeds this cell', 'sheet-audit-icon-trace-number'),
       },
     },
   })

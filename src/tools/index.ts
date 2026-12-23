@@ -207,16 +207,16 @@ export function installDataTools(engine: { univer: Univer; univerAPI: FUniver })
   menus.mergeMenu({
     'contextMenu.mainArea': {
       'contextMenu.data': {
-        ...button({ ...flash, icon: undefined }, 20),
-        ...button(flashPreview, 20.5),
-        ...button({ ...duplicates, icon: undefined, title: 'Remove Duplicates…' }, 21),
-        ...button({ ...split, icon: undefined, title: 'Text to Columns…' }, 22),
-        ...button({ ...group, icon: undefined }, 23),
-        ...button({ ...ungroup, icon: undefined }, 24),
+        ...button(flash, 20),
+        ...button({ ...flashPreview, icon: 'sheet-tools-icon-flash-preview' }, 20.5),
+        ...button({ ...duplicates, title: 'Remove Duplicates…' }, 21),
+        ...button({ ...split, title: 'Text to Columns…' }, 22),
+        ...button({ ...group, icon: 'sheet-tools-icon-group' }, 23),
+        ...button({ ...ungroup, icon: 'sheet-tools-icon-ungroup' }, 24),
       },
     },
-    'contextMenu.rowHeader': { 'contextMenu.layout': { ...button({ ...groupRows, icon: undefined }, 30), ...button({ ...ungroupRows, icon: undefined }, 31) } },
-    'contextMenu.colHeader': { 'contextMenu.layout': { ...button({ ...groupColumns, icon: undefined }, 30), ...button({ ...ungroupColumns, icon: undefined }, 31) } },
+    'contextMenu.rowHeader': { 'contextMenu.layout': { ...button({ ...groupRows, icon: 'sheet-tools-icon-group' }, 30), ...button({ ...ungroupRows, icon: 'sheet-tools-icon-ungroup' }, 31) } },
+    'contextMenu.colHeader': { 'contextMenu.layout': { ...button({ ...groupColumns, icon: 'sheet-tools-icon-group' }, 30), ...button({ ...ungroupColumns, icon: 'sheet-tools-icon-ungroup' }, 31) } },
   })
 
   const shortcuts = injector.get(IShortcutService)

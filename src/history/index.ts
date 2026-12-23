@@ -93,7 +93,7 @@ export function installHistory(engine: { univer: Univer; univerAPI: FUniver }): 
       'contextMenu.others': {
         [CELL_HISTORY_COMMAND]: {
           order: 30,
-          menuItemFactory: () => ({ id: CELL_HISTORY_COMMAND, type: MenuItemType.BUTTON, title: 'Cell History…' }),
+          menuItemFactory: () => ({ id: CELL_HISTORY_COMMAND, type: MenuItemType.BUTTON, icon: ICON, title: 'Cell History…' }),
         },
       },
     },

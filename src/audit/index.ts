@@ -231,14 +231,14 @@ export function installAudit(engine: { univer: Univer; univerAPI: FUniver }): ()
     },
   })
   // The tools people reach for from a cell, in its context menu.
-  const addWatch = register({ id: `${P}.add-watch`, title: 'Add Watch', run: (c) => { c.watch.add(); c.watch.open() } })
+  const addWatch = register({ id: `${P}.add-watch`, title: 'Add Watch', icon: 'sheet-audit-icon-watch', run: (c) => { c.watch.add(); c.watch.open() } })
   menus.mergeMenu({
     'contextMenu.mainArea': {
       'contextMenu.data': {
-        ...button({ ...precedents, icon: undefined }, 40),
-        ...button({ ...dependents, icon: undefined }, 41),
-        ...button({ ...removeArrows[0], icon: undefined }, 42),
-        ...button({ ...evaluate, icon: undefined, title: 'Evaluate Formula…' }, 43),
+        ...button(precedents, 40),
+        ...button(dependents, 41),
+        ...button({ ...removeArrows[0], icon: 'sheet-audit-icon-remove' }, 42),
+        ...button({ ...evaluate, title: 'Evaluate Formula…' }, 43),
         ...button(addWatch, 44),
       },
     },
