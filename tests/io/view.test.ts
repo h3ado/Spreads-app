@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyTint } from '../../src/io/xlsx/styles'
-import { hasOpenpyxl, importFixture, openpyxl, readParts, roundTrip } from './helpers'
+import { exportWorkbook, hasOpenpyxl, importBytes, importFixture, openpyxl, readParts, roundTrip } from './helpers'
 
 type Extras = { sheets: Record<string, { view?: { activeCell?: string } }>; workbook: { activeTab?: number; r1c1?: boolean; themeXml?: string; defaultFont?: { name: string; size: number } } }
 
@@ -49,5 +49,19 @@ describe('workbook view, theme and calculation', () => {
       ].join('\n'))
       expect(result).toEqual({ active: 'Second', zoom: 150, headers: false, cell: 'C3', mode: 'manual', iterate: true, count: 50 })
     }
+  })
+
+  it('keeps Page Layout and Page Break Preview, per sheet, without a word in the report', async () => {
+    const sheet = (id: string, pageView?: string) => ({ id, name: id, rowCount: 10, columnCount: 5, cellData: { 0: { 0: { v: 1 } } }, ...(pageView ? { custom: { pageView } } : {}) })
+    const bytes = await exportWorkbook({ sheetOrder: ['a', 'b', 'c'], sheets: { a: sheet('a', 'pageLayout'), b: sheet('b', 'pageBreakPreview'), c: sheet('c') } } as never)
+    const parts = await readParts(bytes)
+    expect(await parts.text('xl/worksheets/sheet1.xml')).toMatch(/<sheetView[^>]* view="pageLayout"/)
+    expect(await parts.text('xl/worksheets/sheet2.xml')).toMatch(/<sheetView[^>]* view="pageBreakPreview"/)
+    expect(await parts.text('xl/worksheets/sheet3.xml')).not.toMatch(/ view="/)
+    const again = await importBytes('views.xlsx', bytes)
+    expect(again.sheet('a').custom).toEqual({ pageView: 'pageLayout' })
+    expect(again.sheet('b').custom).toEqual({ pageView: 'pageBreakPreview' })
+    expect(again.sheet('c').custom).toBeUndefined()
+    expect(JSON.stringify(again.report ?? '')).not.toMatch(/page layout view/i)
   })
 })

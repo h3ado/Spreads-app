@@ -3,6 +3,7 @@
  * Set by `installPrint` while the grid runs; the shell reads it at click time.
  */
 import type { PrintSettings } from './model'
+import type { SheetViews } from './views'
 
 export type PrintScope = 'sheet' | 'selection' | 'workbook'
 
@@ -11,6 +12,8 @@ export interface PrintActions {
   open(mode?: 'print' | 'pdf', tab?: PageSetupTab): void
   /** A sheet's print settings (an empty object when it has none). */
   settings?(unitId: string, sheetId: string): PrintSettings
+  /** The sheets' views: Normal, Page Break Preview, Page Layout, and its ruler. */
+  views: SheetViews
 }
 
 export type PageSetupTab = 'page' | 'margins' | 'headerFooter' | 'sheet'

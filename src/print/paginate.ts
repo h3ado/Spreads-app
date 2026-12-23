@@ -167,7 +167,7 @@ export function printRanges(sheet: SheetMetrics, settings: PrintSettings, option
   return wanted.map(clamp).filter((range): range is CellRange => range !== null)
 }
 
-interface Geometry {
+export interface Geometry {
   paper: { width: number; height: number }
   body: Rect
   titleRows: Span | null
@@ -175,7 +175,7 @@ interface Geometry {
   headings: { width: number; height: number }
 }
 
-function geometry(sheet: SheetMetrics, settings: PrintSettings, options: PaginateOptions): Geometry {
+export function geometry(sheet: SheetMetrics, settings: PrintSettings, options: PaginateOptions): Geometry {
   const paper = pageSize(settings)
   const m = marginsOf(settings)
   const top = Math.max(m.top * POINTS_PER_INCH, options.headerHeight ? m.header * POINTS_PER_INCH + options.headerHeight : 0)
@@ -191,17 +191,24 @@ function geometry(sheet: SheetMetrics, settings: PrintSettings, options: Paginat
   return { paper, body, titleRows, titleColumns, headings }
 }
 
+/** The room a page has for rows (down) and columns (across), by the row or column it starts with. */
+export function pageRooms(sheet: SheetMetrics, g: Geometry, scale: number): { down(start: number): number; across(start: number): number } {
+  const titleHeight = sum((r) => sheet.rowHeight(r), g.titleRows)
+  const titleWidth = sum((c) => sheet.columnWidth(c), g.titleColumns)
+  return {
+    down: (start) => g.body.height / scale - g.headings.height - (g.titleRows && g.titleRows.end < start ? titleHeight : 0),
+    across: (start) => g.body.width / scale - g.headings.width - (g.titleColumns && g.titleColumns.end < start ? titleWidth : 0),
+  }
+}
+
 function layoutAreas(sheet: SheetMetrics, ranges: CellRange[], g: Geometry, scale: number, settings: PrintSettings, manualBreaks: boolean): AreaLayout[] {
   const rowBreaks = new Set(manualBreaks ? settings.rowBreaks ?? [] : [])
   const colBreaks = new Set(manualBreaks ? settings.colBreaks ?? [] : [])
-  const titleHeight = sum((r) => sheet.rowHeight(r), g.titleRows)
-  const titleWidth = sum((c) => sheet.columnWidth(c), g.titleColumns)
-  const roomDown = (start: number) => g.body.height / scale - g.headings.height - (g.titleRows && g.titleRows.end < start ? titleHeight : 0)
-  const roomAcross = (start: number) => g.body.width / scale - g.headings.width - (g.titleColumns && g.titleColumns.end < start ? titleWidth : 0)
+  const rooms = pageRooms(sheet, g, scale)
   return ranges.map((area) => ({
     area,
-    rows: segmentAxis(area.startRow, area.endRow, (r) => sheet.rowHeight(r), roomDown, rowBreaks),
-    columns: segmentAxis(area.startColumn, area.endColumn, (c) => sheet.columnWidth(c), roomAcross, colBreaks),
+    rows: segmentAxis(area.startRow, area.endRow, (r) => sheet.rowHeight(r), rooms.down, rowBreaks),
+    columns: segmentAxis(area.startColumn, area.endColumn, (c) => sheet.columnWidth(c), rooms.across, colBreaks),
   }))
 }
 
@@ -227,6 +234,30 @@ export function fitScale(sheet: SheetMetrics, ranges: CellRange[], g: Geometry, 
   return low
 }
 
+/** One page of these rows and columns: its titles and where its content sits on the paper. Null when every row or column is hidden. */
+export function placePage(sheet: SheetMetrics, settings: PrintSettings, g: Geometry, scale: number, rows: Span, columns: Span): Omit<Page, 'index' | 'number' | 'area'> | null {
+  const titleRows = g.titleRows && g.titleRows.end < rows.start ? g.titleRows : null
+  const titleColumns = g.titleColumns && g.titleColumns.end < columns.start ? g.titleColumns : null
+  const width = g.headings.width + sum((c) => sheet.columnWidth(c), titleColumns) + sum((c) => sheet.columnWidth(c), columns)
+  const height = g.headings.height + sum((r) => sheet.rowHeight(r), titleRows) + sum((r) => sheet.rowHeight(r), rows)
+  if (width - g.headings.width <= EPSILON || height - g.headings.height <= EPSILON) return null
+  const scaledWidth = width * scale
+  const scaledHeight = height * scale
+  const x = g.body.x + (settings.horizontalCentered ? Math.max(0, (g.body.width - scaledWidth) / 2) : 0)
+  const y = g.body.y + (settings.verticalCentered ? Math.max(0, (g.body.height - scaledHeight) / 2) : 0)
+  return {
+    rows: { start: rows.start, end: rows.end },
+    columns: { start: columns.start, end: columns.end },
+    titleRows,
+    titleColumns,
+    scale,
+    paper: g.paper,
+    body: g.body,
+    content: { x, y, width: scaledWidth, height: scaledHeight },
+    headings: g.headings,
+  }
+}
+
 export function paginate(sheet: SheetMetrics, settings: PrintSettings, options: PaginateOptions = {}): Pagination {
   const g = geometry(sheet, settings, options)
   const ranges = printRanges(sheet, settings, options)
@@ -243,30 +274,9 @@ export function paginate(sheet: SheetMetrics, settings: PrintSettings, options: 
       for (const columns of layout.columns) for (const rows of layout.rows) cells.push([rows, columns])
     }
     for (const [rows, columns] of cells) {
-      const titleRows = g.titleRows && g.titleRows.end < rows.start ? g.titleRows : null
-      const titleColumns = g.titleColumns && g.titleColumns.end < columns.start ? g.titleColumns : null
-      const width = g.headings.width + sum((c) => sheet.columnWidth(c), titleColumns) + sum((c) => sheet.columnWidth(c), columns)
-      const height = g.headings.height + sum((r) => sheet.rowHeight(r), titleRows) + sum((r) => sheet.rowHeight(r), rows)
+      const page = placePage(sheet, settings, g, scale, rows, columns)
       // A page whose rows or columns are all hidden prints nothing; Excel skips it.
-      if (width - g.headings.width <= EPSILON || height - g.headings.height <= EPSILON) continue
-      const scaledWidth = width * scale
-      const scaledHeight = height * scale
-      const x = g.body.x + (settings.horizontalCentered ? Math.max(0, (g.body.width - scaledWidth) / 2) : 0)
-      const y = g.body.y + (settings.verticalCentered ? Math.max(0, (g.body.height - scaledHeight) / 2) : 0)
-      pages.push({
-        index: pages.length,
-        number: first + pages.length,
-        area: areaIndex,
-        rows: { start: rows.start, end: rows.end },
-        columns: { start: columns.start, end: columns.end },
-        titleRows,
-        titleColumns,
-        scale,
-        paper: g.paper,
-        body: g.body,
-        content: { x, y, width: scaledWidth, height: scaledHeight },
-        headings: g.headings,
-      })
+      if (page) pages.push({ ...page, index: pages.length, number: first + pages.length, area: areaIndex })
     }
   })
   return { pages, scale, percent, paper: g.paper, areas, body: g.body }

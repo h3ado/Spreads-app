@@ -6,6 +6,7 @@ import { attr, boolAttr, child, children, fragment, insertOrdered, numAttr, path
 /**
  * Workbook view, theme and calculation settings.
  *
+ * - Page Layout and Page Break Preview are the sheet's `custom.pageView` (src/print/views.ts).
  * - Zoom, headings and right-to-left map to Univer's sheet fields (zoomRatio,
  *   rowHeader/columnHeader.hidden, rightToLeft); gridlines are handled with the cells.
  * - The active sheet and each sheet's selected cell are kept in the extras resource
@@ -59,7 +60,9 @@ export async function importView(ctx: ImportContext, themeXml: string | null, de
       ctx.report.approximated(PART, `${sheet.name} hides zero values in Excel; this app shows them`)
     }
     if (boolAttr(sheetView, 'showFormulas')) viewExtras.showFormulas = true
-    if (attr(sheetView, 'view') === 'pageLayout' || attr(sheetView, 'view') === 'pageBreakPreview') ctx.report.approximated(PART, `${sheet.name} opens in Excel's page layout view; shown here in the normal view`)
+    // Page Layout and Page Break Preview: kept with the sheet under Excel's names (src/print/views.ts).
+    const pageView = attr(sheetView, 'view')
+    if (pageView === 'pageLayout' || pageView === 'pageBreakPreview') sheet.data.custom = { ...sheet.data.custom, pageView }
     if (Object.keys(viewExtras).length) sheetExtras(ctx, sheet.id).view = viewExtras
   }
 
@@ -132,6 +135,8 @@ export async function exportView(ctx: ExportContext, activeSheetId: string | und
     if (zoom && zoom !== 1) sheetView.setAttribute('zoomScale', String(Math.round(zoom * 100)))
     if (sheet.data.rowHeader?.hidden || sheet.data.columnHeader?.hidden) sheetView.setAttribute('showRowColHeaders', '0')
     if (sheet.data.rightToLeft) sheetView.setAttribute('rightToLeft', '1')
+    const pageView = sheet.data.custom?.pageView
+    if (pageView === 'pageLayout' || pageView === 'pageBreakPreview') sheetView.setAttribute('view', pageView)
     const kept = extras.sheets[sheet.id]?.view
     if (kept?.showZeros === false) sheetView.setAttribute('showZeros', '0')
     if (kept?.activeCell) {

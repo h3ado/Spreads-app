@@ -7,14 +7,15 @@ import type { Injector, Workbook, Worksheet } from '@univerjs/presets'
 import { CHART_COMPONENT_KEY } from '../charts/catalog'
 import { getController } from '../charts/current'
 import { migrateSpec } from '../charts/model'
-import { buildOption, emptyOption } from '../charts/options'
+import { buildOption, emptyOption, setChartTheme, setChartVariant } from '../charts/options'
+import { currentAppearance } from '../charts/options/common'
 import { echarts } from '../charts/render/echarts'
 import { layoutSparkline } from '../charts/sparklines/layout'
 import { getSparklineService } from '../charts/sparklines/render'
 import { readCell } from './cells'
 import { isObjectDrawing, objectPicture } from '../objects/print'
 import type { PrintDrawing, SheetSource, SparkShapesPt } from './layout'
-import { liveMetrics } from './metrics'
+import { type DrawingPlacement, liveMetrics } from './metrics'
 import { POINTS_PER_PIXEL } from './model'
 
 /** A chart drawn off screen with ECharts, as a PNG data URL. */
@@ -27,6 +28,10 @@ export function chartImage(unitId: string, drawing: Record<string, unknown>, wid
   const height = Math.max(10, Math.round(heightPx))
   const data = controller?.getData(unitId, chartSpec)
   const map = chartSpec.type === 'map' ? controller?.mapStateOf(chartSpec.subtype) : null
+  // Paper is white in every theme of the app: a chart prints in its light colours.
+  const screen = currentAppearance()
+  setChartTheme('light')
+  setChartVariant(null)
   const option = !data
     ? emptyOption('Charts are still loading.')
     : data.error
@@ -42,12 +47,14 @@ export function chartImage(unitId: string, drawing: Record<string, unknown>, wid
   } catch {
     return null
   } finally {
+    setChartTheme(screen.scheme)
+    setChartVariant(screen.variant)
     instance.dispose()
     host.remove()
   }
 }
 
-function sparklineShapes(unitId: string, sheetId: string): SheetSource['sparkline'] {
+export function sparklineShapes(unitId: string, sheetId: string): SheetSource['sparkline'] {
   const service = getSparklineService()
   if (!service) return undefined
   const index = service.index(unitId, sheetId)
@@ -73,6 +80,28 @@ function sparklineShapes(unitId: string, sheetId: string): SheetSource['sparklin
   }
 }
 
+/** A picture, chart, shape or control as an image where it prints; null for what does not print. */
+export function drawingPicture(injector: Injector | null, workbook: Workbook, sheetId: string, placement: DrawingPlacement): PrintDrawing | null {
+  const { id, x, y, width, height } = placement
+  const d = placement.drawing as { componentKey?: string; drawingType?: number; source?: string; imageSourceType?: string }
+  const widthPx = width / POINTS_PER_PIXEL
+  const heightPx = height / POINTS_PER_PIXEL
+  if (d.componentKey === CHART_COMPONENT_KEY) {
+    const src = chartImage(workbook.getUnitId(), placement.drawing, widthPx, heightPx)
+    return src ? { id, kind: 'chart', x, y, width, height, src } : null
+  }
+  if (d.drawingType === 0 && typeof d.source === 'string' && d.source && d.imageSourceType !== 'UUID') {
+    const src = d.imageSourceType === 'BASE64' && !d.source.startsWith('data:') ? `data:image/png;base64,${d.source}` : d.source
+    return { id, kind: 'image', x, y, width, height, src }
+  }
+  if (!isObjectDrawing(d)) return null
+  // Shapes, form controls and linked pictures (src/objects), drawn as SVG with room for outlines.
+  const picture = objectPicture(injector, workbook, sheetId, placement.drawing, widthPx, heightPx)
+  if (!picture) return null
+  const bleed = picture.bleed * POINTS_PER_PIXEL
+  return { id, kind: 'image', x: x - bleed, y: y - bleed, width: width + bleed * 2, height: height + bleed * 2, src: picture.src }
+}
+
 export interface SourceOptions {
   /** Draw charts and pictures (needs a DOM). */
   drawings?: boolean
@@ -86,24 +115,8 @@ export function sheetSource(injector: Injector | null, workbook: Workbook, works
   const drawings: PrintDrawing[] = []
   if (options.drawings !== false) {
     for (const placement of metrics.drawings) {
-      const d = placement.drawing as { componentKey?: string; drawingType?: number; source?: string; imageSourceType?: string }
-      let src: string | null = null
-      let kind: PrintDrawing['kind'] = 'image'
-      if (d.componentKey === CHART_COMPONENT_KEY) {
-        kind = 'chart'
-        src = chartImage(unitId, placement.drawing, placement.width / POINTS_PER_PIXEL, placement.height / POINTS_PER_PIXEL)
-      } else if (d.drawingType === 0 && typeof d.source === 'string' && d.source && d.imageSourceType !== 'UUID') {
-        src = d.imageSourceType === 'BASE64' && !d.source.startsWith('data:') ? `data:image/png;base64,${d.source}` : d.source
-      } else if (isObjectDrawing(d)) {
-        // Shapes, form controls and linked pictures (src/objects), drawn as SVG with room for outlines.
-        const picture = objectPicture(injector, workbook, sheetId, placement.drawing, placement.width / POINTS_PER_PIXEL, placement.height / POINTS_PER_PIXEL)
-        if (picture) {
-          const bleed = picture.bleed * POINTS_PER_PIXEL
-          drawings.push({ id: placement.id, kind, x: placement.x - bleed, y: placement.y - bleed, width: placement.width + bleed * 2, height: placement.height + bleed * 2, src: picture.src })
-        }
-        continue
-      }
-      if (src) drawings.push({ id: placement.id, kind, x: placement.x, y: placement.y, width: placement.width, height: placement.height, src })
+      const picture = drawingPicture(injector, workbook, sheetId, placement)
+      if (picture) drawings.push(picture)
     }
   }
   return {

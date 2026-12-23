@@ -1,0 +1,373 @@
+/* Page Layout view: a layer over the grid's canvas. The backdrop and the strips follow the theme; the paper is white in every one. */
+
+/* What floats over the canvas (audit arrows, checks, page breaks, the outline gutter, charts) stays out of sight while the pages are up. */
+[data-page-layout] > :not(header, section, .pl),
+[data-page-layout] > section > :not(canvas, .univer-z-10.univer-flex) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.pl {
+  --pl-back: color-mix(in srgb, var(--sa-text) 17%, var(--sa-bg));
+  --pl-line: color-mix(in srgb, var(--sa-text) 34%, var(--pl-back));
+  --pl-paper: #fff;
+  --pl-blank: #f1f1f1;
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  background: var(--pl-back);
+  color: var(--sa-text);
+  font: 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  user-select: none;
+}
+
+:root[data-theme='dark'] .pl {
+  --pl-back: color-mix(in srgb, var(--sa-text) 5%, var(--sa-bg));
+}
+
+.pl-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: color-mix(in srgb, var(--sa-text) 40%, var(--pl-back)) transparent;
+}
+
+.pl-sheet {
+  position: relative;
+  display: grid;
+}
+
+.pl-corner,
+.pl-top,
+.pl-left {
+  position: sticky;
+  z-index: 2;
+  background: var(--pl-back);
+}
+
+.pl-corner {
+  top: 0;
+  left: 0;
+  z-index: 3;
+}
+
+/* Select All: the small triangle, as on the grid. */
+.pl-corner::after {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 11px;
+  height: 11px;
+  background: var(--pl-line);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  content: '';
+}
+
+.pl-corner--off::after {
+  display: none;
+}
+
+.pl-top { top: 0; }
+.pl-left { left: 0; }
+
+.pl-pages {
+  position: relative;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------ column letters and row numbers */
+
+.pl-h {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pl-top .pl-h {
+  top: var(--pl-ruler);
+  bottom: 0;
+  border-right: 1px solid var(--pl-line);
+  border-bottom: 1px solid var(--pl-line);
+}
+
+.pl-left .pl-h {
+  left: var(--pl-ruler);
+  right: 0;
+  border-right: 1px solid var(--pl-line);
+  border-bottom: 1px solid var(--pl-line);
+}
+
+/* Zoomed far out: numbers may stand over the rows beside theirs. */
+.pl-left .pl-h--close {
+  overflow: visible;
+  border-bottom: 0;
+}
+
+.pl-h--on {
+  background: color-mix(in srgb, var(--sa-text) 18%, var(--pl-back));
+}
+
+.pl-top .pl-h--on { box-shadow: inset 0 -2px var(--sa-accent); }
+.pl-left .pl-h--on { box-shadow: inset -2px 0 var(--sa-accent); }
+
+.pl-h--whole {
+  background: color-mix(in srgb, var(--sa-accent) 30%, var(--pl-back));
+}
+
+.pl-h--title {
+  color: color-mix(in srgb, var(--sa-text) 78%, var(--pl-back));
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------ rulers */
+
+.pl-ruler {
+  position: absolute;
+  overflow: hidden;
+}
+
+.pl-top .pl-ruler { top: 0; }
+.pl-left .pl-ruler { left: 0; }
+
+.pl-ruler path {
+  fill: none;
+  stroke: currentcolor;
+  shape-rendering: crispedges;
+}
+
+.pl-ruler text {
+  fill: currentcolor;
+  font-size: 9px;
+}
+
+.pl-ruler__margin { fill: color-mix(in srgb, var(--sa-text) 8%, transparent); }
+.pl-ruler__on { fill: color-mix(in srgb, var(--sa-text) 26%, transparent); }
+
+.pl-margin {
+  position: absolute;
+  z-index: 1;
+}
+
+.pl-margin::after {
+  position: absolute;
+  background: var(--sa-accent);
+  content: '';
+}
+
+.pl-margin--x {
+  top: 0;
+  width: 9px;
+  height: 24px;
+  margin-left: -4.5px;
+  cursor: ew-resize;
+}
+
+.pl-margin--x::after {
+  inset: auto 3px 0;
+  height: 7px;
+  border-radius: 1px 1px 0 0;
+}
+
+.pl-margin--y {
+  left: 0;
+  width: 24px;
+  height: 9px;
+  margin-top: -4.5px;
+  cursor: ns-resize;
+}
+
+.pl-margin--y::after {
+  inset: 3px 0 3px auto;
+  width: 7px;
+  border-radius: 1px 0 0 1px;
+}
+
+.pl-margin:hover::after { inset: 0; opacity: 0.55; }
+
+.pl-guide {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.pl-guide--column {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--sa-accent);
+}
+
+.pl-guide--row {
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--sa-accent);
+}
+
+.pl-guide::after {
+  position: absolute;
+  top: 30px;
+  left: 8px;
+  padding: 4px 7px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  content: attr(data-size);
+  white-space: nowrap;
+}
+
+.pl-guide--row::after { top: 6px; left: 90px; }
+
+/* ------------------------------------------------------------ pages */
+
+.pl-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  contain: layout style;
+  background: var(--pl-paper);
+  color: #1f1f1f;
+}
+
+.pl-page--blank { background: var(--pl-blank); }
+
+.pl-page--blank .pl-lines rect { fill: var(--pl-blank); }
+
+.pl-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.pl-paper .pp-page {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.pl-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pl-lines path {
+  fill: none;
+  stroke: #d0d0d0;
+  shape-rendering: crispedges;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl-lines rect { fill: var(--pl-paper); }
+
+.pl-hint {
+  position: absolute;
+  color: #5c5c5c;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pl-over {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pl-tint { fill: var(--sa-accent); fill-opacity: 0.13; }
+.pl-line { fill: none; stroke: var(--sa-accent); stroke-width: 2; }
+.pl-line--thin { stroke-width: 1; }
+.pl-line--pick { stroke-dasharray: 5 3; }
+.pl-line--fill { stroke-dasharray: 3 2; stroke-width: 1.5; }
+.pl-handle { fill: var(--sa-accent); stroke: #fff; stroke-width: 1; }
+
+/* ------------------------------------------------------------ headers and footers */
+
+.pl-hf {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5c5c5c;
+  cursor: text;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.pl-hf:hover {
+  border-color: #8a8a8a;
+  background: rgb(0 0 0 / 4%);
+}
+
+.pl-hf:focus-visible {
+  outline: 2px solid #1a5fd6;
+  outline-offset: 1px;
+}
+
+.pl-page--hf { z-index: 1; }
+
+.pl-hfedit {
+  position: absolute;
+  z-index: 2;
+}
+
+.pl-hfedit--footer { transform: translateY(-34px); }
+
+.pl-hfedit__text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 4px;
+  border: 2px solid #1a5fd6;
+  outline: none;
+  background: #fff;
+  color: #1f1f1f;
+  font-family: Calibri, Carlito, sans-serif;
+  line-height: 1.2;
+  resize: none;
+  user-select: text;
+}
+
+.pl-hfedit__codes {
+  display: flex;
+  height: 30px;
+  width: max-content;
+  gap: 2px;
+  box-sizing: border-box;
+  margin: 2px 0;
+  padding: 3px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  background: var(--sa-bg);
+  box-shadow: 0 4px 14px var(--sa-shadow);
+}
+
+.pl-hfedit__codes button {
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sa-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.pl-hfedit__codes button:hover { background: var(--sa-hover); }
+.pl-hfedit__codes button:focus-visible { outline: 2px solid var(--sa-focus, var(--sa-accent)); }
+
+/* The cell editor is drawn for a dark sheet in Blackout, Stealth and Terminal; the paper is white: turn it round. */
+:root[data-theme='dark']:not([data-white-sheet]) [data-page-layout] > section > .univer-z-10.univer-flex {
+  filter: invert(1) hue-rotate(180deg);
+}

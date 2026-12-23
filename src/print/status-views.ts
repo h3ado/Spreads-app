@@ -1,24 +1,16 @@
 /**
- * Page views in the status bar, beside the zoom slider, as in Excel: Normal, Page Break Preview
- * and Page Setup…. The footer is Univer's (like the Accessibility status, src/a11y/status.ts), so
+ * Page views in the status bar, beside the zoom slider, as in Excel: Normal, Page Layout and Page
+ * Break Preview. The footer is Univer's (like the Accessibility status, src/a11y/status.ts), so
  * the group is re-attached if Univer re-renders it. The pressed button follows the sheet's view.
  */
 import type { FUniver, IDisposable } from '@univerjs/presets'
 import { iconDom, loadAllArt } from '../icons'
+import type { SheetView, SheetViews } from './views'
 import './status-views.css'
 
-type View = 'normal' | 'preview'
-
-export interface StatusViewsDeps {
-  view(): View | null
-  setView(view: View): void
-  pageSetup(): void
-}
-
-const BUTTONS: Array<{ id: View | 'setup'; label: string; title: string; icon: string }> = [
+const BUTTONS: Array<{ id: SheetView; label: string; title: string; icon: string }> = [
   { id: 'normal', label: 'Normal', title: 'Normal view', icon: 'wb-views-icon' },
-  // Excel's order: Normal, Page Layout, Page Break Preview. Page Layout opens the pages as they print.
-  { id: 'setup', label: 'Page Layout', title: 'Page Layout: see the sheet page by page, with margins, headers and footers', icon: 'print-setup-icon' },
+  { id: 'layout', label: 'Page Layout', title: 'Page Layout: work on the sheet page by page, with margins, headers and footers', icon: 'print-setup-icon' },
   { id: 'preview', label: 'Page Break Preview', title: 'Page Break Preview: show where pages break; drag a break to move it', icon: 'print-breakview-icon' },
 ]
 
@@ -28,7 +20,7 @@ export class StatusViews {
   private readonly disposables: IDisposable[] = []
   private readonly timer: ReturnType<typeof setInterval>
 
-  constructor(api: FUniver, private readonly deps: StatusViewsDeps) {
+  constructor(api: FUniver, private readonly views: SheetViews) {
     this.group.className = 'sa-status-views'
     this.group.setAttribute('role', 'group')
     this.group.setAttribute('aria-label', 'Page views')
@@ -38,14 +30,9 @@ export class StatusViews {
       button.className = 'sa-status-views__button'
       button.title = spec.title
       button.setAttribute('aria-label', spec.label)
-      if (spec.id !== 'setup') button.setAttribute('aria-pressed', 'false')
       // Keep focus (and the selection) in the grid, like Univer's own footer controls.
       button.addEventListener('mousedown', (event) => event.preventDefault())
-      button.addEventListener('click', () => {
-        if (spec.id === 'setup') deps.pageSetup()
-        else deps.setView(spec.id)
-        this.sync()
-      })
+      button.addEventListener('click', () => views.setView(spec.id))
       this.buttons.set(spec.id, button)
       this.group.append(button)
     }
@@ -56,7 +43,7 @@ export class StatusViews {
     this.disposables.push(
       api.addEvent(api.Event.WorkbookCreated, attach),
       api.addEvent(api.Event.ActiveSheetChanged, attach),
-      api.addEvent(api.Event.CommandExecuted, ({ id }) => { if (id.startsWith('print.view')) this.sync() }),
+      { dispose: views.subscribe(() => this.sync()) },
     )
     // Univer may re-render its footer without an event this can hear.
     this.timer = setInterval(attach, 2000)
@@ -95,9 +82,8 @@ export class StatusViews {
   }
 
   private sync(): void {
-    const view = this.deps.view() ?? 'normal'
-    for (const id of ['normal', 'preview'] as const) {
-      const button = this.buttons.get(id)!
+    const view = this.views.view()
+    for (const [id, button] of this.buttons) {
       const on = view === id
       button.setAttribute('aria-pressed', String(on))
       button.classList.toggle('sa-status-views__button--on', on)

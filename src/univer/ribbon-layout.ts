@@ -137,7 +137,7 @@ export const FIELDS: ReadonlySet<string> = new Set([
 export const NOT_AVAILABLE: ReadonlyArray<[id: string, title: string]> = [
   ['xl.forms', 'Forms'], ['xl.smartart', 'SmartArt'], ['xl.object', 'Object'], ['xl.data-type.currencies', 'Currencies'],
   ['xl.spelling', 'Spelling'], ['xl.thesaurus', 'Thesaurus'], ['xl.hide-ink', 'Hide Ink'],
-  ['xl.show.ruler', 'Ruler'], ['xl.arrange-all', 'Arrange All'], ['xl.split', 'Split'],
+  ['xl.arrange-all', 'Arrange All'], ['xl.split', 'Split'],
   ['xl.window-hide', 'Hide'], ['xl.window-unhide', 'Unhide'], ['xl.switch-windows', 'Switch Windows'],
 ]
 

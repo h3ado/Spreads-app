@@ -7,9 +7,9 @@ import { closeAll, expectSurface, menuItems, onSheet, pick } from './ribbon-exce
  * Button (entry)                          → what is asserted
  * ------------------------------------------------------------------------------------------------
  * Normal, Page Break Preview              → the sheet's view (the button of the view in use is pressed)
- * Page Layout                             → the print preview opens (its tooltip says so)
+ * Page Layout                             → the pages to work on (page-layout-view.spec.ts), pressed while in it
  * Custom Views                            → the Custom Views dialog
- * Ruler                                   → greyed, "Not available in Spreads yet" (ribbon-excel-parity.spec.ts)
+ * Ruler                                   → greyed until Page Layout, where it hides and shows the rulers
  * Gridlines, Formula Bar, Headings        → each tick box hides and shows its part of the window
  * Zoom ▾ every percentage                 → the sheet's zoom
  * Zoom to 100%                            → zoom 1
@@ -39,10 +39,19 @@ test('Workbook Views and Show', async ({ app: page }) => {
   await expect(normal).toHaveAttribute('aria-pressed', 'true')
 
   const pageLayout = ribbonCommand(page, 'xl.view.page-layout')
-  await expect(pageLayout).toHaveAttribute('aria-label', /Opens the print preview/)
+  const ruler = ribbonCommand(page, 'xl.show.ruler')
+  await expect(ruler).toBeDisabled()
   await pageLayout.click()
-  await expectSurface(page, /Print/)
-  await closeAll(page)
+  await expect(pageLayout).toHaveAttribute('aria-pressed', 'true')
+  await expect(normal).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('region', { name: 'Page Layout view' })).toBeVisible()
+  await expect(ruler).toHaveAttribute('aria-pressed', 'true')
+  await ruler.click()
+  await expect(ruler).toHaveAttribute('aria-pressed', 'false')
+  await ruler.click()
+  await normal.click()
+  await expect(page.getByRole('region', { name: 'Page Layout view' })).toHaveCount(0)
+  await expect(ruler).toBeDisabled()
   await ribbon(page, VIEW, 'workbook.custom-views')
   await expectSurface(page, /Custom Views/)
   await closeAll(page)
