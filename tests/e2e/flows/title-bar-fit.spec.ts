@@ -12,6 +12,10 @@ test('title bar: the button names give way before a notice covers the commands o
       ...boxes.filter((b) => b.box.right > innerWidth || b.box.left < 0).map((b) => `off screen: ${b.name}`),
     ]
   })
+  // The browser's own notice about a resize put off to the next frame is not a problem to count.
+  await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })))
+  await page.waitForTimeout(300)
+  await expect(bar.getByRole('button', { name: /logged/ })).toHaveCount(0)
   await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { message: 'made up', error: new Error('made up') })))
   await expect(bar.getByRole('button', { name: /problem logged/ })).toBeVisible()
   for (const width of [1600, 1300, 1200, 1000, 700]) {

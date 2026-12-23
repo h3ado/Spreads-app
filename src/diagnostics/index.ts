@@ -51,6 +51,9 @@ export function installCapture(): void {
   if (installed || typeof window === 'undefined') return
   installed = true
   window.addEventListener('error', (event: ErrorEvent) => {
+    // The browser's notice that a resize handler changed a size again and was put off to the next frame:
+    // not an error, though it arrives as one.
+    if (isBrowserNotice(event.message)) return
     // Resource loading errors don't bubble to the window; this is a script error.
     recordError('error', event.error ?? { name: 'Error', message: event.message || 'Script error' })
   })
@@ -74,6 +77,9 @@ export function installCapture(): void {
     if (main) diagnostics.record('main', { name: 'Error', ...main }, { context: 'desktop main process' })
   })
 }
+
+/** "ResizeObserver loop completed with undelivered notifications." and Chrome's older wording of it. */
+export const isBrowserNotice = (message: string | undefined): boolean => /^ResizeObserver loop /.test(message ?? '')
 
 /** A main-process error as the desktop shell sends it (electron/core.cjs `mainErrorEntry`); anything else is ignored. */
 export function mainErrorOf(entry: unknown): { message: string; stack?: string } | null {
