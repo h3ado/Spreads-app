@@ -116,11 +116,14 @@ test('typing: Enter, Tab, a formula with a clicked cell, F2 and Esc, undo and re
   await enter(page)
   await clickCell(page, 'E2')
   await page.keyboard.type('12')
-  // The editor is over the cell.
+  // The editor is over the cell, and stays with it when the pages scroll.
   const cell = await box(page, 'E2')
   const editor = await page.locator('[data-page-layout] > section > .univer-z-10.univer-flex').boundingBox()
   expect(Math.abs(editor!.x - cell.left)).toBeLessThan(3)
   expect(Math.abs(editor!.y - cell.top)).toBeLessThan(3)
+  await view(page).locator('.pl-scroll').evaluate((el) => el.scrollTo(0, 60))
+  await expect.poll(async () => Math.round((await page.locator('[data-page-layout] > section > .univer-z-10.univer-flex').boundingBox())!.y - editor!.y)).toBe(-60)
+  await view(page).locator('.pl-scroll').evaluate((el) => el.scrollTo(0, 0))
   await page.keyboard.press('Enter')
   await expectCell(page, 'E2', 12)
   await expect.poll(() => activeRange(page)).toBe('E3')
@@ -291,6 +294,18 @@ test('the ribbon works on the selection; columns and rows are resized; gridlines
   await expect.poll(() => text(printed(page), 'Rent').evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700')
   await undo(page)
   await expect.poll(() => text(printed(page), 'Rent').evaluate((el) => getComputedStyle(el).fontWeight)).toBe('400')
+
+  // A conditional format, worked out by formula, before and after a value changes.
+  await page.evaluate(() => {
+    const sheet = window.__sheet!.getActiveWorkbook()!.getActiveSheet() as any
+    sheet.addConditionalFormattingRule(sheet.newConditionalFormattingRule().whenFormulaSatisfied('=B2>90').setRanges([sheet.getRange('B2:C3').getRange()]).setBackground('#ff0000').build())
+  })
+  const red = () => printed(page).first().locator('.pp-abs').evaluateAll((all) => all.filter((el) => getComputedStyle(el).backgroundColor === 'rgb(255, 0, 0)').length)
+  await expect.poll(red).toBe(2)
+  await setValues(page, 'B3', [[95]])
+  await expect.poll(red).toBe(3)
+  await undo(page)
+  await expect.poll(red).toBe(2)
 
   const drag = async (x: number, y: number, dx: number, dy: number) => {
     await page.mouse.move(x, y)

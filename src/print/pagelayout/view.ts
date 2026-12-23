@@ -16,6 +16,7 @@
  */
 import type { FUniver, IDisposable, Injector, Workbook, Worksheet } from '@univerjs/presets'
 import { CommandType } from '@univerjs/presets'
+import { ConditionalFormattingViewModel } from '@univerjs/sheets-conditional-formatting'
 import { columnName, rangeName } from '../../io/a1'
 import { motionOn } from '../../app/motion'
 import { easeZoom, isNotch, restZoom, wheelPixels, zoomTarget } from '../../univer/zoom-maths'
@@ -40,6 +41,8 @@ const DRAW_MS = 12
 const EDGE = 4
 const MAX_FILL = 12
 const REST_MS = 160
+/** The settings of a sheet that has none: one object, so "did they change" stays a comparison. */
+const NO_SETTINGS: PrintSettings = {}
 const SCROLL_COMMANDS = new Set(['sheet.command.scroll-to-cell', 'sheet.operation.scroll-to-range'])
 /** Mutations after which rows, columns, merges or drawings may differ. */
 const LAYOUT = /^sheet\.mutation\.(set-row-|set-col-|set-worksheet-row-|set-worksheet-col-|set-worksheet-col|insert-|remove-|move-|add-worksheet-merge|remove-worksheet-merge|set-worksheet-row|set-filter|re-calc-filter)|filter|drawing|row-visible|col-visible|row-hidden|col-hidden/
@@ -165,6 +168,13 @@ export class PageLayoutView {
       }),
       this.univer.listen((command) => this.onCommand(command)),
     )
+    // Conditional formats with a formula are worked out after the change that called for them.
+    if (injector.has(ConditionalFormattingViewModel)) {
+      const formats = injector.get(ConditionalFormattingViewModel).markDirty$.subscribe(({ unitId, subUnitId }) => {
+        if (this.shown?.unitId === unitId && this.shown.sheetId === subUnitId) this.changed(null)
+      })
+      this.disposables.push({ dispose: () => formats.unsubscribe() })
+    }
     // Dashboard mode (a class on the body) and the phone layout (an attribute of the page) show the plain grid.
     const modes = new MutationObserver(sync)
     modes.observe(document.body, { attributes: true, attributeFilter: ['class'] })
@@ -202,7 +212,7 @@ export class PageLayoutView {
       const started = performance.now()
       this.leaveSheet()
       const drawing = new SheetDrawing(this.injector, workbook, worksheet, () => this.changed(null))
-      const settings = this.store.settings(unitId, sheetId)
+      const settings = this.settingsOf(unitId, sheetId)
       this.shown = { key, unitId, sheetId, workbook, worksheet, drawing, settings, zoom: worksheet.getZoomRatio() || 1, grid: null as unknown as PageGrid }
       if (!this.place()) {
         // The grid is not on screen yet (a workbook being opened).
@@ -218,6 +228,8 @@ export class PageLayoutView {
       else this.revealRange(this.selection()?.primary ?? null)
       this.lastRange = ''
       this.draw()
+      // A cell being edited when the view changes keeps its editor, over its place on the page.
+      this.univer.followEditor()
       this.stats.opened = performance.now() - started
     } else {
       this.stripsKey = ''
@@ -245,6 +257,7 @@ export class PageLayoutView {
   }
 
   private hide(): void {
+    const was = this.shown
     this.leaveSheet()
     cancelAnimationFrame(this.frame)
     clearTimeout(this.timer)
@@ -254,6 +267,7 @@ export class PageLayoutView {
     this.host?.removeAttribute('data-page-layout')
     this.host = null
     this.root.remove()
+    if (was) this.univer.followEditor()
   }
 
   /** Puts the layer over the grid's canvas (and the outline gutter beside it). False while there is no grid. */
@@ -334,6 +348,10 @@ export class PageLayoutView {
   }
 
   // ------------------------------------------------------------------ geometry
+
+  private settingsOf(unitId: string, sheetId: string): PrintSettings {
+    return this.store.get(unitId).sheets[sheetId] ?? NO_SETTINGS
+  }
 
   private selection(): ViewSelection | null {
     return this.shown && this.univer.selection(this.shown.workbook, this.shown.worksheet)
@@ -457,7 +475,7 @@ export class PageLayoutView {
     const { shown } = this
     if (!shown || !this.place()) return
     const started = performance.now()
-    const settings = this.store.settings(shown.unitId, shown.sheetId)
+    const settings = this.settingsOf(shown.unitId, shown.sheetId)
     if (settings !== shown.settings) {
       shown.settings = settings
       this.gridStale = true
