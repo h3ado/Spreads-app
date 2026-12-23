@@ -11,7 +11,7 @@ import type { ICellData, IStyleData, Worksheet } from '@univerjs/presets'
 import { iconMap } from '@univerjs/sheets-conditional-formatting'
 import type { PrintCell, PrintCellStyle } from './layout'
 import { safeCssColor } from '../security/css-color'
-import { TERMINAL_DOWN, TERMINAL_UP } from '../workbook/terminal-numbers'
+import { TERMINAL_DOWN, TERMINAL_UP } from '../workbook/terminal-colors'
 
 const ERRORS = new Set(['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#GETTING_DATA', '#SPILL!', '#CALC!', '#FIELD!', '#BLOCKED!', '#CONNECT!', '#BUSY!', '#UNKNOWN!'])
 

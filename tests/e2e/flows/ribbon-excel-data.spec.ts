@@ -122,7 +122,8 @@ test('Sort & Filter: Sort A to Z, Z to A, Sort, Filter, Clear, Reapply, Advanced
   const [clear, reapply] = [ribbonCommand(page, 'xl.filter-clear'), ribbonCommand(page, 'xl.filter-reapply')]
   await expect(clear).toBeDisabled()
   await expect(reapply).toBeDisabled()
-  const filter = ribbonCommand(page, 'sheet.command.smart-toggle-filter').locator('button').first()
+  const filter = ribbonCommand(page, 'sheet.command.smart-toggle-filter')
+  await expect(filter.locator('button')).toHaveCount(0) // no ▾: it would open nothing
   await select(page, 'A1:A4')
   await filter.click()
   await expect.poll(() => onSheet<boolean>(page, '!!sheet.getFilter()')).toBe(true)

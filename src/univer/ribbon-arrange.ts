@@ -26,6 +26,8 @@ import { loadAllArt } from '../icons'
 import { type Entry, ribbonNodes } from '../xl/nodes'
 import { RIBBON_DROPS, RIBBON_GROUP_MOVES, RIBBON_MOVES, TICK_BOXES, type RibbonMove } from './ribbon-layout'
 
+const COMMA_STYLE = '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)'
+
 type Node = Record<string, unknown>
 type Item = Record<string, unknown>
 type Factory = (accessor: unknown) => Item
@@ -86,10 +88,10 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
 
   const sheet = () => univerAPI.getActiveWorkbook()?.getActiveSheet() ?? null
   const own: Record<string, () => void> = {
-    // Comma style: thousands separator and two decimals, as Excel's button.
+    // Comma style: Excel's accounting format without a symbol ((3.00) for -3, a dash for 0).
     'xl.comma': () => {
       const fSheet = sheet()
-      for (const range of fSheet?.getSelection()?.getActiveRangeList() ?? []) range.setNumberFormat('#,##0.00')
+      for (const range of fSheet?.getSelection()?.getActiveRangeList() ?? []) range.setNumberFormat(COMMA_STYLE)
     },
     'xl.zoom-100': () => {
       const workbook = univerAPI.getActiveWorkbook()
@@ -193,7 +195,7 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
     [START]: {
       'ribbon.start.history': button('xl.cut', 'Cut', 'CutIcon', 'Cut the selection (Ctrl/Cmd+X)', 'univer.command.cut', 1.2),
       'ribbon.start.layout': alignButtons,
-      'ribbon.start.number': button('xl.comma', 'Comma Style', 'xl-comma-icon', 'Thousands separator and two decimals', 'xl.comma', 20),
+      'ribbon.start.number': button('xl.comma', 'Comma Style', 'xl-comma-icon', 'Thousands separator, two decimals, negatives in brackets', 'xl.comma', 20),
       'ribbon.start.styles': alias('xl.format-as-table', 'sheet.operation.open-table-selector', -1, { title: 'Format as Table', tooltip: 'Turn the selected cells into a table', icon: 'xl-format-table-icon' }),
       'ribbon.start.cells': {
         order: 91,
@@ -327,6 +329,8 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
   const pending = new Set<RibbonMove | readonly [string, string]>([...RIBBON_MOVES, ...RIBBON_DROPS])
   /** Tick boxes not yet given their box drawing (the button's own code may register late). */
   const pendingTicks = new Set<string>(TICK_BOXES)
+  // Univer gives Filter a ▾ with nothing in it: it is a plain on/off button.
+  const pendingPlain = new Set<string>(['sheet.command.smart-toggle-filter'])
   let busy = false
   const arrange = () => {
     if (busy) return
@@ -354,6 +358,15 @@ export function installRibbonArrangement({ univer, univerAPI }: { univer: Univer
         delete source[group]
         changed = true
         menus.mergeMenu({ [tab]: { [group]: { ...node, order } } })
+      }
+      for (const id of [...pendingPlain]) {
+        const tree = root()
+        const node = tree && find(tree, id)
+        if (!node || typeof node.menuItemFactory !== 'function') continue
+        pendingPlain.delete(id)
+        const factory = node.menuItemFactory as Factory
+        node.menuItemFactory = (accessor: unknown) => ({ ...factory(accessor), type: MenuItemType.BUTTON })
+        changed = true
       }
       for (const id of [...pendingTicks]) {
         const tree = root()

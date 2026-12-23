@@ -297,12 +297,12 @@ test('Number: the format list, Currency and its menu, Percent, Comma, Increase a
   await ribbon(page, HOME, 'sheet.command.numfmt.set.percent')
   await expect.poll(() => formatOf(page, 'A1')).toMatch(/%/)
   await ribbon(page, HOME, 'xl.comma')
-  await expect.poll(() => formatOf(page, 'A1')).toBe('#,##0.00')
+  await expect.poll(() => formatOf(page, 'A1')).toBe('_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)')
   await ribbon(page, HOME, 'sheet.command.numfmt.add.decimal.command')
-  await expect.poll(() => formatOf(page, 'A1')).toBe('#,##0.000')
+  await expect.poll(() => formatOf(page, 'A1')).toMatch(/^_\(\* #,##0\.000_\)/)
   await ribbon(page, HOME, 'sheet.command.numfmt.subtract.decimal.command')
   await ribbon(page, HOME, 'sheet.command.numfmt.subtract.decimal.command')
-  await expect.poll(() => formatOf(page, 'A1')).toBe('#,##0.0')
+  await expect.poll(() => formatOf(page, 'A1')).toMatch(/^_\(\* #,##0\.0_\)/)
 })
 
 test('Styles: Conditional Formatting and its entries, Format as Table, Cell Styles', async ({ app: page }) => {

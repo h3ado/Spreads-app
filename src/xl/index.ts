@@ -20,7 +20,7 @@ import { appActions, onDocumentEvent } from '../app/documents'
 import { testHooks } from '../app/test-hooks'
 import { NOT_AVAILABLE } from '../univer/ribbon-layout'
 import type { Handler, XlContext } from './actions'
-import { CURRENCIES, DOUBLE, INSERT_FUNCTION, SET_HEADINGS } from './consts'
+import { CURRENCIES, DOUBLE, DOUBLE_ACCOUNTING, INSERT_FUNCTION, SET_HEADINGS } from './consts'
 import { ReadOnlyFlag } from './flags'
 import { ribbonNodes } from './nodes'
 import { readRecent, withRecent, writeRecent } from './recent'
@@ -90,7 +90,7 @@ export function installExcelCommands({ univer, univerAPI }: { univer: Univer; un
   const activeStyle = () => (sheet()?.getActiveRange()?.getCellStyleData() ?? null) as { ul?: { s?: number; t?: number }; pd?: object; ht?: number } | null
   const underlineOf = () => {
     const ul = activeStyle()?.ul
-    return !ul?.s ? 'none' : ul.t === DOUBLE ? 'double' : 'single'
+    return !ul?.s ? 'none' : ul.t === DOUBLE || ul.t === DOUBLE_ACCOUNTING ? 'double' : 'single'
   }
   let lastUnderline: 'single' | 'double' = 'single'
   const underline$ = new BehaviorSubject<string>(lastUnderline)

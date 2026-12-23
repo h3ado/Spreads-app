@@ -4,6 +4,8 @@ export const SET_STYLE = 'sheet.command.set-style'
 export const INSERT_FUNCTION = 'formula-ui.operation.insert-function'
 /** Univer's TextDecoration.DOUBLE and HorizontalAlign.CENTER. */
 export const DOUBLE = 10
+/** Excel's double accounting underline, kept from xlsx (src/univer/accounting-underline.ts). */
+export const DOUBLE_ACCOUNTING = 19
 export const CENTER = 2
 
 /** Home › Currency ▾: the symbol and its format (two decimals, none for the yen). */

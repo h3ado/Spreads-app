@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TERMINAL_DOWN, TERMINAL_UP, terminalNumberColor } from '../../src/workbook/terminal-numbers'
+import { TERMINAL_DOWN, TERMINAL_UP } from '../../src/workbook/terminal-colors'
+import { terminalNumberColor } from '../../src/workbook/terminal-numbers'
 
 describe('Terminal theme: green up, red down', () => {
   it('colours numbers above zero green and below zero red', () => {

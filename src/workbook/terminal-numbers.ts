@@ -9,10 +9,7 @@ import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/preset-she
 import type { FUniver, ICellData, IDisposable, Injector, Nullable } from '@univerjs/presets'
 import { InterceptorEffectEnum } from '@univerjs/presets'
 import { onColorSchemeChange, themeVariant } from '../app/theme'
-
-/** Up and down, chosen to read on black (about 9:1 and 5:1). */
-export const TERMINAL_UP = '#2fd27a'
-export const TERMINAL_DOWN = '#ff4d4d'
+import { TERMINAL_DOWN, TERMINAL_UP } from './terminal-colors'
 
 interface InterceptLocation {
   rawData: Nullable<ICellData>
