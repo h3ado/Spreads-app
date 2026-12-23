@@ -164,7 +164,7 @@ test.describe('Home page (browser)', () => {
     await home(page).getByRole('button', { name: /^Settings & API keys/ }).click()
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await expect(home(page)).toBeVisible()
-    const dark = settings.getByRole('switch', { name: 'Dark mode' })
+    const dark = settings.getByRole('switch', { name: 'Dark mode', exact: true })
     const theme = () => page.evaluate(() => `${document.documentElement.dataset.theme}/${document.documentElement.dataset.variant ?? '-'}`)
     await expect(dark).toBeChecked()
     await dark.click()

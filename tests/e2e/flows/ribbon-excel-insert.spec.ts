@@ -230,7 +230,14 @@ test('Sparklines and their entries, Slicer, Timeline, Link, New Comment', async 
   await closeAll(page)
   await select(page, 'A1:F3')
   await ribbon(page, INSERT, 'dashboard.insert-timeline')
-  await expect(page.getByText(/timeline|date/i).first()).toBeVisible()
+  // The dialog offers the date column only; inserting it puts a timeline on the sheet.
+  const timeline = page.getByRole('dialog', { name: /Insert Timeline/ })
+  await expect(timeline.getByText('Pick the date columns to filter by.')).toBeVisible()
+  const boxes = timeline.getByRole('checkbox')
+  await expect(boxes).toHaveCount(1)
+  if (!(await boxes.isChecked())) await boxes.check()
+  await timeline.getByRole('button', { name: /^(Insert|OK)/ }).click()
+  await expect(page.locator('.dsl--timeline')).toHaveCount(1)
   await closeAll(page)
 
   await select(page, 'A5')
