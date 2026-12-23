@@ -19,7 +19,8 @@ export type LightScheme = 'light' | 'paper'
 export const DARK_SCHEMES: readonly DarkScheme[] = ['dark', 'blackout', 'stealth', 'terminal']
 export const LIGHT_SCHEMES: readonly LightScheme[] = ['light', 'paper']
 /** File bar words beside the icons: hidden in narrow windows (auto), always, or never. */
-export type BarLabels = 'auto' | 'always' | 'never'
+/** Words beside the title bar's icons. (A stored 'auto', an older choice, reads as the default: icons only.) */
+export type BarLabels = 'always' | 'never'
 /**
  * The ribbon's look: Excel (large buttons with the name under the icon, small ones in rows,
  * group captions; Univer's 'grid' ribbon), Classic (one row of icons under the tabs) or
@@ -85,7 +86,7 @@ export const DEFAULT_UI_SETTINGS: Readonly<UiSettings> = Object.freeze({
   darkTheme: 'dark',
   lightTheme: 'light',
   autoHideBar: false,
-  barLabels: 'auto',
+  barLabels: 'never',
   formulaBar: true,
   sheetTabs: true,
   statusBar: true,
@@ -123,7 +124,7 @@ function storage(): Store {
 const isScheme = (value: unknown): value is ColorSchemeSetting => typeof value === 'string' && (COLOR_SCHEMES as readonly string[]).includes(value)
 const isDark = (value: unknown): value is DarkScheme => typeof value === 'string' && (DARK_SCHEMES as readonly string[]).includes(value)
 const isLight = (value: unknown): value is LightScheme => typeof value === 'string' && (LIGHT_SCHEMES as readonly string[]).includes(value)
-const isLabels = (value: unknown): value is BarLabels => value === 'auto' || value === 'always' || value === 'never'
+const isLabels = (value: unknown): value is BarLabels => value === 'always' || value === 'never'
 const isLayout = (value: unknown): value is LayoutSetting => typeof value === 'string' && (LAYOUT_SETTINGS as readonly string[]).includes(value)
 const isPhoneZoom = (value: unknown): value is number => typeof value === 'number' && PHONE_ZOOMS.includes(value)
 const isRibbonStyle = (value: unknown): value is RibbonStyle => typeof value === 'string' && (RIBBON_STYLES as readonly string[]).includes(value)

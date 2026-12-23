@@ -12,6 +12,15 @@ test('title bar: the button names give way before a notice covers the commands o
       ...boxes.filter((b) => b.box.right > innerWidth || b.box.left < 0).map((b) => `off screen: ${b.name}`),
     ]
   })
+  // Icons only unless Customise › File bar labels says otherwise; a button keeps its name.
+  const words = async () => (await bar.getByText('Version History').boundingBox())!.width
+  await page.setViewportSize({ width: 1600, height: 700 })
+  expect(await words()).toBeLessThanOrEqual(1)
+  await expect(bar.getByRole('button', { name: 'Version History' })).toBeVisible()
+  await page.getByRole('button', { name: /^(Customise|Settings)/ }).first().click()
+  await page.getByRole('radio', { name: 'Icons and text' }).click()
+  await expect.poll(words).toBeGreaterThan(60)
+  await page.keyboard.press('Escape')
   // The browser's own notice about a resize put off to the next frame is not a problem to count.
   await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })))
   await page.waitForTimeout(300)
@@ -25,5 +34,5 @@ test('title bar: the button names give way before a notice covers the commands o
   // With room again, the names are back.
   await page.setViewportSize({ width: 1600, height: 700 })
   await expect(bar.getByText('Version History')).toBeVisible()
-  await expect.poll(async () => (await bar.getByText('Version History').boundingBox())!.width).toBeGreaterThan(60)
+  await expect.poll(words).toBeGreaterThan(60)
 })

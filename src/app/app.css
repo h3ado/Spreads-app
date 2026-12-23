@@ -306,19 +306,7 @@ body {
   color: var(--sa-muted, currentColor);
 }
 
-/* Narrow windows: the file bar keeps its icons and drops the words (the
-   button keeps its name for screen readers and its tooltip). */
-@media (max-width: 1180px) {
-  .app-bar--labels-auto .app-bar__actions .app-bar__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-}
-
+/* Icons only, as in Excel (or no room for the words): a button keeps its name for screen readers and its tooltip. */
 .app-bar--labels-never .app-bar__actions .app-bar__label,
 .app-bar[data-tight] .app-bar__actions .app-bar__label {
   position: absolute;

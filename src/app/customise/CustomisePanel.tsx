@@ -56,9 +56,8 @@ const LAYOUTS: Array<{ id: LayoutSetting; name: string; hint: string }> = [
 ]
 
 const LABELS: Array<{ id: BarLabels; name: string }> = [
-  { id: 'auto', name: 'Auto' },
-  { id: 'always', name: 'Always' },
   { id: 'never', name: 'Icons only' },
+  { id: 'always', name: 'Icons and text' },
 ]
 
 function Toggle({ icon, label, hint, checked, onChange }: { icon: ReactNode; label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
@@ -264,7 +263,7 @@ export default function CustomisePanel({ onClose, gridlines, homeAtStart }: Cust
           <span className="cz-row__icon"><PrefIcon.Labels /></span>
           <span className="cz-row__text">
             <span className="cz-row__label" id="cz-labels">File bar labels</span>
-            <span className="cz-row__hint">Auto hides the words in narrow windows</span>
+            <span className="cz-row__hint">Pointing at an icon shows its name</span>
           </span>
           <span className="cz-segments" role="radiogroup" aria-labelledby="cz-labels">
             {LABELS.map((option) => (

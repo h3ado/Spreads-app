@@ -49,6 +49,9 @@ describe('UI settings store', () => {
   })
 
   it('drops bad values and unknown keys', () => {
+    // An older version's 'auto' (words in wide windows) is icons only now.
+    expect(parseUiSettings('{"barLabels":"auto"}').barLabels).toBe('never')
+    expect(parseUiSettings('{"barLabels":"always"}').barLabels).toBe('always')
     expect(parseUiSettings('{"autoHideBar":"yes","barLabels":"sometimes","extra":1,"formulaBar":false}')).toEqual({ ...DEFAULT_UI_SETTINGS, formulaBar: false })
     expect(parseUiSettings('not json')).toEqual(DEFAULT_UI_SETTINGS)
     expect(parseUiSettings('[1,2]')).toEqual(DEFAULT_UI_SETTINGS)
