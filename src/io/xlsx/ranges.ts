@@ -34,6 +34,13 @@ export function parseArea(text: string): SheetRange | null {
   return null
 }
 
+/** The areas of a chart or name reference, `Sheet1!$A$1` or `(Sheet1!$A$1:$A$3,'P, L'!$A$5)`: commas inside a quoted sheet name do not split. */
+export function splitAreas(formula: string): string[] {
+  const text = formula.trim()
+  const inner = text.startsWith('(') && text.endsWith(')') ? text.slice(1, -1) : text
+  return (inner.match(/(?:'(?:[^']|'')*'|[^,'])+/g) ?? []).map((area) => area.trim()).filter(Boolean)
+}
+
 export function parseSqref(text: string | null | undefined): SheetRange[] {
   if (!text) return []
   return text.split(/[\s,]+/).map(parseArea).filter((range): range is SheetRange => range !== null)

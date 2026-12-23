@@ -79,3 +79,18 @@ describe('multi-area sources', () => {
     expect(combineAreas([{ values: [[1, 2]] }, { values: [[1], [2], [3]] }]).combined).toBe(false)
   })
 })
+
+describe('one-row areas (a header row and one data row picked with Ctrl)', () => {
+  const area = (row: number, column: number, ...values: Array<string | number>) => ({ values: [values], at: { row, column } })
+  it('stacks areas in the same columns, so the headers label the data', () => {
+    const { input, combined } = combineAreas([area(0, 0, 'Region', 'Q1', 'Q2', 'Q3'), area(6, 0, 'South', 5, 7, 9)])
+    expect(combined).toBe(true)
+    expect(input.values).toEqual([['Region', 'Q1', 'Q2', 'Q3'], ['South', 5, 7, 9]])
+    const table = buildTable(input)
+    expect(table.categories).toEqual(['Q1', 'Q2', 'Q3'])
+    expect(table.series.map((s) => [s.name, s.values])).toEqual([['South', [5, 7, 9]]])
+  })
+  it('still puts areas in the same rows side by side', () => {
+    expect(combineAreas([area(3, 0, 'South', 1), area(3, 5, 5, 7)]).input.values).toEqual([['South', 1, 5, 7]])
+  })
+})

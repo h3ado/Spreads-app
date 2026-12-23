@@ -36,6 +36,11 @@ export function themeVariant(setting = colorSchemeSetting()): ThemeVariant | nul
   return setting === 'blackout' || setting === 'paper' || setting === 'stealth' || setting === 'terminal' ? setting : null
 }
 
+/** What the cells are drawn on: Excel's dark mode keeps them white, so plain Dark does too unless Settings asks for a dark sheet. */
+export function sheetColorScheme(): 'light' | 'dark' {
+  return resolvedColorScheme() === 'dark' && (themeVariant() !== null || getUiSettings().darkSheet) ? 'dark' : 'light'
+}
+
 export function setColorSchemeSetting(setting: ColorSchemeSetting): void {
   setUiSettings({ theme: setting })
 }

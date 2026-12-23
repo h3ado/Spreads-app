@@ -319,7 +319,8 @@ body {
   }
 }
 
-.app-bar--labels-never .app-bar__actions .app-bar__label {
+.app-bar--labels-never .app-bar__actions .app-bar__label,
+.app-bar[data-tight] .app-bar__actions .app-bar__label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -413,10 +414,10 @@ body {
 }
 
 .app-bar .app-bar__search-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 1px 10px;
   width: 100%;
   padding: 5px 8px;
   text-align: left;
@@ -426,12 +427,20 @@ body {
   background: var(--sa-selected);
 }
 
+.app-bar__search-icon {
+  grid-row: 1 / span 2;
+  width: 16px;
+  height: 16px;
+}
+
 .app-bar__search-detail {
+  grid-column: 2;
   font-size: 11px;
   color: var(--sa-muted);
 }
 
 .app-bar .app-bar__search-all {
+  display: block;
   margin-top: 4px;
   border-top: 1px solid var(--sa-border);
   border-radius: 0;
@@ -1107,9 +1116,34 @@ footer > section > div:first-child:has(> .nb-sheet-tab) > div:has([data-u-comp='
   max-width: 34vw;
 }
 
+/* More than fits beside the name (App.tsx sets the mark): no words on the buttons, and the name gives way
+   before a notice would cover it. */
+.app-bar[data-tight] {
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content);
+  gap: 8px;
+}
+
+.app-bar[data-tight] .app-bar__end > :is(button, .app-bar__status) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Dark theme with a white sheet (Excel's dark mode): the grid's canvas is transparent where a cell
    has no fill, so the white comes from behind it (src/workbook/darkmode.ts sets the attribute). */
 :root[data-white-sheet] section:has(> canvas[id^='univer-sheet-main-canvas']),
 :root[data-white-sheet] section:has(> canvas[id^='univer-sheet-main-canvas']) > canvas {
   background: #fff !important;
+}
+
+/* The formula bar's cancel and confirm marks while a cell is edited: Univer has their dark colours the
+   wrong way round (a green cross, a red tick). */
+.univer-dark [data-u-comp='formula-bar-actions'] > .univer-text-red-600 {
+  color: var(--univer-red-400, #f87171) !important;
+}
+
+.univer-dark [data-u-comp='formula-bar-actions'] > .univer-text-green-600 {
+  color: var(--univer-green-400, #34d399) !important;
 }

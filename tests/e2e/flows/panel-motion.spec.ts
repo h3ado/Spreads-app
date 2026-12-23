@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, RIBBON_TOOLBAR, test } from '../fixtures'
+import { activeRange, clickCell, expect, ribbon, RIBBON_TOOLBAR, test } from '../fixtures'
 
 /**
  * Smoother movement (CLAUDE.md): panels and dialogs fade and scale or slide in, and a closed one
@@ -115,4 +115,37 @@ test('a data tool dialog fades in where Univer placed it, and the side panel sli
   await open()
   await expect(page.locator('.st-dialog')).toBeVisible()
   expect(await motionMs(page, toolDialog)).toBe(0)
+})
+
+test('Escape closes what is in front, not the side panel behind it', async ({ app: page }) => {
+  const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
+  await ribbon(page, 'Home', 'ai-assistant.toggle')
+  await expect(panel.getByRole('textbox').first()).toBeFocused() // opened, and done taking the focus
+
+  // Cancelling an edit.
+  await clickCell(page, 'C5')
+  await expect.poll(() => activeRange(page)).toBe('C5')
+  await page.keyboard.type('abc')
+  await expect(page.locator('.sa-status-mode')).toHaveText('Edit')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.sa-status-mode')).toHaveText('Ready')
+  await expect(panel).toBeVisible()
+
+  // Settings, and a ribbon menu.
+  await page.locator('header.app-bar').getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settings).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(settings).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await ribbon(page, 'Home', 'xl.fill')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  // With nothing in front, Escape closes the panel as before.
+  await clickCell(page, 'C5')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
 })

@@ -150,6 +150,8 @@ export class ObjectsController {
   private cancelFrame: () => void = () => {}
 
   private onCommand(command: ICommandInfo): void {
+    // Going to a cell lets go of the object, or Delete would remove it rather than the cell's contents.
+    if (command.id === 'sheet.operation.set-selections' && this.selectedId) this.deselect()
     if (command.type !== CommandType.MUTATION) return
     const unitId = (command.params as { unitId?: string } | undefined)?.unitId
     if (command.id === 'sheet.mutation.set-drawing-apply' || command.id.includes('drawing')) {

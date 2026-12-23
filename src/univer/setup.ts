@@ -1,6 +1,9 @@
 import { installCellCursor } from './cell-cursor'
+import { installAccountingUnderline } from './accounting-underline'
 import { installFreezeOverflow } from './freeze-overflow'
 import { installSelectionGlide } from './selection-glide'
+import { installEscapeGuard } from './escape-guard'
+import { installInsertRowHeight } from './insert-row-height'
 import { installSmoothZoom } from './smooth-zoom'
 import { installHeaderHighlight } from './header-highlight'
 import { installRibbonCollapse } from './ribbon-collapse'
@@ -104,6 +107,7 @@ export type SpreadsheetEngine = ReturnType<typeof createSpreadsheet>
 export function createSpreadsheet(container: HTMLElement) {
   // Overflowing text stops at the freeze line (Univer drew it again, shifted, in the scrolling pane).
   installFreezeOverflow()
+  installAccountingUnderline()
   // The pointer over cells is the Excel plus, not an arrow.
   installCellCursor()
   // The selection rectangle glides to its new cells (off with Animations off or in the phone layout).
@@ -165,7 +169,7 @@ export function createSpreadsheet(container: HTMLElement) {
   installRibbonCollapse()
   installFormulaExtensions({ univerAPI, thread: 'main' })
   // Each feature lives in its own folder and hangs off one install function.
-  const disposers = [installExtraIcons, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installExcelCommands, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
+  const disposers = [installExtraIcons, installInsertRowHeight, installEscapeGuard, installCharts, installData, installBigsheet, installConnections, installQueries, installDataTools, installWhatIf, installAnalysis, installAudit, installModelMap, installFinance, installTimeline, installBankImports, installPrintSettings, installPrint, installObjects, installScripts, installPlugins, installAi, installWorkbook, installCompare, installLinks, installChecks, installDashboard, installCollab, installHistory, installUndoHistory, installFileFormats, installPresent, installSuggestions, installTables, installLinkedData, installNotebook, installAccessibility, installFormulaLint, installBranches, installAuditTrail, installSchedules, installAlerts, installMenuDialogGuard, installExcelCommands, installRibbonArrangement].map((install) => install({ univer, univerAPI }))
 
   return {
     univer,

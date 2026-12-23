@@ -3,7 +3,7 @@ import { builtinStyles, type CustomStyle, type NamedStyle, readCustomStyles, sty
 import { parseCell } from '../a1'
 import type { ExportContext, ImportContext } from './context'
 import { REL } from './package'
-import { BORDER_IN, BORDER_OUT, colorOfElement, colorOut, H_ALIGN_IN, H_ALIGN_OUT, V_ALIGN_IN, V_ALIGN_OUT } from './styles'
+import { BORDER_IN, BORDER_OUT, colorOfElement, colorOut, H_ALIGN_IN, H_ALIGN_OUT, V_ALIGN_IN, V_ALIGN_OUT, underlineIn, underlineOut } from './styles'
 import { readTheme } from './theme'
 import { attr, child, children, escapeXml, fragment, numAttr, val } from './xml'
 
@@ -37,7 +37,8 @@ function fontXml(style: IStyleData, defaultName: string): string {
   if (style.bl) parts.push('<b/>')
   if (style.it) parts.push('<i/>')
   if (style.st?.s) parts.push('<strike/>')
-  if (style.ul?.s) parts.push('<u/>')
+  const underline = underlineOut(style.ul)
+  if (underline !== null) parts.push(underline ? `<u val="${underline}"/>` : '<u/>')
   if (style.va === 3) parts.push('<vertAlign val="superscript"/>')
   else if (style.va === 2) parts.push('<vertAlign val="subscript"/>')
   parts.push(`<sz val="${style.fs ?? 11}"/>`)
@@ -204,7 +205,9 @@ function fontIn(font: Element | null | undefined, palette: readonly string[], de
   if (on('b')) s.bl = 1
   if (on('i')) s.it = 1
   if (on('strike')) s.st = { s: 1 }
-  if (child(font, 'u') && attr(child(font, 'u'), 'val') !== 'none') s.ul = { s: 1 }
+  const u = child(font, 'u')
+  const underline = u && underlineIn(attr(u, 'val') ?? 'single')
+  if (underline) s.ul = underline
   const vert = attr(child(font, 'vertAlign'), 'val')
   if (vert === 'superscript') s.va = 3
   else if (vert === 'subscript') s.va = 2

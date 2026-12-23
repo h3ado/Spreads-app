@@ -100,6 +100,26 @@ describe('CSV', () => {
   })
 })
 
+describe('CSV values', () => {
+  const cellsOf = (text: string) => csvToWorkbook(new TextEncoder().encode(text), 'x.csv').sheets!['sheet-1']!.cellData!
+  const values = (text: string) => Object.values(cellsOf(text)).map((row) => [row[0].v, row[0].t, (row[0].s as { n?: { pattern: string } } | undefined)?.n?.pattern])
+
+  it('reads numbers written with separators, currency, brackets and percent as numbers', () => {
+    expect(values('"1,976.55"\n"2,500"\n"$1,234.50"\n-$5\n(9.99)\n12.5%\n"-1,000"')).toEqual([
+      [1976.55, 2, '#,##0.00'], [2500, 2, '#,##0'], [1234.5, 2, '$#,##0.00;-$#,##0.00'], [-5, 2, '$#,##0;-$#,##0'], [-9.99, 2, '0.00_);(0.00)'], [0.125, 2, '0.0%'], [-1000, 2, '#,##0'],
+    ])
+  })
+  it('reads ISO dates as dates and leaves other text alone', () => {
+    expect(values('2026-01-31\n2026-01-31 14:30')).toEqual([[46053, 2, 'yyyy-mm-dd'], [46053 + 14.5 / 24, 2, 'yyyy-mm-dd hh:mm']])
+    for (const text of ['01/02/2026', '2026-02-30', '"12,34"', '"1,23,456"', '(5', '5)', '1-2', '+44 20 7946 0000', '3 for $5', '007%', '12345678901234567890']) expect(values(text)[0]).toEqual([text.replace(/"/g, ''), 1, undefined])
+  })
+  it('writes dates as shown, spilled values and text with line breaks', () => {
+    const text = (sheet: object, context = {}) => new TextDecoder().decode(sheetToCsv(sheet, context))
+    const cellData = { 0: { 0: { v: 46024, t: 2, s: 'd' }, 1: { f: '=SEQUENCE(2)', v: 1 }, 2: { p: { body: { dataStream: 'one\rtwo\r\n' } } }, 3: { v: 0.05, s: { n: { pattern: '0%' } } } }, 1: { 0: { v: 0.5, t: 2, s: { n: { pattern: 'h:mm AM/PM' } } } } }
+    expect(text({ cellData }, { styles: { d: { n: { pattern: 'm/d/yyyy' } } }, spilled: { 0: { 1: { v: 1 } }, 1: { 1: { v: 2 } }, 2: { 1: { v: 3 } } } })).toBe('1/2/2026,1,"one\ntwo",0.05\r\n12:00 PM,2\r\n,3')
+  })
+})
+
 describe('formula prefixes', () => {
   it('adds storage prefixes to newer functions only', () => {
     expect(addFormulaPrefixes('SUM(A1:A3)')).toBe('SUM(A1:A3)')

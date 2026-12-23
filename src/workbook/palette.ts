@@ -19,18 +19,54 @@ export interface PaletteItem {
   /** Where it lives (ribbon tab > group), or a description. */
   detail?: string
   shortcut?: string | null
+  /** Name of the ribbon's icon for it (src/icons draws most). */
+  icon?: string
   run(): void
+}
+
+interface Stream { subscribe(next: (value: unknown) => void): { unsubscribe(): void } }
+
+/** An entry of a menu that lists choices: its own command, or the menu's with a value. */
+interface MenuOption {
+  id?: string
+  commandId?: string
+  label?: string | { name?: string; props?: { type?: string } }
+  value?: unknown
+  params?: unknown
+  icon?: unknown
 }
 
 interface MenuNode {
   key: string
   title?: string
-  item?: { id: string; commandId?: string; title?: string; tooltip?: string; type: MenuItemType; params?: unknown; hidden$?: unknown }
+  item?: {
+    id: string; commandId?: string; selectionsCommandId?: string; title?: string; tooltip?: string; type: MenuItemType; params?: unknown
+    icon?: unknown; hidden$?: Stream; value$?: Stream; selections?: MenuOption[] | Stream
+  }
   children?: MenuNode[]
 }
 
-/** Every button reachable from the ribbon (dropdown entries included), with its tab and group. */
-export function ribbonCommands(injector: Injector): Array<{ commandId: string; title: string; path: string; params?: unknown }> {
+export interface RibbonEntry { commandId: string; title: string; path: string; params?: unknown; icon?: string }
+
+/** What a menu's stream holds now (undefined when it has not said). */
+function current(stream: Stream | undefined): unknown {
+  let value: unknown
+  stream?.subscribe((next) => { value = next }).unsubscribe()
+  return value
+}
+
+/**
+ * Freeze Panes' entries, by the type or the last word of the key of their label: three have a component
+ * for one ("Freeze to row 4"), and the first row and column have ribbon buttons of their own.
+ */
+const FREEZE: Record<string, string> = {
+  all: 'Freeze Panes', row: 'Freeze Rows Above Active Cell', col: 'Freeze Columns Left of Active Cell', cancelFreeze: 'Unfreeze Panes', freezeFirstRow: '', freezeFirstCol: '',
+}
+/** Menus of functions: every function is listed by itself. */
+const FUNCTION_MENU = /insert-function|^xl\.fx\.recent$/
+
+/** Every button reachable from the ribbon (the entries of its menus included), with its tab and group. */
+export function ribbonCommands(injector: Injector): RibbonEntry[] {
   const menus = injector.get(IMenuManagerService)
   const locale = injector.get(LocaleService)
   const commands = injector.get(ICommandService)
@@ -39,30 +75,57 @@ export function ribbonCommands(injector: Injector): Array<{ commandId: string; t
     const text = locale.t(key)
     return typeof text === 'string' ? text : key
   }
-  const out: Array<{ commandId: string; title: string; path: string; params?: unknown }> = []
-  const seen = new Map<string, number>()
-  const walk = (nodes: MenuNode[], path: string[]) => {
+  const out: RibbonEntry[] = []
+  const seen = new Set<string>()
+  const add = (path: string[], entry: Omit<RibbonEntry, 'path'>) => {
+    // One entry per visible button (the grid and the cell editor each have a Bold, for example).
+    const key = `${entry.title}|${path.join('>')}`
+    // doc.* items belong to Univer's document editor and are hidden in a spreadsheet.
+    if (!entry.title.trim() || seen.has(key) || entry.commandId.startsWith('doc.') || !commands.hasCommand(entry.commandId)) return
+    seen.add(key)
+    out.push({ ...entry, path: path.filter(Boolean).join(' › ') })
+  }
+  const optionTitle = (label: MenuOption['label'], menu: string) => {
+    const key = typeof label === 'object' ? label.name : label
+    const freeze = typeof label === 'object' && key?.includes('FROZEN') ? label.props?.type : key?.split('.').pop()
+    if (freeze && freeze in FREEZE) return FREEZE[freeze]
+    const text = t(key)
+    // A component's name, not a text.
+    if (!text || (typeof label === 'object' && text === key)) return ''
+    // "Clip" or "150%" says too little without its menu; Wrap in Wrap Text is the menu's own name.
+    const [low, name] = [text.toLowerCase(), menu.toLowerCase()]
+    return name.startsWith(low) ? menu : low.includes(name) ? text : `${menu}: ${text}`
+  }
+  const walk = (nodes: MenuNode[], path: string[], parentIcon?: string) => {
     for (const node of nodes) {
       const item = node.item
+      if (item && (item.id.startsWith('doc.') || current(item.hidden$) === true)) continue
       const label = t(item?.title) || t(node.title) || ''
-      if (item && (item.type === MenuItemType.BUTTON || item.type === MenuItemType.SELECTOR || item.type === MenuItemType.BUTTON_SELECTOR)) {
+      const icon = typeof item?.icon === 'string' ? item.icon : (current(item?.icon as Stream | undefined) as string | undefined) ?? parentIcon
+      if (item) {
         const commandId = item.commandId ?? item.id
         const title = label || t(item.tooltip)
-        const params = typeof item.params === 'function' ? undefined : item.params
-        // One entry per visible button (the grid and the cell editor each have a Bold, for example).
-        const key = `${title}|${path.join('>')}`
-        // doc.* items belong to Univer's document editor and are hidden in a spreadsheet.
-        if (title.trim() && commands.hasCommand(commandId) && !commandId.startsWith('doc.')) {
-          const entry = { commandId, title, path: path.filter(Boolean).join(' › '), params }
-          const at = seen.get(key)
-          // Prefer the grid's command over the cell editor's (doc.*) for the same button.
-          if (at === undefined) {
-            seen.set(key, out.length)
-            out.push(entry)
-          } else if (out[at].commandId.startsWith('doc.') && !commandId.startsWith('doc.')) out[at] = entry
+        const button = () => add(path, { commandId, title, params: typeof item.params === 'function' ? undefined : item.params ?? (item.value$ && { value: current(item.value$) }), icon })
+        if (item.type === MenuItemType.BUTTON || item.type === MenuItemType.BUTTON_SELECTOR) button()
+        const listed = out.length
+        if (!FUNCTION_MENU.test(commandId)) {
+          const options = Array.isArray(item.selections) ? item.selections : (current(item.selections) as MenuOption[] | undefined) ?? []
+          const menu = shortNames[item.id] ? t(shortNames[item.id]) : title
+          for (const option of options) {
+            const params = typeof option.params === 'function' ? (option.params as (value: unknown) => unknown)(option.value) : option.params
+            add([...path, menu], {
+              commandId: option.commandId ?? option.id ?? item.selectionsCommandId ?? commandId,
+              title: optionTitle(option.label, menu),
+              params: params ?? { value: option.value },
+              icon: typeof option.icon === 'string' ? option.icon : icon,
+            })
+          }
+          // A list of choices (wrap, rotation, a function category) does nothing on its own, unless none could
+          // be named: then it opens a panel (Number format).
+          if (item.type === MenuItemType.SELECTOR && listed === out.length && !item.id.startsWith('sheet.command.')) button()
         }
       }
-      if (node.children?.length) walk(node.children, item && item.type === MenuItemType.SUBITEMS ? [...path, label] : node.title ? [...path, t(node.title)] : path)
+      if (node.children?.length) walk(node.children, item && item.type === MenuItemType.SUBITEMS ? [...path, label] : node.title ? [...path, t(node.title)] : path, icon)
     }
   }
   // The Excel ribbon gives many buttons short names through Univer's menu config
@@ -71,6 +134,7 @@ export function ribbonCommands(injector: Injector): Array<{ commandId: string; t
   // redraws only on menu changes, so the swap is not seen.
   const config = injector.get(IConfigService)
   const menuConfig = config.getConfig<Record<string, Record<string, unknown>>>('menu')
+  const shortNames = Object.fromEntries(Object.entries(menuConfig ?? {}).map(([id, value]) => [id, typeof value?.title === 'string' ? value.title : ''])) as Record<string, string>
   if (menuConfig) config.setConfig('menu', withoutTitles(menuConfig))
   try {
     walk(menus.getMenuByPositionKey('ribbon') as unknown as MenuNode[], [])

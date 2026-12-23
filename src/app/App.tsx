@@ -3,7 +3,7 @@ import { appLocale } from './locale'
 import { getQuickAccess, type QuickAccessId, subscribeQuickAccess, toggleQuickAccess } from './quick-access'
 import { QuickIcon } from './quick-icons'
 import BarSearch from './BarSearch'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { fillDataSheets } from '../bigsheet/export-hook'
 import { baseName, decodeFile, encodeFile, type ExportFormat, FileReport, formatOf, PasswordRequiredError, WrongPasswordError } from '../io'
 import { ParquetDialog, type ParquetChoices } from '../io/ui/ParquetDialog'
@@ -140,14 +140,24 @@ export function App() {
   const on = (id: QuickAccessId) => pinned.includes(id)
   const [quickOpen, setQuickOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const barMenuOpen = quickOpen || shareOpen || exportOpen
   useEffect(() => {
-    if (!quickOpen) return
-    // Pinning a command moves the menu, so it cannot close on mouse-leave: outside click or Escape.
+    if (!barMenuOpen) return
+    // The bar's menus close on an outside click or Escape: pinning a command moves the "…" menu, and
+    // one opened from the keyboard never sees the pointer leave.
+    const close = () => {
+      setQuickOpen(false)
+      setShareOpen(false)
+      setExportOpen(false)
+    }
     const onDown = (event: MouseEvent) => {
-      if (!(event.target as Element | null)?.closest?.('.app-bar__quick, .app-bar__more')) setQuickOpen(false)
+      if (!(event.target as Element | null)?.closest?.('.app-bar__menu')?.querySelector('.app-bar__popup')) close()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setQuickOpen(false)
+      if (event.key !== 'Escape') return
+      const popup = document.activeElement?.closest('.app-bar__popup')
+      popup?.parentElement?.querySelector('button')?.focus()
+      close()
     }
     document.addEventListener('mousedown', onDown, true)
     document.addEventListener('keydown', onKey, true)
@@ -155,7 +165,20 @@ export function App() {
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [quickOpen])
+  }, [barMenuOpen])
+  // More on the bar than fits (every command pinned, a few notices): the words go first (app.css, data-tight).
+  useLayoutEffect(() => {
+    const bar = headerRef.current
+    const end = bar?.querySelector('.app-bar__end')
+    if (!bar || !end) return
+    const fit = () => {
+      delete bar.dataset.tight
+      if (end.firstElementChild!.getBoundingClientRect().left < end.getBoundingClientRect().left - 1) bar.dataset.tight = 'true'
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  })
   // "Show Home at start", for the Settings panel: the browser keeps it; the desktop shell answers.
   const [homeAtStart, setHomeAtStart] = useState(() => (desktop ? true : webHomeAtStartSetting()))
   const changeHomeAtStart = (show: boolean) => {
@@ -279,8 +302,8 @@ export function App() {
       tables: format === 'md' || format === 'html' ? await liveTables(engineRef.current!.univerAPI, scope) : undefined,
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
-      // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
-      spills: format === 'xlsx' || format === 'xlsm' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
+      // Spill ranges and values live in the formula engine, not in the saved data; Excel and CSV export need them.
+      spills: format === 'xlsx' || format === 'xlsm' || format === 'csv' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
       // Encrypted .xlsx: used for this call only, never kept.
       password,

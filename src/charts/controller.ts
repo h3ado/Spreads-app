@@ -9,7 +9,7 @@
  * source ranges when rows and columns are inserted or deleted, and the
  * commands behind the menus and the editor.
  */
-import type { FUniver, ICellData, ICommandInfo, IDisposable, IMutationInfo, Univer, Workbook, Worksheet } from '@univerjs/presets'
+import type { FUniver, ICellData, ICommandInfo, IDisposable, IMutationInfo, Injector, Univer, Workbook, Worksheet } from '@univerjs/presets'
 import { SheetInterceptorService } from '@univerjs/preset-sheets-core'
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService } from '@univerjs/presets'
 import { FormulaDataModel } from '@univerjs/engine-formula'
@@ -337,6 +337,14 @@ export class ChartController {
     return sheet?.getZoom() || 1
   }
 
+  /** How a chart lies over the freeze lines now; `measure` is render/freeze-split.ts (this file stays free of the renderer). */
+  freezeSplit<T>(unitId: string, chartId: string, measure: (injector: Injector, unitId: string, box: { left: number; top: number; width: number; height: number }) => T | null): T | null {
+    const chart = this.find(chartId, unitId)
+    const box = chart && this.drawing(chart)?.transform
+    if (!box) return null
+    return measure(this.univer.__getInjector(), unitId, { left: box.left ?? 0, top: box.top ?? 0, width: box.width ?? 0, height: box.height ?? 0 })
+  }
+
   sheetName(unitId: string, sheetId: string): string | null {
     return this.workbook(unitId)?.getSheetBySheetId(sheetId)?.getName() ?? null
   }
@@ -417,6 +425,7 @@ export class ChartController {
       hiddenColumns,
       formatAt: (r, c) => styles.getStyleByCell(sheet.getCellRaw(range.startRow + r, range.startColumn + c))?.n?.pattern ?? null,
       spilled,
+      at: { row: range.startRow, column: range.startColumn },
     }
   }
 
@@ -591,6 +600,12 @@ export class ChartController {
   // ------------------------------------------------------------ mutations
 
   private onCommand(command: ICommandInfo): void {
+    // Going to a cell (Name Box, Go To, Find) lets go of the chart, as in Excel: it stayed selected, and
+    // Delete then removed the chart rather than the cell's contents.
+    if (command.id === 'sheet.operation.set-selections' && this.selectedId) {
+      this.drawingManager.focusDrawing(null)
+      this.setSelected(null)
+    }
     if (command.type !== CommandType.MUTATION) return
     const params = command.params as { unitId?: string; subUnitId?: string } | undefined
     const unitId = params?.unitId

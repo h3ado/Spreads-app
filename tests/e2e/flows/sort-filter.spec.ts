@@ -53,3 +53,33 @@ test('sort a range and filter it from the header button', async ({ app: page }) 
   await panel.getByText('Clear Filter').click()
   await expect.poll(filteredOut).toEqual([])
 })
+
+test('Sort A to Z as in Excel: the header stays, one cell sorts its table, one column asks about the rest', async ({ app: page }) => {
+  await setValues(page, 'A1', DATA)
+  // The whole table, header included.
+  await select(page, 'A1:B5')
+  await ribbonMenu(page, 'Home', 'xl.sort-filter', 'Sort A to Z')
+  await expect.poll(() => cellValues(page, 'A1:B5')).toEqual([['Region', 'Sales'], ['East', 120], ['East', 95], ['North', 60], ['West', 80]])
+
+  // One cell: its table, by its column.
+  await select(page, 'B3')
+  await ribbonMenu(page, 'Home', 'xl.sort-filter', 'Sort Z to A')
+  await expect.poll(() => cellValues(page, 'A1:B5')).toEqual([['Region', 'Sales'], ['East', 120], ['East', 95], ['West', 80], ['North', 60]])
+
+  // One column of it: sorting it alone would mix up the rows, so it asks; Expand takes them along.
+  await select(page, 'B1:B5')
+  await ribbonMenu(page, 'Home', 'xl.sort-filter', 'Sort A to Z')
+  const ask = page.getByRole('dialog').filter({ hasText: 'Sort Warning' })
+  await expect(ask).toBeVisible()
+  expect(await cellValues(page, 'B1:B5')).toEqual([['Sales'], [120], [95], [80], [60]])
+  await ask.getByText('Expand the selection').click()
+  await page.screenshot({ path: test.info().outputPath('ask.png') })
+  await ask.getByRole('button', { name: 'OK', exact: true }).click()
+  await expect.poll(() => cellValues(page, 'A1:B5')).toEqual([['Region', 'Sales'], ['North', 60], ['West', 80], ['East', 95], ['East', 120]])
+
+  // A list with nothing beside it is just sorted.
+  await setValues(page, 'F2', [[3], [1], [2]])
+  await select(page, 'F2:F4')
+  await ribbonMenu(page, 'Home', 'xl.sort-filter', 'Sort A to Z')
+  await expect.poll(() => cellValues(page, 'F2:F4')).toEqual([[1], [2], [3]])
+})

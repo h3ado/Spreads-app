@@ -4,6 +4,8 @@
  * a panel can carry its own theme (the dev gallery, icons.html).
  *
  *   --ico-line    the crisp outline (dark in light themes, light in dark ones)
+ *   --ico-ink     lines drawn on paper (borders, lines of text): the outline's colour, except on the
+ *                 pale paper of the dark themes, where the outline is pale too
  *   --ico-paper   document / sheet fill (white, a dark grey in dark themes)
  *   --ico-shade   folds, shadows, grid lines and metal parts
  *   --ico-on      glyphs drawn on an accent (the plus in a badge)
@@ -65,6 +67,11 @@
   --ico-line: #c4c7cc;
   --ico-paper: #e6e8eb;
   --ico-shade: #85898f;
+}
+
+/* Pale paper needs dark marks: the Borders and vertical align buttons were blank white squares. */
+[data-theme='dark']:not([data-variant='stealth'], [data-variant='terminal'], [data-icon-colors='off']) {
+  --ico-ink: #4a515c;
 }
 
 /* Paper (e-ink): warm paper fill and near-black ink; accents stay. */

@@ -111,10 +111,12 @@ export interface SheetExtras {
   drawings?: Drawing[]
 }
 
-const EXTRAS = new WeakMap<object, { extras: SheetExtras; widths: Record<number, number> }>()
+const EXTRAS = new WeakMap<object, { extras: SheetExtras; widths: Record<number, number>; heights: Record<number, number> }>()
 
 export function sheet(id: string, name: string, cells: Record<string, Cell>, widths: Record<number, number> = {}, frozen?: { rows: number; columns: number }, extras?: SheetExtras): Partial<IWorksheetData> {
   const cellData: Record<number, Record<number, ICellData>> = {}
+  // Rows of large type (the title): Univer opens a row at its normal height, which cut the letters' tops off.
+  const heights: Record<number, number> = {}
   let maxRow = 0
   let maxColumn = 0
   for (const [address, spec] of Object.entries(cells)) {
@@ -132,6 +134,8 @@ export function sheet(id: string, name: string, cells: Record<string, Cell>, wid
       cell.t = 1
     }
     if (typeof spec === 'object' && spec.s) cell.s = spec.s
+    const size = (value.s as IStyleData | undefined)?.fs ?? 0
+    if (size >= 16) heights[row] = Math.max(heights[row] ?? 0, Math.ceil(size * 1.7))
     ;(cellData[row] ??= {})[column] = cell
   }
   const columnData = Object.fromEntries(Object.entries(widths).map(([c, w]) => [c, { w }]))
@@ -142,9 +146,10 @@ export function sheet(id: string, name: string, cells: Record<string, Cell>, wid
     columnCount: Math.max(26, maxColumn + 5),
     cellData,
     columnData,
+    ...(Object.keys(heights).length ? { rowData: Object.fromEntries(Object.entries(heights).map(([r, h]) => [r, { h, ia: 0 }])) } : {}),
     ...(frozen ? { freeze: { xSplit: frozen.columns, ySplit: frozen.rows, startRow: frozen.rows, startColumn: frozen.columns } } : {}),
   }
-  if (extras) EXTRAS.set(built, { extras, widths })
+  if (extras) EXTRAS.set(built, { extras, widths, heights })
   return built
 }
 
@@ -155,17 +160,20 @@ const COLUMN_WIDTH = 88
 const ROW_HEIGHT = 24
 
 /** A drawing as Univer's SHEET_DRAWING_PLUGIN stores it (as the dashboard templates do). */
-function floating(sheetId: string, drawing: Drawing, widths: Record<number, number>) {
+function floating(sheetId: string, drawing: Drawing, widths: Record<number, number>, heights: Record<number, number>) {
   const anchor = parseCell(drawing.at)!
   let left = ROW_HEADER
   for (let c = 0; c < anchor.column; c++) left += widths[c] ?? COLUMN_WIDTH
-  const top = COLUMN_HEADER + anchor.row * ROW_HEIGHT
+  let top = COLUMN_HEADER
+  for (let r = 0; r < anchor.row; r++) top += heights[r] ?? ROW_HEIGHT
   const marker = (x: number, y: number) => {
     let column = 0
     let gx = x - ROW_HEADER
     while (gx >= (widths[column] ?? COLUMN_WIDTH)) gx -= widths[column++] ?? COLUMN_WIDTH
-    const gy = y - COLUMN_HEADER
-    return { column, columnOffset: Math.round(gx), row: Math.floor(gy / ROW_HEIGHT), rowOffset: Math.round(gy % ROW_HEIGHT) }
+    let row = 0
+    let gy = y - COLUMN_HEADER
+    while (gy >= (heights[row] ?? ROW_HEIGHT)) gy -= heights[row++] ?? ROW_HEIGHT
+    return { column, columnOffset: Math.round(gx), row, rowOffset: Math.round(gy) }
   }
   return {
     subUnitId: sheetId,
@@ -189,7 +197,7 @@ export function book(name: string, sheets: Array<Partial<IWorksheetData>>): Part
     const entry = EXTRAS.get(built)
     if (!entry) continue
     const id = built.id!
-    const { extras, widths } = entry
+    const { extras, widths, heights } = entry
     const rules: unknown[] = []
     const uid = () => `dv-${id}-${rules.length + 1}`
     for (const [range, items, strict] of extras.lists ?? []) {
@@ -206,7 +214,7 @@ export function book(name: string, sheets: Array<Partial<IWorksheetData>>): Part
     if (rules.length) validations[id] = rules
     if (extras.formats?.length) formats[id] = extras.formats.map((format, i) => ({ cfId: `cf-${id}-${i + 1}`, ranges: [rangeOf(format.range)], stopIfTrue: false, rule: format.rule }))
     if (extras.drawings?.length) {
-      drawings[id] = { data: Object.fromEntries(extras.drawings.map((d) => [d.id, floating(id, d, widths)])), order: extras.drawings.map((d) => d.id) }
+      drawings[id] = { data: Object.fromEntries(extras.drawings.map((d) => [d.id, floating(id, d, widths, heights)])), order: extras.drawings.map((d) => d.id) }
     }
   }
   const resources = [

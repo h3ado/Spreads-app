@@ -4,6 +4,7 @@
  * one undoable mutation, so changes apply live and Cmd/Ctrl+Z steps back
  * through them.
  */
+import { resolvedColorScheme } from '../../app/theme'
 import { type KeyboardEvent, useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { getController } from '../current'
 import { type ChartSpec, subtypeLabel } from '../model'
@@ -23,8 +24,9 @@ type TabId = typeof TABS[number]['id']
 
 const noop = () => () => {}
 
-export function editorClass(controller: { getAppliedTheme(): string } | null): string {
-  return controller?.getAppliedTheme() === 'dark' ? 'sc-editor sc-editor--dark' : 'sc-editor'
+export function editorClass(): string {
+  // The panel follows the app, not the sheet: the Dark theme has dark panels and light charts on a white sheet.
+  return resolvedColorScheme() === 'dark' ? 'sc-editor sc-editor--dark' : 'sc-editor'
 }
 
 export function ChartEditor() {
@@ -42,7 +44,7 @@ export function ChartEditor() {
   }, [controller, chartId])
 
   if (!controller || !chart) {
-    return <div className={editorClass(controller)}><p className="sc-editor__empty">Select a chart to edit it.</p></div>
+    return <div className={editorClass()}><p className="sc-editor__empty">Select a chart to edit it.</p></div>
   }
 
   const { table, error } = controller.getData(chart.unitId, chart.spec)
@@ -77,7 +79,7 @@ export function ChartEditor() {
   }
 
   return (
-    <div className={editorClass(controller)} onKeyDown={onKeyDown}>
+    <div className={editorClass()} onKeyDown={onKeyDown}>
       <div className="sc-editor__summary">{subtypeLabel(chart.spec.type, chart.spec.subtype)}</div>
       <div ref={tabs} className="sc-tabs" role="tablist" aria-label="Chart settings" onKeyDown={onTabKey}>
         {TABS.map((entry) => (

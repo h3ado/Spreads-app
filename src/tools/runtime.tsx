@@ -24,11 +24,14 @@ import { activeTarget, type Engine, notify, ToolError } from './shared/sheet'
 import type { ToolState } from './shared/state'
 import type { DialogProps } from './shared/ui'
 import { saveCustomLists, sortRange, type SortRequest } from './sort/command'
+import { sortAsExcel } from './sort/excel-sort'
 import { SortDialog } from './sort/ui'
 import { addSubtotals, removeSubtotals, type SubtotalRequest } from './subtotal/command'
 import { SubtotalDialog } from './subtotal/ui'
 import { splitTextToColumns, type TextToColumnsRequest } from './text-to-columns/command'
 import { TextToColumnsDialog } from './text-to-columns/ui'
+
+export { sortAsExcel }
 
 export type DialogName = 'removeDuplicates' | 'textToColumns' | 'subtotal' | 'advancedFilter' | 'consolidate' | 'sort'
 

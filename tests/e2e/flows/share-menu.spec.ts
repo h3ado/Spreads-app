@@ -12,4 +12,22 @@ test('title bar: the sharing menu stays inside the window, and Search opens the 
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(1300)
   await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Another menu, Search or Settings takes its place instead of opening over it.
+  const share = bar.getByRole('button', { name: 'Sharing options' })
+  await share.click()
+  await bar.getByRole('button', { name: 'Customize Quick Access Toolbar' }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('menu', { name: 'Quick access toolbar' })).toBeVisible()
+  await share.click()
+  await expect(page.getByRole('menu', { name: 'Quick access toolbar' })).toHaveCount(0)
+  await page.locator('.app-bar__searchbox').click()
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  // Its own button still closes it.
+  await share.click()
+  await expect(menu).toBeVisible()
+  await share.click()
+  await expect(menu).toHaveCount(0)
 })
