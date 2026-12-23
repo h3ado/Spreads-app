@@ -3,7 +3,6 @@ import { sanitizeWorkbookStyles } from '../security/css-color'
 import { sanitizeDrawingSources } from '../security/urls'
 import { branchesOfSnapshot, lineName } from '../branches/model'
 import { branchSnapshotsJson, branchSnapshotsToEmbed, clearEmbeddedSnapshots, stashEmbeddedSnapshots } from './branch-embed'
-import { csvToWorkbook, sheetToCsv } from './csv'
 import { FileReport } from './xlsx/report'
 import type { XlsxExportOptions } from './xlsx'
 
@@ -12,6 +11,7 @@ const loadXlsx = () => import('./xlsx')
 const loadLegacy = () => import('./legacy')
 const loadCrypto = () => import('./crypto')
 const loadEncrypt = () => import('./encrypt')
+const loadCsv = () => import('./csv')
 const loadOds = () => import('./ods')
 const loadTables = () => import('./tables')
 
@@ -97,7 +97,7 @@ export async function decodeFile(fileName: string, bytes: Uint8Array, options: D
     if (!isZip(bytes)) return (await loadLegacy()).legacyToWorkbook(bytes, name, 'ods', report)
     return (await loadOds()).odsToWorkbook(bytes, name, report)
   }
-  if (format === 'csv') return csvToWorkbook(bytes, name)
+  if (format === 'csv') return (await loadCsv()).csvToWorkbook(bytes, name)
   if (format === 'sheet') {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<NativeFile>
     if (parsed.app !== NATIVE_APP_ID || !parsed.workbook) throw new Error('This file is not a valid spreadsheet file.')
@@ -154,7 +154,7 @@ export async function encodeFile(format: ExportFormat, workbook: IWorkbookData, 
   }
   if (format === 'csv') {
     const sheetId = options.activeSheetId ?? workbook.sheetOrder[0]
-    return sheetToCsv(workbook.sheets[sheetId] ?? {})
+    return (await loadCsv()).sheetToCsv(workbook.sheets[sheetId] ?? {}, { styles: workbook.styles, spilled: options.spills?.[sheetId]?.cells })
   }
   if (format === 'ods') return (await loadOds()).workbookToOds(workbook, options.report ?? new FileReport())
   if (format === 'md' || format === 'html') {

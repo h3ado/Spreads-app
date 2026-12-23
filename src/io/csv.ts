@@ -1,4 +1,5 @@
-import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/presets'
+import type { ICellData, IStyleData, IWorkbookData, IWorksheetData, Nullable } from '@univerjs/presets'
+import { dateToSerial, formatValue, isDatePattern } from '../charts/format'
 
 /** Parses CSV text (RFC 4180: quoted fields, doubled quotes, newlines inside quotes). */
 export function parseCsv(text: string, delimiter = ','): string[][] {
@@ -52,6 +53,31 @@ export function formatCsv(rows: string[][], delimiter = ','): string {
 }
 
 const NUMBER_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+/** 1,234.50 · $1,234.50 · -$5 · (9.99) · 12.5%: a number as someone (or a bank) writes it. */
+const WRITTEN_NUMBER = /^(\()?([+-])?([$£€])?((?:\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?)(%)?(\))?$/
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/
+
+/** A number written with separators, a currency or a percent sign, as the number and the format that shows it so. */
+function writtenNumber(text: string): ICellData | null {
+  const m = WRITTEN_NUMBER.exec(text)
+  if (!m || !!m[1] !== !!m[7] || (m[1] && m[2]) || /^0\d/.test(m[4]) || m[4].replace(/\D/g, '').length > 15) return null
+  const digits = Number(m[4].replace(/,/g, ''))
+  const value = m[1] || m[2] === '-' ? -digits : digits
+  const decimals = m[5] ? `.${'0'.repeat(m[5].length - 1)}` : ''
+  const plain = m[6] || (!m[3] && !m[4].includes(',')) ? `0${decimals}` : `#,##0${decimals}`
+  const pattern = `${m[3] ?? ''}${plain}${m[6] ?? ''}`
+  return { v: m[6] ? Number((value / 100).toPrecision(15)) : value, t: 2, s: { n: { pattern: m[1] ? `${pattern}_);(${pattern})` : m[3] ? `${pattern};-${pattern}` : pattern } } }
+}
+
+/** 2026-01-31 and 2026-01-31 14:05 as dates; 01/02/2026 stays text, since it is a different day in different countries. */
+function isoDate(text: string): ICellData | null {
+  const m = ISO_DATE.exec(text)
+  if (!m) return null
+  const [year, month, day, hour, minute, second] = m.slice(1).map((part) => Number(part ?? 0))
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  if (year < 1901 || date.toISOString().slice(0, 10) !== text.slice(0, 10) || hour > 23 || minute > 59 || second > 59) return null
+  return { v: dateToSerial(date), t: 2, s: { n: { pattern: `yyyy-mm-dd${m[4] ? ` hh:mm${m[6] ? ':ss' : ''}` : ''}` } } }
+}
 
 function csvCell(text: string): ICellData | null {
   if (text === '') return null
@@ -59,7 +85,7 @@ function csvCell(text: string): ICellData | null {
   const leadingZero = /^[+-]?0\d/.test(text)
   if (!leadingZero && text.length <= 15 && NUMBER_PATTERN.test(text)) return { v: Number(text), t: 2 }
   if (text === 'TRUE' || text === 'FALSE') return { v: text === 'TRUE' ? 1 : 0, t: 3 }
-  return { v: text, t: 1 }
+  return (/\d/.test(text) && (writtenNumber(text.trim()) ?? isoDate(text.trim()))) || { v: text, t: 1 }
 }
 
 export function csvToWorkbook(bytes: Uint8Array, name: string): Partial<IWorkbookData> {
@@ -88,22 +114,36 @@ export function csvToWorkbook(bytes: Uint8Array, name: string): Partial<IWorkboo
   return { name, sheets: { 'sheet-1': sheet }, sheetOrder: ['sheet-1'] }
 }
 
-/** Exports one sheet's values (not formulas) as CSV text. */
-export function sheetToCsv(sheet: Partial<IWorksheetData>): Uint8Array {
+/** What exporting needs besides the sheet: the workbook's styles, and the values dynamic arrays spill (the cells do not hold them). */
+export interface CsvContext {
+  styles?: IWorkbookData['styles']
+  spilled?: Record<number, Record<number, Nullable<ICellData>> | undefined>
+}
+
+/** Exports one sheet's values (not formulas) as CSV text. Numbers are written in full, dates and times as the sheet shows them. */
+export function sheetToCsv(sheet: Partial<IWorksheetData>, { styles, spilled }: CsvContext = {}): Uint8Array {
   const cellData = sheet.cellData ?? {}
-  const rowKeys = Object.keys(cellData).map(Number)
-  const lastRow = rowKeys.length ? Math.max(...rowKeys) : -1
+  const filled = (cell: Nullable<ICellData>) => !!cell && ((cell.v !== null && cell.v !== undefined) || !!cell.p)
+  const lastKey = (...sources: Array<object | undefined>) => sources.reduce((last: number, source) => Object.keys(source ?? {}).reduce((max, key) => Math.max(max, Number(key)), last), -1)
+  const lastRow = lastKey(cellData, spilled)
   const rows: string[][] = []
   for (let r = 0; r <= lastRow; r++) {
     const row = cellData[r] ?? {}
-    const columnKeys = Object.keys(row).map(Number)
-    const lastColumn = columnKeys.length ? Math.max(...columnKeys) : -1
+    const lastColumn = lastKey(row, spilled?.[r])
     const out: string[] = []
     for (let c = 0; c <= lastColumn; c++) {
-      const cell = row[c]
-      if (!cell || cell.v === null || cell.v === undefined) out.push('')
+      const own = row[c]
+      const cell = filled(own) && own.v !== '' ? own : spilled?.[r]?.[c] ?? own
+      const text = cell?.p?.body?.dataStream
+      if (!cell || !filled(cell)) out.push('')
+      // Text with line breaks or mixed fonts is kept as a document: lines end in \r, the whole in \r\n.
+      else if (text !== undefined) out.push(text.replace(/\r\n$/, '').replace(/\r\n?/g, '\n'))
       else if (cell.t === 3) out.push(cell.v === 1 || cell.v === true ? 'TRUE' : 'FALSE')
-      else out.push(String(cell.v))
+      else {
+        const style = typeof own?.s === 'string' ? styles?.[own.s] : own?.s
+        const pattern = (style as IStyleData | undefined)?.n?.pattern
+        out.push(typeof cell.v === 'number' && isDatePattern(pattern) ? formatValue(cell.v, pattern) : String(cell.v))
+      }
     }
     rows.push(out)
   }

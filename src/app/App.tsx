@@ -302,8 +302,8 @@ export function App() {
       tables: format === 'md' || format === 'html' ? await liveTables(engineRef.current!.univerAPI, scope) : undefined,
       activeSheetId: workbook.getActiveSheet()?.getSheetId(),
       resolveFormula: (sheetId, row, column) => workbook.getSheetBySheetId(sheetId)?.getRange(row, column).getFormula(),
-      // Spill ranges live in the formula engine, not in the saved data; Excel export needs them.
-      spills: format === 'xlsx' || format === 'xlsm' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
+      // Spill ranges and values live in the formula engine, not in the saved data; Excel and CSV export need them.
+      spills: format === 'xlsx' || format === 'xlsm' || format === 'csv' ? (await import('../functions/spills')).readSpills(engineRef.current!.univerAPI, workbook.getId()) : undefined,
       report,
       // Encrypted .xlsx: used for this call only, never kept.
       password,
