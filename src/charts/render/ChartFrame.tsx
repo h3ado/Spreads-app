@@ -4,6 +4,7 @@
  * one ECharts instance for its whole life, redraws it when the spec, the source
  * cells or its size change, and disposes it on unmount.
  */
+import { resolvedColorScheme } from '../../app/theme'
 import { getPresentActions } from '../../present/sources'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -307,7 +308,7 @@ function ChartMenu({ controller, chartId, position, onClose }: ChartMenuProps) {
     items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
   }
 
-  const dark = controller.getAppliedTheme() === 'dark' ? ' sc-chart-menu--dark' : ''
+  const dark = resolvedColorScheme() === 'dark' ? ' sc-chart-menu--dark' : ''
   return createPortal(
     // The menu and its style list are siblings in one host, so neither menu nests in the other.
     <div
