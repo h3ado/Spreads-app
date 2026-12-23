@@ -16,6 +16,8 @@ export interface RangeInput {
   /** Positions within `values` that are hidden on the sheet; hidden data is not charted, as in Excel. */
   hiddenRows?: ReadonlySet<number>
   hiddenColumns?: ReadonlySet<number>
+  /** The sheet cell `values` starts at; tells `combineAreas` which areas lie under one another. */
+  at?: { row: number; column: number }
 }
 
 export interface TableOptions {
@@ -263,7 +265,8 @@ export function pointCount(table: ChartTable): number {
  * Joins the areas of a multi-area (Ctrl-selected) source into one range, as
  * Excel does: areas of the same height sit side by side (A1:A5 and C1:C5 are
  * read as two adjacent columns), areas of the same width are stacked; any other
- * mix keeps the first area only.
+ * mix keeps the first area only. When both sizes agree (a header row and one
+ * data row, B1:E1 and B7:E7), areas in the same columns are stacked.
  */
 export function combineAreas(areas: ReadonlyArray<RangeInput>): { input: RangeInput; combined: boolean } {
   if (areas.length <= 1) return { input: areas[0] ?? { values: [] }, combined: false }
@@ -286,7 +289,9 @@ export function combineAreas(areas: ReadonlyArray<RangeInput>): { input: RangeIn
     while (k > 0 && offsets[k] > i) k -= 1
     return [k, i - offsets[k]]
   }
-  if (sameHeight) {
+  const lineUp = (key: 'row' | 'column') => areas.every((a) => a.at !== undefined && a.at[key] === areas[0].at?.[key])
+  const stacked = !sameHeight || (sameWidth && lineUp('column') && !lineUp('row'))
+  if (!stacked) {
     // Side by side: row r is the rows r of every area, one after the other.
     const offsets = offsetsOf(widths)
     const values = Array.from({ length: heights[0] }, (_, r) => areas.flatMap((a, k) => Array.from({ length: widths[k] }, (_, c) => a.values[r]?.[c] ?? null)))

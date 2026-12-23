@@ -1,6 +1,6 @@
 import type { ICellData, IStyleData } from '@univerjs/presets'
 import { columnName } from '../a1'
-import { buildTable, type CellValue, type ChartTable, toNumber } from '../../charts/data'
+import { buildTable, type CellValue, type ChartTable, combineAreas, toNumber } from '../../charts/data'
 import { type AxisSpec, type ChartSpec, dataTableShown, migrateSpec, tableOptionsOf } from '../../charts/model'
 import { boxData } from '../../charts/options/boxplot'
 import { exportStyleOf, seriesColor, THEME } from '../../charts/options/common'
@@ -13,6 +13,7 @@ import type { AnchorOut, SheetGeometry, UniverDrawing } from './drawings'
 import { altTextAttrs, decorativeXml, placementForExport } from './drawings'
 import { chartColorsXml, chartStyleXml } from './chart-style'
 import { CONTENT_TYPE, REL } from './package'
+import { splitAreas } from './ranges'
 import { colorOut } from './styles'
 import { escapeXml, NS, xmlText } from './xml'
 import {
@@ -51,6 +52,8 @@ interface DataRefs {
   table: ChartTable
   /** Category labels: one reference per level (outermost first). */
   catRefs: string[]
+  /** All the levels as one reference. */
+  catSpan: string
   categories: string[]
   series: SeriesRef[]
 }
@@ -59,12 +62,22 @@ function absolute(column: number, row: number): string {
   return `$${columnName(column)}$${row + 1}`
 }
 
+/** Columns a sheet can have in Excel; packs a cell's row and column into one number. */
+const COLUMNS = 16384
+
+/** One reference over neighbouring label columns: from the first one's start to the last one's end, area by area. */
+function spanOf(refs: string[]): string {
+  if (refs.length < 2) return refs[0] ?? ''
+  const last = splitAreas(refs[refs.length - 1])
+  const spans = splitAreas(refs[0]).map((area, i) => `${area.slice(0, area.lastIndexOf(':'))}:${last[i].slice(last[i].lastIndexOf(':') + 1)}`)
+  return spans.length > 1 ? `(${spans.join(',')})` : spans[0]
+}
+
 /** Works out which cells hold each series, mirroring buildTable's reading of the range. */
 function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
   const sheet = ctx.data.sheets[spec.source.sheetId]
   const exported = ctx.sheets.find((candidate) => candidate.id === spec.source.sheetId)
   if (!sheet || !exported) return null
-  const { range } = spec.source
   const cells = (sheet.cellData ?? {}) as Record<number, Record<number, ICellData>>
   const styles = (ctx.data.styles ?? {}) as Record<string, IStyleData | null | undefined>
   const value = (r: number, c: number): CellValue => {
@@ -78,17 +91,30 @@ function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
     const s = cells[r]?.[c]?.s
     return (typeof s === 'string' ? styles[s] : (s as IStyleData | undefined))?.n?.pattern ?? null
   }
-  const values: CellValue[][] = []
-  for (let r = range.startRow; r <= range.endRow; r++) {
-    const row: CellValue[] = []
-    for (let c = range.startColumn; c <= range.endColumn; c++) row.push(value(r, c))
-    values.push(row)
+  // Every area of a multi-area source, joined the way the chart joins them, and the same join over the
+  // cells' own positions, which says which sheet cell each joined cell is.
+  const areas = [spec.source.range, ...(spec.extraRanges ?? [])]
+  const inputOf = (cell: (r: number, c: number) => CellValue) => combineAreas(areas.map((range) => {
+    const rows = Array.from({ length: range.endRow - range.startRow + 1 }, (_, i) => range.startRow + i)
+    const columns = Array.from({ length: range.endColumn - range.startColumn + 1 }, (_, i) => range.startColumn + i)
+    return {
+      values: rows.map((r) => columns.map((c) => cell(r, c))),
+      formatAt: (r: number, c: number) => format(r + range.startRow, c + range.startColumn),
+      hiddenRows: new Set(rows.flatMap((r, i) => (sheet.rowData?.[r]?.hd ? [i] : []))),
+      hiddenColumns: new Set(columns.flatMap((c, i) => (sheet.columnData?.[c]?.hd ? [i] : []))),
+      at: { row: range.startRow, column: range.startColumn },
+    }
+  }))
+  const { input, combined } = inputOf(value)
+  const { values } = input
+  const hiddenRows = input.hiddenRows ?? new Set<number>()
+  const hiddenColumns = input.hiddenColumns ?? new Set<number>()
+  const positions = inputOf((r, c) => r * COLUMNS + c).input.values
+  const position = (r: number, c: number): [number, number] => {
+    const cell = Number(positions[r][c])
+    return [Math.floor(cell / COLUMNS), cell % COLUMNS]
   }
-  const hiddenRows = new Set<number>()
-  const hiddenColumns = new Set<number>()
-  for (let r = range.startRow; r <= range.endRow; r++) if (sheet.rowData?.[r]?.hd) hiddenRows.add(r - range.startRow)
-  for (let c = range.startColumn; c <= range.endColumn; c++) if (sheet.columnData?.[c]?.hd) hiddenColumns.add(c - range.startColumn)
-  const table = buildTable({ values, formatAt: (r, c) => format(r + range.startRow, c + range.startColumn), hiddenRows, hiddenColumns }, tableOptionsOf(spec))
+  const table = buildTable(input, tableOptionsOf(spec))
   if (!table.series.length) return null
 
   // The same trimming buildTable does: visible rows/columns with empty edges removed.
@@ -109,17 +135,22 @@ function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
   const last = along[along.length - 1]
   if (first === undefined) return null
   const sheetName = quoteSheetName(exported.name)
-  /** A reference to oriented column `c`, over the data rows (or the header cell). */
+  /** A reference to oriented column `c`, over the data rows: one area, or `(A,B)` when the source has gaps. */
   const lineRef = (c: number) => {
-    const line = lines[c]
-    return byRows
-      ? `${sheetName}!${absolute(range.startColumn + first, range.startRow + line)}:${absolute(range.startColumn + last, range.startRow + line)}`
-      : `${sheetName}!${absolute(range.startColumn + line, range.startRow + first)}:${absolute(range.startColumn + line, range.startRow + last)}`
+    const runs: Array<{ from: [number, number]; to: [number, number] }> = []
+    for (let i = first; i <= last; i++) {
+      const [row, column] = byRows ? position(lines[c], i) : position(i, lines[c])
+      const run = runs[runs.length - 1]
+      if (run && (byRows ? row === run.to[0] && column === run.to[1] + 1 : column === run.to[1] && row === run.to[0] + 1)) run.to = [row, column]
+      else runs.push({ from: [row, column], to: [row, column] })
+    }
+    const refs = runs.map(({ from, to }) => `${sheetName}!${absolute(from[1], from[0])}:${absolute(to[1], to[0])}`)
+    return refs.length > 1 ? `(${refs.join(',')})` : refs[0]
   }
+  /** The header cell of oriented column `c`. */
   const headerRef = (c: number) => {
-    const line = lines[c]
-    const head = along[0]
-    return byRows ? `${sheetName}!${absolute(range.startColumn + head, range.startRow + line)}` : `${sheetName}!${absolute(range.startColumn + line, range.startRow + head)}`
+    const [row, column] = byRows ? position(lines[c], along[0]) : position(along[0], lines[c])
+    return `${sheetName}!${absolute(column, row)}`
   }
   const at = (r: number, c: number): CellValue => (byRows ? values[lines[c]]?.[along[r]] : values[along[r]]?.[lines[c]])
   const categoryColumns = table.levels.length || (table.hasCategories ? 1 : 0)
@@ -134,7 +165,8 @@ function dataRefs(ctx: ExportContext, spec: ChartSpec): DataRefs | null {
   }
   if (out.length !== table.series.length) return null
   const catRefs = Array.from({ length: categoryColumns }, (_, c) => lineRef(c))
-  return { table, catRefs, categories: table.categories, series: out }
+  if (areas.length > 1 && !combined) ctx.report.approximated(PART, `Chart "${spec.title || `${spec.type} chart`}": only the first area of its source was exported (its areas do not line up, so only that one is drawn)`)
+  return { table, catRefs, catSpan: spanOf(catRefs), categories: table.categories, series: out }
 }
 
 // ------------------------------------------------------------------ classic charts
@@ -241,10 +273,7 @@ function catXml(refs: DataRefs, tag: 'cat' | 'xVal'): string {
   }
   if (refs.catRefs.length > 1) {
     // Several label columns: a multi-level category reference over all of them.
-    const first = refs.catRefs[0]
-    const last = refs.catRefs[refs.catRefs.length - 1]
-    const span = `${first.slice(0, first.indexOf(':'))}:${last.slice(last.indexOf(':') + 1)}`
-    return `<c:${tag}><c:multiLvlStrRef><c:f>${escapeXml(span)}</c:f></c:multiLvlStrRef></c:${tag}>`
+    return `<c:${tag}><c:multiLvlStrRef><c:f>${escapeXml(refs.catSpan)}</c:f></c:multiLvlStrRef></c:${tag}>`
   }
   return `<c:${tag}><c:strRef><c:f>${escapeXml(refs.catRefs[0])}</c:f>${strCache(refs.categories)}</c:strRef></c:${tag}>`
 }
@@ -544,7 +573,6 @@ function classicChartXml(ctx: ExportContext, original: ChartSpec, refs: DataRefs
     default:
       return null
   }
-  if (spec.extraRanges?.length) ctx.report.approximated(PART, `Chart "${name}": only the first area of its multi-area source was exported`)
   const hidden = shown.flatMap((ref, i) => (spec.series[String(ref.index)]?.legendHidden ? [i] : []))
   const linked = linkedTitle(ctx, spec)
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS.c}" xmlns:a="${NS.a}" xmlns:r="${NS.r}"><c:roundedCorners val="0"/><c:chart>${titlePart(spec, groups.join("").split("<c:ser>").length - 1, linked)}<c:plotArea><c:layout/>${groups.join('')}${axes.join('')}${dataTableXml(spec)}${fillXml(spec.plotArea.fill ?? LOOK?.plotFill ?? null, spec.plotArea.border)}</c:plotArea>${legendXml(spec, shown.length, hidden)}<c:plotVisOnly val="${spec.includeHidden ? 0 : 1}"/><c:dispBlanksAs val="gap"/></c:chart>${fillXml(spec.chartArea.fill ?? (LOOK ? LOOK.background : null), spec.chartArea.border ?? (LOOK?.border ? LOOK.gridColor : null))}</c:chartSpace>`
@@ -580,10 +608,7 @@ function chartExXml(ctx: ExportContext, spec: ChartSpec, refs: DataRefs, name: s
     if (!refs.catRefs.length) return ''
     // Hierarchy levels are listed innermost first.
     const levels = refs.table.levels.length ? [...refs.table.levels].reverse().map((level) => level.values) : [refs.categories]
-    const first = refs.catRefs[0]
-    const last = refs.catRefs[refs.catRefs.length - 1]
-    const f = refs.catRefs.length > 1 ? `${first.slice(0, first.indexOf(':'))}:${last.slice(last.indexOf(':') + 1)}` : first
-    return `<cx:strDim type="cat"><cx:f>${escapeXml(f)}</cx:f>${levels.map((values) => `<cx:lvl ptCount="${n}">${values.map((v, i) => `<cx:pt idx="${i}">${escapeXml(v)}</cx:pt>`).join('')}</cx:lvl>`).join('')}</cx:strDim>`
+    return `<cx:strDim type="cat"><cx:f>${escapeXml(refs.catSpan)}</cx:f>${levels.map((values) => `<cx:lvl ptCount="${n}">${values.map((v, i) => `<cx:pt idx="${i}">${escapeXml(v)}</cx:pt>`).join('')}</cx:lvl>`).join('')}</cx:strDim>`
   }
   const data = list.map((ref, i) => `<cx:data id="${i}">${aggregated || spec.type !== 'histogram' ? catDim() : ''}<cx:numDim type="${spec.type === 'treemap' || spec.type === 'sunburst' ? 'size' : 'val'}"><cx:f>${escapeXml(ref.valRef)}</cx:f><cx:lvl ptCount="${n}" formatCode="${escapeXml(ref.format ?? 'General')}">${ref.values.map((v, k) => (v === null ? '' : `<cx:pt idx="${k}">${v}</cx:pt>`)).join('')}</cx:lvl></cx:numDim></cx:data>`).join('')
 

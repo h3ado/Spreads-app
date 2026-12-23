@@ -417,6 +417,7 @@ export class ChartController {
       hiddenColumns,
       formatAt: (r, c) => styles.getStyleByCell(sheet.getCellRaw(range.startRow + r, range.startColumn + c))?.n?.pattern ?? null,
       spilled,
+      at: { row: range.startRow, column: range.startColumn },
     }
   }
 

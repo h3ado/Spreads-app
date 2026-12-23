@@ -5,7 +5,7 @@ import { guessMap } from '../../charts/maps/regions'
 import type { ImportContext, ImportSheet } from './context'
 import { splitSheetRef } from './context'
 import { DRAWING_TYPE_DOM, drawingPosition, type FrameImport, type UniverDrawing } from './drawings'
-import { parseArea, type SheetRange } from './ranges'
+import { parseArea, type SheetRange, splitAreas } from './ranges'
 import { schemeColorHex } from './theme'
 import { applyTint } from './styles'
 import { attr, attrNS, boolAttr, child, children, descendants, NS, numAttr, path, text, val } from './xml'
@@ -50,9 +50,9 @@ interface Ref { sheet: string; range: SheetRange }
 
 function refOf(formula: string | null, fallbackSheet: string): Ref | null {
   if (!formula) return null
-  const cleaned = formula.trim().replace(/^\(|\)$/g, '')
-  if (cleaned.includes(',')) return null // several areas
-  const { sheet, ref } = splitSheetRef(cleaned)
+  const areas = splitAreas(formula)
+  if (areas.length !== 1) return null
+  const { sheet, ref } = splitSheetRef(areas[0])
   const range = parseArea(ref)
   return range ? { sheet: sheet ?? fallbackSheet, range } : null
 }
@@ -150,13 +150,47 @@ interface Layout {
   /** Override per spec series index. */
   series: Record<string, SeriesOverride>
   approximations: string[]
+  /** Further areas of a source with gaps, in the same columns (or rows). */
+  extraRanges?: SheetRange[]
+}
+
+/**
+ * The layout of a chart's series. A source with gaps, `(Sheet1!$B$2:$B$4,Sheet1!$B$7:$B$9)`, is
+ * read from its first area, and the others become the chart's further areas when every series has
+ * the same ones; null when they differ.
+ */
+function layoutOf(ctx: ImportContext, home: ImportSheet, list: SeriesIn[], xy: boolean): Layout | null {
+  const count = splitAreas(list[0].val ?? '').length
+  if (count < 2) return blockLayout(ctx, home, list, xy)
+  const nth = (formula: string | null, k: number) => (formula ? splitAreas(formula)[k] ?? null : null)
+  const layout = blockLayout(ctx, home, list.map((s) => ({ ...s, val: nth(s.val, 0), cat: nth(s.cat, 0), size: nth(s.size, 0) })), xy)
+  if (!layout) return null
+  const byRows = layout.orientation === 'rows'
+  const extraRanges: SheetRange[] = []
+  for (let k = 1; k < count; k++) {
+    const areas = list.map((s) => refOf(nth(s.val, k), home.name))
+    const first = areas[0]
+    if (!first) return null
+    for (const [i, area] of areas.entries()) {
+      const start = refOf(nth(list[i].val, 0), home.name)
+      if (!area || !start || area.sheet !== start.sheet || splitAreas(list[i].val ?? '').length !== count) return null
+      const same = byRows
+        ? area.range.startColumn === first.range.startColumn && area.range.endColumn === first.range.endColumn && area.range.startRow === start.range.startRow
+        : area.range.startRow === first.range.startRow && area.range.endRow === first.range.endRow && area.range.startColumn === start.range.startColumn
+      if (!same) return null
+    }
+    extraRanges.push(byRows
+      ? { ...layout.range, startColumn: first.range.startColumn, endColumn: first.range.endColumn }
+      : { ...layout.range, startRow: first.range.startRow, endRow: first.range.endRow })
+  }
+  return { ...layout, extraRanges }
 }
 
 /**
  * The block of cells holding every series, and what each column of it is. `refs` are
  * in plotting order: for XY charts the first is X.
  */
-function layoutOf(ctx: ImportContext, home: ImportSheet, list: SeriesIn[], xy: boolean): Layout | null {
+function blockLayout(ctx: ImportContext, home: ImportSheet, list: SeriesIn[], xy: boolean): Layout | null {
   const approximations: string[] = []
   const vals = list.map((s) => refOf(s.val, home.name))
   if (vals.some((ref) => !ref)) return null
@@ -401,7 +435,7 @@ async function classicChart(input: FrameImport, doc: Document): Promise<ChartSpe
   }
   for (const note of layout.approximations) ctx.report.approximated(PART, `Chart "${name}": ${note}`)
 
-  const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range } })
+  const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range }, extraRanges: layout.extraRanges ?? [] })
   if (legacyVolume) spec.options.volume = true
   spec.orientation = layout.orientation
   spec.headers = layout.headers
@@ -576,7 +610,7 @@ async function chartExChart(input: FrameImport, doc: Document): Promise<ChartSpe
     subtype = guessMap(names)
     ctx.report.info(PART, `Chart "${name}": Excel's filled map was imported as a map chart`)
   }
-  const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range } })
+  const spec = createSpec({ id: '', type, subtype, source: { sheetId: layout.sheetId, range: layout.range }, extraRanges: layout.extraRanges ?? [] })
   spec.orientation = layout.orientation
   spec.headers = layout.headers
   spec.categories = layout.categories
