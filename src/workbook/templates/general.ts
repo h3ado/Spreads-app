@@ -113,7 +113,7 @@ function calendar(): Partial<IWorkbookData> {
     }
   }
   const data = sheet('calendar', 'Calendar', cells, { 0: 90, 1: 90, 2: 90, 3: 90, 4: 90, 5: 90, 6: 90 })
-  data.rowData = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [4 + i, { h: 64 }]))
+  data.rowData = { ...data.rowData, ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [4 + i, { h: 64 }])) }
   return book('Calendar', [data])
 }
 

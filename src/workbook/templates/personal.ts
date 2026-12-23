@@ -462,7 +462,7 @@ function meals(): Partial<IWorkbookData> {
     formats: [numberIs('B16', 'lessThan', 0, BAD)],
   })
   // Two lines of text for each meal, and the rows stay that tall (ia: 0) whatever is typed in them.
-  planSheet.rowData = Object.fromEntries([7, 8, 9, 10].map((row) => [row, { h: 46, ia: 0 }]))
+  planSheet.rowData = { ...planSheet.rowData, ...Object.fromEntries([7, 8, 9, 10].map((row) => [row, { h: 46, ia: 0 }])) }
 
   const FIRST = 11
   const LAST = 35

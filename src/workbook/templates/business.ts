@@ -5,10 +5,7 @@
  * Yellow cells are inputs; everything else is formulas over them. Pure.
  *
  * The two month grids (cash flow, profit and loss) chart a small table of formulas beside the
- * grid rather than the grid's own rows: a chart of several one-row areas joins them side by
- * side (charts/data.ts combineAreas), and the xlsx export keeps only a chart's first area.
- * Neither grid freezes its header rows: a chart that crosses frozen rows is cut in two when
- * the sheet scrolls.
+ * grid rather than the grid's own rows, and freeze no header rows, so the chart scrolls whole.
  */
 import type { IStyleData, IWorkbookData } from '@univerjs/presets'
 import type { GeneralTemplate } from './general'
