@@ -68,9 +68,27 @@ export class ThemeFeature {
    * theme's colours. Returns the number of cells re-coloured, or -1 when nothing changed.
    */
   apply(unitId: string, themeId: string): number {
-    const next = themeById(themeId)
+    return this.applyTheme(unitId, themeById(themeId))
+  }
+
+  /** Page Layout › Colors: the colour set of another theme, keeping this workbook's theme fonts. */
+  applyColors(unitId: string, themeId: string): number {
+    const colors = themeById(themeId)
     const before = this.current(unitId)
-    if (before.id === next.id && before.palette.join() === next.palette.join()) return -1
+    return this.applyTheme(unitId, { ...before, id: before.majorFont === colors.majorFont && before.minorFont === colors.minorFont ? colors.id : 'custom', name: before.majorFont === colors.majorFont && before.minorFont === colors.minorFont ? colors.name : 'Custom', palette: [...colors.palette] })
+  }
+
+  /** Page Layout › Fonts: a heading and body font pair, keeping this workbook's theme colours. */
+  applyFonts(unitId: string, majorFont: string, minorFont: string): number {
+    const before = this.current(unitId)
+    const known = THEMES.find((theme) => theme.palette.join() === before.palette.join() && theme.majorFont === majorFont && theme.minorFont === minorFont)
+    return this.applyTheme(unitId, { ...before, id: known?.id ?? 'custom', name: known?.name ?? 'Custom', majorFont, minorFont })
+  }
+
+  /** Applies a whole theme (a catalogue one, or a mix of one's colours and another's fonts). */
+  applyTheme(unitId: string, next: WorkbookTheme): number {
+    const before = this.current(unitId)
+    if (before.palette.join() === next.palette.join() && before.majorFont === next.majorFont && before.minorFont === next.minorFont && (before.id === next.id || next.id === 'custom')) return -1
     const map = themeColorMap(before.palette, next.palette)
     const workbook = this.workbookOf(unitId)
     const steps: Array<{ redo: import('../store').Mutation[]; undo: import('../store').Mutation[] }> = []

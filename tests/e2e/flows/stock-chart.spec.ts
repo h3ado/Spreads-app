@@ -19,7 +19,7 @@ test('insert a candlestick chart, change its subtype, export and re-import', asy
   for (let d = 0; d < 8; d++) rows.push([`D${d + 1}`, 1000 + 250 * d, 100 + d, 106 + d, 97 + d, d % 2 ? 99 + d : 104 + d])
   await setValues(page, 'A1', rows)
   await select(page, 'A1:F9')
-  await ribbon(page, 'Insert', 'sheet-chart.ribbon')
+  await ribbon(page, 'Insert', 'xl.chart.waterfall')
   await page.getByRole('menuitem', { name: 'Stock: Volume-Open-High-Low-Close', exact: true }).click()
   await expect.poll(() => specs(page)).toEqual([{ type: 'stock', subtype: 'vohlc', series: {} }])
   const chart = page.locator('.sc-chart').first()

@@ -20,7 +20,7 @@ export const iconKeys = (): string[] => Object.keys(ART)
 let allArt: Promise<void> | null = null
 /** Fetches the other tabs' drawings (a lazy chunk); resolves once every key is drawn. */
 export function loadAllArt(): Promise<void> {
-  allArt ??= Promise.all([import('./art-tabs-a'), import('./art-tabs-b')]).then(([a, b]) => addArt(a.ART_TABS_A, b.ART_TABS_B))
+  allArt ??= Promise.all([import('./art-tabs-a'), import('./art-tabs-b'), import('./art-tabs-c')]).then(([a, b, c]) => addArt(a.ART_TABS_A, b.ART_TABS_B, c.ART_TABS_C))
   return allArt
 }
 

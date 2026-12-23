@@ -2,7 +2,7 @@ import { clickCell, expect, ribbonMenu, sheetNames, test, undo } from '../fixtur
 
 test('AI panel (fake provider): build a model, Apply all, then one undo removes it', async ({ app: page }) => {
   const before = await sheetNames(page)
-  await ribbonMenu(page, 'Home', 'ai-assistant.actions', /^Build a model/)
+  await ribbonMenu(page, 'Spreads', 'ai-assistant.actions', /^Build a model/)
   const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   await expect(panel.locator('header')).toContainText('Assistant')
   // The dev server runs with AI_FAKE=1: the panel says so and answers from a script.

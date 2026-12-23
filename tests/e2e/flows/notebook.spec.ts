@@ -97,6 +97,6 @@ test('notebook: live text, range and chart blocks follow the sheet, reorder by k
   // Clicking a sheet tab goes back to the grid; the View tab's button opens the notebook again.
   await page.locator('[data-u-comp=slide-tab-item]').first().click()
   await expect(page$(page)).toBeHidden()
-  await ribbon(page, 'View', 'notebook.toggle')
+  await ribbon(page, 'Automate', 'notebook.toggle')
   await expect(page$(page)).toBeVisible()
 })

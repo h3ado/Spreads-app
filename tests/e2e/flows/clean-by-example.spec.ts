@@ -5,7 +5,7 @@ const NAMES = [['Name', 'Amount'], ['smith, john', 10], ['doe, jane', 20], ['van
 test('Clean by example: two examples fill the rest, Accept adds steps, Load writes cleaned values', async ({ app: page }) => {
   await setValues(page, 'A1', NAMES)
   await select(page, 'A1:B5')
-  await ribbon(page, 'Data', 'query.from-table')
+  await ribbon(page, 'Automate', 'query.from-table')
 
   const editor = page.getByRole('dialog', { name: 'Query Editor' })
   await expect(editor.locator('.qe-grid table')).toContainText('smith, john')
@@ -53,7 +53,7 @@ test('Clean by example: two examples fill the rest, Accept adds steps, Load writ
 test('Clean by example from the grid: Data › Clean by Example on a column, an ambiguous hint, Cancel', async ({ app: page }) => {
   await setValues(page, 'A1', [['Code', 'Qty'], ['10-20-30', 1], ['40-50-60-70', 2], ['1-2-3', 3]])
   await select(page, 'A2')
-  await ribbon(page, 'Data', 'query.clean-by-example')
+  await ribbon(page, 'Automate', 'query.clean-by-example')
 
   const editor = page.getByRole('dialog', { name: 'Query Editor' })
   const panel = editor.getByRole('complementary', { name: 'Clean by example: Code' })

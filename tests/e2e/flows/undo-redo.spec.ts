@@ -20,11 +20,11 @@ test('undo and redo step through edits, from the keyboard and the ribbon', async
   await expectCell(page, 'A3', 30)
 
   // The ribbon's Undo/Redo buttons do the same.
-  await ribbon(page, 'Home', 'univer.command.undo')
+  await ribbon(page, 'Spreads', 'univer.command.undo')
   await expectCell(page, 'A3', null)
-  await ribbon(page, 'Home', 'univer.command.redo')
+  await ribbon(page, 'Spreads', 'univer.command.redo')
   await expectCell(page, 'A3', 30)
-  await ribbon(page, 'Home', 'univer.command.redo')
+  await ribbon(page, 'Spreads', 'univer.command.redo')
   await expectCell(page, 'A1', 15)
   await expectCell(page, 'A3', 35)
 })

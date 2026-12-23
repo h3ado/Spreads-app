@@ -28,6 +28,7 @@ import type { ControlState } from './svg'
 export const PANEL_COMPONENT_KEY = 'sheet-object-panel'
 const PANEL_SIDEBAR_ID = 'sheet-object-panel'
 const DRAWING_TYPE_DOM = 8
+const DRAWING_TYPE_IMAGE = 0
 
 export interface ObjectRef {
   id: string
@@ -311,6 +312,27 @@ export class ObjectsController {
     this.index.delete(unitId)
     if (options.select !== false) this.select(id)
     return id
+  }
+
+  /** Where a new object of this kind would go (beside the selection, clear of the objects already there). */
+  placeFor(spec: ObjectSpec): Box {
+    return this.defaultBox(spec)
+  }
+
+  /**
+   * A static picture (Insert › Screenshot), as Univer's own image drawing: placed beside the
+   * selection like a new object, moving and sizing with the cells. One undo step.
+   */
+  insertImage(source: string, size: { width: number; height: number }, title: string): string | null {
+    const fWorkbook = this.api.getActiveWorkbook()
+    if (!fWorkbook || !/^data:image\/(png|jpeg);base64,/.test(source)) return null
+    const unitId = fWorkbook.getId()
+    const sheetId = fWorkbook.getActiveSheet().getSheetId()
+    const at = this.defaultBox(createPicture('', title))
+    const box = { left: Math.round(at.left), top: Math.round(at.top), width: Math.max(8, Math.round(size.width)), height: Math.max(8, Math.round(size.height)) }
+    const id = newId()
+    const drawing = { unitId, subUnitId: sheetId, drawingId: id, drawingType: DRAWING_TYPE_IMAGE, imageSourceType: 'BASE64', source, title, description: '', ...this.position(unitId, sheetId, box), anchorType: '1' }
+    return this.commands.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId, drawings: [drawing] }) ? id : null
   }
 
   insertShape(kind: ShapeKind, box?: Box): string | null {

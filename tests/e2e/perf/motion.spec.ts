@@ -252,8 +252,8 @@ test('dragging a column edge to resize', async () => {
 test('dragging a chart', async () => {
   await page.evaluate(() => window.__sheet!.getActiveWorkbook()!.getActiveSheet().getRange('A1:C12').activate())
   await page.getByRole('tab', { name: 'Insert', exact: true }).click()
-  await page.locator('[data-u-command="sheet-chart.ribbon"]').click()
-  await page.getByRole('menuitem', { name: 'Column', exact: true }).click()
+  await page.locator('[data-u-command="xl.chart.column"]').click()
+  await page.getByRole('menuitem', { name: 'Clustered Column', exact: true }).click()
   const chart = page.locator('.sc-chart').first()
   await expect(chart).toBeVisible()
   await expect(chart.locator('.sc-chart__plot canvas, .sc-chart__plot svg').first()).toBeVisible()

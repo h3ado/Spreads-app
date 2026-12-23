@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
       // src/univer/ribbon-fit.ts: at 1024 px groups lose their names or collapse into one button.
       await page.setViewportSize({ width: 1024, height: 900 })
       const found: string[] = []
-      for (const [tab, group] of [['Data', 'Queries & Connections'], ['Home', 'Editing']] as const) {
+      for (const [tab, group] of [['Insert', 'Text'], ['Home', 'Editing']] as const) {
         await ribbonTab(page, tab)
         const button = page.locator('[data-u-comp=ribbon-grid-toolbar] .sa-fit-button').filter({ hasText: group })
         await expect(button).toBeVisible()
@@ -193,7 +193,7 @@ for (const theme of ['light', 'dark'] as const) {
     test('axe: Query Editor with Clean by example (examples, ambiguity hint, proposed steps)', async ({ app: page }) => {
       await setValues(page, 'A1', [['Code', 'Qty'], ['10-20-30', 1], ['40-50-60-70', 2], ['1-2-3', 3]])
       await select(page, 'A2')
-      await ribbon(page, 'Data', 'query.clean-by-example')
+      await ribbon(page, 'Automate', 'query.clean-by-example')
       const panel = page.getByRole('complementary', { name: 'Clean by example: Code' })
       await panel.getByLabel(/^Result for row 1/).fill('30')
       await expect(panel.getByRole('status')).toContainText('Ambiguous')
@@ -247,7 +247,7 @@ for (const theme of ['light', 'dark'] as const) {
       for (let d = 0; d < 6; d++) rows.push([`D${d + 1}`, 1000 + 100 * d, 100 + d, 105 + d, 98 + d, 103 + d])
       await setValues(page, 'A1', rows)
       await select(page, 'A1:F7')
-      await ribbon(page, 'Insert', 'sheet-chart.ribbon')
+      await ribbon(page, 'Insert', 'xl.chart.waterfall')
       await page.getByRole('menuitem', { name: 'Stock: Volume-Open-High-Low-Close', exact: true }).click()
       const chart = page.locator('.sc-chart').first()
       await chart.hover()
@@ -264,7 +264,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: Sign Off dialog, Audit Trail panel (sign-offs, input log) and the reason bar', async ({ app: page }) => {
       await setValues(page, 'A1', [['Growth', 0.05], ['Value', '=B1*100']])
-      await ribbon(page, 'Review', 'audit-trail.sign-off')
+      await ribbon(page, 'Collaborate', 'audit-trail.sign-off')
       const box = page.getByRole('dialog', { name: 'Sign Off' })
       await box.getByLabel('Reviewer name').fill('Ann')
       const dialogScan = await scan(page)
@@ -273,7 +273,7 @@ for (const theme of ['light', 'dark'] as const) {
       await setValues(page, 'B1', [[0.09]])
       const bar = page.getByRole('region', { name: 'Reason for the input change' })
       await expect(bar).toBeVisible()
-      await ribbon(page, 'Review', 'audit-trail.open')
+      await ribbon(page, 'Collaborate', 'audit-trail.open')
       const panel = page.getByRole('complementary', { name: 'Audit Trail' })
       await expect(panel.getByTestId('at-log')).toContainText('0.05 → 0.09')
       await expect(panel.getByTestId('at-signoff')).toHaveCount(1)
@@ -283,7 +283,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('axe: Undo History panel (undo and redo entries)', async ({ app: page }) => {
       for (const ref of ['A1', 'A2', 'A3']) await setValues(page, ref, [[1]])
-      await ribbon(page, 'Review', 'undo-history.open')
+      await ribbon(page, 'Collaborate', 'undo-history.open')
       const panel = page.getByRole('complementary', { name: 'Undo History' })
       await panel.getByRole('option', { name: /^Edit A2/ }).click()
       await expect(panel.getByRole('group', { name: 'Redo' }).getByRole('option')).toHaveCount(1)
@@ -325,7 +325,7 @@ for (const theme of ['light', 'dark'] as const) {
       })
       await setValues(page, 'A1', [[150]])
       await expect.poll(() => page.evaluate(() => (window as unknown as { __alerts: { entries(): unknown[] } }).__alerts.entries().length)).toBe(1)
-      await ribbon(page, 'Data', 'alerts.open')
+      await ribbon(page, 'Automate', 'alerts.open')
       const alerts = page.getByRole('dialog', { name: 'Alerts' })
       await expect(alerts.getByRole('table', { name: 'Alert rules' })).toBeVisible()
       const rules = await scan(page)
@@ -333,7 +333,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(alerts.getByRole('table', { name: 'Alerts fired' })).toBeVisible()
       const log = await scan(page)
       await page.keyboard.press('Escape')
-      await ribbon(page, 'Data', 'schedules.open')
+      await ribbon(page, 'Automate', 'schedules.open')
       await expect(page.getByRole('dialog', { name: 'Schedules' }).getByRole('table', { name: 'Scheduled items' })).toBeVisible()
       const schedules = await scan(page)
       expect({ rules, log, schedules }).toEqual({ rules: [], log: [], schedules: [] })
@@ -669,7 +669,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.evaluate(() => (window as unknown as { __branches: Branches }).__branches.switchTo('main'))
       await page.getByRole('dialog', { name: 'Branches' }).getByRole('button', { name: 'Close', exact: true }).first().click()
       await setValues(page, 'C1', [['main']])
-      await ribbon(page, 'Review', 'branches.merge')
+      await ribbon(page, 'Collaborate', 'branches.merge')
       const merge = page.getByRole('dialog', { name: 'Merge what-if into main' })
       await expect(merge.getByRole('group', { name: /Cell C1/ })).toBeVisible()
       found.merge = await scan(page)
@@ -725,7 +725,7 @@ for (const theme of ['light', 'dark'] as const) {
         const table = await controller.importFile(new File([csv], 'sales.csv', { type: 'text/csv' }))
         controller.model.addMeasure({ tableId: table.id, name: 'Total Sales', expression: 'SUM(sales[Amount])', format: '#,##0.00' })
       })
-      await ribbon(page, 'Data', 'sheet-data.relationships')
+      await ribbon(page, 'Automate', 'sheet-data.relationships')
       const model = page.getByRole('dialog', { name: 'Data model' })
       await model.getByRole('tab', { name: 'Measures' }).click()
       await model.getByRole('button', { name: 'New measure' }).click()
@@ -784,11 +784,11 @@ for (const theme of ['light', 'dark'] as const) {
     test('axe: assistant with an explanation (cell links), an audit fix proposal and the audit report', async ({ app: page }) => {
       await setValues(page, 'A1', [['Revenue', 100, 120, 130], ['Cost', 60, 70, 80], ['Profit', '=B1-B2', 45, '=D1-D2'], ['Total', '=SUM(B3:D3)']])
       await select(page, 'B4')
-      await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+      await ribbon(page, 'Spreads', 'ai-assistant.explain-number')
       const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
       await expect(panel.locator('.ai-cellref').first()).toBeVisible({ timeout: 30_000 })
       const explain = await scan(page)
-      await ribbon(page, 'Formulas', 'ai-assistant.audit-model')
+      await ribbon(page, 'Spreads', 'ai-assistant.audit-model')
       const apply = panel.getByRole('button', { name: 'Apply all' })
       await expect(apply).toHaveCount(1, { timeout: 30_000 })
       const proposal = await scan(page)
@@ -838,12 +838,12 @@ for (const variant of ['blackout', 'paper', 'stealth', 'terminal'] as const) {
     const panel = page.locator(PANE)
     await expect(panel.getByRole('group', { name: 'Guided actions' })).toBeVisible()
     const empty = await scan(page, PANE)
-    await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+    await ribbon(page, 'Spreads', 'ai-assistant.explain-number')
     await expect(panel.locator('.ai-cellref').first()).toBeVisible({ timeout: 30_000 })
     const explain = await scan(page, PANE)
     // An audit cannot start while the explanation is still streaming.
     await expect(panel.locator('.ai-chat')).toHaveAttribute('data-busy', 'false', { timeout: 30_000 })
-    await ribbon(page, 'Formulas', 'ai-assistant.audit-model')
+    await ribbon(page, 'Spreads', 'ai-assistant.audit-model')
     const apply = panel.getByRole('button', { name: 'Apply all' })
     await expect(apply).toHaveCount(1, { timeout: 30_000 })
     const proposal = await scan(page, PANE)

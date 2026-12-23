@@ -21,7 +21,7 @@ test('AI review (fake provider): explain the total with cell links, then audit a
   await waitForShortcuts(page)
 
   // Explain this number (Formulas › AI Review).
-  await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+  await ribbon(page, 'Spreads', 'ai-assistant.explain-number')
   const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   await expect(panel.locator('header')).toContainText('Assistant')
   await expect(panel.getByText('Explain this number: Sheet1!B4')).toBeVisible()

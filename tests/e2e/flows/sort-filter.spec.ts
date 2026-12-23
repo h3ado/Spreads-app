@@ -13,7 +13,7 @@ test('sort a range and filter it from the header button', async ({ app: page }) 
 
   // Data › Sort › Ascending sorts the selected rows by their first column.
   await select(page, 'A2:B5')
-  await ribbonMenu(page, 'Data', 'sheet.menu.sheets-sort', /^Ascending$/)
+  await ribbonMenu(page, 'Automate', 'sheet.menu.sheets-sort', /^Ascending$/)
   await expect.poll(() => cellValues(page, 'A2:B5')).toEqual([
     ['East', 120],
     ['East', 95],

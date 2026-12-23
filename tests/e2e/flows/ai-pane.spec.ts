@@ -64,7 +64,7 @@ test('AI pane: action cards, the Actions menu, prompt starters and the settings 
 })
 
 test('AI pane: a proposal fills the button that matches the ticks, keeps focus in the pane, and Escape in the note keeps the pane', async ({ app: page }) => {
-  await ribbonMenu(page, 'Home', 'ai-assistant.actions', /^Build a model/)
+  await ribbonMenu(page, 'Spreads', 'ai-assistant.actions', /^Build a model/)
   const panel = page.locator(SIDEBAR)
   const form = panel.locator('.ai-build')
   await expect(form).toBeInViewport()
@@ -106,7 +106,7 @@ test('AI pane: a proposal fills the button that matches the ticks, keeps focus i
 test('AI pane: an audit keeps Actions and End audit in its footer, a form opens in view, and nothing scrolls sideways at 280 or 380 px', async ({ app: page }) => {
   await setValues(page, 'A1', [['Revenue', 100, 120, 130], ['Cost', 60, 70, 80], ['Profit', '=B1-B2', 45, '=D1-D2'], ['Total profit', '=SUM(B3:D3)']])
   await select(page, 'B4')
-  await ribbon(page, 'Formulas', 'ai-assistant.explain-number')
+  await ribbon(page, 'Spreads', 'ai-assistant.explain-number')
   const panel = page.locator(SIDEBAR)
   await expect(panel.locator('.ai-msg--assistant').last()).toContainText('It ultimately depends on the inputs', { timeout: 30_000 })
   await expect(panel.locator('.ai-chat')).toHaveAttribute('data-busy', 'false', { timeout: 30_000 })
@@ -125,7 +125,7 @@ test('AI pane: an audit keeps Actions and End audit in its footer, a form opens 
     await fits(`answer at ${width}px`)
   }
 
-  await ribbon(page, 'Formulas', 'ai-assistant.audit-model')
+  await ribbon(page, 'Spreads', 'ai-assistant.audit-model')
   const apply = panel.getByRole('button', { name: 'Apply all' })
   await expect(apply).toHaveCount(1, { timeout: 30_000 })
   await apply.click()

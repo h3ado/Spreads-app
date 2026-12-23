@@ -169,9 +169,9 @@ export async function waitForShortcuts(page: Page): Promise<void> {
     .toBe(true)
 }
 
-/** Sets the app's colour scheme the way a user does: View → Appearance → Light/Dark. */
+/** Sets the app's colour scheme the way a user does: Spreads → Appearance → Light/Dark. */
 export async function chooseAppearance(page: Page, scheme: 'light' | 'dark' | 'system'): Promise<void> {
-  await ribbonTab(page, 'View')
+  await ribbonTab(page, 'Spreads')
   await ribbonCommand(page, 'workbook.menu.scheme').click()
   const label = scheme === 'system' ? 'Match System' : scheme === 'light' ? 'Light' : 'Dark'
   await page.getByRole('menuitem', { name: label, exact: true }).click()

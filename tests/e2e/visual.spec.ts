@@ -45,8 +45,8 @@ test('empty grid, dark', async ({ app: page }) => {
 test('a column chart', async ({ app: page }) => {
   await setValues(page, 'A1', [['Month', 'Revenue', 'Cost'], ['Jan', 120, 80], ['Feb', 150, 90], ['Mar', 170, 95], ['Apr', 160, 100]])
   await select(page, 'A1:C5')
-  await ribbon(page, 'Insert', 'sheet-chart.ribbon')
-  await page.getByRole('menuitem', { name: 'Column', exact: true }).click()
+  await ribbon(page, 'Insert', 'xl.chart.column')
+  await page.getByRole('menuitem', { name: 'Clustered Column', exact: true }).click()
   const chart = page.locator('.sc-chart').first()
   await expect(chart.locator('.sc-chart__plot canvas, .sc-chart__plot svg').first()).toBeVisible()
   await select(page, 'H20') // move the selection (and its outline) away from the chart
@@ -59,7 +59,7 @@ test('sales dashboard in dashboard mode', async ({ app: page }) => {
   await page.getByRole('dialog', { name: 'New from Template' }).getByRole('button', { name: /Sales dashboard/ }).click()
   await expect.poll(() => activeSheetName(page)).toBe('Dashboard')
   await expectCell(page, 'A5', 99710)
-  await ribbon(page, 'View', 'dashboard.toggle-mode')
+  await ribbon(page, 'Automate', 'dashboard.toggle-mode')
   await expect(page.locator(RIBBON_TOOLBAR)).toBeHidden()
   await expect(page.locator('.sc-chart').first()).toBeVisible()
   await expect(page.locator('.dsl').first()).toBeVisible()

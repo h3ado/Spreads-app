@@ -13,7 +13,7 @@ async function settled(page: Page) {
 }
 
 test('an alert fires once when A1 goes above 100, and again only after it dropped', async ({ app: page }) => {
-  await ribbon(page, 'Data', 'alerts.open')
+  await ribbon(page, 'Automate', 'alerts.open')
   const dialog = page.getByRole('dialog', { name: 'Alerts' })
   await expect(dialog).toBeVisible()
   await dialog.getByLabel('Cell or name').fill('A1')
@@ -91,7 +91,7 @@ test('the Schedules dialog lists a connection refreshing every 5 minutes, with p
   expect(after.inMs).toBeGreaterThan(9 * 60_000)
   expect(after.inMs).toBeLessThanOrEqual(10 * 60_000)
 
-  await ribbon(page, 'Data', 'schedules.open')
+  await ribbon(page, 'Automate', 'schedules.open')
   const dialog = page.getByRole('dialog', { name: 'Schedules' })
   await expect(dialog).toBeVisible()
   const row = dialog.locator(`tr[data-schedule="${key}"]`)

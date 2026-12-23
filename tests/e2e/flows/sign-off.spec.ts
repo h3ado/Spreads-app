@@ -9,7 +9,7 @@ import { dialog, expect, expectCell, ribbon, setValues, test, typeInCell } from 
  */
 
 async function signOff(page: Page, reviewer: string, role: 'Preparer' | 'Reviewer' | 'Approver'): Promise<void> {
-  await ribbon(page, 'Review', 'audit-trail.sign-off')
+  await ribbon(page, 'Collaborate', 'audit-trail.sign-off')
   const box = dialog(page, 'Sign Off')
   await expect(box.getByText('Recorded on this computer; not a legal e-signature.')).toBeVisible()
   await box.getByLabel('Reviewer name').fill(reviewer)
@@ -49,7 +49,7 @@ test('sign-off: preparer, input change with reason, formula change, reviewer, ch
 
   await signOff(page, 'Bob', 'Reviewer')
 
-  await ribbon(page, 'Review', 'audit-trail.open')
+  await ribbon(page, 'Collaborate', 'audit-trail.open')
   const panel = page.getByRole('complementary', { name: 'Audit Trail' })
   await expect(panel.getByText('Recorded on this computer; not a legal e-signature.').first()).toBeVisible()
   await expect(panel.getByTestId('at-signoff')).toHaveCount(2)

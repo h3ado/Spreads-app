@@ -11,12 +11,17 @@ import {
   placeGroup,
   RIBBON_ROWS,
   RIBBON_DROPS,
+  RIBBON_GROUP_MOVES,
   RIBBON_MOVES,
+  NOT_AVAILABLE,
+  TICK_BOXES,
+  CHART_FAMILY_IDS,
   ribbonCss,
   shortTitles,
   splitTwoLines,
 } from '../../src/univer/ribbon-layout'
 
+const EXCEL_TABS = ['ribbon.start', 'ribbon.insert', 'ribbon.pageLayout', 'ribbon.formulas', 'ribbon.data', 'ribbon.review', 'ribbon.view']
 const groups = EXCEL_RIBBON.flatMap((tab) => tab.groups.map((group) => ({ tab: tab.key, group })))
 const cells = groups.flatMap(({ group }) => groupCells(group).map((cell) => ({ group: group.key, cell })))
 
@@ -29,7 +34,7 @@ describe('Excel ribbon layout table', () => {
       } else {
         expect(cell.title?.trim(), `${group} ${cell.id} has no short name`).toBeTruthy()
         // Short: a large name wraps to two lines at most, a small one stays on one line.
-        expect(cell.title!.length, `${cell.id}: "${cell.title}" is long`).toBeLessThanOrEqual(cell.size === 'L' ? 22 : 21)
+        expect(cell.title!.length, `${cell.id}: "${cell.title}" is long`).toBeLessThanOrEqual(cell.size === 'L' ? 23 : 21)
       }
     }
   })
@@ -106,13 +111,37 @@ describe('re-homed buttons (Excel\'s arrangement)', () => {
     for (const [id, from] of RIBBON_DROPS) expect(inGroup(from).has(id), `${id} in ${from}`).toBe(false)
   })
 
-  it('orders the groups as Excel does, the app\'s own groups after them', () => {
+  it('orders the groups of the seven tabs as Excel does', () => {
     const captions = (key: string) => [...EXCEL_RIBBON.find((tab) => tab.key === key)!.groups].sort((a, b) => a.order - b.order).map((g) => g.caption)
     expect(captions('ribbon.start')).toEqual(['Clipboard', 'Font', 'Alignment', 'Number', 'Styles', 'Cells', 'Editing', 'Add-ins', 'Assistant'])
-    expect(captions('ribbon.insert').slice(0, 8)).toEqual(['Tables', 'Illustrations', 'Charts', 'Sparklines', 'Filters', 'Links', 'Comments', 'Text'])
-    expect(captions('ribbon.data').slice(0, 8)).toEqual(['Get & Transform Data', 'Queries & Connections', 'Data Types', 'Sort & Filter', 'Data Tools', 'Forecast', 'Outline', 'Analyze'])
-    expect(captions('ribbon.view').slice(0, 5)).toEqual(['Workbook Views', 'Show', 'Zoom', 'Window', 'Macros'])
-    expect(captions('ribbon.review').slice(0, 3)).toEqual(['Accessibility', 'Comments', 'Protect'])
+    expect(captions('ribbon.insert')).toEqual(['Tables', 'Forms', 'Illustrations', 'Charts', 'Sparklines', 'Filters', 'Links', 'Comments', 'Text', 'Symbols'])
+    expect(captions('ribbon.pageLayout')).toEqual(['Themes', 'Page Setup', 'Scale to Fit', 'Gridlines', 'Headings'])
+    expect(captions('ribbon.formulas')).toEqual(['Function Library', 'Defined Names', 'Formula Auditing', 'Calculation'])
+    expect(captions('ribbon.data')).toEqual(['Get & Transform Data', 'Queries & Connections', 'Data Types', 'Sort & Filter', 'Data Tools', 'Forecast', 'Outline', 'Analyze'])
+    expect(captions('ribbon.review')).toEqual(['Proofing', 'Accessibility', 'Comments', 'Protect', 'Read-Only', 'Ink'])
+    expect(captions('ribbon.view')).toEqual(['Workbook Views', 'Show', 'Zoom', 'Window', 'Macros'])
+  })
+
+  it('moves whole groups of the app\'s own to its own tabs, where the table lists them', () => {
+    for (const [group, from, tab] of RIBBON_GROUP_MOVES) {
+      expect(groups.find((g) => g.group.key === group)?.tab, group).toBe(tab)
+      expect(EXCEL_RIBBON.find((t) => t.key === from)!.groups.some((g) => g.key === group), `${group} still on ${from}`).toBe(false)
+      expect(EXCEL_TABS).not.toContain(tab)
+    }
+  })
+
+  it('keeps the seven Excel tabs to Excel\'s buttons: every button is Excel\'s own, an Excel name for an app command, or not available yet', () => {
+    const missing = new Set(NOT_AVAILABLE.map(([id]) => id))
+    const listed = new Set(cells.map(({ cell }) => cell.id))
+    for (const id of missing) expect(listed.has(id), id).toBe(true)
+    for (const id of TICK_BOXES) expect(listed.has(id), id).toBe(true)
+    for (const id of CHART_FAMILY_IDS.flat()) expect(listed.has(id), id).toBe(true)
+    // The app's own tools are on its own tabs, not on Excel's.
+    const onExcel = new Set(groups.filter(({ tab }) => EXCEL_TABS.includes(tab)).flatMap(({ group }) => groupCells(group).map((cell) => cell.id)))
+    for (const id of ['query.from-table', 'ai-assistant.audit-model', 'finance.model-check', 'dashboard.toggle-mode', 'notebook.toggle', 'suggestions.toggle', 'branches.new', 'history.open-cell', 'audit-trail.sign-off', 'collab.open-share', 'compare.open', 'checks.open-panel', 'sheets-formula-ui.operation.calculation-options', 'sheet.command.set-range-stroke', 'sheet.command.set-shrink-to-fit', 'sheet-data.open-panel', 'schedules.open', 'objects.menu.controls', 'sheet-data.menu.pivot-calc', 'data-validation.command.insert-quick-rule']) {
+      expect(onExcel.has(id), `${id} is on an Excel tab`).toBe(false)
+      expect(listed.has(id), `${id} is on no tab`).toBe(true)
+    }
   })
 })
 
@@ -173,7 +202,8 @@ describe('Excel ribbon CSS', () => {
 
   it('escapes quotes in captions', () => {
     const tabs = [{ key: 't', groups: [{ key: 'g"1', caption: 'A "quoted" \\ name', order: 0, columns: [] }] }]
-    expect(ribbonCss(tabs)).toBe([
+    // (The first rule, for the tick boxes, does not depend on the table.)
+    expect(ribbonCss(tabs).split('\n').slice(1).join('\n')).toBe([
       `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]{--sa-group-caption:"A \\"quoted\\" \\\\ name"}`,
       `[data-u-comp='ribbon-grid-group'][data-group-key="g\\"1"]>.sa-fit-button svg{color:var(--sa-ic-slate)}`,
     ].join('\n'))

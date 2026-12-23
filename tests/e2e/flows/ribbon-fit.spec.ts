@@ -109,13 +109,14 @@ for (const tab of ['Data', 'Home']) {
       // The most used groups keep their full form longest.
       // (At 1024 px Home's nine groups leave no room for Alignment's names either: Clipboard and Font stay whole.)
       if (tab === 'Home') for (const key of ['ribbon.start.history', 'ribbon.start.format', ...(width === 1024 ? [] : ['ribbon.start.layout'])]) expect(info.states[key], `${key} at ${width}`).toBe('full')
-      if (width === 1024) expect(Object.values(info.states)).toContain('collapsed')
+      // (Data, now Excel's own shorter tab, still fits at 1024 px with names dropped; Home needs to fold groups.)
+      if (width === 1024 && tab === 'Home') expect(Object.values(info.states)).toContain('collapsed')
       // The attribute on the page says the same.
       for (const [key, state] of Object.entries(info.states)) {
         await expect(page.locator(`${TOOLBAR} [data-group-key="${key}"]`)).toHaveAttribute('data-sa-fit', state)
       }
       const viaPopover = await expectReachable(page, ids)
-      if (width === 1024) expect(viaPopover.length, `${tab} at 1024: commands in popovers`).toBeGreaterThan(0)
+      if (width === 1024 && tab === 'Home') expect(viaPopover.length, `${tab} at 1024: commands in popovers`).toBeGreaterThan(0)
     }
     await resize(page, 2200)
     const info = await fitInfo(page)
@@ -125,36 +126,35 @@ for (const tab of ['Data', 'Home']) {
   })
 }
 
-test('a command runs from a collapsed group: Data › Sort & Filter › Sort › Ascending', async ({ app: page }) => {
-  await setValues(page, 'A1', [['Region', 'Sales'], ['West', 80], ['East', 120], ['North', 60]])
-  await select(page, 'A2:B4')
+test('a command runs from a collapsed group: Data › Data Tools › Data Validation and Flash Fill', async ({ app: page }) => {
+  await setValues(page, 'A1', [['Ada Lovelace', 'Ada'], ['Grace Hopper', null], ['Alan Turing', null]])
+  await select(page, 'B2')
   await ribbonTab(page, 'Data')
   await resize(page, 800)
-  expect((await fitInfo(page)).states['ribbon.data.organization']).toBe('collapsed')
-  const button = page.locator(`${TOOLBAR} [data-sa-fit-button="ribbon.data.organization"]`)
-  await expect(button).toHaveAccessibleName('Sort & Filter')
+  expect((await fitInfo(page)).states['ribbon.data.tools']).toBe('collapsed')
+  const button = page.locator(`${TOOLBAR} [data-sa-fit-button="ribbon.data.tools"]`)
+  await expect(button).toHaveAccessibleName('Data Tools')
   await expect(button).toHaveAttribute('aria-haspopup', 'true')
   await button.click()
-  const popover = page.getByRole('group', { name: 'Sort & Filter' })
+  const popover = page.getByRole('group', { name: 'Data Tools' })
   await expect(popover).toBeVisible()
   // The popover sits under its button, inside the window.
   const [b, p] = [await button.boundingBox(), await popover.boundingBox()]
   expect(p!.y).toBeGreaterThanOrEqual(b!.y + b!.height - 1)
   expect(p!.x + p!.width).toBeLessThanOrEqual(800)
-  // Univer's own Sort dropdown, opened from the popover.
-  await popover.locator('[data-u-command="sheet.menu.sheets-sort"]').click()
-  await page.getByRole('menuitem', { name: /^Ascending$/ }).first().click()
-  await expect.poll(() => cellValues(page, 'A2:B4')).toEqual([['East', 120], ['North', 60], ['West', 80]])
-  // Choosing closes the popover.
+  // A plain button in the popover (Flash Fill) runs and closes it.
+  await popover.locator('[data-u-command="sheet-tools.flash-fill"]').click()
+  await expect.poll(() => cellValues(page, 'B1:B3')).toEqual([['Ada'], ['Grace'], ['Alan']])
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await expect(popover).toBeHidden()
 
-  // A plain button in the popover (Filter) runs and closes it too.
-  await select(page, 'A1:B4')
+  // Univer's own Data Validation dropdown, opened from the popover; choosing closes the popover.
   await button.click()
-  await popover.locator('[data-u-command="sheet.command.smart-toggle-filter"] > button').first().click()
+  await popover.locator('[data-u-command="sheet.menu.data-validation"]').click()
+  await page.getByRole('menuitem', { name: 'Data validation management' }).first().click()
   await expect(button).toHaveAttribute('aria-expanded', 'false')
-  await expect.poll(() => page.evaluate(() => !!(window.__sheet!.getActiveWorkbook()!.getActiveSheet() as unknown as { getFilter(): unknown }).getFilter())).toBe(true)
+  await expect(page.locator('section[data-u-comp=sidebar][aria-expanded=true] header')).toContainText('Data validation management')
+  await page.locator('button[aria-label="Close sidebar"]').filter({ visible: true }).first().click()
 
   // A click elsewhere closes an open popover.
   await button.click()
@@ -165,7 +165,7 @@ test('a command runs from a collapsed group: Data › Sort & Filter › Sort ›
 
 test('keyboard: into a collapsed group popover with Enter, arrows and Tab between its buttons, Escape back to the group button', async ({ app: page }) => {
   await ribbonTab(page, 'Data')
-  await resize(page, 1024)
+  await resize(page, 800)
   const button = page.locator(`${TOOLBAR} [data-sa-fit-button="ribbon.data.queries"]`)
   await expect(button).toBeVisible()
   await button.focus()
@@ -175,13 +175,13 @@ test('keyboard: into a collapsed group popover with Enter, arrows and Tab betwee
   await expect(popover).toBeVisible()
   const focusedCommand = () => page.evaluate(() => document.activeElement?.closest('[data-u-command]')?.getAttribute('data-u-command') ?? document.activeElement?.tagName ?? '')
   // Focus moves to the first button in the popover.
-  await expect.poll(focusedCommand).toBe('connections.refresh-all')
+  await expect.poll(focusedCommand).toBe('xl.refresh-all')
   await page.keyboard.press('ArrowRight')
-  await expect.poll(focusedCommand).toBe('query.open-panel')
+  await expect.poll(focusedCommand).toBe('xl.queries-connections')
   await page.keyboard.press('ArrowLeft')
-  await expect.poll(focusedCommand).toBe('connections.refresh-all')
+  await expect.poll(focusedCommand).toBe('xl.refresh-all')
   await page.keyboard.press('End')
-  await expect.poll(focusedCommand).toBe('query.refresh-all')
+  await expect.poll(focusedCommand).toBe('links.edit-links')
   await page.keyboard.press('Escape')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await expect(popover).toBeHidden()
@@ -193,7 +193,7 @@ test('keyboard: into a collapsed group popover with Enter, arrows and Tab betwee
   await page.keyboard.press('Shift+Tab')
   await expect(button).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect.poll(focusedCommand).toBe('connections.refresh-all')
+  await expect.poll(focusedCommand).toBe('xl.refresh-all')
   await page.keyboard.press('Escape')
   await expect(button).toBeFocused()
   await expect(popover).toBeHidden()

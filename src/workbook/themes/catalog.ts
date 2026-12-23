@@ -32,6 +32,18 @@ export const THEMES: WorkbookTheme[] = [
   { id: 'grayscale', name: 'Grayscale', palette: p('F8F8F8', '000000', ['DDDDDD', 'B2B2B2', '969696', '808080', '5F5F5F', '4D4D4D'], '5F5F5F', '919191'), majorFont: 'Arial', minorFont: 'Arial' },
 ]
 
+/** Page Layout › Fonts: heading and body font pairs (those of the themes, then a few common ones). */
+export const THEME_FONTS: ReadonlyArray<{ id: string; name: string; majorFont: string; minorFont: string }> = [
+  { id: 'office', name: 'Office (Aptos Display, Aptos Narrow)', majorFont: 'Aptos Display', minorFont: 'Aptos Narrow' },
+  { id: 'office-2013', name: 'Office 2013 - 2022 (Calibri Light, Calibri)', majorFont: 'Calibri Light', minorFont: 'Calibri' },
+  { id: 'office-2007', name: 'Office 2007 - 2010 (Cambria, Calibri)', majorFont: 'Cambria', minorFont: 'Calibri' },
+  { id: 'arial', name: 'Arial (Arial, Arial)', majorFont: 'Arial', minorFont: 'Arial' },
+  { id: 'georgia', name: 'Georgia (Georgia, Verdana)', majorFont: 'Georgia', minorFont: 'Verdana' },
+  { id: 'times', name: 'Times New Roman (Times New Roman, Arial)', majorFont: 'Times New Roman', minorFont: 'Arial' },
+  { id: 'trebuchet', name: 'Trebuchet (Trebuchet MS, Trebuchet MS)', majorFont: 'Trebuchet MS', minorFont: 'Trebuchet MS' },
+  { id: 'courier', name: 'Courier (Courier New, Courier New)', majorFont: 'Courier New', minorFont: 'Courier New' },
+]
+
 export const DEFAULT_THEME_ID = 'office-2013'
 
 export function themeById(id: string | null | undefined): WorkbookTheme {

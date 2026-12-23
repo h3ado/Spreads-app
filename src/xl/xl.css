@@ -1,0 +1,277 @@
+/* Dialogs of Excel's ribbon buttons (src/xl/dialogs.tsx), on top of the shared .io-modal box. */
+
+.xl-dialog {
+  color: var(--sa-text);
+  background: var(--sa-bg);
+}
+
+.xl-dialog--wide {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.xl-dialog button {
+  padding: 5px 12px;
+  font: inherit;
+  color: var(--sa-text);
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.xl-dialog button:hover:not(:disabled) {
+  background: var(--sa-hover);
+}
+
+.xl-dialog button[type='submit'] {
+  color: var(--sa-accent-text);
+  background: var(--sa-accent);
+  border-color: var(--sa-accent);
+}
+
+.xl-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.xl-dialog button:focus-visible,
+.xl-dialog input:focus-visible,
+.xl-dialog select:focus-visible {
+  outline: 2px solid var(--sa-focus);
+  outline-offset: 1px;
+}
+
+.xl-dialog input[type='text'],
+.xl-dialog select {
+  color: var(--sa-text);
+  background: var(--sa-input-bg);
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+}
+
+.xl-dialog input[type='radio'],
+.xl-dialog input[type='checkbox'] {
+  width: auto;
+  margin: 0 4px 0 0;
+}
+
+.xl-field {
+  display: block;
+  flex: 1;
+}
+
+.xl-field > span {
+  display: block;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.xl-hint {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.xl-grow {
+  flex: 1;
+  align-self: center;
+}
+
+.xl-message {
+  margin: 4px 0 8px;
+  line-height: 1.45;
+}
+
+.xl-columns {
+  display: flex;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.xl-columns fieldset {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+}
+
+.xl-columns fieldset:disabled {
+  opacity: 0.5;
+}
+
+.xl-columns legend {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.xl-radio {
+  display: flex;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.xl-list {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 2px;
+  font: inherit;
+}
+
+.xl-swatches {
+  display: grid;
+  grid-template-columns: repeat(10, 26px);
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.xl-dialog button.xl-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+}
+
+.xl-dialog button.xl-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--sa-accent);
+  outline-offset: 1px;
+}
+
+.xl-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 6px 0 10px;
+}
+
+.xl-symbols__name {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--sa-muted);
+}
+
+.xl-dialog button.xl-symbol {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.xl-ideas {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.xl-idea {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 6px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--sa-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.xl-idea[data-chosen='true'] {
+  border-color: var(--sa-accent);
+  background: var(--sa-selected);
+}
+
+.xl-idea__title {
+  font-weight: 600;
+}
+
+.xl-idea__table {
+  grid-column: 2;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.xl-idea__table th,
+.xl-idea__table td {
+  padding: 2px 10px 2px 0;
+  text-align: left;
+  font-weight: 400;
+}
+
+.xl-idea__table th {
+  color: var(--sa-muted);
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.xl-idea__table td:last-child,
+.xl-idea__table th:last-child {
+  text-align: right;
+  padding-right: 0;
+}
+
+.xl-stats {
+  width: 100%;
+  margin: 6px 0;
+  border-collapse: collapse;
+}
+
+.xl-stats thead th {
+  padding: 8px 0 4px;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.xl-stats tbody th {
+  padding: 3px 0;
+  text-align: left;
+  font-weight: 400;
+  color: var(--sa-muted);
+}
+
+.xl-stats tbody td {
+  padding: 3px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.xl-functions {
+  display: grid;
+  max-height: 320px;
+  margin: 4px 0;
+  overflow-y: auto;
+  border: 1px solid var(--sa-border);
+  border-radius: 4px;
+}
+
+.xl-dialog button.xl-function {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 8px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.xl-dialog button.xl-function:hover,
+.xl-dialog button.xl-function:focus-visible {
+  background: var(--sa-hover);
+}
+
+.xl-function__name {
+  flex: none;
+  min-width: 110px;
+  font-weight: 600;
+}
+
+.xl-function__about {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--sa-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

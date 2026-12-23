@@ -47,7 +47,7 @@ async function writeMeasure(dialog: Locator, name: string, formula: string, prev
 }
 
 test('DAX measures: date table, CALCULATE and TOTALYTD in a pivot by year; editing a measure updates the pivot', async ({ app: page }) => {
-  await ribbon(page, 'Data', 'sheet-data.open-panel')
+  await ribbon(page, 'Automate', 'sheet-data.open-panel')
   const panel = page.locator('section[data-u-comp=sidebar][aria-expanded=true]')
   await importCsv(page, panel, 'sales.csv', SALES)
   await expect(panel.locator('[data-table="sales"]')).toContainText('6 rows')
@@ -55,7 +55,7 @@ test('DAX measures: date table, CALCULATE and TOTALYTD in a pivot by year; editi
   await expect(panel.locator('[data-table="regions"]')).toContainText('2 rows')
 
   // Relationship Sales[RegionId] → Regions[RegionId].
-  await ribbon(page, 'Data', 'sheet-data.relationships')
+  await ribbon(page, 'Automate', 'sheet-data.relationships')
   const dialog = page.getByRole('dialog', { name: 'Data model' })
   await dialog.getByRole('tab', { name: 'Relationships' }).click()
   // Table (many), Column, Related table (one), Related column.
@@ -112,7 +112,7 @@ test('DAX measures: date table, CALCULATE and TOTALYTD in a pivot by year; editi
   await expectCell(page, 'F1', 380)
 
   // Editing Total Sales redraws the pivot, Sales West and Sales YTD included.
-  await ribbon(page, 'Data', 'sheet-data.relationships')
+  await ribbon(page, 'Automate', 'sheet-data.relationships')
   await dialog.getByRole('tab', { name: 'Measures' }).click()
   await dialog.getByRole('button', { name: 'Edit measure Total Sales' }).click()
   const edit = dialog.getByRole('group', { name: 'Edit measure Total Sales' })

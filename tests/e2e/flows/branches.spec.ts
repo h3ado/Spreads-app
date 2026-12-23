@@ -10,7 +10,7 @@ import { dialog, expect, expectCell, redo, ribbon, setValues, sheetNames, test, 
 const chip = (page: Page) => page.locator('.app-bar__branch')
 
 async function switchTo(page: Page, line: string): Promise<void> {
-  await ribbon(page, 'Review', 'branches.switch')
+  await ribbon(page, 'Collaborate', 'branches.switch')
   const branches = dialog(page, 'Branches')
   await branches.getByRole('button', { name: `Switch to ${line}`, exact: true }).click()
   await expect(branches.getByRole('status')).toContainText(`Switched to ${line}`)
@@ -23,7 +23,7 @@ test('branches: create, edit on both lines, compare, merge cleanly, then resolve
   await expectCell(page, 'C1', 3)
 
   // New Branch "what-if": the grid stays, the chip shows the branch.
-  await ribbon(page, 'Review', 'branches.new')
+  await ribbon(page, 'Collaborate', 'branches.new')
   const create = dialog(page, 'New Branch')
   await create.getByLabel('Branch name').fill('what-if')
   await create.getByRole('button', { name: 'Create Branch' }).click()
@@ -46,7 +46,7 @@ test('branches: create, edit on both lines, compare, merge cleanly, then resolve
   await expectCell(page, 'B1', 200)
 
   // Compare with main (from main: the only branch against the open workbook).
-  await ribbon(page, 'Review', 'branches.compare')
+  await ribbon(page, 'Collaborate', 'branches.compare')
   const compare = dialog(page, 'Compare Workbooks')
   await expect(compare).toBeVisible()
   await expect.poll(async () => page.evaluate(async () => {
@@ -57,7 +57,7 @@ test('branches: create, edit on both lines, compare, merge cleanly, then resolve
   await expect(compare).toBeHidden()
 
   // Merge into main: no conflicts; both edits and the new sheet are there, as one undo step.
-  await ribbon(page, 'Review', 'branches.merge')
+  await ribbon(page, 'Collaborate', 'branches.merge')
   let merge = dialog(page, 'Merge what-if into main')
   await expect(merge.getByTestId('merge-summary')).toContainText('0 conflicts')
   await merge.getByRole('button', { name: 'Apply Merge' }).click()
@@ -84,7 +84,7 @@ test('branches: create, edit on both lines, compare, merge cleanly, then resolve
   await typeInCell(page, 'C1', 'main')
   await expectCell(page, 'C1', 'main')
 
-  await ribbon(page, 'Review', 'branches.merge')
+  await ribbon(page, 'Collaborate', 'branches.merge')
   merge = dialog(page, 'Merge what-if into main')
   await expect(merge.getByTestId('merge-summary')).toContainText('1 conflict (1 left to resolve)')
   const conflict = merge.getByRole('group', { name: 'Sheet1 › Cell C1' })

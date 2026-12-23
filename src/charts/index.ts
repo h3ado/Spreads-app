@@ -82,6 +82,17 @@ export function installCharts(engine: { univer: Univer; univerAPI: FUniver }): (
   const commands = injector.get(ICommandService)
   // Charts the app builds carry their alt text into the insert (src/charts/alt-text.ts).
   disposables.push(installChartAltText(commands))
+  // Insert › Charts on the ribbon: one dropdown per chart family passes the type and subtype (src/xl).
+  disposables.push(commands.registerCommand({
+    id: 'sheet-chart.insert',
+    type: CommandType.COMMAND,
+    handler: (_accessor, params?: { type?: string; subtype?: string }) => {
+      const type = CHART_TYPES.find((known) => known === params?.type)
+      if (!type) return false
+      insert(type, typeof params?.subtype === 'string' ? params.subtype : undefined)
+      return true
+    },
+  }))
   const dropdown = (prefix: string, title: string) => {
     const children: Record<string, unknown> = {}
     const add = (key: string, label: string, order: number, type?: ChartType, subtype?: string) => {

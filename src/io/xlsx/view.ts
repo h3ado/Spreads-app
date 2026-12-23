@@ -20,6 +20,8 @@ import { attr, boolAttr, child, children, fragment, insertOrdered, numAttr, path
 
 const PART = 'Workbook view'
 const AUDIT_RESOURCE = 'SHEET_AUDIT_PLUGIN'
+/** src/xl/flags.ts (named here so the converter does not import the ribbon code). */
+const FLAGS_RESOURCE = 'SHEET_XL_FLAGS_PLUGIN'
 
 export async function importView(ctx: ImportContext, themeXml: string | null, defaultFont: { name: string; size: number } | null): Promise<void> {
   const root = ctx.workbookDoc?.documentElement
@@ -27,6 +29,8 @@ export async function importView(ctx: ImportContext, themeXml: string | null, de
   const view = child(path(root, 'bookViews'), 'workbookView')
   const activeTab = numAttr(view, 'activeTab')
   if (activeTab) extras.workbook.activeTab = activeTab
+  // Review › Always Open Read-Only (src/xl/flags.ts): Excel's "read-only recommended".
+  if (boolAttr(child(root, 'fileSharing'), 'readOnlyRecommended')) ctx.resources[FLAGS_RESOURCE] = { version: 1, readOnlyRecommended: true }
   if (themeXml) extras.workbook.themeXml = themeXml
   if (defaultFont) extras.workbook.defaultFont = defaultFont
   // The code name ties VBA modules to the workbook; nothing else in <workbookPr> needs keeping.
@@ -95,6 +99,14 @@ export async function readDefaultFont(ctx: { pkg: ImportContext['pkg']; workbook
 export async function exportView(ctx: ExportContext, activeSheetId: string | undefined): Promise<void> {
   const extras = exportExtras(ctx)
   const root = ctx.workbookDoc.documentElement
+  if ((ctx.resources[FLAGS_RESOURCE] as { readOnlyRecommended?: boolean } | undefined)?.readOnlyRecommended) {
+    let sharing = child(root, 'fileSharing')
+    if (!sharing) {
+      ;[sharing] = fragment(ctx.workbookDoc, '<fileSharing/>')
+      insertOrdered(root, sharing, WORKBOOK_ORDER)
+    }
+    sharing.setAttribute('readOnlyRecommended', '1')
+  } else child(root, 'fileSharing')?.removeAttribute('readOnlyRecommended')
   // Active sheet: the one active in the app, else the one the file had.
   const active = activeSheetId ? ctx.sheets.findIndex((sheet) => sheet.id === activeSheetId) : extras.workbook.activeTab ?? 0
   if (active > 0) {
